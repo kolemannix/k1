@@ -4,7 +4,7 @@ set -euxo pipefail
 
 DST=$1
 
-rsync -a --filter=':- .gitignore' /k1/ /work/
+rsync -a --exclude fsmonitor--daemon.ipc --filter=':- .gitignore' /k1/ /work/
 cd /work
 ./builds/bundle.sh "$DST"
 

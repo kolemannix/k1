@@ -1,5 +1,10 @@
 os := os()
 linux-bundle := "k1-linux-x86"
+manylinux := "quay.io/pypa/manylinux_2_34_x86_64@sha256:994ad4b59d4eb3be4b84f177b001ef8d5fea57b81e83b4f9171dfcc4a6d6bdee"
+llvm-release := "llvm-23.1.2-k1-1"
+llvm-linux-sha256 := "42697626cad3f9a3c8cec23c3bd53540e1503fce2dbc900d017334b9d5ee2b0e"
+llvm-macos-sha256 := "cda6fb9c2ffe2158fdfdd975ffb0b14032c574038ce593fe394877371c120961"
+llvm-url := "https://github.com/kolemannix/k1/releases/download/" + llvm-release + "/" + llvm-release
 bundle-name := if os == "linux" {
   linux-bundle
 } else if os == "macos" {
@@ -134,8 +139,33 @@ bundle-macos:
 
 # glibc 2.34 container (builds/Dockerfile-linux) so the bundle runs on older distros
 bundle-linux:
-  podman build --platform linux/amd64 -t k1-linux-build --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux llvm
+  podman build --platform linux/amd64 -t k1-linux-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}} --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
   podman run --platform linux/amd64 --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v k1-linux-target:/work/target k1-linux-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
+
+# After changing llvm/: bump llvm-release, run llvm-linux and llvm-macos, upload both files from builds/ as a
+# release of that name, and set the two sha256s
+
+# Builds LLVM in the bundle's base image
+llvm-linux:
+  podman run --platform linux/amd64 --rm -v {{justfile_directory()}}/llvm:/src:ro -v {{justfile_directory()}}/builds:/out {{manylinux}} sh -c 'mkdir /llvm && cd /llvm && cp /src/get_llvm.sh /src/*.patch . && CC=gcc CXX=g++ ./get_llvm.sh && ln -s llvm-config install-llvm/bin/llvm-config-23 && XZ_OPT="-T0 -6" tar -cJf /out/{{llvm-release}}-linux-x86_64.tar.xz install-llvm && sha256sum /out/{{llvm-release}}-linux-x86_64.tar.xz'
+
+llvm-macos:
+  #!/usr/bin/env bash
+  set -euxo pipefail
+  out={{justfile_directory()}}/builds/{{llvm-release}}-macos-arm64.tar.xz
+  work=$(mktemp -d)
+  cp llvm/get_llvm.sh llvm/*.patch "$work" && cd "$work"
+  ./get_llvm.sh -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
+  ln -s llvm-config install-llvm/bin/llvm-config-23
+  tar -cf - install-llvm | xz -T0 -6 > "$out"
+  rm -rf "$work"
+  shasum -a 256 "$out"
+
+# Replaces llvm/install-llvm with the release's prebuilt LLVM, in place of building it with llvm/get_llvm.sh
+llvm-fetch-macos:
+  curl -sSfL -o builds/llvm.tar.xz {{llvm-url}}-macos-arm64.tar.xz
+  echo "{{llvm-macos-sha256}}  builds/llvm.tar.xz" | shasum -a 256 -c -
+  rm -rf llvm/install-llvm && tar -xJf builds/llvm.tar.xz -C llvm && rm builds/llvm.tar.xz
 
 install: bundle
   tar -xzf builds/{{bundle-name}}.tar.gz -C builds

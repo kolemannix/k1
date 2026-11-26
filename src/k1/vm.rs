@@ -941,14 +941,14 @@ pub(crate) fn memzero(dst: *mut u8, size_bytes: usize) {
                 (dst.add(size_bytes - 8) as *mut u64).write_unaligned(0);
             }
             17..=32 => {
-                (dst as *mut u128).write_unaligned(0);
-                (dst.add(size_bytes - 16) as *mut u128).write_unaligned(0);
+                (dst as *mut [u64; 2]).write_unaligned([0; 2]);
+                (dst.add(size_bytes - 16) as *mut [u64; 2]).write_unaligned([0; 2]);
             }
             33..=64 => {
-                (dst as *mut u128).write_unaligned(0);
-                (dst.add(16) as *mut u128).write_unaligned(0);
-                (dst.add(size_bytes - 32) as *mut u128).write_unaligned(0);
-                (dst.add(size_bytes - 16) as *mut u128).write_unaligned(0);
+                (dst as *mut [u64; 2]).write_unaligned([0; 2]);
+                (dst.add(16) as *mut [u64; 2]).write_unaligned([0; 2]);
+                (dst.add(size_bytes - 32) as *mut [u64; 2]).write_unaligned([0; 2]);
+                (dst.add(size_bytes - 16) as *mut [u64; 2]).write_unaligned([0; 2]);
             }
             _ => core::ptr::write_bytes(dst, 0, size_bytes),
         }

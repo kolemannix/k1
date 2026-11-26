@@ -297,7 +297,7 @@ impl BuildRequest {
     ) -> crate::snap::InputsHash {
         let mut hash = self.default.add_to_hash(
             strings,
-            crate::snap::InputsHash(0).add(&[
+            crate::snap::InputsHash::ZERO.add(&[
                 b"build-request",
                 idents.get_string(config.src_path).as_bytes(),
                 idents.get_string(config.k1_home).as_bytes(),
@@ -991,7 +991,7 @@ struct StampFile {
     label: &'static str,
     relative_path: String,
     size: u64,
-    mtime_ns: u128,
+    mtime_ns: u64,
     hash: u64,
 }
 
@@ -1021,7 +1021,7 @@ impl SetupStamp {
             };
             let mut fields = rest.rsplitn(4, ' ');
             let hash = u64::from_str_radix(fields.next()?, 16).ok()?;
-            let mtime_ns: u128 = fields.next()?.parse().ok()?;
+            let mtime_ns: u64 = fields.next()?.parse().ok()?;
             let size: u64 = fields.next()?.parse().ok()?;
             let rel = fields.next()?.to_string();
             files.push(StampFile { label, relative_path: rel, size, mtime_ns, hash });
@@ -1069,7 +1069,7 @@ fn stamp_file(
         .modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
+        .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
     let hash = match known.get(relative_path.as_str()) {
         Some(k) if k.size == size && k.mtime_ns == mtime_ns => k.hash,

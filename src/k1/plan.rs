@@ -174,7 +174,7 @@ impl BuildPlan {
     }
 
     pub fn get_inputs_hash(&self) -> InputsHash {
-        let mut hash = InputsHash(0);
+        let mut hash = InputsHash::ZERO;
         for m in self.modules() {
             hash = hash
                 .add(&[self.get(m.path).as_bytes(), &m.build_file_hash.unwrap_or(0).to_le_bytes()]);
@@ -317,7 +317,7 @@ impl BuildPlan {
 }
 
 pub fn plan_cache_path(cache_dir: &Path, request: InputsHash) -> PathBuf {
-    cache_dir.join(format!("plan-{:016x}", request.0 as u64))
+    cache_dir.join(format!("plan-{:016x}", request.0[0]))
 }
 
 pub fn build_file_path<Tag>(

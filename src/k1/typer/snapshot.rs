@@ -35,7 +35,7 @@ pub(crate) fn inputs_hash_from_settings(
             },
     } = config;
     let flags = [*optimize_ir, cfg!(feature = "lsp"), *test].map(|b| b as u8);
-    let hash = crate::snap::InputsHash(0).add(&[
+    let hash = crate::snap::InputsHash::ZERO.add(&[
         idents.get_string(*src_path).as_bytes(),
         idents.get_string(*home_dir).as_bytes(),
         idents.get_string(*k1_home).as_bytes(),

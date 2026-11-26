@@ -1244,7 +1244,7 @@ fn crash(context locn: k1/source-location)(msg: string): never {
     eprint(" at ")
     eprint(locn.filename)
     eprint(":")
-    core/format-uint(core/io/stderr, locn.line.as[u64], 10)
+    core/format-uint(core/io/stderr, locn.line.as[u64], 10, 0)
     eprint("\n")
 
     platform/process/abort()

@@ -388,12 +388,12 @@ impl<T, Index: PoolIndex> VPool<T, Index> {
     }
 
     pub fn print_size_info(&self) {
-        let percent_used = (self.len as u128) * 100 / self.max_len as u128;
+        let percent_used = self.len * 100 / self.max_len;
         let mb_used = self.len * std::mem::size_of::<T>() / crate::MEGABYTE;
         let size_in_mb = self.mmap.len() / crate::MEGABYTE;
         let hint = match self.expected_hint {
             None => "".to_string(),
-            Some(hint) => format!("[{:2}% of hinted]", self.len as u128 * 100 / (hint as u128)),
+            Some(hint) => format!("[{:2}% of hinted]", self.len * 100 / hint),
         };
         eprintln!(
             "VPool {:16}: {:04} / {:04}mb ({:02}%) used by {} / {} elements {} ({} size {})",
@@ -577,7 +577,7 @@ impl<T: Copy> VVec<T> {
 
 impl<T: Copy> VVec<T> {
     pub fn print_size_info(&self) {
-        let percent_used = (self.len as u128) * 100 / self.max_len as u128;
+        let percent_used = self.len * 100 / self.max_len;
         let mb_used = self.len * std::mem::size_of::<T>() / crate::MEGABYTE;
         let size_in_mb = self.mmap.len() / crate::MEGABYTE;
         eprintln!(

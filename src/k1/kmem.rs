@@ -172,7 +172,7 @@ impl<T, Tag> Iterator for DlistIter<T, Tag> {
 // We use NonZeroU32 so that the handles are niched, allowing for use
 // for no size cost in types like Option and Result
 pub struct Handle<T, Tag>(Option<NonZeroU32>, PhantomData<T>, PhantomData<Tag>);
-static_assert_size!(Handle<u128, ()>, 4);
+static_assert_size!(Handle<u64, ()>, 4);
 
 impl<T, Tag> std::fmt::Debug for Handle<T, Tag> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -229,7 +229,7 @@ pub struct MSlice<T, Tag = ()> {
     // #[cfg(feature = "dbg")]
     // fingerprint: u64,
 }
-static_assert_size!(MSlice<u128, ()>, 8);
+static_assert_size!(MSlice<u64, ()>, 8);
 impl<T, Tag> Copy for MSlice<T, Tag> {}
 impl<T, Tag> PartialEq for MSlice<T, Tag> {
     fn eq(&self, other: &Self) -> bool {

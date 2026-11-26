@@ -61,7 +61,7 @@ impl Clock {
         if self.numer == self.denom {
             ticks
         } else {
-            (ticks as u128 * self.numer as u128 / self.denom as u128) as u64
+            ticks / self.denom * self.numer + ticks % self.denom * self.numer / self.denom
         }
     }
 
@@ -70,7 +70,7 @@ impl Clock {
         if self.numer == self.denom {
             nanos
         } else {
-            (nanos as u128 * self.denom as u128 / self.numer as u128) as u64
+            nanos / self.numer * self.denom + nanos % self.numer * self.denom / self.numer
         }
     }
 

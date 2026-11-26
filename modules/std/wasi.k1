@@ -91,17 +91,23 @@ ns wasi {
     let _ = poll-oneoff(a32(sub.&.as[ptr]), a32(event.&.as[ptr]), 1, a32(nevents.&.as[ptr]))
   }
 
-  fn env-get(name: string): ?string {
+  fn env-list(): list[string] {
+    let entries: list[string] = list/empty()
     let count: u32 = 0
     let buf-size: u32 = 0
-    if environ-sizes-get(a32(count.&.as[ptr]), a32(buf-size.&.as[ptr])) != 0 return :none
-    if count == 0 return :none
+    if environ-sizes-get(a32(count.&.as[ptr]), a32(buf-size.&.as[ptr])) != 0 or count == 0 return entries
     let entry-ptrs = mem/alloc-layout(count.as-size() * 4, 4)
     let entry-bytes = mem/alloc-layout(buf-size.as-size(), 1)
-    if environ-get(a32(entry-ptrs), a32(entry-bytes)) != 0 return :none
+    if environ-get(a32(entry-ptrs), a32(entry-bytes)) != 0 return entries
     for i in 0.until(count.as-size()) {
       let entry-addr = entry-ptrs.add-bytes(i * 4).ref[u32].*
-      let entry = string/wrap-c(entry-addr.as-size().to-ptr().ref[u8])
+      entries.push(string/wrap-c(entry-addr.as-size().to-ptr().ref[u8]))
+    }
+    entries
+  }
+
+  fn env-get(name: string): ?string {
+    for entry in env-list() {
       if entry.starts-with(name) and entry.drop(name.len()).starts-with("=") {
         return :some(entry.drop(name.len() + 1))
       }

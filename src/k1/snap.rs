@@ -448,9 +448,11 @@ impl<'a> SnapReader<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InputsHash(pub u128);
+pub struct InputsHash(pub [u64; 2]);
 
 impl InputsHash {
+    pub const ZERO: InputsHash = InputsHash([0, 0]);
+
     /// Two independently-salted SipHashes give 128 bits; a false cache hit
     /// would need a double collision
     pub fn add(self, parts: &[&[u8]]) -> InputsHash {
@@ -459,13 +461,14 @@ impl InputsHash {
         for (salt, half) in halves.iter_mut().enumerate() {
             let mut h = std::collections::hash_map::DefaultHasher::new();
             h.write_u64(salt as u64);
-            h.write_u128(self.0);
+            h.write_u64(self.0[0]);
+            h.write_u64(self.0[1]);
             for p in parts {
                 h.write(p);
             }
             *half = h.finish();
         }
-        InputsHash((halves[0] as u128) << 64 | halves[1] as u128)
+        InputsHash(halves)
     }
 }
 
@@ -477,7 +480,7 @@ pub fn cache_entry_path(
     slot: usize,
     settings: InputsHash,
 ) -> std::path::PathBuf {
-    cache_dir.join(format!("{slot}.{:016x}.snap", settings.0 as u64))
+    cache_dir.join(format!("{slot}.{:016x}.snap", settings.0[0]))
 }
 
 fn tmp_path(path: &std::path::Path) -> std::path::PathBuf {
@@ -567,7 +570,7 @@ mod test {
         let empty: Vec<u8> = vec![];
 
         let blobs = [&compressible, &incompressible, &mixed, &sub_chunk, &small, &empty];
-        let mut w = SnapWriter::new(InputsHash(7));
+        let mut w = SnapWriter::new(InputsHash([7, 0]));
         for blob in blobs {
             w.write_blob(blob);
         }
@@ -575,7 +578,7 @@ mod test {
         let raw_total: usize = blobs.iter().map(|b| b.len()).sum();
         assert!(bytes.len() < raw_total);
 
-        let mut r = SnapReader::new(&bytes, InputsHash(7)).unwrap();
+        let mut r = SnapReader::new(&bytes, InputsHash([7, 0])).unwrap();
         for blob in blobs {
             let header = r.read_blob_header();
             let mut dst = vec![0u8; header.raw_len];
@@ -587,9 +590,9 @@ mod test {
 
     #[test]
     fn header_rejects_foreign_inputs() {
-        let bytes = SnapWriter::new(InputsHash(1)).finish();
-        assert!(SnapReader::new(&bytes, InputsHash(2)).is_err());
-        assert!(SnapReader::new(&bytes, InputsHash(1)).unwrap().is_done());
+        let bytes = SnapWriter::new(InputsHash([1, 0])).finish();
+        assert!(SnapReader::new(&bytes, InputsHash([2, 0])).is_err());
+        assert!(SnapReader::new(&bytes, InputsHash([1, 0])).unwrap().is_done());
     }
 
     #[test]

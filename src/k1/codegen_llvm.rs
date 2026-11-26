@@ -5910,31 +5910,28 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
 }
 
 fn collect_ranges_from_values(width: u32, values: &mut [u64]) -> SV4<(u64, u64)> {
-    let modulus = 1u128 << width;
+    let mask = u64::MAX >> (64 - width);
     values.sort_unstable();
-    let mut runs: SV4<(u128, u128)> = smallvec::smallvec![];
+    let mut runs: SV4<(u64, u64)> = smallvec::smallvec![];
     for v in values.iter() {
-        let v = *v as u128;
         match runs.last_mut() {
-            Some((_, hi)) if *hi >= v => *hi = (*hi).max(v + 1),
-            _ => runs.push((v, v + 1)),
+            Some((_, last)) if *v - *last <= 1 => *last = *v,
+            _ => runs.push((*v, *v)),
         }
     }
-    if runs.len() == 1 && runs[0] == (0, modulus) {
+    if runs.len() == 1 && runs[0] == (0, mask) {
         return smallvec::smallvec![];
     }
-    if runs.len() > 1 && runs[0].0 == 0 && runs[runs.len() - 1].1 == modulus {
+    if runs.len() > 1 && runs[0].0 == 0 && runs[runs.len() - 1].1 == mask {
         let first = runs.remove(0);
-        let last = runs.last_mut().unwrap();
-        last.1 = first.1;
+        runs.last_mut().unwrap().1 = first.1;
     }
-    let sign_bit = 1u128 << (width - 1);
-    let mut signed_order: SV4<(u64, u64)> = smallvec::smallvec![];
-    for (lo, hi) in runs {
-        signed_order.push((lo as u64, (hi % modulus) as u64));
+    for run in runs.iter_mut() {
+        run.1 = run.1.wrapping_add(1) & mask;
     }
-    signed_order.sort_by_key(|(lo, _)| (*lo as u128) ^ sign_bit);
-    signed_order
+    let sign_bit = 1u64 << (width - 1);
+    runs.sort_by_key(|(lo, _)| *lo ^ sign_bit);
+    runs
 }
 
 #[cfg(test)]
@@ -5959,6 +5956,10 @@ mod tests {
         }
         assert!(collect_ranges_from_values(8, &mut all).is_empty());
         assert_eq!(collect_ranges_from_values(64, &mut [u64::MAX, 0]).as_slice(), &[(u64::MAX, 1)]);
+        assert_eq!(
+            collect_ranges_from_values(64, &mut [5, u64::MAX]).as_slice(),
+            &[(u64::MAX, 0), (5, 6)]
+        );
         assert_eq!(
             collect_ranges_from_values(32, &mut [256, 768, 769]).as_slice(),
             &[(256, 257), (768, 770)]

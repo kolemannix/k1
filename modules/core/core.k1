@@ -255,7 +255,7 @@ fn(inline) _write-decimal-pair(digits: *array[u8, 64], at: size, pair: u64) {
   ptr/write-unaligned(digits.as[ptr].add-bytes(dst), DECIMAL_PAIRS.[pair.i()])
 }
 
-fn format-uint[w: writer](w, value: u64, base: u64) {
+fn format-uint[w: writer](w, value: u64, base: u64, min-digits: size) {
   let digits: array[u8, 64] = uninit
   let start: size = 64
   let remaining = value
@@ -280,12 +280,16 @@ fn format-uint[w: writer](w, value: u64, base: u64) {
       if remaining == 0 break
     }
   }
+  while start > 64 - min-digits {
+    start = start - 1
+    digits.[start] = '0'.as-u8()
+  }
   w.write-bytes(digits.&.as-buffer().slice(start, 64).as-span())
 }
 
 fn format-int[w: writer](w, value: i64, base: u64) {
   if value < 0 w.write-char('-')
-  format-uint(w, value.abs().u(), base)
+  format-uint(w, value.abs().u(), base, 0)
 }
 
 impl print for u8 {
@@ -308,7 +312,7 @@ impl print for u32 {
 
 impl print for u64 {
   fn print-to[w: writer](self: u64, w) {
-    format-uint(w, self, base = 10)
+    format-uint(w, self, base = 10, min-digits = 0)
   }
 }
 
@@ -662,6 +666,47 @@ impl from-string[e = string] for i64 {
 impl from-string[e = string] for f64 {
   fn from-string(s: string): result[f64, string] { f64/from-string(s) }
 }
+impl from-string[e = string] for u8 {
+  fn from-string(s: string): result[u8, string] {
+    let n = u64/from-string(s).try
+    if n > u8/max-value.as[u64] :err "u8 overflow" else :ok n.low[u8]
+  }
+}
+impl from-string[e = string] for u16 {
+  fn from-string(s: string): result[u16, string] {
+    let n = u64/from-string(s).try
+    if n > u16/max-value.as[u64] :err "u16 overflow" else :ok n.low[u16]
+  }
+}
+impl from-string[e = string] for u32 {
+  fn from-string(s: string): result[u32, string] {
+    let n = u64/from-string(s).try
+    if n > u32/max-value.as[u64] :err "u32 overflow" else :ok n.low[u32]
+  }
+}
+impl from-string[e = string] for i8 {
+  fn from-string(s: string): result[i8, string] {
+    let n = i64/from-string(s).try
+    if n < i8/min-value.as[i64] or n > i8/max-value.as[i64] :err "i8 overflow" else :ok n.low[i8]
+  }
+}
+impl from-string[e = string] for i16 {
+  fn from-string(s: string): result[i16, string] {
+    let n = i64/from-string(s).try
+    if n < i16/min-value.as[i64] or n > i16/max-value.as[i64] :err "i16 overflow" else :ok n.low[i16]
+  }
+}
+impl from-string[e = string] for i32 {
+  fn from-string(s: string): result[i32, string] {
+    let n = i64/from-string(s).try
+    if n < i32/min-value.as[i64] or n > i32/max-value.as[i64] :err "i32 overflow" else :ok n.low[i32]
+  }
+}
+impl from-string[e = string] for bool {
+  fn from-string(s: string): result[bool, string] {
+    if s is { "true" -> :ok true, "false" -> :ok false, _ -> :err "not true or false" }
+  }
+}
 
 impl add for f32 { fn(builtin) add(self, other: self): self }
 impl add for f64 { fn(builtin) add(self, other: self): self }
@@ -762,7 +807,7 @@ impl print-precise for f64 {
 impl print for ptr {
   fn print-to[w: writer](self: ptr, w) {
     w.write("0x")
-    format-uint(w, self.to-uint(), base = 16)
+    format-uint(w, self.to-uint(), base = 16, min-digits = 0)
   }
 }
 

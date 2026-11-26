@@ -37,6 +37,16 @@ fn env(name: string): ?string {
   }
 }
 
+// Every environment entry, as `NAME=value`
+fn list-env(): list[string] {
+  if k1/is-static posix/port/env-list()
+  else #if k1/platform is {
+    :posix-macos or :posix-linux -> posix/port/env-list(),
+    :wasi -> wasi/env-list(),
+    :bare -> crash("list-env is not available on this platform")
+  }
+}
+
 // The k1 installation root: the K1_HOME env var when set (dev workflows point
 // it at a repo checkout), otherwise the installed location ~/.k1
 fn k1-home(): string {

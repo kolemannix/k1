@@ -4,3 +4,6 @@ debug = true
 debug-assertions = false
 overflow-checks = false
 opt-level = 3
+
+[env]
+MACOSX_DEPLOYMENT_TARGET = "15.0"

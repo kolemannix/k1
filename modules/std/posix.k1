@@ -260,6 +260,16 @@ ns posix {
       let v = libc/getenv(name.to-c-tmp())
       if v.is-null() :none else :some(string/wrap-c(v.get()))
     }
+    fn env-list(): list[string] {
+      let entries: list[string] = list/empty()
+      let at = environ-ptr()
+      while not at.ref[ptr].*.is-null() {
+        //review are you missing a helper call or a helper addition in this line? as well as a local binding for style
+        entries.push(string/wrap-c(at.ref[ptr].*.ref[u8]))
+        at = at.add-bytes(8)
+      }
+      entries
+    }
 
     fn dylib-open(path: string): ptr {
       dlopen(path.to-c-tmp().as(), RTLD_NOW | RTLD_LOCAL())

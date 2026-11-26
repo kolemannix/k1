@@ -1,0 +1,75 @@
+ns u128_test
+use std/u128
+use std/hash
+
+fn check(a: u128, b: u128, sum: u128, difference: u128, product: u128, quotient: u128, remainder: u128, decimal: string) {
+  assert-equals(a + b, sum)
+  assert-equals(a - b, difference)
+  assert-equals(a * b, product)
+  assert-equals(a / b, quotient)
+  assert-equals(a % b, remainder)
+  assert-equals("$a", decimal)
+  assert-equals(u128/from-string(decimal).!, a)
+  assert-equals(a < b, quotient == .0)
+}
+
+fn(test) arithmetic-matches-reference() {
+  check(.{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x1, hi = 0x0 },
+    .{ lo = 0x0, hi = 0x0 }, .{ lo = 0xfffffffffffffffe, hi = 0xffffffffffffffff }, .{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff },
+    .{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x0, hi = 0x0 }, "340282366920938463463374607431768211455")
+  check(.{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff },
+    .{ lo = 0xfffffffffffffffe, hi = 0xffffffffffffffff }, .{ lo = 0x0, hi = 0x0 }, .{ lo = 0x1, hi = 0x0 },
+    .{ lo = 0x1, hi = 0x0 }, .{ lo = 0x0, hi = 0x0 }, "340282366920938463463374607431768211455")
+  check(.{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x8ac7230489e80000, hi = 0x0 },
+    .{ lo = 0x8ac7230489e7ffff, hi = 0x0 }, .{ lo = 0x7538dcfb7617ffff, hi = 0xffffffffffffffff }, .{ lo = 0x7538dcfb76180000, hi = 0xffffffffffffffff },
+    .{ lo = 0xd83c94fb6d2ac34a, hi = 0x1 }, .{ lo = 0x2ed503946aefffff, hi = 0x0 }, "340282366920938463463374607431768211455")
+  check(.{ lo = 0x98a224000000000, hi = 0x4b3b4ca85a86c47a }, .{ lo = 0x7, hi = 0x0 },
+    .{ lo = 0x98a224000000007, hi = 0x4b3b4ca85a86c47a }, .{ lo = 0x98a223ffffffff9, hi = 0x4b3b4ca85a86c47a }, .{ lo = 0x42c6efc000000000, hi = 0xe9f189a79af5f56 },
+    .{ lo = 0x93a604e492492492, hi = 0xabf54180ceeae5a }, .{ lo = 0x2, hi = 0x0 }, "100000000000000000000000000000000000000")
+  check(.{ lo = 0x0, hi = 0x8000000000000000 }, .{ lo = 0x1, hi = 0x1 },
+    .{ lo = 0x1, hi = 0x8000000000000001 }, .{ lo = 0xffffffffffffffff, hi = 0x7ffffffffffffffe }, .{ lo = 0x0, hi = 0x8000000000000000 },
+    .{ lo = 0x7fffffffffffffff, hi = 0x0 }, .{ lo = 0x8000000000000001, hi = 0x0 }, "170141183460469231731687303715884105728")
+  check(.{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x1, hi = 0x1 },
+    .{ lo = 0x0, hi = 0x1 }, .{ lo = 0xfffffffffffffffe, hi = 0xfffffffffffffffe }, .{ lo = 0xffffffffffffffff, hi = 0xfffffffffffffffe },
+    .{ lo = 0xffffffffffffffff, hi = 0x0 }, .{ lo = 0x0, hi = 0x0 }, "340282366920938463463374607431768211455")
+  check(.{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x0, hi = 0xffffffffffffffff },
+    .{ lo = 0xffffffffffffffff, hi = 0xfffffffffffffffe }, .{ lo = 0xffffffffffffffff, hi = 0x0 }, .{ lo = 0x0, hi = 0x1 },
+    .{ lo = 0x1, hi = 0x0 }, .{ lo = 0xffffffffffffffff, hi = 0x0 }, "340282366920938463463374607431768211455")
+  check(.{ lo = 0xfedcba9876543210, hi = 0x123456789abcdef0 }, .{ lo = 0xedcba98765432100, hi = 0xf },
+    .{ lo = 0xeca8641fdb975310, hi = 0x123456789abcdf00 }, .{ lo = 0x1111111111111110, hi = 0x123456789abcdee1 }, .{ lo = 0xeec6cd7a44a41000, hi = 0x12849961ef529ccd },
+    .{ lo = 0x124924924924923, hi = 0x0 }, .{ lo = 0xe2415748a7bdaf10, hi = 0x8 }, "24197857203266734881846307747534221840")
+  check(.{ lo = 0x5, hi = 0x100000000 }, .{ lo = 0x8000000000000000, hi = 0x0 },
+    .{ lo = 0x8000000000000005, hi = 0x100000000 }, .{ lo = 0x8000000000000005, hi = 0xffffffff }, .{ lo = 0x8000000000000000, hi = 0x2 },
+    .{ lo = 0x200000000, hi = 0x0 }, .{ lo = 0x5, hi = 0x0 }, "79228162514264337593543950341")
+  check(.{ lo = 0x3039, hi = 0x0 }, .{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff },
+    .{ lo = 0x3038, hi = 0x0 }, .{ lo = 0x303a, hi = 0x0 }, .{ lo = 0xffffffffffffcfc7, hi = 0xffffffffffffffff },
+    .{ lo = 0x0, hi = 0x0 }, .{ lo = 0x3039, hi = 0x0 }, "12345")
+  check(.{ lo = 0x1c9e66c000000000, hi = 0xe1b1e5f90f944d6e }, .{ lo = 0x8ac7230489e80001, hi = 0x0 },
+    .{ lo = 0xa76589c489e80001, hi = 0xe1b1e5f90f944d6e }, .{ lo = 0x91d743bb7617ffff, hi = 0xe1b1e5f90f944d6d }, .{ lo = 0xfa9e66c000000000, hi = 0xa5ab47f6a274dcf7 },
+    .{ lo = 0xa055690d9db7fffd, hi = 0x1 }, .{ lo = 0x3, hi = 0x0 }, "300000000000000000000000000000000000000")
+  check(.{ lo = 0x0, hi = 0x1 }, .{ lo = 0xffffffffffffffff, hi = 0x0 },
+    .{ lo = 0xffffffffffffffff, hi = 0x1 }, .{ lo = 0x1, hi = 0x0 }, .{ lo = 0x0, hi = 0xffffffffffffffff },
+    .{ lo = 0x1, hi = 0x0 }, .{ lo = 0x1, hi = 0x0 }, "18446744073709551616")
+}
+
+fn(test) shifts-overflow-and-parsing() {
+  let one = u128/from-u64(1)
+  assert-equals("${one << 64}", "18446744073709551616")
+  assert-equals((one << 100) >> 100, one)
+  assert-equals(u128/max-value >> 127, one)
+  assert-equals(u128/from-product(u64/max-value, u64/max-value), .{ lo = 1, hi = 0xffff_ffff_ffff_fffe })
+  assert(u128/max-value.add-overflow(one).overflowed)
+  assert(u128/from-u64(0).sub-overflow(one).overflowed)
+  assert(not one.add-overflow(one).overflowed)
+  assert(u128/max-value.mul-overflow(u128/from-u64(2)).overflowed)
+  assert(not (one << 64).mul-overflow(u128/from-u64(u64/max-value)).overflowed)
+  assert-equals(one.leading-zeros(), 127)
+  assert-equals((one << 100).trailing-zeros(), 100)
+  assert-equals(u128/max-value.count-ones(), 128)
+  assert-equals((one << 127).rotate-left(1), one)
+  assert-equals(one.rotate-right(1), one << 127)
+  assert-equals(one.swap-bytes(), one << 120)
+  assert((one << 64).hash() != one.hash())
+  assert(u128/from-string("340282366920938463463374607431768211456") is :err _)
+  assert(u128/from-string("12a") is :err _)
+}

@@ -1,0 +1,185 @@
+type u128 = { lo: u64, hi: u64 }
+
+ns for u128 {
+  let max-value: u128 = .{ lo = u64/max-value, hi = u64/max-value }
+  let half-base: u64 = 0x1_0000_0000
+  let half-mask: u64 = 0xffff_ffff
+  let decimal-chunk: u64 = 10_000_000_000_000_000_000
+  let decimal-chunk-digits: size = 19
+
+  fn(inline) from-u64(value: u64): u128 { .{ lo = value, hi = 0 } }
+  fn(inline) from-product(a: u64, b: u64): u128 { .{ lo = a * b, hi = a.mul-high(b) } }
+
+  fn div-rem-wide(high: u64, low: u64, divisor: u64): { quotient: u64, remainder: u64 } {
+    let shift = divisor.leading-zeros()
+    let d = divisor << shift
+    let d-high = d >> 32
+    let d-low = d & half-mask
+    let n-top = if shift == 0 high else (high << shift) | (low >> (64 - shift))
+    let n-rest = low << shift
+    let n-mid = n-rest >> 32
+    let n-low = n-rest & half-mask
+
+    let q-high = n-top / d-high
+    let r = n-top - q-high * d-high
+    while q-high >= half-base or q-high * d-low > half-base * r + n-mid {
+      q-high = q-high - 1
+      r = r + d-high
+      if r >= half-base break
+    }
+
+    let n-next = n-top * half-base + n-mid - q-high * d
+    let q-low = n-next / d-high
+    r = n-next - q-low * d-high
+    while q-low >= half-base or q-low * d-low > half-base * r + n-low {
+      q-low = q-low - 1
+      r = r + d-high
+      if r >= half-base break
+    }
+
+    .{
+      quotient = q-high * half-base + q-low,
+      remainder = (n-next * half-base + n-low - q-low * d) >> shift
+    }
+  }
+
+  fn div-rem-u64(self, divisor: u64): { quotient: u128, remainder: u64 } {
+    if divisor == 0 crash("u128: division by zero")
+    let low = div-rem-wide(self.hi % divisor, self.lo, divisor)
+    .{ quotient = .{ lo = low.quotient, hi = self.hi / divisor }, remainder = low.remainder }
+  }
+
+  fn div-rem(self, divisor: u128): { quotient: u128, remainder: u128 } {
+    if divisor.hi == 0 {
+      let narrow = self.div-rem-u64(divisor.lo)
+      return .{ quotient = narrow.quotient, remainder = from-u64(narrow.remainder) }
+    }
+    let shift = divisor.hi.leading-zeros()
+    let halved = self >> 1
+    let estimate = div-rem-wide(halved.hi, halved.lo, (divisor << shift).hi).quotient
+    let quotient = (from-u64(estimate) << shift) >> 63
+    if quotient.lo != 0 { quotient.lo = quotient.lo - 1 }
+    let remainder = self - quotient * divisor
+    if remainder >= divisor {
+      quotient.lo = quotient.lo + 1
+      remainder = remainder - divisor
+    }
+    .{ quotient, remainder }
+  }
+
+  fn from-string(s: string): result[u128, string] {
+    if s.is-empty() return :err "empty string"
+    let value: u128 = .0
+    for c in s {
+      require c.to-ascii-digit() is :some d else { return :err "not a digit" }
+      let tens = value.mul-overflow(from-u64(10))
+      let next = tens.value.add-overflow(from-u64(d.as[u64]))
+      if tens.overflowed or next.overflowed return :err "u128 overflow"
+      value = next.value
+    }
+    :ok value
+  }
+}
+
+impl add for u128 { fn add(self, rhs: u128): u128 { self.add-overflow(rhs).value } }
+impl sub for u128 { fn sub(self, rhs: u128): u128 { self.sub-overflow(rhs).value } }
+impl mul for u128 { fn mul(self, rhs: u128): u128 { self.mul-overflow(rhs).value } }
+impl div for u128 { fn div(self, rhs: u128): u128 { self.div-rem(rhs).quotient } }
+impl rem for u128 { fn rem(self, rhs: u128): u128 { self.div-rem(rhs).remainder } }
+
+impl overflow-arith for u128 {
+  fn add-overflow(self, rhs: u128): overflow-result[u128] {
+    let lo = self.lo.add-overflow(rhs.lo)
+    let hi = self.hi.add-overflow(rhs.hi)
+    let carried = hi.value.add-overflow(if lo.overflowed 1 else 0)
+    .{ value = .{ lo = lo.value, hi = carried.value }, overflowed = hi.overflowed or carried.overflowed }
+  }
+  fn sub-overflow(self, rhs: u128): overflow-result[u128] {
+    let lo = self.lo.sub-overflow(rhs.lo)
+    let hi = self.hi.sub-overflow(rhs.hi)
+    let borrowed = hi.value.sub-overflow(if lo.overflowed 1 else 0)
+    .{ value = .{ lo = lo.value, hi = borrowed.value }, overflowed = hi.overflowed or borrowed.overflowed }
+  }
+  fn mul-overflow(self, rhs: u128): overflow-result[u128] {
+    let low = u128/from-product(self.lo, rhs.lo)
+    let cross-a = self.lo.mul-overflow(rhs.hi)
+    let cross-b = self.hi.mul-overflow(rhs.lo)
+    let cross = cross-a.value.add-overflow(cross-b.value)
+    let hi = low.hi.add-overflow(cross.value)
+    .{
+      value = .{ lo = low.lo, hi = hi.value },
+      overflowed = (self.hi != 0 and rhs.hi != 0) or cross-a.overflowed or cross-b.overflowed
+        or cross.overflowed or hi.overflowed
+    }
+  }
+}
+
+impl int-bits for u128 {
+  fn trailing-zeros(self): i64 {
+    if self.lo != 0 self.lo.trailing-zeros() else 64 + self.hi.trailing-zeros()
+  }
+  fn leading-zeros(self): i64 {
+    if self.hi != 0 self.hi.leading-zeros() else 64 + self.lo.leading-zeros()
+  }
+  fn count-ones(self): i64 { self.lo.count-ones() + self.hi.count-ones() }
+  fn swap-bytes(self): u128 { .{ lo = self.hi.swap-bytes(), hi = self.lo.swap-bytes() } }
+  fn rotate-left(self, count: i64): u128 {
+    let c = count & 127
+    if c == 0 self else (self << c) | (self >> (128 - c))
+  }
+  fn rotate-right(self, count: i64): u128 { self.rotate-left(128 - (count & 127)) }
+}
+
+impl bitwise for u128 {
+  fn bit-not(self): u128 { .{ lo = self.lo.bit-not(), hi = self.hi.bit-not() } }
+  fn bit-and(self, other: u128): u128 { .{ lo = self.lo & other.lo, hi = self.hi & other.hi } }
+  fn bit-or(self, other: u128): u128 { .{ lo = self.lo | other.lo, hi = self.hi | other.hi } }
+  fn xor(self, other: u128): u128 { .{ lo = self.lo ^ other.lo, hi = self.hi ^ other.hi } }
+  fn shift-left(self, count: i64): u128 {
+    let c = count & 127
+    if c == 0 self
+    else if c >= 64 .{ lo = 0, hi = self.lo << (c - 64) }
+    else .{ lo = self.lo << c, hi = (self.hi << c) | (self.lo >> (64 - c)) }
+  }
+  fn shift-right(self, count: i64): u128 {
+    let c = count & 127
+    if c == 0 self
+    else if c >= 64 .{ lo = self.hi >> (c - 64), hi = 0 }
+    else .{ lo = (self.lo >> c) | (self.hi << (64 - c)), hi = self.hi >> c }
+  }
+}
+
+impl scalar-cmp for u128 {
+  fn lt(self, other: u128): bool { self.hi < other.hi or (self.hi == other.hi and self.lo < other.lo) }
+  fn le(self, other: u128): bool { not other.lt(self) }
+  fn gt(self, other: u128): bool { other.lt(self) }
+  fn ge(self, other: u128): bool { not self.lt(other) }
+}
+
+impl print for u128 {
+  fn print-to[w: writer](self, w) {
+    let low = self.div-rem-u64(u128/decimal-chunk)
+    let high = low.quotient.div-rem-u64(u128/decimal-chunk)
+    if high.quotient.lo != 0 {
+      high.quotient.lo.print-to(w)
+      core/format-uint(w, high.remainder, 10, u128/decimal-chunk-digits)
+      core/format-uint(w, low.remainder, 10, u128/decimal-chunk-digits)
+    } else if high.remainder != 0 {
+      high.remainder.print-to(w)
+      core/format-uint(w, low.remainder, 10, u128/decimal-chunk-digits)
+    } else {
+      low.remainder.print-to(w)
+    }
+  }
+}
+
+impl from-string[e = string] for u128 {
+  fn from-string(s: string): result[u128, string] { u128/from-string(s) }
+}
+
+impl hash for u128 {
+  fn hash-to[h: hasher](self, *h) {
+    h.hash-u64(self.lo)
+    h.hash-u64(self.hi)
+  }
+}

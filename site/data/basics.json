@@ -185,7 +185,7 @@
         "alt": {
           "label": "llvm ir",
           "kind": "text",
-          "code": "$ content/showcase/ir.sh examples/basics_early.k1 'format-uint|memcpy|10 x i64]' fib\n[basics_early.k1:12 info] built 10 entries while compiling\n$ grep -c 'fib' .k1-out/basics_early.ll\n0\ndefine internal void @main() {\n  ...\n  call void @core.format-uint(i64 1, i64 5628750601, i64 10)\n  ...\n  call void @llvm.memcpy(ptr %0, ptr @k1.static.2552, i64 24, i1 false)\n  ...\n  ret void\n}\n@k1.static.2552.elems = constant [10 x i64] [i64 0, i64 1, i64 1, i64 2, i64 3, i64 5, i64 8, i64 13, i64 21, i64 34], align 8"
+          "code": "$ content/showcase/ir.sh examples/basics_early.k1 'format-uint|memcpy|10 x i64]' fib\n[basics_early.k1:12 info] built 10 entries while compiling\n$ grep -c 'fib' .k1-out/basics_early.ll\n0\ndefine internal void @main() {\n  ...\n  call void @core.format-uint(i64 1, i64 5628750601, i64 10, i64 0)\n  ...\n  call void @llvm.memcpy(ptr %0, ptr @k1.static.2552, i64 24, i1 false)\n  ...\n  ret void\n}\n@k1.static.2552.elems = constant [10 x i64] [i64 0, i64 1, i64 1, i64 2, i64 3, i64 5, i64 8, i64 13, i64 21, i64 34], align 8"
         }
       },
       {

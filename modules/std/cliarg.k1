@@ -1,18 +1,39 @@
-// a utility for parsing command line arguments into a given
-// struct type. Also generates a help string
+// Parses command line arguments, or environment entries, into a given struct type.
+// A field is `t`, `?t` or `list[t]`, where `t` implements from-string. Also generates a help string
 
 ns sys
 
+//review clean up this namespace; most of these fns are non-public facing. use ns internal; were in need of a namespace for thisa s well; its not just lci args but env as well; its like; 'sys-ish parsers for your convenience'. idk
+//review for cli args, i think we should move to a name=value system, vs -name value, which makes each arg 1 arg, and simplifies a lot of the world. Keep / for comments; kill the + for lists; just multiple provides appends. the comment form helps that because you no longer need override
 fn parse-next(i: *size, args: span[string]): ?string {
   let r = args.index-opt(i + 1)
   i.* = i.* + 2
   r
 }
-fn get-arg-kind(type-id: type-id): either { string, list-string, opt-string } {
-  if      type-id == types/id[string]       :string
-  else if type-id == types/id[list[string]] :list-string
-  else if type-id == types/id[opt[string]]  :opt-string
-  else crash("Unsupported arg type: ${type-id.name()}. Must be string, ?string, or list[string] for now")
+
+type field-source = either { args, env }
+
+fn get-field-kind(type-id: type-id): { shape: either { required, optional, list }, value-type: type-id } {
+  if type-id.elem-of[opt]() is :some value-type .{ shape = :optional, value-type }
+  else if type-id.elem-of[list]() is :some value-type .{ shape = :list, value-type }
+  else .{ shape = :required, value-type = type-id }
+}
+
+// `data-dir` is the env name `DATA_DIR`, after the caller's prefix
+//review string.map(fn c. ...) would be good to add now and use here.
+fn env-name-from-k1-name(field-name: string): string {
+  let sb = string-builder/new()
+  for c in field-name { sb.write-char(if c == '-' '_' else c.to-ascii-upper()) }
+  sb.build()
+}
+
+// How an error names the field: `-port`, or `${prefix}PORT` in the generated code
+fn spell-field-key(source: field-source, field-name: string): string {
+  if source is { :args -> "-${field-name}", :env -> `\${prefix}${env-name-from-k1-name(field-name)}` }
+}
+
+fn spell-conversion(source: field-source, field-name: string, value-type: type-id, text: string): string {
+  `(if from-string@(${value-type.spell()})/from-string($text) is { :ok v -> v, :err e -> return :err "${spell-field-key(source, field-name)}: \$e" })`
 }
 
 fn gen-help-text[t](summary: string): string {
@@ -21,62 +42,85 @@ fn gen-help-text[t](summary: string): string {
   if summary.non-empty() sb.writeln(summary)
   sb.writeln(`supported command line arguments`)
   for s.fields {
-    if get-arg-kind(it.type-id) is {
-      :string -> sb.writeln(`  -${it.name} - required. (/-${it.name} to comment out)`),
-      :opt-string -> sb.writeln(`  -${it.name} - optional. (/-${it.name} to comment out)`),
-      :list-string -> sb.writeln(`  -${it.name} - list. (/-${it.name} to comment out)`),
+    if get-field-kind(it.type-id).shape is {
+      :required -> sb.writeln(`  -${it.name} - required. (/-${it.name} to comment out)`),
+      :optional -> sb.writeln(`  -${it.name} - optional. (/-${it.name} to comment out)`),
+      :list     -> sb.writeln(`  -${it.name} - list. (/-${it.name} to comment out)`),
     }
   }
   sb.build()
 }
 
 // For each field in the target type, a local variable to house its parsed data
-fn emit-arg-locals(context cb: *code-builder)(s: types/type-schema:struct, args-type-id: type-id) {
+fn emit-field-locals(context cb: *code-builder)(s: types/type-schema:struct) {
   for s.fields {
-    if get-arg-kind(it.type-id) is {
-      :string      -> cb.line("let ${it.name}-val: ?${args-type-id.spell()}.${it.name} = :none"),
-      :opt-string  -> cb.line("let ${it.name}-val: ${args-type-id.spell()}.${it.name} = :none"),
-      :list-string -> cb.line("let ${it.name}-val: ${args-type-id.spell()}.${it.name} = list/empty()"),
+    let kind = get-field-kind(it.type-id)
+    if kind.shape is {
+      :required or :optional -> cb.line("let ${it.name}-val: ?${kind.value-type.spell()} = :none"),
+      :list                  -> cb.line("let ${it.name}-val: list[${kind.value-type.spell()}] = list/empty()"),
     }
   }
 }
 
 // A case or two per arg field; the match arms update the locals
-fn emit-arg-match(context cb: *code-builder)(s: types/type-schema:struct) {
-  cb.block("if cur is", fn[cb, s]. {
-    for s.fields {
-      if get-arg-kind(it.type-id) is {
-        :string or :opt-string -> {
-          cb.line(`"-${it.name}" -> { if parse-next(i.&, args) is :some next { ${it.name}-val = :some next } },`)
-          cb.line(`"/${it.name}" -> { if parse-next(i.&, args) is :some(next) .{} },`)
-        },
-        :list-string -> {
-          cb.line(`"+${it.name}" -> { if parse-next(i.&, args) is :some next { ${it.name}-val.push(next) } },`)
-        },
-      }
-    }
-    cb.line(`_ -> crash("Unrecognized arg \$cur")`)
-  })
-}
-
 fn emit-arg-loop(context cb: *code-builder)(s: types/type-schema:struct) {
   cb.line("let i = 1")
   cb.block("while i < args.len()", fn[cb, s]. {
     cb.line("let cur = args.[i]")
-    emit-arg-match(s)
+    cb.block("if cur is", fn[cb, s]. {
+      for s.fields {
+        let kind = get-field-kind(it.type-id)
+        let value = spell-conversion(:args, it.name, kind.value-type, "next")
+        if kind.shape is {
+          :required or :optional -> {
+            cb.line(`"-${it.name}" -> { if parse-next(i.&, args) is :some next { ${it.name}-val = :some($value) } },`)
+            cb.line(`"/${it.name}" -> { if parse-next(i.&, args) is :some(next) .{} },`)
+          },
+          :list -> {
+            cb.line(`"+${it.name}" -> { if parse-next(i.&, args) is :some next { ${it.name}-val.push($value) } },`)
+          },
+        }
+      }
+      cb.line(`_ -> crash("Unrecognized arg \$cur")`)
+    })
   })
 }
 
-fn emit-arg-validate(context cb: *code-builder)(s: types/type-schema:struct) {
+// One pass over the env entries!
+fn emit-env-loop(context cb: *code-builder)(s: types/type-schema:struct) {
+  cb.block("for entry in entries", fn[cb, s]. {
+    cb.line(`let pair = entry.split-once("=")`)
+    cb.block("if entry.starts-with(prefix) and pair.after is :some value and value.non-empty()", fn[cb, s]. {
+      cb.block("if pair.before.drop(prefix.len()) is", fn[cb, s]. {
+        for s.fields {
+          let kind = get-field-kind(it.type-id)
+          let name = env-name-from-k1-name(it.name)
+          if kind.shape is {
+            :required or :optional -> {
+              cb.line(`"$name" -> { ${it.name}-val = :some(${spell-conversion(:env, it.name, kind.value-type, "value")}) },`)
+            },
+            :list -> {
+              let item = spell-conversion(:env, it.name, kind.value-type, "part.trim-ascii-space()")
+              cb.line(`"$name" -> { for part in value.split-by-char(',') { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
+            },
+          }
+        }
+        cb.line("_ -> {},")
+      })
+    })
+  })
+}
+
+fn emit-field-validate(context cb: *code-builder)(s: types/type-schema:struct, source: field-source) {
   for s.fields {
-    if get-arg-kind(it.type-id) is {
-      :string                     -> cb.line(`require ${it.name}-val is :some ${it.name}-out else return :err "${it.name} is missing"`),
-      :list-string or :opt-string -> cb.line("let ${it.name}-out = ${it.name}-val"),
+    if get-field-kind(it.type-id).shape is {
+      :required          -> cb.line(`require ${it.name}-val is :some ${it.name}-out else return :err "${spell-field-key(source, it.name)} is missing"`),
+      :optional or :list -> cb.line("let ${it.name}-out = ${it.name}-val"),
     }
   }
 }
 
-fn emit-arg-construct(context cb: *code-builder)(s: types/type-schema:struct) {
+fn emit-field-construct(context cb: *code-builder)(s: types/type-schema:struct) {
   cb.line(":ok(.{")
   cb.indent()
   for s.fields {
@@ -88,14 +132,28 @@ fn emit-arg-construct(context cb: *code-builder)(s: types/type-schema:struct) {
 
 fn parse-args[t](args: span[string]): result[t, string] {
   #meta {
-    let args-type-id = types/id[t]
     let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
     let cb-storage = code-builder/new()
     let(context) cb = cb-storage.&
-    emit-arg-locals(s, args-type-id)
+    emit-field-locals(s)
     emit-arg-loop(s)
-    emit-arg-validate(s)
-    emit-arg-construct(s)
+    emit-field-validate(s, :args)
+    emit-field-construct(s)
+    cb.build()
+  }
+}
+
+// Fills `t` from the entries named `prefix` then a field's name in capitals: `sys/parse-env[settings](sys/list-env().as-span(), "APP_")`
+// reads `APP_DATA_DIR` into `data-dir`. An empty value counts as absent, and other names with the prefix are ignored
+fn parse-env[t](entries: span[string], prefix: string): result[t, string] {
+  #meta {
+    let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+    let cb-storage = code-builder/new()
+    let(context) cb = cb-storage.&
+    emit-field-locals(s)
+    emit-env-loop(s)
+    emit-field-validate(s, :env)
+    emit-field-construct(s)
     cb.build()
   }
 }

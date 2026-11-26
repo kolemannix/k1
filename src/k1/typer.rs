@@ -16146,7 +16146,7 @@ impl TypedProgram {
     }
 
     pub fn reload_hash_for_ns(&self, ns_id: NamespaceId) -> u64 {
-        let mut sum = 0u128;
+        let mut sum = 0u64;
         let mut signature = String::with_capacity(256);
         let mut listing = String::new();
         for (function_id, function) in self.function_iter() {
@@ -16160,7 +16160,8 @@ impl TypedProgram {
                 )
                 .unwrap();
                 sum = sum.wrapping_add(
-                    crate::snap::InputsHash(0).add(&[name.as_bytes(), signature.as_bytes()]).0,
+                    crate::snap::InputsHash::ZERO.add(&[name.as_bytes(), signature.as_bytes()]).0
+                        [0],
                 );
                 if self.config.tools.chatty {
                     writeln!(listing, "  {name}: {signature}").unwrap();
@@ -16179,16 +16180,16 @@ impl TypedProgram {
                 )
                 .unwrap();
                 sum = sum.wrapping_add(
-                    crate::snap::InputsHash(0)
+                    crate::snap::InputsHash::ZERO
                         .add(&[b"let", name.as_bytes(), signature.as_bytes()])
-                        .0,
+                        .0[0],
                 );
                 if self.config.tools.chatty {
                     writeln!(listing, "  let {name}: {signature}").unwrap();
                 }
             }
         }
-        let hash = crate::snap::InputsHash(sum).add(&[crate::BUILD_ID.as_bytes()]).0 as u64;
+        let hash = crate::snap::InputsHash([sum, 0]).add(&[crate::BUILD_ID.as_bytes()]).0[0];
         if self.config.tools.chatty {
             let ns_name = self.ident_str(self.namespaces.get(ns_id).name);
             eprint!("reload api of {ns_name} ({hash:016x}):\n{listing}");
