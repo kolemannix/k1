@@ -37,12 +37,12 @@ fn setup(ctx: k1/setup-ctx) {
     `).!
 
   let bindgen-args: list[string] = [
-    "-in-path", "vendor/include/SDL3/SDL.h",
-    "-out-path", "c.k1",
-    "-lib-name", "sdl3",
-    "-ns-name", "c",
-    "+clangarg", "-Ivendor/include",
-    "+strip-prefix", "SDL_",
+    "in-path=vendor/include/SDL3/SDL.h",
+    "out-path=c.k1",
+    "lib-name=sdl3",
+    "ns-name=c",
+    "clangarg=-Ivendor/include",
+    "strip-prefix=SDL_",
   ]
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

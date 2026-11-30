@@ -26,12 +26,12 @@ fn setup(ctx: k1/setup-ctx) {
     `).!
 
   let bindgen-args: list[string] = [
-    "-in-path", "vendor/llhttp.h",
-    "-out-path", "llhttp.k1",
-    "-lib-name", "llhttp",
-    "+strip-prefix", "llhttp_",
-    "+strip-prefix", "HTTP_",
-    "+strip-suffix", "_t",
+    "in-path=vendor/llhttp.h",
+    "out-path=llhttp.k1",
+    "lib-name=llhttp",
+    "strip-prefix=llhttp_",
+    "strip-prefix=HTTP_",
+    "strip-suffix=_t",
   ]
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

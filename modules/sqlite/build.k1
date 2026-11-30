@@ -38,18 +38,15 @@ fn setup(ctx: k1/setup-ctx) {
     `).!
 
   let bindgen-args: list[string] = [
-    "-in-path", "vendor/sqlite3.h",
-    "-out-path", "sqlite3.k1",
-    "-lib-name", "sqlite3",
-    "+strip-prefix", "sqlite3_",
-    "+strip-prefix", "SQLITE_",
-    "+rename", "sqlite3:db",
-    "+exclude", "sqlite3_load_extension",
-    "+exclude", "sqlite3_enable_load_extension",
+    "in-path=vendor/sqlite3.h",
+    "out-path=sqlite3.k1",
+    "lib-name=sqlite3",
+    "strip-prefix=sqlite3_",
+    "strip-prefix=SQLITE_",
+    "rename=sqlite3:db",
+    "exclude=sqlite3_load_extension",
+    "exclude=sqlite3_enable_load_extension",
   ]
-  for defines {
-    bindgen-args.push("+clangarg")
-    bindgen-args.push("-D$it")
-  }
+  for defines { bindgen-args.push("clangarg=-D$it") }
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

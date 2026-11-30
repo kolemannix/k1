@@ -11154,8 +11154,8 @@ impl TypedProgram {
         span: Span,
     ) -> TypedExprId {
         if let Some(Builtin::Ir(BuiltinIr::Scalar(kind))) = self.get_callee_builtin(&call.callee) {
-            let op = ScalarOp { kind, operands: call.args };
-            return self.exprs.add(TypedExpr::ScalarOp(op), return_type, span);
+            let op = TypedExpr::ScalarOp(ScalarOp { kind, operands: call.args });
+            return self.exprs.add(op, return_type, span);
         }
         let call_id = self.calls.add(call);
         self.exprs.add(TypedExpr::Call { call_id }, return_type, span)
@@ -12802,9 +12802,6 @@ impl TypedProgram {
                     _ => None,
                 },
                 bits_fn if base == b.int_bits && int_type.is_some() => match bits_fn {
-                    "trailing-zeros" => mk_scalar!(K::IntUnop(IntUnop::Ctz)),
-                    "leading-zeros" => mk_scalar!(K::IntUnop(IntUnop::Clz)),
-                    "count-ones" => mk_scalar!(K::IntUnop(IntUnop::Popcount)),
                     "swap-bytes" => mk_scalar!(K::IntUnop(IntUnop::Bswap)),
                     "rotate-left" => mk_scalar!(K::IntBinop(IntOp::RotateLeft)),
                     "rotate-right" => mk_scalar!(K::IntBinop(IntOp::RotateRight)),
@@ -12870,6 +12867,9 @@ impl TypedProgram {
                     } else {
                         IntOp::MulHighU
                     })),
+                    "trailing-zeros" => mk_scalar!(K::IntUnop(IntUnop::Ctz)),
+                    "leading-zeros" => mk_scalar!(K::IntUnop(IntUnop::Clz)),
+                    "count-ones" => mk_scalar!(K::IntUnop(IntUnop::Popcount)),
                     _ => None,
                 },
                 Some(Type::Float(_)) => match fn_name_str {

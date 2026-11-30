@@ -44,10 +44,7 @@ fn is-scheme-char(c: char): bool {
   c.is-ascii-letter() or c.is-ascii-digit() or c == '+' or c == '-' or c == '.'
 }
 
-fn is-visible(c: char): bool {
-  let b = c.as-u8()
-  b > 0x20 and b != 0x7F
-}
+fn is-visible(c: char): bool { not (c.is-ascii-control() or c == ' ') }
 
 fn find-invalid(text: string, from: size, to: size, allowed: percent/encode-set): ?size {
   let i = from

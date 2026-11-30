@@ -18,12 +18,12 @@ fn setup() {
 
   let inc = process/sh("printf %s $(brew --prefix freetype)/include/freetype2").!
   let bindgen-args: list[string] = [
-    "-in-path", "ft.h",
-    "-out-path", "c.k1",
-    "-lib-name", "freetype",
-    "-ns-name", "c",
-    "+strip-prefix", "FT_",
-    "+clangarg", "-I$inc",
+    "in-path=ft.h",
+    "out-path=c.k1",
+    "lib-name=freetype",
+    "ns-name=c",
+    "strip-prefix=FT_",
+    "clangarg=-I$inc",
   ]
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

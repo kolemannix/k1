@@ -30,23 +30,23 @@ fn setup(ctx: k1/setup-ctx) {
     `).!
 
   let bindgen-args: list[string] = [
-    "-in-path", "config/bindings.h",
-    "-out-path", "mbedtls.k1",
-    "-lib-name", "mbedtls",
-    "-ns-name", "mbedtls",
-    "+clangarg", "-I.",
-    "+clangarg", "-Ivendor/include",
-    "+clangarg", "-Ivendor/tf-psa-crypto/include",
-    "+clangarg", "-Ivendor/tf-psa-crypto/drivers/builtin/include",
-    "+clangarg", `-DMBEDTLS_CONFIG_FILE="config/mbedtls_config.h"`,
-    "+clangarg", `-DTF_PSA_CRYPTO_CONFIG_FILE="config/tf_psa_crypto_config.h"`,
-    "+strip-prefix", "mbedtls_",
-    "+strip-prefix", "MBEDTLS_",
-    "+strip-suffix", "_t",
-    "+opaque", "mbedtls_ssl_context",
-    "+opaque", "mbedtls_ssl_config",
-    "+opaque", "mbedtls_pk_context",
-    "+opaque", "mbedtls_x509_crl",
+    "in-path=config/bindings.h",
+    "out-path=mbedtls.k1",
+    "lib-name=mbedtls",
+    "ns-name=mbedtls",
+    "clangarg=-I.",
+    "clangarg=-Ivendor/include",
+    "clangarg=-Ivendor/tf-psa-crypto/include",
+    "clangarg=-Ivendor/tf-psa-crypto/drivers/builtin/include",
+    `clangarg=-DMBEDTLS_CONFIG_FILE="config/mbedtls_config.h"`,
+    `clangarg=-DTF_PSA_CRYPTO_CONFIG_FILE="config/tf_psa_crypto_config.h"`,
+    "strip-prefix=mbedtls_",
+    "strip-prefix=MBEDTLS_",
+    "strip-suffix=_t",
+    "opaque=mbedtls_ssl_context",
+    "opaque=mbedtls_ssl_config",
+    "opaque=mbedtls_pk_context",
+    "opaque=mbedtls_x509_crl",
   ]
   for [
     "psa_crypto_init", "psa_status_t", "mbedtls_strerror",
@@ -66,8 +66,7 @@ fn setup(ctx: k1/setup-ctx) {
     "MBEDTLS_X509_BADCERT_EXPIRED", "MBEDTLS_X509_BADCERT_FUTURE", "MBEDTLS_X509_BADCERT_REVOKED", "MBEDTLS_X509_BADCERT_CN_MISMATCH",
     "MBEDTLS_X509_BADCERT_NOT_TRUSTED", "MBEDTLS_X509_BADCERT_OTHER",
   ] {
-    bindgen-args.push("+include")
-    bindgen-args.push(it)
+    bindgen-args.push("include=$it")
   }
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

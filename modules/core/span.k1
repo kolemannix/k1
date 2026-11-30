@@ -29,6 +29,14 @@ ns for span {
     .{ buffer = buffer/wrap-ref(base, len) }
   }
 
+  // A pointer array that ends at its first null entry, like `environ`
+  fn wrap-null-terminated[t](first: *optref[t]): span[*t] {
+    let entries = first.as[ptr]
+    let len: size = 0
+    while not entries.ref-at[ptr](len).*.is-null() { len = len + 1 }
+    wrap-raw(entries, len)
+  }
+
   fn(inline) inner-buffer[t](self: span[t]): buffer[t] {
     self.buffer
   }

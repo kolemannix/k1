@@ -1,0 +1,140 @@
+// Parses command line arguments, or environment entries, into a given struct type.
+// A field is `t`, `?t` or `list[t]`, where `t` implements from-string. Also generates a help string
+
+ns settings
+
+fn help-text[t](summary: string): string {
+  let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+  let sb = string-builder/new()
+  if summary.non-empty() sb.writeln(summary)
+  sb.writeln(`supported command line arguments`)
+  for s.fields {
+    let shape = if internal/get-field-kind(it.type-id).shape is {
+      :required -> "required",
+      :optional -> "optional",
+      :list     -> "list, repeat to add",
+    }
+    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`)
+  }
+  sb.build()
+}
+
+// Each argument after the program name is `name=value`; one starting with `/` is skipped, and a list field takes one item per mention
+fn from-args[t](args: span[string]): result[t, string] {
+  #meta {
+    let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+    let cb-storage = code-builder/new()
+    let(context) cb = cb-storage.&
+    internal/emit-field-locals(s)
+    cb.block("for entry in args.drop(1)", fn[cb, s]. {
+      cb.block(`if not entry.starts-with("/")`, fn[cb, s]. {
+        cb.line(`require entry.split-once("=") is .{ before = name, after = :some value } else return :err "expected name=value, got \$entry"`)
+        cb.block("if name is", fn[cb, s]. {
+          internal/emit-field-arms(context cb)(s, :args)
+          cb.line(`_ -> return :err "unrecognized argument \$name",`)
+        })
+      })
+    })
+    internal/emit-field-validate(s, :args)
+    internal/emit-field-construct(s)
+    cb.build()
+  }
+}
+
+// Fills `t` from the entries named `prefix` then a field's name in capitals: `settings/from-env[app-settings](sys/list-env().as-span(), "APP_")`
+// reads `APP_DATA_DIR` into `data-dir`. An empty value counts as absent, a list splits on commas, and other names with the prefix are ignored
+fn from-env[t](entries: span[string], prefix: string): result[t, string] {
+  #meta {
+    let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+    let cb-storage = code-builder/new()
+    let(context) cb = cb-storage.&
+    internal/emit-field-locals(s)
+    cb.block("for entry in entries", fn[cb, s]. {
+      cb.line(`let pair = entry.split-once("=")`)
+      cb.block("if entry.starts-with(prefix) and pair.after is :some value and value.non-empty()", fn[cb, s]. {
+        cb.block("if pair.before.drop(prefix.len()) is", fn[cb, s]. {
+          internal/emit-field-arms(context cb)(s, :env)
+          cb.line("_ -> {},")
+        })
+      })
+    })
+    internal/emit-field-validate(s, :env)
+    internal/emit-field-construct(s)
+    cb.build()
+  }
+}
+
+fn from-args-c[t](arg-count: u32, args: ptr): result[t, string] { from-args[t](sys/parse-main-args(arg-count, args)) }
+
+ns internal {
+  type field-source = either { args, env }
+
+  fn get-field-kind(type-id: type-id): { shape: either { required, optional, list }, value-type: type-id } {
+    if type-id.elem-of[opt]() is :some value-type .{ shape = :optional, value-type }
+    else if type-id.elem-of[list]() is :some value-type .{ shape = :list, value-type }
+    else .{ shape = :required, value-type = type-id }
+  }
+
+  // The name an entry carries: `data-dir` as an argument, `DATA_DIR` after the caller's prefix in the environment
+  fn spell-entry-name(source: field-source, field-name: string): string {
+    if source is { :args -> field-name, :env -> field-name.map(fn c. if c == '-' '_' else c.to-ascii-upper()) }
+  }
+
+  // How an error names the field: `port`, or `${prefix}PORT` in the generated code
+  fn spell-field-key(source: field-source, field-name: string): string {
+    if source is { :args -> field-name, :env -> `\${prefix}${spell-entry-name(source, field-name)}` }
+  }
+
+  fn spell-conversion(source: field-source, field-name: string, value-type: type-id, text: string): string {
+    `(if from-string@(${value-type.spell()})/from-string($text) is { :ok v -> v, :err e -> return :err "${spell-field-key(source, field-name)}: \$e" })`
+  }
+
+  // For each field in the target type, a local variable to house its parsed data
+  fn emit-field-locals(context cb: *code-builder)(s: types/type-schema:struct) {
+    for s.fields {
+      let kind = get-field-kind(it.type-id)
+      if kind.shape is {
+        :required or :optional -> cb.line("let ${it.name}-val: ?${kind.value-type.spell()} = :none"),
+        :list                  -> cb.line("let ${it.name}-val: list[${kind.value-type.spell()}] = list/empty()"),
+      }
+    }
+  }
+
+  // A match arm per field, on the entry's name; each converts `value` into the field's local
+  fn emit-field-arms(context cb: *code-builder)(s: types/type-schema:struct, source: field-source) {
+    for s.fields {
+      let kind = get-field-kind(it.type-id)
+      let name = spell-entry-name(source, it.name)
+      let value = spell-conversion(source, it.name, kind.value-type, "value")
+      if kind.shape is {
+        :required or :optional -> cb.line(`"$name" -> { ${it.name}-val = :some($value) },`),
+        :list -> if source is {
+          :args -> cb.line(`"$name" -> { ${it.name}-val.push($value) },`),
+          :env -> {
+            let item = spell-conversion(source, it.name, kind.value-type, "part.trim-ascii-space()")
+            cb.line(`"$name" -> { for part in value.split-by-char(',') { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
+          },
+        },
+      }
+    }
+  }
+
+  fn emit-field-validate(context cb: *code-builder)(s: types/type-schema:struct, source: field-source) {
+    for s.fields {
+      if get-field-kind(it.type-id).shape is {
+        :required          -> cb.line(`require ${it.name}-val is :some ${it.name}-out else return :err "${spell-field-key(source, it.name)} is missing"`),
+        :optional or :list -> cb.line("let ${it.name}-out = ${it.name}-val"),
+      }
+    }
+  }
+
+  fn emit-field-construct(context cb: *code-builder)(s: types/type-schema:struct) {
+    cb.line(":ok(.{")
+    cb.indent()
+    for s.fields {
+      cb.line("${it.name} = ${it.name}-out,")
+    }
+    cb.dedent()
+    cb.line("})")
+  }
+}

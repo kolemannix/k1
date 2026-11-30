@@ -118,7 +118,7 @@ fn stream(self: *client, request: http/request): result[stream-response, error] 
     if h.name.is-empty() or h.name.exists(fn c. not (c.is-ascii-letter() or c.is-ascii-digit() or "!#$%&'*+-.^_`|~".contains(c))) {
       return :err(:invalid-request("bad header name `${h.name}`"))
     }
-    if h.value.exists(fn c. c.as-u8() < 0x20 and c != '\t' or c.as-u8() == 0x7f) {
+    if http/header-field/has-control-char(h.value) {
       return :err(:invalid-request("control character in header `${h.name}`"))
     }
     let owned-fields: span[string] = ["Host", "Content-Length", "Transfer-Encoding", "Connection"]
@@ -267,7 +267,7 @@ ns for connection {
       return if self.parser.is-complete :ok else :err(:truncated)
     }
     self.has-received = true
-    if self.parser.feed(span/wrap-raw(self.buffer.data-ptr(), n)) is {
+    if self.parser.parse(span/wrap-raw(self.buffer.data-ptr(), n)) is {
       :ok -> :ok,
       :paused(leftover) -> {
         if leftover > 0 { self.parser.is-reusable = false }

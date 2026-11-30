@@ -2,7 +2,6 @@ use uv/libuv
 use uv/req
 use uv/handle
 use uv/stream
-use http/http-response
 use http/response
 use http/server
 use std/pubsub
@@ -107,11 +106,17 @@ fn(test) test-parsers() {
   assert(plain.accepts-encoding("br"))
   assert(not plain.accepts-encoding("zstd"))
   assert(not plain.accepts-encoding("deflate"))
-  let moved = response/redirect(:see-other, "/a?b=1", ["Set-Cookie: k=v"])
-  assert-equals(moved.extra-headers.[0], "Location: /a?b=1")
+  let moved = response/redirect(:see-other, "/a?b=1")
+  moved.add-header("Set-Cookie: k=v")
+  assert-equals(moved.other-headers.[0], "Location: /a?b=1")
+  assert-equals(moved.other-headers.[1], "Set-Cookie: k=v")
   assert-equals(moved.status.to-string(), "303 See Other")
   assert(moved.status.may-have-content())
   assert(not response/no-content().status.may-have-content())
+  let zero: response = .0
+  assert-equals("${zero.status}", "200 OK")
+  assert(http/status/from-code(431) == :some :request-header-fields-too-large)
+  assert(http/status/from-code(299).is-none())
 }
 
 fn drain(src: byte-source): string {
@@ -165,7 +170,7 @@ impl source[t = u8] for worker-woken {
   fn stop(self: *worker-woken) { uv/locked(self.state, state, { state.stopped = true }) }
 }
 
-fn handle(req: http/request, bus: *pubsub/bus[span[u8]], pool: *worker-pool): http-response {
+fn handle(req: http/request, bus: *pubsub/bus[span[u8]], pool: *worker-pool): response {
   let url = req.head.url.text
   if url == "/hello" response/text(:ok, "hi")
   else if url == "/slow" { libuv/sleep(300); response/text(:ok, "slow-done") }
@@ -173,9 +178,10 @@ fn handle(req: http/request, bus: *pubsub/bus[span[u8]], pool: *worker-pool): ht
   else if url == "/stall" { libuv/sleep(2000); response/text(:ok, "stall-done") }
   else if url == "/outlast" { libuv/sleep(2600); response/text(:ok, "outlast-done") }
   else if url == "/events" response/sse(source/through(source/through(bus.subscribe("t"), rc-byte-stream/new()), sse-encoder/new("t", "")))
+  else if url == "/bye" response/text(:ok, "bye") | .{ close = true, other-headers = ["X-Kept: 1", "X-Split: 1\r\nX-Injected: 1"] }
   else if url == "/worker-woken" {
     let src: *worker-woken = mem/new(.{ pool, waker = waker/noop(), state = uninit, sent = false })
-    .{ status = :ok, content-type = "text/plain", extra-headers = [], body = :stream src.to-dyn[source[t = u8]] }
+    response/stream("text/plain", src.to-dyn[source[t = u8]])
   }
   else response/not-found()
 }
@@ -294,6 +300,7 @@ fn on-slowloris-eof(c: *client) {
         assert(c.text().starts-with("HTTP/1.1 400 Bad Request\r\n"))
         client/start(get-server().port, "POST /len HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello", fn c. {
           assert(c.text().ends-with("\r\n\r\nlen 5 hello"))
+          assert(c.text().contains-string("\r\nConnection: close\r\n"))
           client/start(get-server().port, "POST /len HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nhel\r\n2\r\nlo\r\n0\r\n\r\n", fn c. {
             assert(c.text().ends-with("\r\n\r\nlen 5 hello"))
             client/start-split(get-server().port, "POST /len HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhel", "lo", fn c. {
@@ -302,7 +309,24 @@ fn on-slowloris-eof(c: *client) {
               client/start(get-server().port, "GET /worker-woken HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", fn c. {
                 assert(c.text().ends-with("\r\n\r\n5\r\nwoken\r\n0\r\n\r\n"))
                 worker-woke-stream = true
-                phase1-step()
+                client/start(get-server().port, "GET /bye HTTP/1.1\r\nHost: x\r\n\r\n", fn c. {
+                  assert(c.text().contains-string("\r\nX-Kept: 1\r\nConnection: close\r\n"))
+                  assert(not c.text().contains-string("X-Injected"))
+                  client/start-split(get-server().port, "HEAD /hello HTTP/1.1\r\nHost: x\r\n\r\n", "GET /bye HTTP/1.1\r\nHost: x\r\n\r\n", fn c. {
+                    assert(c.text().contains-string("Content-Length: 2\r\n\r\nHTTP/1.1 200 OK\r\n"))
+                    assert(c.text().ends-with("\r\n\r\nbye"))
+                    client/start(get-server().port, "GET /0123456789012345678901234567890123456789 HTTP/1.1\r\nHost: x\r\n\r\n", fn c. {
+                      assert(c.text().starts-with("HTTP/1.1 414 URI Too Long\r\n"))
+                      client/start(get-server().port, "GET / HTTP/1.1\r\nHost: x\r\nX-Big: 0123456789012345678901234567890123456789012345678901234567890123\r\n\r\n", fn c. {
+                        assert(c.text().starts-with("HTTP/1.1 431 Request Header Fields Too Large\r\n"))
+                        client/start(get-server().port, "GET / HTTP/1.1\r\nHost : x\r\n\r\n", fn c. {
+                          assert(c.text().starts-with("HTTP/1.1 400 Bad Request\r\n"))
+                          phase1-step()
+                        })
+                      })
+                    })
+                  })
+                })
               })
             })
           })
@@ -322,6 +346,7 @@ fn on-hello-eof(c: *client) {
   let t = c.text()
   assert(t.starts-with("HTTP/1.1 200 OK\r\n"))
   assert(t.ends-with("\r\n\r\nhi"))
+  assert(not t.contains-string("Connection: close"))
   assert(c.elapsed-ms >= 300)
   hello-idle-cut = true
   phase1-step()
@@ -381,7 +406,7 @@ fn(test) test-sse-decoder() {
 
 fn(test-runtime) test-server() {
   let config = server/config/default() | .{
-    max-connections = 4, max-body-size = 1024, header-timeout-ms = 200, idle-timeout-ms = 300, drain-timeout-ms = 500,
+    max-connections = 4, max-body-size = 1024, max-url-size = 32, max-header-size = 64, header-timeout-ms = 200, idle-timeout-ms = 300, drain-timeout-ms = 500,
     handle-signals = false,
   }
   startup-state = "startup-lifetime".cloned()

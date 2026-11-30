@@ -79,6 +79,17 @@ ns for string {
 
   fn split-by-char-iter(self: string, delim: char): split-iterator { .{ rest = self, delim } }
 
+  fn split-by-ascii-space(self: string): list[string] {
+    let pieces: list[string] = list/empty()
+    let start: size = 0
+    while start < self.len() {
+      let piece = self.drop(start).take-while(fn c. not c.is-ascii-space())
+      if piece.non-empty() { pieces.push(piece) }
+      start = start + piece.len() + 1
+    }
+    pieces
+  }
+
   fn split-once(self: string, separator: string): { before: string, after: ?string } {
     require self.index-of-string(separator) is :some i else return .{ before = self, after = :none }
     .{ before = self.take(i), after = :some self.drop(i + separator.len()) }
@@ -202,23 +213,12 @@ ns for string {
     } else self
   }
 
-  fn to-ascii-upper(self: string): string {
-    let clone-chars: buffer[char] = self.span.buffer.cloned()
-    for c in self {
-      if c.is-ascii-lower() { clone-chars.[it-index] = c.to-ascii-upper() }
-    }
-    wrap-buffer(clone-chars)
-  }
+  fn map(self: string, f: some fn char -> char): string { wrap-span(self.span.map(f)) }
+
+  fn to-ascii-upper(self: string): string { self.map(fn c. c.to-ascii-upper()) }
+  fn to-ascii-lower(self: string): string { self.map(fn c. c.to-ascii-lower()) }
 
   fn to-hex(self: string): string { self.span-bytes().to-hex() }
-
-  fn to-ascii-lower(self: string): string {
-    let clone-chars: buffer[char] = self.span.buffer.cloned()
-    for c in self {
-      if c.is-ascii-upper() { clone-chars.[it-index] = c.to-ascii-lower() }
-    }
-    wrap-buffer(clone-chars)
-  }
 
 }
 

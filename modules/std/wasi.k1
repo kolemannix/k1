@@ -100,7 +100,7 @@ ns wasi {
     let entry-bytes = mem/alloc-layout(buf-size.as-size(), 1)
     if environ-get(a32(entry-ptrs), a32(entry-bytes)) != 0 return entries
     for i in 0.until(count.as-size()) {
-      let entry-addr = entry-ptrs.add-bytes(i * 4).ref[u32].*
+      let entry-addr = entry-ptrs.ref-at[u32](i).*
       entries.push(string/wrap-c(entry-addr.as-size().to-ptr().ref[u8]))
     }
     entries

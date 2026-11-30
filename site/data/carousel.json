@@ -73,10 +73,10 @@
     "blurb": "`types/schema[t]` returns a plain value describing any type",
     "blocks": [
       {
-        "label": "std/cliarg: help text from a struct",
+        "label": "std/settings: help text from a struct",
         "kind": "k1",
-        "code": "fn gen-help-text[t](summary: string): string {\n  let s = if types/schema[t] is { :struct s -> s, _ -> crash(\"need a struct\") }\n  let sb = string-builder/new()\n  if summary.non-empty() sb.writeln(summary)\n  sb.writeln(`supported command line arguments`)\n  for s.fields {\n    if get-arg-kind(it.type-id) is {\n      :string -> sb.writeln(`  -${it.name} - required. (/-${it.name} to comment out)`),\n      :opt-string -> sb.writeln(`  -${it.name} - optional. (/-${it.name} to comment out)`),\n      :list-string -> sb.writeln(`  -${it.name} - list. (/-${it.name} to comment out)`),\n    }\n  }\n  sb.build()\n}",
-        "path": "modules/std/cliarg.k1"
+        "code": "fn help-text[t](summary: string): string {\n  let s = if types/schema[t] is { :struct s -> s, _ -> crash(\"need a struct\") }\n  let sb = string-builder/new()\n  if summary.non-empty() sb.writeln(summary)\n  sb.writeln(`supported command line arguments`)\n  for s.fields {\n    let shape = if internal/get-field-kind(it.type-id).shape is {\n      :required -> \"required\",\n      :optional -> \"optional\",\n      :list     -> \"list, repeat to add\",\n    }\n    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`)\n  }\n  sb.build()\n}",
+        "path": "modules/std/settings.k1"
       },
       {
         "label": "match on a type's schema",
@@ -93,7 +93,7 @@
       {
         "label": "a json endpoint",
         "kind": "k1",
-        "code": "fn respond-playground-tuition(): http-response {\n  let rows: list[list[i64]] = list/empty()\n  for grade in 0.until(playground-grade-count) {\n    let row: list[i64] = list/empty()\n    for year in 0.until(playground-year-count) { row.push(atomic/load(find-playground-tuition(grade, year).!, :relaxed)) }\n    rows.push(row)\n  }\n  response/complete(:ok, \"application/json\", json/to-string(rows))\n}",
+        "code": "fn respond-playground-tuition(): response {\n  let rows: list[list[i64]] = list/empty()\n  for grade in 0.until(playground-grade-count) {\n    let row: list[i64] = list/empty()\n    for year in 0.until(playground-year-count) { row.push(atomic/load(find-playground-tuition(grade, year).!, :relaxed)) }\n    rows.push(row)\n  }\n  response/json(json/to-string(rows))\n}",
         "path": "content/showcase/helme2/tuition_json.k1"
       }
     ]
@@ -141,7 +141,7 @@
       {
         "label": "std/deftype: what the macro emits",
         "kind": "k1",
-        "code": "    type ${declared.name} = { bits: $backing }\n    ns for $name {\n      type flag = either(u8) {\n        ${flag-variants.build()}\n      }\n      ns for flag { let members: span[flag] = types/enum@(flag)/members() }\n      ${constants.build()}\n      fn from-bits(bits: $backing): $name     { .{ bits } }\n      fn from-flag(flag): $name               { .{ bits = (1: $backing) << flag.value.widen[u32] } }\n      fn has(self, flag): bool                { (self.bits & from-flag(flag).bits) != 0 }\n      fn with(self, flag, is-on: bool): $name { if is-on self | from-flag(flag) else self & from-flag(flag).bit-not() }\n      fn has-any(self, other: $name): bool    { (self.bits & other.bits) != 0 }\n      fn has-all(self, other: $name): bool    { (self.bits & other.bits) == other.bits }\n    }",
+        "code": "    type ${declared.name} = { bits: $backing }\n    ns for $name {\n      type flag = either(u8) {\n        ${flag-variants.build()}\n      }\n      ns for flag { let members: span[flag] = types/enum@(flag)/members() }\n      ${constants.build()}\n      fn from-bits(bits: $backing): $name     { .{ bits } }\n      fn from-flag(flag): $name               { .{ bits = (1: $backing) << flag.value } }\n      fn has(self, flag): bool                { (self.bits & from-flag(flag).bits) != 0 }\n      fn with(self, flag, is-on: bool): $name { if is-on self | from-flag(flag) else self & from-flag(flag).bit-not() }\n      fn has-any(self, other: $name): bool    { (self.bits & other.bits) != 0 }\n      fn has-all(self, other: $name): bool    { (self.bits & other.bits) == other.bits }\n    }",
         "path": "modules/std/deftype.k1"
       },
       {
@@ -185,7 +185,7 @@
       {
         "label": "std/json",
         "kind": "k1",
-        "code": "  fn escape-position(s: string, from: size): size {\n    let len = s.len()\n    let base = s.data-ptr()\n    let lanes: size = k1/simd-bytes\n    let i = from\n    if i + lanes <= len {\n      let quote = vector/splat[u8, k1/simd-bytes]('\"'.as-u8())\n      let slash = vector/splat[u8, k1/simd-bytes]('\\\\'.as-u8())\n      let high = vector/splat[u8, k1/simd-bytes](0xE0)\n      let zero = vector/splat[u8, k1/simd-bytes](0)\n      while i + lanes <= len {\n        let chunk = vector/load-unchecked[u8, k1/simd-bytes](base.add-bytes(i))\n        let hit = chunk.eq-lanes(quote).bit-or(chunk.eq-lanes(slash)).bit-or(chunk.bit-and(high).eq-lanes(zero))\n        let mask = hit.to-mask()\n        if mask != 0 return i + mask.trailing-zeros().signed()\n        i = i + lanes\n      }\n    }\n    while i < len {\n      let c = s.[i]\n      if c == '\"' or c == '\\\\' or c < ' ' return i\n      i = i + 1\n    }\n    len\n  }",
+        "code": "  fn escape-position(s: string, from: size): size {\n    let len = s.len()\n    let base = s.data-ptr()\n    let lanes: size = k1/simd-bytes\n    let i = from\n    if i + lanes <= len {\n      let quote = vector/splat[u8, k1/simd-bytes]('\"'.as-u8())\n      let slash = vector/splat[u8, k1/simd-bytes]('\\\\'.as-u8())\n      let high = vector/splat[u8, k1/simd-bytes](0xE0)\n      let zero = vector/splat[u8, k1/simd-bytes](0)\n      while i + lanes <= len {\n        let chunk = vector/load-unchecked[u8, k1/simd-bytes](base.add-bytes(i))\n        let hit = chunk.eq-lanes(quote).bit-or(chunk.eq-lanes(slash)).bit-or(chunk.bit-and(high).eq-lanes(zero))\n        let mask = hit.to-mask()\n        if mask != 0 return i + mask.trailing-zeros()\n        i = i + lanes\n      }\n    }\n    while i < len {\n      let c = s.[i]\n      if c == '\"' or c == '\\\\' or c < ' ' return i\n      i = i + 1\n    }\n    len\n  }",
         "path": "modules/std/json.k1"
       }
     ]

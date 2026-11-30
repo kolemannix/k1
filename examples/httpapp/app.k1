@@ -2,7 +2,6 @@ ns app
 
 use std/stream/source
 use std/stream/byte-source
-use http/http-response
 use http/response
 use http/routing
 use http/sse-encoder
@@ -84,7 +83,7 @@ $http/routing/define(route) {
   delete delete-game  "/game/{id: u64}"
 }
 
-fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): http-response {
+fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): response {
   if worker-deps.is-null() {
     worker-deps = heap.new(app/deps.{ db = db/open(db-path), bus }).as[ptr]
   }
@@ -106,20 +105,19 @@ fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): http-response {
   }
 }
 
-fn visits(deps: *deps, req: http/request, who: ?string): http-response {
+fn visits(deps: *deps, req: http/request, who: ?string): response {
   let n = deps.db.record-visit(req.head.url.path())
   let name = who ? (req.cookie("who") ? "stranger")
   response/text(:ok, "hello $name, visit number $n\n")
 }
 
-fn login(req: http/request): http-response {
+fn login(req: http/request): response {
   if req.body-form-fields() is {
     :some fields -> if pair/find(fields, "who") is {
-      :some who -> .{
-        status = :ok,
-        content-type = "text/plain",
-        extra-headers = span/single((cookie/new("who", who) | .{ path = :some "/", http-only = true, same-site = :lax }).to-set-cookie()),
-        body = :complete span/single("logged in\n".span-bytes()),
+      :some who -> {
+        let logged-in = response/text(:ok, "logged in\n")
+        logged-in.add-header((cookie/new("who", who) | .{ path = :some "/", http-only = true, same-site = :lax }).to-set-cookie())
+        logged-in
       },
       :none -> response/text(:bad-request, "missing who\n"),
     },
@@ -131,37 +129,37 @@ let global-topic: string = "global"
 fn game-topic(id: u64): string { "game.$id" }
 
 ns datastar {
-  fn patch-signals(signals: byte-source): http-response {
+  fn patch-signals(signals: byte-source): response {
     response/sse(source/through(signals, sse-encoder/new("datastar-patch-signals", "signals")))
   }
 }
 
-fn global-events(deps: *deps): http-response {
+fn global-events(deps: *deps): response {
   datastar/patch-signals(source/through(deps.bus.subscribe(global-topic), rc-byte-stream/new()))
 }
 
-fn game-events(deps: *deps, id: u64): http-response {
+fn game-events(deps: *deps, id: u64): response {
   datastar/patch-signals(source/through(deps.bus.subscribe(game-topic(id)), rc-byte-stream/new()))
 }
 
-fn game-poke(deps: *deps, id: u64): http-response {
+fn game-poke(deps: *deps, id: u64): response {
   publish-text(deps.bus, game-topic(id), "poked\nover http")
   response/text(:ok, "poked; events at ${route:game-events .{ id }}\n")
 }
 
 // One SSE event per number, rendered into the ambient request arena
-fn counter-events(): http-response {
+fn counter-events(): response {
   let counts = 1.until(11).to-list()
   response/sse(source/through(source/from-printed(counts.as-span()), sse-encoder/new("counter", "")))
 }
 
-fn big-file(): http-response {
+fn big-file(): response {
   let out = string-builder/new()
   render-big-json(out.&, rows = 20000)
   response/stream("application/json", source/from-span(out.build().span-bytes(), chunk-size = 65536))
 }
 
-fn error-response(e: routing/route-error): http-response {
+fn error-response(e: routing/route-error): response {
   if e is {
     :not-found -> response/not-found(),
     :bad-param b -> response/text(:bad-request, "Expected ${b.pattern}: `${b.got}` is not a valid ${b.ty} for ${b.name}\n"),
@@ -170,7 +168,7 @@ fn error-response(e: routing/route-error): http-response {
   }
 }
 
-fn home-page(): http-response {
+fn home-page(): response {
   let styles = std/files/read-to-string("web/styles.css").!
   response/html(html/markup(\{
     <!DOCTYPE html>

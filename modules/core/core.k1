@@ -157,6 +157,11 @@ ns for char {
     s == 32 or (s >= 9 and s <= 13)
   }
 
+  fn is-ascii-control(self: char): bool {
+    let s = self.as-u8()
+    s < 0x20 or s == 0x7F
+  }
+
   fn is-ascii-digit(self: char): bool {
     let s = self.as-u8()
     s >= '0'.as-u8() and s <= '9'.as-u8()
@@ -387,6 +392,9 @@ impl[t: scalar-cmp] comparable for t {
 }
 
 ns for u8 {
+  fn(builtin) trailing-zeros(x: u8): u8
+  fn(builtin) leading-zeros(x: u8): u8
+  fn(builtin) count-ones(x: u8): u8
   fn(inline) to-ascii-digit(v: u8): char {
     if v < 10 {
       (v + '0'.as-u8()).as-char()
@@ -420,6 +428,9 @@ ns for u8 {
 }
 
 ns for i8 {
+  fn(builtin) trailing-zeros(x: i8): i8
+  fn(builtin) leading-zeros(x: i8): i8
+  fn(builtin) count-ones(x: i8): i8
   let max-value: i8 = 0x7F
   let min-value: i8 = -0x80
 
@@ -430,6 +441,9 @@ ns for i8 {
 }
 
 ns for u16 {
+  fn(builtin) trailing-zeros(x: u16): u16
+  fn(builtin) leading-zeros(x: u16): u16
+  fn(builtin) count-ones(x: u16): u16
   let min-value: u16 = 0x0000
   let max-value: u16 = 0xFFFF
 
@@ -440,6 +454,9 @@ ns for u16 {
 }
 
 ns for i16 {
+  fn(builtin) trailing-zeros(x: i16): i16
+  fn(builtin) leading-zeros(x: i16): i16
+  fn(builtin) count-ones(x: i16): i16
   let max-value: i16 = 0x7FFF
   let min-value: i16 = -0x8000
 
@@ -450,6 +467,9 @@ ns for i16 {
 }
 
 ns for u32 {
+  fn(builtin) trailing-zeros(x: u32): u32
+  fn(builtin) leading-zeros(x: u32): u32
+  fn(builtin) count-ones(x: u32): u32
   let min-value: u32 = 0x00000000
   let max-value: u32 = 0xFFFFFFFF
 
@@ -462,6 +482,9 @@ ns for u32 {
 }
 
 ns for i32 {
+  fn(builtin) trailing-zeros(x: i32): i32
+  fn(builtin) leading-zeros(x: i32): i32
+  fn(builtin) count-ones(x: i32): i32
   let max-value: i32 = 0x7FFFFFFF
   let min-value: i32 = -0x80000000
 
@@ -478,6 +501,9 @@ ns for i32 {
 }
 
 ns for i64 {
+  fn(builtin) trailing-zeros(x: i64): i64
+  fn(builtin) leading-zeros(x: i64): i64
+  fn(builtin) count-ones(x: i64): i64
   let max-value: i64 = 0x7FFFFFFFFFFFFFFF
   let min-value: i64 = -0x8000000000000000
 
@@ -519,9 +545,17 @@ ns for i64 {
     let mask = self >> 63
     self.xor(mask) - mask
   }
+
+  fn divide-to-nearest(self: i64, divisor: i64): i64 {
+    let quotient = (self.abs() * 2 + divisor.abs()) / (divisor.abs() * 2)
+    if (self < 0) != (divisor < 0) 0 - quotient else quotient
+  }
 }
 
 ns for u64 {
+  fn(builtin) trailing-zeros(x: u64): u64
+  fn(builtin) leading-zeros(x: u64): u64
+  fn(builtin) count-ones(x: u64): u64
   let min-value: u64 = 0
   let max-value: u64 = 0xFFFFFFFFFFFFFFFF
 

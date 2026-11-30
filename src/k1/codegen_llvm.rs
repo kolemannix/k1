@@ -4866,6 +4866,17 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             AttributeLoc::Function,
             self.ctx.create_string_attribute("frame-pointer", "non-leaf"),
         );
+        if matches!(
+            self.k1.plan.config.target.platform(),
+            compiler::Platform::Wasi | compiler::Platform::Bare
+        ) {
+            for name in ["no-builtin-strlen", "no-builtin-wcslen"] {
+                function_value.add_attribute(
+                    AttributeLoc::Function,
+                    self.ctx.create_string_attribute(name, ""),
+                );
+            }
+        }
         if ir_fn.fn_type.diverges {
             function_value
                 .add_attribute(AttributeLoc::Function, self.make_enum_attribute("noreturn", 0));

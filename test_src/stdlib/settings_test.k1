@@ -1,0 +1,29 @@
+ns settings_test
+
+use std/sys
+use std/settings
+
+type app-settings = { domain: ?string, port: ?u16, operators: list[string], data-dir: string }
+
+fn(test) from-env-reads-prefixed-names-and-refuses-bad-values() {
+  let entries = ["APP=x", "APP_PORT=3000", "APP_OPERATORS=a@b.c, d@e.f,", "APP_DATA_DIR=data", "APP_DOMAIN=", "APP_OTHER=1"]
+  let parsed = settings/from-env[app-settings](entries.as-span(), "APP_").!
+  assert(parsed.domain.is-none())
+  assert-equals(parsed.port.!, 3000u16)
+  assert-equals(parsed.operators.len(), 2)
+  assert-equals(parsed.operators.[1], "d@e.f")
+  assert-equals(parsed.data-dir, "data")
+  assert-equals(settings/from-env[app-settings](["APP_PORT=70000", "APP_DATA_DIR=data"].as-span(), "APP_").as-err().!, "APP_PORT: u16 overflow")
+  assert-equals(settings/from-env[app-settings](["APP_PORT=80"].as-span(), "APP_").as-err().!, "APP_DATA_DIR is missing")
+  assert-equals(settings/from-env[{ home: string }](sys/list-env().as-span(), "").!.home, sys/env("HOME").!)
+}
+
+fn(test) from-args-reads-name-value-entries() {
+  let parsed = settings/from-args[app-settings](["prog", "port=3000", "/port=1", "operators=a", "operators=b=c", "data-dir="].as-span()).!
+  assert-equals(parsed.port.!, 3000u16)
+  assert-equals(parsed.operators.[1], "b=c")
+  assert-equals(parsed.data-dir, "")
+  assert-equals(settings/from-args[app-settings](["prog", "port"].as-span()).as-err().!, "expected name=value, got port")
+  assert-equals(settings/from-args[app-settings](["prog", "prot=1"].as-span()).as-err().!, "unrecognized argument prot")
+  assert-equals(settings/from-args[app-settings](["prog"].as-span()).as-err().!, "data-dir is missing")
+}

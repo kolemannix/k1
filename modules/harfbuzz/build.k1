@@ -20,12 +20,12 @@ fn setup() {
 
   let inc = process/sh("printf %s $(brew --prefix harfbuzz)/include/harfbuzz").!
   let bindgen-args: list[string] = [
-    "-in-path", "hb-all.h",
-    "-out-path", "c.k1",
-    "-lib-name", "harfbuzz",
-    "-ns-name", "c",
-    "+strip-prefix", "hb_",
-    "+clangarg", "-I$inc",
+    "in-path=hb-all.h",
+    "out-path=c.k1",
+    "lib-name=harfbuzz",
+    "ns-name=c",
+    "strip-prefix=hb_",
+    "clangarg=-I$inc",
   ]
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

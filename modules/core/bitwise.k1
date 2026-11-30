@@ -11,9 +11,9 @@ impl bitwise for u8 {
 }
 
 impl int-bits for u8 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { u8/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { u8/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { u8/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -29,9 +29,9 @@ impl bitwise for u16 {
 }
 
 impl int-bits for u16 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { u16/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { u16/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { u16/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -47,9 +47,9 @@ impl bitwise for u32 {
 }
 
 impl int-bits for u32 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { u32/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { u32/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { u32/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -65,9 +65,9 @@ impl bitwise for u64 {
 }
 
 impl int-bits for u64 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { u64/trailing-zeros(self).i() }
+  fn(inline) leading-zeros(self): i64 { u64/leading-zeros(self).i() }
+  fn(inline) count-ones(self): i64 { u64/count-ones(self).i() }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -83,9 +83,9 @@ impl bitwise for i8 {
 }
 
 impl int-bits for i8 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { i8/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { i8/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { i8/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -101,9 +101,9 @@ impl bitwise for i16 {
 }
 
 impl int-bits for i16 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { i16/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { i16/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { i16/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -119,9 +119,9 @@ impl bitwise for i32 {
 }
 
 impl int-bits for i32 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { i32/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { i32/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { i32/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
@@ -137,9 +137,9 @@ impl bitwise for i64 {
 }
 
 impl int-bits for i64 {
-  fn(builtin) trailing-zeros(self): i64
-  fn(builtin) leading-zeros(self): i64
-  fn(builtin) count-ones(self): i64
+  fn(inline) trailing-zeros(self): i64 { i64/trailing-zeros(self) }
+  fn(inline) leading-zeros(self): i64 { i64/leading-zeros(self) }
+  fn(inline) count-ones(self): i64 { i64/count-ones(self) }
   fn(builtin) swap-bytes(self): self
   fn(builtin) rotate-left(self, count: i64): self
   fn(builtin) rotate-right(self, count: i64): self
