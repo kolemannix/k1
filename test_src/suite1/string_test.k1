@@ -14,6 +14,8 @@ fn(test) string-char-and-substring-search() {
   assert(s37.position('!') is :some 36)
   assert(s37.position('#') is :none)
   assert(s37.drop(1).position('q') is :some 15)
+  assert("abc".drop(9) == "" and "abc".drop(-1) == "abc" and "abc".slice(-4, 2) == "ab" and "abc".slice(2, 1) == "")
+  assert("abc".take-right(9) == "abc" and "abc".drop-right(9) == "" and "abc".take(-1) == "")
   assert(s37.take(16).position('q') is :none)
   assert(s37.index-of-string("pqr") is :some 15)
   assert(s37.index-of-string("789!") is :some 33)

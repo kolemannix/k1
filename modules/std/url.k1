@@ -188,6 +188,32 @@ fn default-port(scheme: string): ?u16 {
   else :none
 }
 
+fn recompose(scheme: ?string, authority: ?string, path: string, query: ?string, fragment: ?string): url {
+  let out = string-builder/with-capacity(path.len() + 16)
+  if scheme is :some s {
+    out.write(s)
+    out.write-char(':')
+  }
+  if authority is :some a {
+    out.write("//")
+    out.write(a)
+  } else if path.starts-with("//") {
+    out.write("/.")
+  } else if scheme is :none and path.split-once("/").before.contains(':') {
+    out.write("./")
+  }
+  out.write(path)
+  if query is :some q {
+    out.write-char('?')
+    out.write(q)
+  }
+  if fragment is :some f {
+    out.write-char('#')
+    out.write(f)
+  }
+  parse(out.build()).!
+}
+
 fn remove-dot-segments(path: string): string {
   let out = list/with-capacity[char](path.len())
   let input = path
@@ -253,14 +279,9 @@ ns for url {
   fn query-pairs(self): span[pair] { form/parse(self.query() ? "") }
 
   fn normalized(self): url {
-    let out = string-builder/with-capacity(self.text.len() + 1)
-    let w = out.&
-    if self.scheme() is :some s {
-      for c in s { w.write-char(c.to-ascii-lower()) }
-      w.write-char(':')
-    }
-    if self.authority-start != 0 {
-      w.write("//")
+    let authority: ?string = if self.authority-start != 0 {
+      let out = string-builder/new()
+      let w = out.&
       if self.userinfo() is :some u {
         percent/write-normalized(w, u, :userinfo, lower = false)
         w.write-char('@')
@@ -275,22 +296,18 @@ ns for url {
         w.write-char(':')
         p.print-to(w)
       }
-    }
-    let path-out = string-builder/with-capacity(self.path().len())
-    percent/write-normalized(path-out.&, self.path(), :path, lower = false)
-    let path = path-out.build()
+      :some out.build()
+    } else :none
+    let path = percent/normalize(self.path(), :path)
     if path.starts-with("/") { path = remove-dot-segments(path) }
-    if path.is-empty() and self.authority-start != 0 { path = "/" }
-    w.write(path)
-    if self.query() is :some q {
-      w.write-char('?')
-      percent/write-normalized(w, q, :query, lower = false)
-    }
-    if self.fragment() is :some f {
-      w.write-char('#')
-      percent/write-normalized(w, f, :query, lower = false)
-    }
-    parse(out.build()).!
+    if path.is-empty() and authority.is-some() { path = "/" }
+    recompose(
+      self.scheme().map(fn s. s.to-ascii-lower()),
+      authority,
+      path,
+      self.query().map(fn q. percent/normalize(q, :query)),
+      self.fragment().map(fn f. percent/normalize(f, :query)),
+    )
   }
 
   fn resolve(self, reference: url): url {
@@ -311,26 +328,13 @@ ns for url {
       path = remove-dot-segments(merged)
     }
 
-    let out = string-builder/with-capacity(self.text.len() + reference.text.len())
-    let w = out.&
-    if (if has-scheme reference.scheme() else self.scheme()) is :some s {
-      w.write(s)
-      w.write-char(':')
-    }
-    if (if own-authority reference.authority() else self.authority()) is :some a {
-      w.write("//")
-      w.write(a)
-    }
-    w.write(path)
-    if query is :some q {
-      w.write-char('?')
-      w.write(q)
-    }
-    if reference.fragment() is :some f {
-      w.write-char('#')
-      w.write(f)
-    }
-    parse(out.build()).!
+    recompose(
+      if has-scheme reference.scheme() else self.scheme(),
+      if own-authority reference.authority() else self.authority(),
+      path,
+      query,
+      reference.fragment(),
+    )
   }
 }
 
@@ -540,6 +544,12 @@ ns percent {
   fn encode(s: string, allowed: encode-set): string {
     let out = string-builder/new()
     write-encoded(out.&, s, allowed)
+    out.build()
+  }
+
+  fn normalize(s: string, allowed: encode-set): string {
+    let out = string-builder/new()
+    write-normalized(out.&, s, allowed, lower = false)
     out.build()
   }
 

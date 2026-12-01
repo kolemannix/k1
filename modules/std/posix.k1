@@ -82,12 +82,14 @@ ns posix {
   fn(extern) waitpid(pid: i32, status: *i32, options: i32): i32
   let SIGHUP : c-int = 1
   let SIGINT : c-int = 2
+  let SIGABRT: c-int = 6
   let SIGKILL: c-int = 9
   let SIGPIPE: c-int = 13
   let SIGTERM: c-int = 15
   fn SIGUSR1(): c-int { k1/select-os(macos = fn. 30, linux = fn. 10) }
   fn SIGUSR2(): c-int { k1/select-os(macos = fn. 31, linux = fn. 12) }
   fn(extern) kill(pid: i32, sig: c-int): c-int
+  fn(extern) signal(sig: c-int, handler: *fn(c-int)): ptr
 
   fn(extern) pipe(fds: ptr): c-int
   fn(extern) close(fd: c-int): c-int

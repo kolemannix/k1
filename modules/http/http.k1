@@ -52,8 +52,10 @@ ns for request-head {
 
 type part-collector = {
   *arena,
-  max-size: size,
-  collected-size: size,
+  max-header-size: size,
+  header-size: size,
+  header-end: ptr,
+  is-head-complete: bool,
   current-name: list[char],
   current-value: list[char],
   headers: list[header-field],
@@ -61,7 +63,8 @@ type part-collector = {
 ns for part-collector {
   fn begin(self: *part-collector, *arena) {
     self.arena = arena
-    self.collected-size = 0
+    self.header-size = 0
+    self.is-head-complete = false
     self.current-name = list/empty()
     self.current-value = list/empty()
     self.headers = list/empty()
@@ -71,20 +74,22 @@ ns for part-collector {
   fn(inline) append[t](self: *part-collector, items: *list[t], more: span[t]) { items.append-span-in(self.arena, more) }
   fn(inline) push[t](self: *part-collector, items: *list[t], item: t) { items.push-in(self.arena, item) }
 
-  fn count-bytes(self: *part-collector, count: size): bool {
-    self.collected-size = self.collected-size + count
-    self.collected-size <= self.max-size
+  fn add-header-span(self: *part-collector, data: ptr, count: size): bool {
+    let end = data.add-bytes(count)
+    self.header-size = self.header-size + end.diff(if self.is-head-complete data else self.header-end)
+    self.header-end = end
+    self.header-size <= self.max-header-size
   }
 
   fn on-header-field(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
-    if not collector.count-bytes(count) return llhttp/errno:HPE_USER.value.i()
+    if not collector.add-header-span(data.as[ptr], count) return llhttp/errno:HPE_USER.value.i()
     collector.append(collector.current-name.&, span/wrap-raw(data.as[ptr], count))
     0
   }
   fn on-header-value(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
-    if not collector.count-bytes(count) return llhttp/errno:HPE_USER.value.i()
+    if not collector.add-header-span(data.as[ptr], count) return llhttp/errno:HPE_USER.value.i()
     collector.append(collector.current-value.&, span/wrap-raw(data.as[ptr], count))
     0
   }
@@ -159,7 +164,7 @@ ns for request-parser {
     }
     llhttp/init(self.parser.&.as(), :REQUEST, self.settings.&.as())
     self.parser.data = self.as[ptr]
-    self.collector.max-size = max-header-size
+    self.collector.max-header-size = max-header-size
     self.user-data = user-data.as[ptr]
     self.on-head-complete = on-head-complete.narrow()
     self.on-body-complete = on-body-complete.narrow()
@@ -215,6 +220,7 @@ ns for request-parser {
       method = enum/enum-from-value-unchecked(llhttp/get_method(parser).as[u32]),
       keep-alive = llhttp/should_keep_alive(parser).as-bool(),
     }
+    state.collector.is-head-complete = true
     (state.on-head-complete)(state.user-data, head)
     if content-length is :some n {
       state.collector.reserve(state.body.&, n)
@@ -256,13 +262,16 @@ fn get-content-length(parser: *llhttp/t): ?size {
 type execute-result = either { ok, paused(size), fail(llhttp/errno) }
 
 fn execute(parser: *llhttp/t, bytes: span[u8]): execute-result {
+  let collector = parser.data.ref[part-collector]
+  collector.header-end = bytes.data-ptr()
   let result = llhttp/execute(
     parser = parser.as(),
     data   = bytes.data-ptr().opt(),
     len    = bytes.len()
   )
+  let is-within-limit = collector.is-head-complete or collector.add-header-span(bytes.data-ptr(), bytes.len())
   if result is {
-    :HPE_OK -> :ok,
+    :HPE_OK -> if is-within-limit :ok else :fail :HPE_USER,
     :HPE_PAUSED -> {
       let end = bytes.data-ptr().add-bytes(bytes.len())
       :paused end.diff(llhttp/get_error_pos(parser.as()).inner)
@@ -316,7 +325,7 @@ ns for response-parser {
     }
     llhttp/init(self.parser.&.as(), :RESPONSE, self.settings.&.as())
     self.parser.data = self.as[ptr]
-    self.collector.max-size = max-header-size
+    self.collector.max-header-size = max-header-size
   }
 
   fn begin(self: *response-parser, arena: *arena, is-head-request: bool) {
@@ -335,9 +344,9 @@ ns for response-parser {
     let _ = llhttp/finish(self.parser.&.as())
   }
 
-  fn on-status-part(parser: optref[llhttp/t], _data: optref[u8], count: size): i32 {
+  fn on-status-part(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
-    if collector.count-bytes(count) 0 else llhttp/errno:HPE_USER.value.i()
+    if collector.add-header-span(data.as[ptr], count) 0 else llhttp/errno:HPE_USER.value.i()
   }
 
   fn on-headers-complete(parser: optref[llhttp/t]): i32 {
@@ -345,6 +354,7 @@ ns for response-parser {
     let parser = parser.get()
     let status = parser.status_code
     if status < 200 and status != 101 return 0
+    state.collector.is-head-complete = true
     state.head = :some .{
       status,
       headers = state.collector.headers,

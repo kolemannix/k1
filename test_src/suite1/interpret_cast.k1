@@ -30,6 +30,7 @@ type(alias) fnp-takes-f64 = *fn(f64) -> u64
 fn takes-ptr(p: ptr): u64 { p.to-uint() }
 fn takes-u8ref(r: *u8): u64 { (r.*).as[u64] }
 fn takes-u64(x: u64): u64 { x }
+fn takes-u8(x: u8): u64 { x.as[u64] }
 fn takes-wrapper(w: *wrapper): u32 { (w.*).base.tag }
 fn is-null-ref(o: optref[small]): bool { o.is-null() }
 
@@ -126,6 +127,9 @@ fn(test) fn-pointer-param-casts() {
   assert-equals(h(v.&.as[ptr]), 9)
   let fu: fnp-takes-u64 = takes-u64.&
   assert(test-compile(fu.narrow[fnp-takes-f64]) is :some _)
+  let fi: *fn(i64) -> i64 = fu.as()
+  assert-equals(fi(-1), -1)
+  assert(test-compile(takes-u8.&.as[*fn(i8) -> u64]) is :some _)
 }
 
 fn(test) optref-views() {

@@ -187,7 +187,7 @@ impl TypedProgram {
 
         // Used for the error message, mainly
         let mut arguments: SV8<(TypeId, TypeId)> = smallvec![];
-        let mut deferred_variant_errors: SV4<(K1Message, TypeId)> = smallvec![];
+        let mut deferred_errors: SV4<(K1Message, TypeId)> = smallvec![];
         let mut first_mismatch: Option<InferenceFailure> = None;
         // The heart of the inference process:
         // - For each pair of (<actual type> <expected type>), we 'pattern match' on the types
@@ -197,14 +197,20 @@ impl TypedProgram {
         //   otherwise. Getting the 'expected type so far' in one pass this way gives us
         //   better results for later arguments once we've learned from prior ones, and
         //   solved params never materialize types with holes in them.
-        for (index, InferenceInputPair { arg: expr, param_type: gen_param, allow_mismatch }) in
-            inference_pairs.iter().enumerate()
-        {
-            debug!(
-                "[infer {infer_depth}] Inferring call argument {} / {}",
-                index + 1,
-                inference_pairs.len()
-            );
+        let pair_count = inference_pairs.len();
+        let mut retry_pairs: List<u32, MemTmp> = self.tmp.new_list(0);
+        let mut pair_cursor = 0;
+        while pair_cursor < pair_count + retry_pairs.len() {
+            let is_retry = pair_cursor >= pair_count;
+            let index = if is_retry {
+                retry_pairs.as_slice()[pair_cursor - pair_count] as usize
+            } else {
+                pair_cursor
+            };
+            pair_cursor += 1;
+            let InferenceInputPair { arg: expr, param_type: gen_param, allow_mismatch } =
+                &inference_pairs[index];
+            debug!("[infer {infer_depth}] Inferring call argument {} / {}", index + 1, pair_count);
 
             let expected_type_so_far = self.get_expected_type_so_far(*gen_param, frame_start);
             debug!(
@@ -255,9 +261,14 @@ impl TypedProgram {
                             // is genuinely mis-written. But a failure against a concrete
                             // expected type is still a real error right now
                             match self.ast.exprs.get(self.ast.exprs.skip_type_hint(*parsed_expr)) {
-                                ParsedExpr::Lambda(_) if !expected_is_concrete => continue,
-                                ParsedExpr::Variant(_) if !expected_is_concrete => {
-                                    deferred_variant_errors.push((e, *gen_param));
+                                ParsedExpr::Lambda(_) | ParsedExpr::Variant(_)
+                                    if !expected_is_concrete =>
+                                {
+                                    if is_retry {
+                                        deferred_errors.push((e, *gen_param));
+                                    } else {
+                                        retry_pairs.push_grow(&mut self.tmp, index as u32);
+                                    }
                                     continue;
                                 }
                                 _ => return Err(InferenceFailure::Error(e)),
@@ -344,7 +355,7 @@ impl TypedProgram {
             if let Some(mismatch) = first_mismatch {
                 return Err(mismatch);
             }
-            for (error, gen_param) in deferred_variant_errors {
+            for (error, gen_param) in deferred_errors {
                 let expected_type = self.get_expected_type_so_far(gen_param, frame_start);
                 if !self.is_type_free_of_holes(expected_type) {
                     return Err(InferenceFailure::Error(error));
@@ -641,6 +652,16 @@ impl TypedProgram {
                 allow_mismatch: false,
             });
         }
+        let args = self.tmp.getn(args_and_params.args);
+        let params = self.mem.getn(args_and_params.params);
+        for (arg, param) in args.iter().zip(params) {
+            let Some(MaybeTypedExpr::Typed(typed_arg)) = arg else { continue };
+            pairs.push(InferenceInputPair {
+                arg: TypeOrParsedExpr::Type(self.exprs.get_type(*typed_arg)),
+                param_type: param.type_id,
+                allow_mismatch: false,
+            });
+        }
         if let Some(expected) = expected_type {
             pairs.push(InferenceInputPair {
                 arg: TypeOrParsedExpr::Type(expected),
@@ -648,17 +669,10 @@ impl TypedProgram {
                 allow_mismatch: true,
             });
         }
-        let params = self.mem.getn(args_and_params.params);
-        for (arg, param) in self.tmp.getn(args_and_params.args).iter().zip(params) {
-            let arg = match arg {
-                Some(MaybeTypedExpr::Typed(expr)) => {
-                    TypeOrParsedExpr::Type(self.exprs.get_type(*expr))
-                }
-                Some(MaybeTypedExpr::Parsed(parsed_expr)) => TypeOrParsedExpr::Parsed(*parsed_expr),
-                None => continue,
-            };
+        for (arg, param) in args.iter().zip(params) {
+            let Some(MaybeTypedExpr::Parsed(parsed_arg)) = arg else { continue };
             pairs.push(InferenceInputPair {
-                arg,
+                arg: TypeOrParsedExpr::Parsed(*parsed_arg),
                 param_type: param.type_id,
                 allow_mismatch: false,
             });

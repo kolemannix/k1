@@ -76,8 +76,10 @@ fn(test) infers-type-args() {
   assert-equals(combine(:none, some(2)), :none)
   assert(test-compile(identity(:some 3)).!.starts-with("Could not infer sum type"))
   assert-equals(identity-result(fn x. :ok(x + 1)), :ok 2)
+  assert-equals(apply-first(fn x. x.len(), "abc"), 3)
 
   .{}
 }
 
 fn identity-result[r](f: some fn(int) -> result[r, string]): result[r, string] { f(1) }
+fn apply-first[t, u](f: some fn(t) -> u, x: t): u { f(x) }

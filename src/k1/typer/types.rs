@@ -2313,6 +2313,15 @@ impl TypedProgram {
         PhysicalType::named(st, self.named_scalars.add(origin))
     }
 
+    pub fn is_pt_sign_extended(&self, pt: PhysicalType) -> Option<bool> {
+        match (pt.as_scalar(), pt.named_scalar()) {
+            (Some(st), Some(id)) if st.is_abi_extended() => {
+                Some(self.expect_named_scalar_int_type(id).is_signed())
+            }
+            _ => None,
+        }
+    }
+
     pub fn expect_named_scalar_int_type(&self, id: NamedScalarId) -> IntegerType {
         match self.types.get(*self.named_scalars.get(id)) {
             Type::Sum(sum) => sum.tag_type,

@@ -7295,50 +7295,55 @@ impl TypedProgram {
                         fn_type_to.physical_params.len()
                     )
                 };
-                // Consider VARIANCE on params / ret type. functions CONSUME params, so
-                // contravariance, produce return types, so covariance
-
+                // Functions consume params (checked to -> from) and produce the return (checked from -> to)
+                let param_count = fn_type_from.physical_params.len() as usize;
                 let mut total = true;
-                for (param_from, param_to) in
-                    self.mem.getn_zip(fn_type_from.physical_params, fn_type_to.physical_params)
-                {
+                for index in 0..=param_count {
+                    let (pair_from, pair_to, what) = if index == param_count {
+                        (fn_type_from.return_type, fn_type_to.return_type, "return")
+                    } else {
+                        let param_from = self.mem.get_nth(fn_type_from.physical_params, index);
+                        let param_to = self.mem.get_nth(fn_type_to.physical_params, index);
+                        (param_to.type_id, param_from.type_id, "parameter")
+                    };
                     let c_varargs = self.builtin_types.c_varargs;
-                    if (Some(param_from.type_id) == c_varargs)
-                        != (Some(param_to.type_id) == c_varargs)
-                    {
+                    if (Some(pair_from) == c_varargs) != (Some(pair_to) == c_varargs) {
                         kbail!(
                             self,
                             span,
                             "incompatible parameter type for cast: only one is c-varargs"
                         )
                     }
-                    // depth is 0 since these values are essentially being directly abi-converted
-                    // consuming these values: to, from
-                    match self.check_interpret_cast(param_to.type_id, param_from.type_id, span, 0) {
-                        Ok(param_total) => total = total && param_total,
-                        Err(e) => kbail!(
+                    match self.check_interpret_cast(pair_from, pair_to, span, depth + 1) {
+                        Ok(pair_total) => total = total && pair_total,
+                        Err(e) => {
+                            kbail!(self, span, "incompatible {} type for cast: {}", what, e.message)
+                        }
+                    }
+                    // By-value ABI identity
+                    let is_passed_identically = pair_from == pair_to
+                        || match (
+                            self.get_physical_type(pair_from),
+                            self.get_physical_type(pair_to),
+                        ) {
+                            (PhysicalTypeResult::Yes(a), PhysicalTypeResult::Yes(b)) => {
+                                a.machine() == b.machine()
+                                    && self.is_pt_sign_extended(a) == self.is_pt_sign_extended(b)
+                            }
+                            _ => false,
+                        };
+                    if !is_passed_identically {
+                        kbail!(
                             self,
                             span,
-                            "incompatible parameter type for cast: {}",
-                            e.message
-                        ),
+                            "incompatible {} type for cast: {} and {} are passed differently",
+                            what,
+                            pair_from,
+                            pair_to
+                        )
                     }
                 }
-                // producing these values: from, to
-                match self.check_interpret_cast(
-                    fn_type_from.return_type,
-                    fn_type_to.return_type,
-                    span,
-                    0,
-                ) {
-                    Ok(ret_total) => total && ret_total,
-                    Err(e) => kbail!(
-                        self,
-                        span,
-                        "incompatible return types for function cast: {}",
-                        e.message
-                    ),
-                }
+                total
             }
             _ => kbail!(self, span, "cannot reinterpret from {} to {}", from_type, to_type),
         };

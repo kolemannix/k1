@@ -102,9 +102,8 @@ impl[t] source[t = t] for span-source[t] {
   fn pull(self: *span-source[t]): pull[t] {
     let remaining = self.items.len() - self.cursor
     if remaining == 0 { return :done }
-    let n = remaining.min(self.chunk-size)
-    self.part = self.items.slice(self.cursor, self.cursor + n)
-    self.cursor = self.cursor + n
+    self.part = self.items.slice(self.cursor, self.cursor + self.chunk-size)
+    self.cursor = self.cursor + self.part.len()
     :chunk span/wrap-single(self.part.&)
   }
 }

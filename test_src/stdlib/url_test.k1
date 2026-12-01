@@ -73,6 +73,9 @@ fn(test) normalize-case-ports-and-escapes() {
   assert-equals(p("HTTP://User@Ex%41mple.COM:80/a/./b/../%7e%2fc?q=%7a%zz\"é#f\"g").normalized().text,
     "http://User@example.com/a/~%2Fc?q=z%25zz%22%C3%A9#f%22g")
   assert-equals(p("https://h:443").normalized().text, "https://h/")
+  assert-equals(p("/..//h:x").normalized().text, "/.//h:x")
+  assert-equals(p("http://h/a").resolve(p("http:/..//]/")).text, "http:/.//]/")
+  assert-equals(p("y").resolve(p("./1:b")).text, "./1:b")
   assert-equals(p("https://h:8443/").normalized().text, "https://h:8443/")
   assert-equals(p("../a/./b").normalized().text, "../a/./b")
 }

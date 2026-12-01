@@ -2287,12 +2287,10 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             };
             ([range, None], [range_attribute, None])
         };
-        let native_abi_attribute = if !st.is_abi_extended() {
-            None
-        } else if self.k1.expect_named_scalar_int_type(id).is_signed() {
-            Some(self.make_enum_attribute("signext", 0))
-        } else {
-            Some(self.make_enum_attribute("zeroext", 0))
+        let native_abi_attribute = match self.k1.is_pt_sign_extended(PhysicalType::named(st, id)) {
+            None => None,
+            Some(true) => Some(self.make_enum_attribute("signext", 0)),
+            Some(false) => Some(self.make_enum_attribute("zeroext", 0)),
         };
         let di_type = if self.debug.line_tables_only {
             None

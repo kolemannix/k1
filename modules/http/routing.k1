@@ -264,7 +264,7 @@ fn emit-leaf-body(context cb: *code-builder)(en: entry, d: size) {
     srcs.push(if c.at is {
       :seg i -> "sd$i",
       :rest -> {
-        cb.line(`let rest = std/url/percent/decode(if segs.len() == $d "" else http/routing/tail-from(path, segs.[$d]))`)
+        cb.line(`let rest = std/url/percent/decode(http/routing/tail-from(path, $d))`)
         "rest"
       },
     })
@@ -447,8 +447,10 @@ fn split-path(path: string): fixlist[string, 17] {
   out
 }
 
-fn tail-from(path: string, seg: string): string {
-  path.drop(seg.data-ptr().diff(path.data-ptr()))
+fn tail-from(path: string, depth: size): string {
+  let tail = path.drop(1)
+  for 0.until(depth) { tail = tail.split-once("/").after ? "" }
+  tail
 }
 
 }

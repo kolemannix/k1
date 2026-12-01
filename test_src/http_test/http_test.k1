@@ -47,6 +47,8 @@ fn(test) test-routing() {
   assert(route-from(:GET, "/game/42/zzz") is :err :not-found)
   assert(route-from(:POST, "/game/%zz/poke") is :err :bad-param _)
   assert(route-from(:OPTIONS, "*") is :err :not-found)
+  assert(route-from(:GET, "/files//a") is :ok :files f2 and f2.path == "/a")
+  assert(route-from(:GET, "/files/") is :ok :files f3 and f3.path == "")
 
   let g = route:grade-rate .{ who = "a b", plan-id = -3, item-id = 9, note = :some "x&y=1+z" }
   assert-equals(g.to-string(), "/cmd/grade-rate/a%20b?plan-id=-3&item-id=9&note=x%26y%3D1%2Bz")
@@ -406,7 +408,7 @@ fn(test) test-sse-decoder() {
 
 fn(test-runtime) test-server() {
   let config = server/config/default() | .{
-    max-connections = 4, max-body-size = 1024, max-url-size = 32, max-header-size = 64, header-timeout-ms = 200, idle-timeout-ms = 300, drain-timeout-ms = 500,
+    max-connections = 4, max-body-size = 1024, max-url-size = 32, max-header-size = 90, header-timeout-ms = 200, idle-timeout-ms = 300, drain-timeout-ms = 500,
     handle-signals = false,
   }
   startup-state = "startup-lifetime".cloned()
