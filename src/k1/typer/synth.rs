@@ -202,7 +202,8 @@ impl TypedProgram {
                 list_lit_ctx,
                 false,
             )?,
-            ContainerKind::Array(array_type_id) => {
+            ContainerKind::Array => {
+                let array_type_id = ctx.expected_type_id.unwrap();
                 let value_id = self.static_values.add(StaticValue::Zero(array_type_id));
                 self.exprs.add_static(value_id, array_type_id, false, span)
             }
@@ -254,7 +255,7 @@ impl TypedProgram {
                         span,
                     )
                 }
-                ContainerKind::Array(_) => self.exprs.add(
+                ContainerKind::Array => self.exprs.add(
                     TypedExpr::ArrayGetElement(ArrayGetElement {
                         base_array: dest_coll_expr,
                         index: index_expr,
@@ -269,9 +270,7 @@ impl TypedProgram {
         }
         let dest_coll_final = self.synth_variable_ref(dest_coll_variable.variable_id);
         let final_expr = match list_kind {
-            ContainerKind::List | ContainerKind::Buffer | ContainerKind::Array(_) => {
-                dest_coll_final
-            }
+            ContainerKind::List | ContainerKind::Buffer | ContainerKind::Array => dest_coll_final,
             ContainerKind::Span => self.synth_typed_call_typed_args(
                 self.ast.idents.f.span_wrapBuffer.with_span(span),
                 &[element_type],
@@ -775,12 +774,7 @@ impl TypedProgram {
         let span_value = self.static_values.add_int(TypedIntValue::U64(span.encoded_k1_u64()));
         let function_name = match function_id {
             None => String::new(),
-            Some(function_id) => self.make_qualified_name(
-                self.get_function_namespace(function_id),
-                self.get_function(function_id).name,
-                "/",
-                true,
-            ),
+            Some(function_id) => self.make_function_qualified_name(function_id),
         };
         let function_value = self.static_values.add_string(self.ast.idents.intern(function_name));
         let source_location_type_id = self.builtin_types.source_location.unwrap();
@@ -810,6 +804,10 @@ impl TypedProgram {
     }
 
     pub(super) fn synth_discard(&mut self, value: TypedExprId) -> TypedExprId {
+        let value_type = self.exprs.get_type(value);
+        if value_type == self.builtin_types.empty || value_type == NEVER_TYPE_ID {
+            return value;
+        }
         self.synth_cast(value, self.builtin_types.empty, CastType::Discard, None)
     }
 

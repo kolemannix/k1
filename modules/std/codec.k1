@@ -74,10 +74,11 @@ type error-kind = either {
   wrong-type(string),
   unknown-variant(string),
 }
-type error-info = { kind: error-kind, location: ?{ pos: size, input: string } }
+type location = { pos: size, input: string }
+type error-info = { kind: error-kind, location: ?location }
 type(alias) error = *error-info
 
-fn new-error(kind: error-kind, location: ?{ pos: size, input: string }): error { mem/new[error-info](.{ kind, location }) }
+fn new-error(kind: error-kind, location: ?location): error { mem/new[error-info](.{ kind, location }) }
 
 impl print for error {
   fn print-to[w: writer](self, w) {
@@ -161,7 +162,8 @@ ability decoder {
     :ok(.{})
   }
   fn skip-value(self): result[empty, error] { self.error(:wrong-type "value") }
-  fn error[t](self, kind: error-kind): result[t, error]
+  fn location(self): ?location { :none }
+  fn(inline) error[t](self, kind: error-kind): result[t, error] { :err new-error(kind, self.location()) }
 }
 
 ability decode {
@@ -182,7 +184,7 @@ type shape = either {
   seq({ elem: types/type-id, kind: either { list, span, array(int) } }),
   reference(types/type-id),
   struct(span[{ name: string, type-id: types/type-id, offset: size }]),
-  either(span[{ name: string, payload: ?types/type-id }]),
+  either(span[{ name: string, tag: types/int-value, payload: ?types/type-id }]),
 }
 
 fn get-shape(id: types/type-id): shape {
@@ -199,15 +201,11 @@ fn get-shape(id: types/type-id): shape {
     :reference .{ inner-type-id } -> :reference inner-type-id,
     :struct .{ fields } -> :struct fields,
     :enum .{ values, partial = false } -> {
-      let variants: list[{ name: string, payload: ?types/type-id }] = list/with-capacity(values.len())
-      for values { variants.push(.{ name = it.name, payload = :none }) }
+      let variants: list[shape:either.t] = list/with-capacity(values.len())
+      for values { variants.push(.{ name = it.name, tag = it.value, payload = :none }) }
       :either variants.as-span()
     },
-    :either .{ variants } -> {
-      let out: list[{ name: string, payload: ?types/type-id }] = list/with-capacity(variants.len())
-      for variants { out.push(.{ name = it.name, payload = if it.payload is :some p :some p.type-id else :none }) }
-      :either out.as-span()
-    },
+    :either .{ variants } -> :either variants,
     _ -> crash("codec: ${id.name()} has no data shape")
   }
 }

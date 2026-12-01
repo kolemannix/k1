@@ -19,8 +19,8 @@ fn(test) sh-merges-stdout-and-stderr-in-order() {
 fn(test) nonzero-exit-is-err-with-status() {
   if process/sh("exit 3") is {
     :err :failed f -> {
-      assert-equals(f.status.exit-code, 3)
-      assert-equals(f.status.signal, 0)
+      assert-equals(f.run.status.exit-code, 3)
+      assert-equals(f.run.status.signal, 0)
     },
     _ -> crash("expected :err :failed")
   }
@@ -28,16 +28,16 @@ fn(test) nonzero-exit-is-err-with-status() {
 
 fn(test) run-status-returns-exit-code() {
   let failed = process/run-status("/bin/sh", ["-c", "exit 3"], :capture).!
-  assert-equals(failed.exit-code, 3)
-  assert-equals(failed.signal, 0)
+  assert-equals(failed.status.exit-code, 3)
+  assert-equals(failed.status.signal, 0)
 }
 
 fn(test) run-status-reports-death-by-signal() {
   let signaled = process/run-status("/bin/sh", ["-c", "kill -9 $$"], :capture).!
-  assert-equals(signaled.exit-code, -1)
-  assert-equals(signaled.signal, posix/SIGKILL)
+  assert-equals(signaled.status.exit-code, -1)
+  assert-equals(signaled.status.signal, posix/SIGKILL)
   let usr1 = process/run-status("/bin/sh", ["-c", "kill -USR1 $$"], :capture).!
-  assert-equals(usr1.signal, posix/SIGUSR1())
+  assert-equals(usr1.status.signal, posix/SIGUSR1())
 }
 
 fn(test) spawn-failure-is-err() {
@@ -60,19 +60,19 @@ fn(test) output-larger-than-pipe-buffer() {
 fn(test) interactive-child-echoes-lines() {
   let cat = process/spawn("cat", []).!
   write-line(cat.&, "first")
-  assert-equals(cat.stdout.read-line().!, "first")
+  assert-equals(cat.stdout.read-line().!.!, "first")
   write-line(cat.&, "second")
   write-line(cat.&, "third")
-  assert-equals(cat.stdout.read-line().!, "second")
-  assert-equals(cat.stdout.read-line().!, "third")
+  assert-equals(cat.stdout.read-line().!.!, "second")
+  assert-equals(cat.stdout.read-line().!.!, "third")
   let cat-status = cat.wait().!
   assert-equals(cat-status.exit-code, 0)
 }
 
-fn(test) read-line-yields-unterminated-last-line-then-none(): result[process/run-output, process/run-error] {
+fn(test) read-line-yields-unterminated-last-line-then-none(): result[process/wait-status, process/run-error] {
   let printer = process/spawn("/bin/sh", ["-c", "printf 'no-newline'"]).!
-  assert-equals(printer.stdout.read-line().!, "no-newline")
-  assert(printer.stdout.read-line() is :none)
+  assert-equals(printer.stdout.read-line().!.!, "no-newline")
+  assert(printer.stdout.read-line() is :ok :none)
   printer.wait()
 }
 

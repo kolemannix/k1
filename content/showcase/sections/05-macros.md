@@ -673,18 +673,18 @@ ns for particles {
 
 `define-soa` wants its struct as a type argument. A macro can take the fields
 as bare tokens and still reflect on a checked type: it re-spells the tokens as
-a type literal and hands them to `meta/eval`, which evaluates code at
+a type literal and hands them to `types/id-from-code`, which evaluates it at
 the call site while the macro runs, so `id` is the type the compiler built from
 those tokens. The macro names it, bakes a `describe` string from its schema,
 and writes a `write-row` that prints a missing optional as `-`:
 
 ```k1
   macro define-record(name: code, field-tokens: span[code-token]) {
-    let id = meta/eval[types/type-id]("types/id[{ $field-tokens }]")
+    let id = types/id-from-code("{ $field-tokens }")
     let fields = id.schema().as-struct().!.fields
     let cb-storage = code-builder/new()
     let cb = cb-storage.&
-    cb.line("type $name = #type types/type-id/make(${id.inner})")
+    cb.line("type $name = ${id.spell()}")
     cb.block("ns for $name", fn[cb, fields, name]. {
       let parts = list/empty[string]()
       for f in fields { parts.push("${f.name}: ${f.type-id.name()}") }

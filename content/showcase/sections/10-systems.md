@@ -34,8 +34,10 @@ block of k1 source:
 
 ```k1 path=modules/std/simd.k1
 macro first-of(name: code, needles: span[char]) {
-  first-of-impl(name, needles)
-}
+  if needles.len() == 0 crash("first-of needs at least one needle")
+  if needles.len() > 8 crash("first-of supports at most 8 needles; got ${needles.len()}")
+  let lanes = natural-bytes
+  let last = needles.len() - 1
 ```
 
 The heart of the generator: load a vector, compare against one splatted
@@ -724,7 +726,7 @@ fn(export) k1_add(a: i64, b: i64): i64 { a + b }
 fn(export) k1_sum(data: ptr, count: size): i64 {
   let sum: i64 = 0
   for i in 0.until(count) {
-    sum = sum + data.add-bytes(i * 8).ref[i64].*
+    sum = sum + data.ref-at[i64](i).*
   }
   sum
 }

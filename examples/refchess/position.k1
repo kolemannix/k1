@@ -301,7 +301,7 @@ fn kind-of-char(c: char): ?kind {
 
 fn words(s: string): list[string] {
   let out: list[string] = list/empty()
-  for part in s.split-by-char-iter(' ') {
+  for part in s.split(" ") {
     let w = if part.ends-with("\r") part.slice(0, part.len() - 1) else part
     if w.non-empty() out.push(w)
   }

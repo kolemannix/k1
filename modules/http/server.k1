@@ -112,7 +112,7 @@ fn start(
   let addr: libuv/sockaddr_in = uninit
   uv/check(libuv/ip4_addr(config.host.to-c().as(), config.port.as[i32], addr.&.as())).try
   uv/check(libuv/tcp_bind(s.listener.&.as(), addr.&.as[ptr].narrow(), 0)).try
-  uv/check(libuv/listen(s.listener.&.as-stream().as(), config.accept-queue-len, on-new-connection.&)).try
+  uv/check(libuv/listen(s.listener.&.as-stream(), config.accept-queue-len, on-new-connection.&)).try
 
   let bound: libuv/sockaddr_in = uninit
   let bound-len: i32 = types/size[libuv/sockaddr_in].low[i32]
@@ -122,7 +122,7 @@ fn start(
 
   uv/check(libuv/async_init(l, s.on-loop-event.&.as(), run-loop-events.&)).!
   s.on-loop-event.set-data(s)
-  libuv/unref(s.on-loop-event.&.as-handle().as())
+  libuv/unref(s.on-loop-event.&.as-handle())
   let on-send = uv/async-waker(s.on-loop-event.&)
   s.handled = mpsc/new(on-send)
   s.woken = mpsc/new(on-send)
@@ -130,7 +130,7 @@ fn start(
   uv/check(libuv/prepare_init(l, s.scratch-prepare.&.as())).!
   s.scratch-prepare.set-data(s)
   uv/check(libuv/prepare_start(s.scratch-prepare.&.as(), fn p. p.get().get-data[server].scratch.reset())).!
-  libuv/unref(s.scratch-prepare.&.as-handle().as())
+  libuv/unref(s.scratch-prepare.&.as-handle())
 
   posix/signal(posix/SIGPIPE, fn(_signum: i32) .{})
   if config.handle-signals {
@@ -159,11 +159,11 @@ fn stop(*self) {
   self.draining = true
   tprintln("server stopping; draining ${self.connections.len()} connections")
   self.worker-pool.close()
-  libuv/close(self.listener.&.as-handle().as(), fn _h. .{})
-  libuv/close(self.scratch-prepare.&.as-handle().as(), fn _h. .{})
+  libuv/close(self.listener.&.as-handle(), fn _h. .{})
+  libuv/close(self.scratch-prepare.&.as-handle(), fn _h. .{})
   if self.config.handle-signals {
-    libuv/close(self.sigint.&.as-handle().as(), fn _h. .{})
-    libuv/close(self.sigterm.&.as-handle().as(), fn _h. .{})
+    libuv/close(self.sigint.&.as-handle(), fn _h. .{})
+    libuv/close(self.sigterm.&.as-handle(), fn _h. .{})
   }
   if self.connections.is-empty() return
 
@@ -181,7 +181,7 @@ fn stop(*self) {
     let s = t.get-data[server]
     tprintln("drain deadline passed; closing ${s.connections.len()} connections")
     for s.connections { s.connections.get(it).close() }
-    libuv/close(t.as-handle().as(), fn _h. .{})
+    libuv/close(t.as-handle(), fn _h. .{})
   }, self.config.drain-timeout-ms, 0)
 }
 
@@ -268,9 +268,9 @@ ns for connection {
     self.request-arena.release()
     s.connections.release(self.slot)
     tprintln("conn${self.serial-no} released; active connections: ${s.connections.len()}")
-    if s.draining and s.connections.is-empty() and libuv/is_active(s.drain-timer.&.as-handle().as()).as-bool() {
+    if s.draining and s.connections.is-empty() and libuv/is_active(s.drain-timer.&.as-handle()).as-bool() {
       s.drain-timer.stop()
-      libuv/close(s.drain-timer.&.as-handle().as(), fn _h. .{})
+      libuv/close(s.drain-timer.&.as-handle(), fn _h. .{})
     }
   }
 
@@ -320,8 +320,8 @@ ns for connection {
 
   fn close-handles(*self) {
     self.pending-closes = 2
-    libuv/close(self.client().as-handle().as(), on-handle-closed.&)
-    libuv/close(self.timer().as-handle().as(), on-handle-closed.&)
+    libuv/close(self.client().as-handle(), on-handle-closed.&)
+    libuv/close(self.timer().as-handle(), on-handle-closed.&)
   }
 
   fn stop-stream(*self) {
@@ -341,8 +341,8 @@ ns for connection {
       else tprintln("conn${self.serial-no} dropped a content type holding a control character")
     }
     for h in resp.other-headers {
-      if not http/header-field/has-control-char(h) out.write("$h\r\n")
-      else tprintln("conn${self.serial-no} dropped a response header holding a control character")
+      if http/header-field/is-valid-name(h.name) and not http/header-field/has-control-char(h.value) out.write("${h.name}: ${h.value}\r\n")
+      else tprintln("conn${self.serial-no} dropped an invalid response header")
     }
     if resp.close or self.server.draining or not (self.parsed-head is :some h and h.keep-alive) { self.closes-after-response = true }
     if self.closes-after-response out.write("Connection: close\r\n")
@@ -484,7 +484,7 @@ fn run-loop-events(handle: optref[libuv/async]) {
     atomic/xchg(connection.wake-queued.&, false, :acq-rel)
     if connection.phase is {
       :parked -> connection.pump(),
-      :closing -> if connection.pending-closes == 0 and libuv/is_closing(connection.client().as-handle().as()) != 0 {
+      :closing -> if connection.pending-closes == 0 and libuv/is_closing(connection.client().as-handle()) != 0 {
         s.end-await()
         connection.release()
       },
@@ -495,12 +495,12 @@ fn run-loop-events(handle: optref[libuv/async]) {
 
 fn await-event(*self) {
   self.awaited-events = self.awaited-events + 1
-  if self.awaited-events == 1 { libuv/ref(self.on-loop-event.&.as-handle().as()) }
+  if self.awaited-events == 1 { libuv/ref(self.on-loop-event.&.as-handle()) }
 }
 
 fn end-await(*self) {
   self.awaited-events = self.awaited-events - 1
-  if self.awaited-events == 0 { libuv/unref(self.on-loop-event.&.as-handle().as()) }
+  if self.awaited-events == 0 { libuv/unref(self.on-loop-event.&.as-handle()) }
 }
 
 fn get-request-read-buffer(handle: optref[libuv/handle], _suggested-size: size, buf: optref[libuv/buf]) {
@@ -567,26 +567,26 @@ fn on-new-connection(listener: optref[libuv/stream], status: i32) {
     tprintln("new connection error: ${libuv/errno/from-i32(status)}")
     return
   }
-  let s = listener.get().as-handle().get-data[server]
+  let s = listener.get().get-data[server]
   if s.connections.is-full() {
     let client: *libuv/tcp = heap.alloc-t()
     uv/check(libuv/tcp_init(s.uv-loop.as(), client.as())).!
-    if uv/check(libuv/accept(listener, client.as-stream().as())) is :err e {
+    if uv/check(libuv/accept(listener, client.as-stream())) is :err e {
       tprintln("accept error while rejecting: $e")
     } else {
       tprintln("at ${s.connections.cap()} connections; rejecting")
       let response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
       let buf = libuv/buf/wrap-span(response.span-bytes())
-      let written = libuv/try_write(client.as-stream().as(), buf.&.as(), 1)
+      let written = libuv/try_write(client.as-stream(), buf.&.as(), 1)
       if written < 0 { tprintln("503 write failed: ${libuv/errno/from-i32(written)}") }
     }
-    libuv/close(client.as-handle().as(), fn closed. heap.free-t(closed.as[ptr].ref[libuv/tcp]))
+    libuv/close(client.as-handle(), fn closed. heap.free-t(closed.as[ptr].ref[libuv/tcp]))
     return
   }
   let connection = connection/new(s)
   let client = connection.client()
 
-  if uv/check(libuv/accept(listener, client.as-stream().as())) is :err e {
+  if uv/check(libuv/accept(listener, client.as-stream())) is :err e {
     tprintln("accept error: $e")
     connection.close()
     return

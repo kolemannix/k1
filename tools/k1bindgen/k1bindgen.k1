@@ -20,9 +20,9 @@ fn main(argc: u32, argv: ptr): i32 {
 
 // "clang version 21.1.7 (...)" -> "21"
 fn clang-major-version(version-string: string): ?string {
-  for tok in version-string.split-by-char-iter(' ') {
+  for tok in version-string.split(" ") {
     if tok.non-empty() and tok.[0].is-ascii-digit() {
-      return :some tok.split-by-char('.').[0]
+      return :some tok.split-once(".").before
     }
   }
   :none

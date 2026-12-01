@@ -95,7 +95,8 @@ ns pre { macro make-point(name: code) { "type $name = { x: i32, y: i32 }" } }
   `meta/try-eval[t](expr: code): result[t, string]` is the same, with any failure as
   `:err`: fold what's known, emit a runtime call otherwise. `meta/type-of(expr: code)`
   is `meta/eval("type-of($expr)")`, a `types/type-id`, and `expr` may name a runtime
-  local since the operand never runs: ask with these, answer with emission. Other
+  local since the operand never runs; `types/id-from-code(type-expr: code)` does the
+  same for a spelled type: ask with these, answer with emission. Other
   compile-time code gets an error. They have no runtime form: a call in runtime code
   is a compile error. An argument that is a type takes a type param, `macro m[t]()`
   with `types/id[t]`, and no eval; tokens that only form a type inside the macro:
@@ -293,7 +294,8 @@ state pointer means a dyn can't cross `#static` into a runtime constant.
   Unimplemented backend methods default to failing (encoder methods crash, decoder
   methods return `:wrong-type`) unless they derive from another: `read-int`/`read-uint`/
   `read-float` narrow `read-number`, `write-field-name` is `write-key`, `write-unit-variant`
-  is `write-string`, and a variant is a name string or a one-entry map on both sides.
+  is `write-string`, `error` builds from `location()` (default `:none`), and a variant is a name
+  string or a one-entry map on both sides.
   `begin-seq` returns a capacity hint, which the blanket decode preallocates: the element
   count when the format has it, else 0. A backend reading untrusted counts caps all hints
   of one decode by the input's byte count (msgpack's `capacity-budget`).

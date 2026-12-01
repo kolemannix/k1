@@ -100,13 +100,12 @@ pub fn plan_in_host(
         .load_plan_modules(sources, snapshot_count)
         .and_then(|()| h.plan_build(BuildPlan::new(strings, request.default), request));
     match result {
-        Ok(plan) if h.error_count() == 0 => Ok((plan, Box::new(h))),
-        Ok(_) => Err(CompileProgramError::TyperFailure(Box::new(h))),
-        Err(e) => {
-            h.report(e);
-            Err(CompileProgramError::TyperFailure(Box::new(h)))
-        }
+        Ok(plan) if h.error_count() == 0 => return Ok((plan, Box::new(h))),
+        Ok(_) => {}
+        Err(e) => h.report(e),
     }
+    h.write_emitted_sources(false);
+    Err(CompileProgramError::TyperFailure(Box::new(h)))
 }
 
 impl TypedProgram {
@@ -984,18 +983,8 @@ impl TypedProgram {
         }
         let source_file_id = self.add_emitted_source(&expr, &emitted_chunks, call_span);
         let parsed = self.with_parser(host, source_file_id, |p| p.expect_expression())?;
-        let ctx = EvalExprContext::make(host_scope_id).with_expected_type(Some(schema_type));
-        let value_id = self.execute_static_expr(parsed, ctx)?;
-        let value_type = self.get_static_value_type(value_id);
-        if let Err(msg) = self.check_types(schema_type, value_type, host_scope_id) {
-            kbail!(
-                self,
-                call_span,
-                "Type mismatch in params for module '{}': {}",
-                module_name,
-                msg
-            );
-        }
+        let value_id =
+            self.execute_static_arg(parsed, schema_type, EvalExprContext::make(host_scope_id))?;
         self.globals.get_mut(global_id).initial_value = GlobalInitialValue::Value(value_id);
         let value_hash =
             crate::compiler::content_hash64(self.static_value_to_string(value_id).as_bytes());

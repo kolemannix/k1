@@ -47,6 +47,15 @@ macro string-enum(type-name: span[code-token], members: span[code-token]) {
         if $name/from-value(s) is :some v :ok v else :err $not-a-member
       }
     }
+    impl std/codec/encode for $name {
+      fn encode[e: std/codec/encoder, o: static std/codec/opts](self, e) { e.write-string(self.to-value()) }
+    }
+    impl std/codec/decode for $name {
+      fn decode[d: std/codec/decoder, o: static std/codec/opts](d): result[$name, std/codec/error] {
+        let s = d.read-string().try
+        if $name/from-value(s) is :some v :ok v else d.error(:unknown-variant s)
+      }
+    }
   `
 }
 
@@ -325,13 +334,11 @@ ns internal {
 
   type member-tokens = { name: code-token, value: ?span[code-token] }
 
-  fn parse-declared-type(tokens: span[code-token]): { name: code-token, backing: ?code-token } {
+  fn parse-declared-type(tokens: span[code-token]): { name: code-token, backing: ?span[code-token] } {
     let cursor = token-cursor/new(tokens)
     let name = cursor.expect-ident()
-    let backing: ?code-token = if cursor.eat-if-text-eq("(") {
-      let uint = cursor.expect-ident()
-      cursor.expect(")")
-      :some uint
+    let backing: ?span[code-token] = if cursor.peek-text-eq("(") {
+      :some cursor.eat-until-close(cursor.eat(), ")")
     } else :none
     if not cursor.is-at-end() cursor.peek().fail("Expected `name` or `name(uint-type)`, got `${cursor.peek().text}` after it")
     .{ name, backing }
@@ -355,12 +362,17 @@ ns internal {
     if bits <= 8 "u8" else if bits <= 16 "u16" else if bits <= 32 "u32" else "u64"
   }
 
-  fn spell-backing-uint(declared: ?code-token, needed-bits: size): string {
+  fn spell-backing-uint(declared: ?span[code-token], needed-bits: size): string {
     require declared is :some uint else return spell-smallest-uint(needed-bits)
-    let width: size = if uint.text == "u8" 8 else if uint.text == "u16" 16 else if uint.text == "u32" 32 else if uint.text == "u64" 64 else {
-      uint.fail("Expected an unsigned int type, got `${uint.text}`")
+    let id = types/id-from-code("$uint")
+    let width: size = if id.schema() is {
+      :int :u8 -> 8,
+      :int :u16 -> 16,
+      :int :u32 -> 32,
+      :int :u64 -> 64,
+      _ -> uint.[0].fail("Expected an unsigned int type, got `$uint`"),
     }
-    if width < needed-bits uint.fail("`${uint.text}` cannot hold $needed-bits bits")
-    uint.text
+    if width < needed-bits uint.[0].fail("`$uint` cannot hold $needed-bits bits")
+    spell-smallest-uint(width)
   }
 }

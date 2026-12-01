@@ -86,11 +86,7 @@ ns fd {
 
   fn pipe(): ?pipe-ends {
     let fds =
-      if k1/is-static posix/port/pipe()
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/pipe(),
-        :wasi or :bare -> crash("pipes are not supported on this platform")
-      }
+      k1/only-posix("pipes are not supported on this platform", fn. posix/port/pipe())
     if fds.read < 0 :none
     else :some(.{ read = .{ raw = fds.read }, write = .{ raw = fds.write } })
   }
@@ -121,7 +117,7 @@ ns fd {
 
     // Blocking; :none only at EOF with nothing buffered. The last line before
     // EOF may arrive without its newline.
-    fn read-line(self: *reader): ?string {
+    fn read-line(self: *reader): result[?string, i32] {
       loop {
         let i = self.consumed
         while i < self.pending.len() {
@@ -132,15 +128,12 @@ ns fd {
               self.pending.clear()
               self.consumed = 0
             }
-            return :some(line)
+            return :ok(:some(line))
           }
           i = i + 1
         }
         let chunk = buffer/allocate-in[t = u8](mem/tmp(), 4096)
-        let n = if read(self.file, chunk.data, chunk.len).result() is {
-          :ok(n) -> n,
-          :err(_) -> return :none
-        }
+        let n = read(self.file, chunk.data, chunk.len).result().try
         if n > 0 {
           self.pending.append-span(span/wrap-buffer(chunk.slice(0, n)))
         } else {
@@ -148,9 +141,9 @@ ns fd {
             let line = self.take-line(self.pending.len())
             self.pending.clear()
             self.consumed = 0
-            return :some(line)
+            return :ok(:some(line))
           }
-          return :none
+          return :ok(:none)
         }
       }
     }

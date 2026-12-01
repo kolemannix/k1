@@ -51,7 +51,7 @@ ns for peer {
 }
 
 fn find-content-length(head-text: string): size {
-  for line in head-text.split-by-char-iter('\n') {
+  for line in head-text.split("\n") {
     let trimmed = line.trim-ascii-space()
     if trimmed.starts-with("Content-Length: ") return u64/from-string(trimmed.drop(16)).!.i()
   }

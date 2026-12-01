@@ -49,8 +49,6 @@ ns vector {
   // The bitwise or of every lane; integer elements only
   fn(builtin) reduce-or[t, n: static size](v: vector[t, n]): t
 
-  fn(inline) load-word(ptr): u64 { load-unchecked[u8, 8](ptr).to-u64() }
-
   fn zeroed[t, n: static size](): vector[t, n] {
     .0
   }

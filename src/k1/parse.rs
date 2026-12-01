@@ -1201,7 +1201,7 @@ pub struct ParsedFunction {
     pub compile_condition: Option<ParsedExprId>,
     pub id: ParsedFunctionId,
 
-    pub typer_state: typer::ParsedFunctionDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::FunctionId>,
 }
 
 #[derive(Clone, Copy)]
@@ -1215,7 +1215,7 @@ pub struct ParsedMacro {
     pub name_span: Span,
     pub compile_condition: Option<ParsedExprId>,
     pub id: ParsedMacroId,
-    pub typer_state: typer::ParsedMacroDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::FunctionId>,
 }
 
 #[derive(Clone, Copy)]
@@ -1261,7 +1261,7 @@ pub struct ParsedGlobal {
     pub is_mutable: bool,
     pub compile_condition: Option<ParsedExprId>,
 
-    pub typer_state: typer::ParsedGlobalDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::TypedGlobalId>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1295,7 +1295,7 @@ pub struct ParsedTypeDefn {
     pub flags: ParsedTypeDefnFlags,
     pub compile_condition: Option<ParsedExprId>,
 
-    pub typer_state: typer::ParsedTypeDefnDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::types::TypeId>,
 }
 
 #[derive(Clone, Copy)]
@@ -1315,7 +1315,7 @@ pub struct ParsedAbility {
     pub params: AstSlice<ParsedAbilityParameter>,
     pub id: ParsedAbilityId,
     pub compile_condition: Option<ParsedExprId>,
-    pub typer_state: typer::ParsedAbilityDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::AbilityId>,
 }
 
 #[derive(Clone, Copy)]
@@ -1327,7 +1327,7 @@ pub struct ParsedAbilityImplementation {
     pub id: ParsedAbilityImplId,
     pub span: Span,
     pub compile_condition: Option<ParsedExprId>,
-    pub typer_state: typer::ParsedAbilityImplDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::AbilityImplId>,
 }
 
 #[derive(Clone, Copy)]
@@ -1342,7 +1342,7 @@ pub struct ParsedNamespace {
     pub lib_name: Option<StringId>,
     pub reload: bool,
     pub compile_condition: Option<ParsedExprId>,
-    pub typer_state: typer::ParsedNamespaceDeclareOutcome,
+    pub typer_state: typer::DeclareOutcome<typer::NamespaceId>,
 }
 
 impl ParsedNamespace {
@@ -1357,7 +1357,7 @@ impl ParsedNamespace {
             lib_name: None,
             reload: false,
             compile_condition: None,
-            typer_state: typer::ParsedNamespaceDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         }
     }
 }
@@ -4493,7 +4493,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             is_mutable,
             compile_condition,
 
-            typer_state: typer::ParsedGlobalDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(global_id)
     }
@@ -5152,7 +5152,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             compile_condition: condition,
             id: ParsedFunctionId::PENDING,
 
-            typer_state: typer::ParsedFunctionDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(function_id)
     }
@@ -5212,7 +5212,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             name_span,
             compile_condition: condition,
             id: ParsedMacroId::PENDING,
-            typer_state: typer::ParsedMacroDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(macro_id)
     }
@@ -5342,7 +5342,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             span,
             id: ParsedAbilityId::PENDING,
             compile_condition,
-            typer_state: typer::ParsedAbilityDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(ability_id)
     }
@@ -5386,7 +5386,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             id: ParsedAbilityImplId::PENDING,
             span,
             compile_condition,
-            typer_state: typer::ParsedAbilityImplDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(ability_impl_id)
     }
@@ -5448,7 +5448,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             id: ParsedTypeDefnId::PENDING, // The id is set by add_typedefn
             flags,
             compile_condition: condition,
-            typer_state: typer::ParsedTypeDefnDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(type_defn_id)
     }
@@ -5537,7 +5537,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             lib_name,
             reload,
             compile_condition: if enclosing.is_empty() { condition } else { None },
-            typer_state: typer::ParsedNamespaceDeclareOutcome::Parsed,
+            typer_state: typer::DeclareOutcome::Parsed,
         });
         for (index, (token, name)) in enclosing.iter().enumerate().rev() {
             let mut definitions = self.ast.mem.new_list(1);
@@ -5552,7 +5552,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 lib_name: None,
                 reload: false,
                 compile_condition: if index == 0 { condition } else { None },
-                typer_state: typer::ParsedNamespaceDeclareOutcome::Parsed,
+                typer_state: typer::DeclareOutcome::Parsed,
             });
         }
         Ok(namespace_id)

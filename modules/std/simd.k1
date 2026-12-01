@@ -113,7 +113,7 @@ macro reduce[t](name: code, acc-binding: code, item-binding: code, body: code, i
   reduce-impl(name, types/name[t], types/size[t], acc-binding, item-binding, body, identity)
 }
 
-fn first-of-impl(name: code, needles: span[char]): code {
+macro first-of(name: code, needles: span[char]) {
   if needles.len() == 0 crash("first-of needs at least one needle")
   if needles.len() > 8 crash("first-of supports at most 8 needles; got ${needles.len()}")
   let lanes = natural-bytes
@@ -180,8 +180,4 @@ fn first-of-impl(name: code, needles: span[char]): code {
       }
     }
   `
-}
-
-macro first-of(name: code, needles: span[char]) {
-  first-of-impl(name, needles)
 }

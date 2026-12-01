@@ -68,7 +68,7 @@ fn load-linux-roots(roots: *mbedtls/x509_crt): result[empty, error] {
   let paths: span[string] = if sys/env("SSL_CERT_FILE") is :some(path) [path] else CA-BUNDLE-PATHS
   let is-loaded = paths.exists(fn[roots] path. parse-certificates(roots, path) is :ok)
   if sys/env("SSL_CERT_DIR") is :some(directories) {
-    for directory in directories.split-by-char-iter(':') {
+    for directory in directories.split(":") {
       if files/list-dir(directory) is :ok(names) {
         for name in names {
           if parse-certificates(roots, "$directory/$name") is :ok { is-loaded = true }
@@ -155,7 +155,7 @@ fn receive-from-stream(user-data: ptr, data: optref[u8], len: size): i32 {
 }
 
 fn connect(config: *config, stream: net/tcp-stream, hostname: string): result[*client, error] {
-  if hostname.is-empty() or hostname.index-of('\0').is-some() return :err(:invalid-hostname)
+  if hostname.is-empty() or hostname.contains('\0') return :err(:invalid-hostname)
   let self = heap.alloc-t[client]
   self.config = config
   self.stream = stream

@@ -578,20 +578,17 @@ impl TypedProgram {
         match sink {
             LiveProgressSink::Fn(f) => f(&line, percent),
             LiveProgressSink::Stderr => {
-                let columns = terminal_columns();
-                if let Some(percent) = percent {
-                    line.insert_str(0, &format!("{percent:>3}% "));
-                }
-                if line.chars().count() >= columns {
-                    let mut cut = String::with_capacity(columns);
-                    for c in line.chars().take(columns.saturating_sub(2)) {
-                        cut.push(c);
+                let mut drawn = String::with_capacity(line.len() + 8);
+                let budget = terminal_columns().saturating_sub(2);
+                super::dump::write_bounded_line(&mut drawn, budget, |w| {
+                    use std::fmt::Write;
+                    if let Some(percent) = percent {
+                        write!(w, "{percent:>3}% ")?;
                     }
-                    cut.push('…');
-                    line = cut;
-                }
+                    w.write_str(&line)
+                });
                 let mut stderr = std::io::stderr().lock();
-                let _ = write!(stderr, "\r\x1b[2K{line}");
+                let _ = write!(stderr, "\r\x1b[2K{drawn}");
                 let _ = stderr.flush();
             }
         }

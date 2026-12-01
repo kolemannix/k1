@@ -3,10 +3,6 @@ ns posix {
   use core/c-int
   use core/c-varargs
 
-  let stdin: i32  = 0
-  let stdout: i32 = 1
-  let stderr: i32 = 2
-
   let O_RDONLY: c-int = 0x0000
   let O_WRONLY: c-int = 0x0001
   let O_RDWR  : c-int = 0x0002
@@ -16,8 +12,8 @@ ns posix {
   fn O_EXEC(): c-int { k1/select-os(macos = fn. 0x40000000, linux = fn. 0x200000) }
   fn(extern) open(path: *u8, oflag: c-int, c-varargs): c-int
   fn(extern) read(file-no: c-int, buffer: ptr, count: size): i64
-  fn(extern) write(file-no: c-int, data: ptr, count: size): i64
-  fn(extern) isatty(fd: c-int): c-int
+  use(expose) core/platform/impls/posix/c/write
+  use(expose) core/platform/impls/posix/c/isatty
   fn(extern) mkdir(path: *u8, mode: c-int): c-int
   fn(extern) link(from: *u8, to: *u8): c-int
   fn(extern) rename(from: *u8, to: *u8): c-int
@@ -39,23 +35,18 @@ ns posix {
 
   let MAP_FILE   : c-int = 0x0000
   let MAP_SHARED : c-int = 0x0001
-  let MAP_PRIVATE: c-int = 0x0002
+  use(expose) core/platform/impls/posix/c/MAP_PRIVATE
   let MAP_FIXED  : c-int = 0x0010
-  // MAP_ANONYMOUS = 0x20 on Linux, but MAP_ANON = 0x1000 on macOS.
-  fn MAP_ANON(): c-int { k1/select-os(macos = fn. 0x1000, linux = fn. 0x20) }
+  use(expose) core/platform/impls/posix/c/MAP_ANON
 
-  // Pages may not be accessed.
-  let PROT_NONE: c-int = 0x0
-  // Pages may be read.
-  let PROT_READ: c-int = 0x1
-  // Pages may be written.
-  let PROT_WRITE: c-int = 0x2
+  use(expose) core/platform/impls/posix/c/PROT_NONE
+  use(expose) core/platform/impls/posix/c/PROT_READ
+  use(expose) core/platform/impls/posix/c/PROT_WRITE
   // Pages may be executed.
   let PROT_EXEC: c-int = 0x4
-  let MAP_FAILED: i64 = -1
-  fn(extern) mmap(addr: ptr, len: size, prot: i32, flags: c-int, fd: c-int, offset: size): ptr
-
-  fn(extern) munmap(addr: ptr, len: size): i32
+  use(expose) core/platform/impls/posix/c/MAP_FAILED
+  use(expose) core/platform/impls/posix/c/mmap
+  use(expose) core/platform/impls/posix/c/munmap
 
   let MADV_SEQUENTIAL: i32 = 2
   fn(extern("posix_madvise")) madvise(addr: ptr, len: size, advice: c-int): c-int
@@ -208,13 +199,15 @@ ns posix {
 
     fn or-errno(rc: c-int): i32 { if rc < 0 { 0 - libc/errno() } else rc }
 
+    fn retry-eintr(call: some fn() -> i64): i64 {
+      let n = call()
+      while n < 0 and libc/errno() == libc/EINTR { n = call() }
+      if n < 0 { 0 - libc/errno().as[i64] } else n
+    }
+
     fn read(file-no: i32, buffer: ptr, count: size): i64 {
       let capped = count.min(i32/max-value.as[i64])
-      let n = posix/read(file-no, buffer, capped)
-      while n < 0 and libc/errno() == libc/EINTR {
-        n = posix/read(file-no, buffer, capped)
-      }
-      if n < 0 { 0 - libc/errno().as[i64] } else n
+      retry-eintr(fn[file-no, buffer, capped]. posix/read(file-no, buffer, capped))
     }
     fn poll-one(fd: i32, events: i16, timeout-ms: u64): i32 {
       let p: pollfd = .{ fd, events, revents = 0 }
@@ -387,11 +380,9 @@ ns posix {
 
     fn wait(pid: i32): result[process/wait-status, i32] {
       let status: i32 = 0
-      let rc = waitpid(pid, status.&, 0)
-      while rc < 0 and libc/errno() == libc/EINTR {
-        rc = waitpid(pid, status.&, 0)
-      }
-      if rc < 0 return :err libc/errno()
+      let status-ref = status.&
+      let rc = retry-eintr(fn[pid, status-ref]. waitpid(pid, status-ref, 0).as[i64])
+      if rc < 0 return :err((0 - rc).low[i32])
       if status.bit-and(0x7f) == 0 {
         :ok .{ exit-code = status.shift-right(8).bit-and(0xff), signal = 0 }
       } else {
@@ -446,75 +437,70 @@ ns posix {
       } else crash("unexpected socket address family $family")
     }
 
-    fn set-flag-option(fd: i32, level: c-int, option: c-int, enabled: bool): i32 {
+    fn check(rc: c-int): result[empty, i32] { if rc < 0 :err(libc/errno()) else :ok }
+
+    fn set-flag-option(fd: i32, level: c-int, option: c-int, enabled: bool): result[empty, i32] {
       let value: c-int = if enabled 1 else 0
-      or-errno(setsockopt(fd, level, option, value.&.as[ptr], types/size[c-int].low[socklen_t]))
+      check(setsockopt(fd, level, option, value.&.as[ptr], types/size[c-int].low[socklen_t]))
     }
 
-    fn set-timeout(fd: i32, option: c-int, ms: ?u64): i32 {
+    fn set-timeout(fd: i32, option: c-int, ms: ?u64): result[empty, i32] {
       let total = if ms is :some m m.max(1) else 0
       let tv: timeval = .{ tv_sec = total / 1000, tv_usec = total % 1000 * 1000 }
-      or-errno(setsockopt(fd, SOL_SOCKET(), option, tv.&.as[ptr], types/size[timeval].low[socklen_t]))
+      check(setsockopt(fd, SOL_SOCKET(), option, tv.&.as[ptr], types/size[timeval].low[socklen_t]))
     }
 
-    fn set-nonblocking(fd: i32, enabled: bool): i32 {
+    fn set-nonblocking(fd: i32, enabled: bool): result[empty, i32] {
       let flags = fcntl(fd, F_GETFL, .{})
-      if flags < 0 return 0 - libc/errno()
+      check(flags).try
       let next = if enabled flags | O_NONBLOCK() else flags & O_NONBLOCK().bit-not()
-      or-errno(fcntl(fd, F_SETFL, .{ next }))
+      check(fcntl(fd, F_SETFL, .{ next }))
     }
 
-    fn get-socket-error(fd: i32): i32 {
+    fn get-socket-error(fd: i32): result[empty, i32] {
       let code: c-int = 0
       let len = types/size[c-int].low[socklen_t]
-      if getsockopt(fd, SOL_SOCKET(), SO_ERROR(), code.&.as[ptr], len.&) < 0 return 0 - libc/errno()
-      0 - code
+      check(getsockopt(fd, SOL_SOCKET(), SO_ERROR(), code.&.as[ptr], len.&)).try
+      if code != 0 :err(code) else :ok
     }
 
-    fn connect(address: net/socket-address, timeout-ms: u64): i32 {
+    fn connect(address: net/socket-address, timeout-ms: u64): result[i32, i32] {
       let raw = make-raw-socket-address(address)
-      let fd = or-errno(socket(raw.family, SOCK_STREAM, 0))
-      if fd < 0 return fd
-      defer rc. if rc < 0 close(fd)
-      let status = set-nonblocking(fd, true)
-      if status < 0 return status
+      let fd = socket(raw.family, SOCK_STREAM, 0)
+      check(fd).try
+      defer r. if r is :err _ close(fd)
+      set-nonblocking(fd, true).try
       if posix/connect(fd, raw.storage.&.as[ptr], raw.len) < 0 {
         let code = libc/errno()
-        if code != libc/EINPROGRESS() and code != libc/EINTR return 0 - code
+        if code != libc/EINPROGRESS() and code != libc/EINTR return :err(code)
         let ready = poll-one(fd, POLLOUT, timeout-ms)
-        if ready < 0 return ready
-        if ready == 0 return 0 - libc/ETIMEDOUT()
-        status = get-socket-error(fd)
-        if status < 0 return status
+        if ready < 0 return :err(0 - ready)
+        if ready == 0 return :err(libc/ETIMEDOUT())
+        get-socket-error(fd).try
       }
-      status = set-nonblocking(fd, false)
-      if status < 0 return status
-      fd
+      set-nonblocking(fd, false).try
+      :ok(fd)
     }
 
-    fn listen(address: net/socket-address, backlog: i32): i32 {
+    fn listen(address: net/socket-address, backlog: i32): result[i32, i32] {
       let raw = make-raw-socket-address(address)
-      let fd = or-errno(socket(raw.family, SOCK_STREAM, 0))
-      if fd < 0 return fd
-      defer rc. if rc < 0 close(fd)
-      let status = set-flag-option(fd, SOL_SOCKET(), SO_REUSEADDR(), true)
-      if status < 0 return status
-      status = or-errno(bind(fd, raw.storage.&.as[ptr], raw.len))
-      if status < 0 return status
-      status = or-errno(posix/listen(fd, backlog))
-      if status < 0 return status
-      fd
+      let fd = socket(raw.family, SOCK_STREAM, 0)
+      check(fd).try
+      defer r. if r is :err _ close(fd)
+      set-flag-option(fd, SOL_SOCKET(), SO_REUSEADDR(), true).try
+      check(bind(fd, raw.storage.&.as[ptr], raw.len)).try
+      check(posix/listen(fd, backlog)).try
+      :ok(fd)
     }
 
     fn accept(fd: i32): result[net/accepted, i32] {
       let storage: sockaddr_in6 = .0
       let len = types/size[sockaddr_in6].low[socklen_t]
-      let client = posix/accept(fd, storage.&.as[ptr], len.&)
-      while client < 0 and libc/errno() == libc/EINTR {
-        client = posix/accept(fd, storage.&.as[ptr], len.&)
-      }
-      if client < 0 return :err libc/errno()
-      :ok .{ stream = .{ file = .{ raw = client } }, peer = read-socket-address(storage.&.as[ptr]) }
+      let address = storage.&.as[ptr]
+      let len-ref = len.&
+      let client = retry-eintr(fn[fd, address, len-ref]. posix/accept(fd, address, len-ref).as[i64]).low[i32]
+      if client < 0 return :err(0 - client)
+      :ok .{ stream = .{ file = .{ raw = client } }, peer = read-socket-address(address) }
     }
 
     fn local-address(fd: i32): result[net/socket-address, i32] {
@@ -525,14 +511,11 @@ ns posix {
     }
 
     fn send(fd: i32, data: ptr, count: size): i64 {
-      let n = posix/send(fd, data, count, MSG_NOSIGNAL())
-      while n < 0 and libc/errno() == libc/EINTR {
-        n = posix/send(fd, data, count, MSG_NOSIGNAL())
-      }
-      if n < 0 { 0 - libc/errno().as[i64] } else n
+      let capped = count.min(i32/max-value.as[i64])
+      retry-eintr(fn[fd, data, capped]. posix/send(fd, data, capped, MSG_NOSIGNAL()))
     }
 
-    fn shutdown(fd: i32, how: c-int): i32 { or-errno(posix/shutdown(fd, how)) }
+    fn shutdown(fd: i32, how: c-int): result[empty, i32] { check(posix/shutdown(fd, how)) }
 
     fn resolve(host: string, port: u16): result[list[net/socket-address], net/resolve-error] {
       let hints: addrinfo = .0

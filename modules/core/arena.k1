@@ -156,15 +156,6 @@ ns for arena {
     ref
   }
 
-  fn push-span[t](self: *arena, ts: span[t]): buffer[t] {
-    let size = ts.buffer.size-bytes()
-    let align = types/align[t]
-    let base = self.alloc-layout(size, align)
-    let buffer: buffer[t] = buffer/wrap-raw[t](base, ts.len())
-    buffer/copy(src = ts.buffer, dst = buffer)
-    buffer
-  }
-
   fn try-push-span[t](self: *arena, ts: span[t]): result[buffer[t], empty] {
     if self._has-room(ts.buffer.size-bytes(), types/align[t]) :ok ts.buffer.cloned-in(self) else :err
   }
@@ -173,31 +164,12 @@ ns for arena {
     buffer/allocate-in(self, size)
   }
 
-  fn push-string(self: *arena, s: string): string {
-    let data: buffer[char] = self.push-span(s.span())
-    string/wrap-buffer(data)
-  }
-
   fn try-push-string(self: *arena, s: string): result[string, empty] {
     if self._has-room(s.len(), 1) :ok s.cloned-in(self) else :err
   }
 
   fn alloc-list[t](self: *arena, cap: size): list[t] {
     list/with-capacity-in(self, cap)
-  }
-
-  fn try-realloc(self: *arena, old-ptr: ptr, old-size: size, new-size: size, align: size): ptr {
-    assert(new-size >= old-size)
-    let old-end-aligned = old-ptr.add-bytes(old-size).aligned(MIN_ALIGN)
-    let new-end-aligned = old-ptr.add-bytes(new-size).aligned(MIN_ALIGN)
-    if old-end-aligned == self.cur-addr and new-end-aligned <= self.end-addr {
-      self.cur-addr = new-end-aligned
-      old-ptr
-    } else {
-      let new-allocation = self.alloc-layout(new-size, align)
-      mem/copy(dst = new-allocation, src = old-ptr, count = old-size)
-      new-allocation
-    }
   }
 
   fn mark(self: *arena): arena-mark {
@@ -266,7 +238,7 @@ ns for arena {
   }
 
   fn push-many[t](self: *arena, values: span[t]): span-handle[t] {
-    self.handle-from-many(self.push-span(values).as-span())
+    self.handle-from-many(values.cloned-in(self))
   }
 
   fn alloc-many[t](self: *arena, len: size): span-handle[t] {
@@ -281,7 +253,17 @@ impl allocator for *arena {
     self.alloc-layout(size, align)
   }
   fn realloc(self: *arena, old-ptr: ptr, old-size: size, align: size, new-size: size): ptr {
-    self.try-realloc(old-ptr, old-size, new-size, align)
+    assert(new-size >= old-size)
+    let old-end-aligned = old-ptr.add-bytes(old-size).aligned(arena/MIN_ALIGN)
+    let new-end-aligned = old-ptr.add-bytes(new-size).aligned(arena/MIN_ALIGN)
+    if old-end-aligned == self.cur-addr and new-end-aligned <= self.end-addr {
+      self.cur-addr = new-end-aligned
+      old-ptr
+    } else {
+      let new-allocation = self.alloc-layout(new-size, align)
+      mem/copy(dst = new-allocation, src = old-ptr, count = old-size)
+      new-allocation
+    }
   }
   fn free(_self: *arena, _ptr: ptr, _size: size, _align: size) {}
 }

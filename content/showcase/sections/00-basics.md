@@ -44,7 +44,7 @@ type string = { span: span[char] }
 
 ```k1
 fn main() {
-  let words = "the quick brown fox".split-by-char(' ')
+  let words = "the quick brown fox".split(" ").to-list()
   let last-two = words.slice(2, 4)
   println(last-two)
   let lengths = words.map(fn w. w.len())

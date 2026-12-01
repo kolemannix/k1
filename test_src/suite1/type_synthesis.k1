@@ -71,7 +71,7 @@ ns type_synthesis {
       and tag-type is :u8
       and variants.len() == 2
       and variants.[0].name == "circle"
-      and variants.[0].payload is :some .{ type-id }
+      and variants.[0].payload is :some type-id
       and type-id == types/id[i64]
       and variants.[1].name == "square"
       and variants.[1].payload is :none

@@ -1,14 +1,6 @@
 use pre/table
 
 ns pre {
-  fn trim(s: string): string {
-    let start = 0
-    let end = s.len()
-    while start < end and s.[start] == ' ' { start = start + 1 }
-    while end > start and s.[end - 1] == ' ' { end = end - 1 }
-    s.slice(start, end)
-  }
-
   fn column-type(name: string): types/type-id {
     if name is {
       "u64" -> types/id[u64],
@@ -22,9 +14,9 @@ ns pre {
 
   fn table(schema: string): types/type-id {
     let fields: list[{ name: string, type: types/type-id }] = []
-    for column in schema.split-by-char(',') {
+    for column in schema.split(",") {
       let parts = column.split-once(":")
-      fields.push(.{ name = trim(parts.before), type = column-type(trim(parts.after.!)) })
+      fields.push(.{ name = parts.before.trim-ascii-space(), type = column-type(parts.after.!.trim-ascii-space()) })
     }
     types/make-struct(:struct, fields.as-span())
   }

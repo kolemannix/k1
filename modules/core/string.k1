@@ -75,9 +75,8 @@ ns for string {
 
   // Splits at every delimiter, keeping interior empty pieces but dropping a
   // trailing empty piece
-  fn split-by-char(self: string, delim: char): list[string] { self.split-by-char-iter(delim).to-list() }
 
-  fn split-by-char-iter(self: string, delim: char): split-iterator { .{ rest = self, delim } }
+  fn split(self: string, separator: string): split-iterator { .{ rest = self, separator } }
 
   fn split-by-ascii-space(self: string): list[string] {
     let pieces: list[string] = list/empty()
@@ -95,26 +94,21 @@ ns for string {
     .{ before = self.take(i), after = :some self.drop(i + separator.len()) }
   }
 
-  type split-iterator = { rest: string, delim: char }
+  type split-iterator = { rest: string, separator: string }
 
   impl iterator[item = string] for split-iterator {
     fn next(self: *self): ?item {
       if self.rest.is-empty() return :none
-      let piece = self.rest.take(self.rest.position(self.delim) ? self.rest.len())
-      self.rest = self.rest.drop(piece.len() + 1)
-      :some piece
+      let parts = self.rest.split-once(self.separator)
+      self.rest = parts.after ? ""
+      :some parts.before
     }
   }
 
   fn trim-ascii-space(self: string): string {
-    let start: size = 0
-    let end = self.len()
-    while start < end and self.[start].is-ascii-space() { start = start + 1 }
-    while end > start and self.[end - 1].is-ascii-space() { end = end - 1 }
-    self.slice(start, end)
+    self.drop-while(fn c. c.is-ascii-space()).drop-right-while(fn c. c.is-ascii-space())
   }
 
-  fn(inline) index-of(self: string, c: char): ?size { self.position(c) }
 
   fn equals-ignore-ascii-case(self: string, other: string): bool {
     if self.len() != other.len() return false
@@ -151,6 +145,12 @@ ns for string {
   }
 
   fn drop-while(self: string, pred: some fn char -> bool): string { self.drop(self.take-while(pred).len()) }
+
+  fn drop-right-while(self: string, pred: some fn char -> bool): string {
+    let end = self.len()
+    while end > 0 and pred(self.[end - 1]) { end = end - 1 }
+    self.take(end)
+  }
   
   fn starts-with(self: string, other: string): bool {
     self.span.starts-with(other.span)
@@ -183,8 +183,8 @@ ns for string {
   fn as-non-empty(self: string): ?string { if self.is-empty() :none else :some self }
 
   fn c-string-len(c-string: *u8): size {
-    if k1/is-static return mem/strlen(c-string)
     let start = c-string.as[ptr]
+    if k1/is-static return mem/strlen(start.ref[u8])
     let w: size = k1/simd-bytes
     let p = start
     while p.to-size() & (w - 1) != 0 {

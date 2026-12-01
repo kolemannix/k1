@@ -14,11 +14,9 @@ fn optional-speed(take: bool): i64 {
 }
 
 fn main(): i32 {
+  let stdin = std/fd/reader/new(core/platform/io/STDIN)
   loop {
-    let line = if std/sys/read-line(256) is {
-      :ok l -> l,
-      :err _ -> break,
-    }
+    require stdin.read-line() is :ok :some line else break
     if line == "skip-unloaded" {
       let optional = optional-speed(line == "take")
       println("optional: ${optional}")

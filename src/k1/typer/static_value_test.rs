@@ -189,7 +189,7 @@ fn add_span(
     system.add_with_storage(|mem| {
         StaticValue::LinearContainer(StaticContainer {
             type_id,
-            kind: StaticContainerKind::Span,
+            kind: ContainerKind::Span,
             elements: mem.pushn(elements),
         })
     })
@@ -204,7 +204,7 @@ fn raw_u16_span(system: &mut StaticValuePool, type_id: TypeId, values: &[u16]) -
         StaticValue::RawContainer(StaticRawContainer {
             bytes: mem.push_bytes_aligned(&bytes, 2),
             type_id,
-            kind: StaticContainerKind::Span,
+            kind: ContainerKind::Span,
             scalar: ScalarType::I16,
         })
     })

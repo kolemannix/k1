@@ -28,8 +28,8 @@ use crate::{bc, clock, compiler, debug, ir, k1_format, k1_format_user, kbail, ke
 use bitflags::bitflags;
 use itertools::Itertools;
 pub use static_value::{
-    StaticContainer, StaticContainerKind, StaticRawContainer, StaticStruct, StaticSum, StaticValue,
-    StaticValueId, StaticValuePool,
+    StaticContainer, StaticRawContainer, StaticStruct, StaticSum, StaticValue, StaticValueId,
+    StaticValuePool,
 };
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -2456,60 +2456,31 @@ pub struct TypeAbilityPair {
     base_ability_id: AbilityId,
 }
 
-#[derive(Clone, Copy)]
-pub enum ParsedGlobalDeclareOutcome {
-    Parsed,
-    IfDefedOut,
-    Failed,
-    Declared(TypedGlobalId),
-}
-
 #[derive(Debug, Clone, Copy)]
-pub enum ParsedFunctionDeclareOutcome {
+pub enum DeclareOutcome<Id> {
     Parsed,
     IfDefedOut,
     Failed,
-    Declared(FunctionId),
+    Declared(Id),
 }
 
-#[derive(Clone, Copy)]
-pub enum ParsedTypeDefnDeclareOutcome {
-    Parsed,
-    IfDefedOut,
-    Failed,
-    Defined(TypeId),
-}
+impl<Id: Copy> DeclareOutcome<Id> {
+    pub fn declared(&self) -> Option<Id> {
+        match self {
+            DeclareOutcome::Declared(id) => Some(*id),
+            _ => None,
+        }
+    }
 
-#[derive(Clone, Copy)]
-pub enum ParsedNamespaceDeclareOutcome {
-    Parsed,
-    IfDefedOut,
-    Failed,
-    Declared(NamespaceId),
-}
-
-#[derive(Clone, Copy)]
-pub enum ParsedMacroDeclareOutcome {
-    Parsed,
-    IfDefedOut,
-    Failed,
-    Declared(FunctionId),
-}
-
-#[derive(Clone, Copy)]
-pub enum ParsedAbilityDeclareOutcome {
-    Parsed,
-    IfDefedOut,
-    Failed,
-    Declared(AbilityId),
-}
-
-#[derive(Clone, Copy)]
-pub enum ParsedAbilityImplDeclareOutcome {
-    Parsed,
-    IfDefedOut,
-    Failed,
-    Declared(AbilityImplId),
+    pub fn from_result<R: Copy + Into<Option<Id>>>(result: &K1Result<R>) -> Self {
+        match result {
+            Ok(declared) => match (*declared).into() {
+                Some(id) => DeclareOutcome::Declared(id),
+                None => DeclareOutcome::IfDefedOut,
+            },
+            Err(_) => DeclareOutcome::Failed,
+        }
+    }
 }
 
 pub struct TypedProgram {
@@ -3089,7 +3060,7 @@ impl TypedProgram {
             kbail!(self, Span::NONE, "two modules are named '{}'", self.ident_str(name));
         }
         self.ast.namespaces.get_mut(parsed_namespace_id).typer_state =
-            ParsedNamespaceDeclareOutcome::Declared(namespace_id);
+            DeclareOutcome::Declared(namespace_id);
         Ok(namespace_id)
     }
 
@@ -3297,12 +3268,7 @@ impl TypedProgram {
         }
         let mut tests = Vec::with_capacity(found.len());
         for (function_id, span) in found {
-            let name = self.make_qualified_name(
-                self.get_function_namespace(function_id),
-                self.get_function(function_id).name,
-                "/",
-                true,
-            );
+            let name = self.make_function_qualified_name(function_id);
             if !filter.is_empty() && !filter.iter().any(|f| name.contains(f.as_str())) {
                 continue;
             }
@@ -3803,6 +3769,14 @@ impl TypedProgram {
                         msg
                     ));
                 }
+                if self.inhabitedness_differs(f1.return_type, f2.return_type, scope_id) {
+                    return Err(k1_format_user!(
+                        self,
+                        "Wrong return type: expected {} but got {}",
+                        expected,
+                        actual
+                    ));
+                }
                 for (index, (p1, p2)) in self
                     .mem
                     .getn(f1.logical_params())
@@ -4038,17 +4012,10 @@ impl TypedProgram {
     fn add_function(&mut self, mut function: TypedFunction) -> FunctionId {
         let is_specialization = function.specialization_info.is_some();
         let is_concrete = self.is_function_concrete(&function);
-        let is_compiler_debug = function.compiler_debug();
         function.flags.set(TypedFunctionFlags::Concrete, is_concrete);
         let id = self.functions.add(function);
         if is_specialization {
             self.register_function_specialization(id);
-        }
-        if is_compiler_debug {
-            eprintln!(
-                "is_function_concrete={is_concrete} for {}",
-                self.function_id_to_string(id, false)
-            );
         }
         id
     }
@@ -5574,11 +5541,7 @@ impl TypedProgram {
                         if allowed_root_kind == Some(AllowedRootKind::Synthetic) {
                             Ok(AddressOfKind::StackVariable(v.variable_id))
                         } else {
-                            Err(kerr!(
-                                self,
-                                span,
-                                "Cannot take address of a compiler-generated variable"
-                            ))
+                            Err(kerr!(self, span, "A compiler-generated variable is not a place"))
                         }
                     }
                     VariableKind::Stack => Ok(AddressOfKind::StackVariable(v.variable_id)),
@@ -6223,8 +6186,9 @@ impl TypedProgram {
         let span = self.ast.exprs.get_span(expr_id);
         let element_count = list_expr.elements.len();
 
-        if let ContainerKind::Array(array_type_id) = list_kind {
-            let size_type = self.types.get(array_type_id).as_array().unwrap().size_type;
+        if list_kind == ContainerKind::Array {
+            let size_type =
+                self.types.get(ctx.expected_type_id.unwrap()).as_array().unwrap().size_type;
             if let Some(array_count) = self.get_concrete_count_of_array(size_type)
                 && array_count != element_count as i64
             {
@@ -6233,7 +6197,7 @@ impl TypedProgram {
                     span,
                     "Expected {} elements for {} but got {}",
                     array_count,
-                    self.type_id_to_string(array_type_id).blue(),
+                    self.type_id_to_string(ctx.expected_type_id.unwrap()).blue(),
                     element_count
                 );
             }
@@ -6283,16 +6247,16 @@ impl TypedProgram {
             let span_type =
                 self.instantiate_generic_type(self.builtin_types.span(), &[element_type]);
             let static_span = self.add_static_container_from_ids(
-                StaticContainerKind::Span,
+                ContainerKind::Span,
                 span_type,
                 trivial_values.as_slice(),
             );
             let static_span_expr = self.add_static_constant_expr(static_span, span);
             let ctx_hidden = ctx.with_hidden_calls(true);
             return match list_kind {
-                ContainerKind::Array(array_type_id) => {
+                ContainerKind::Array => {
                     let array_size_type =
-                        self.types.get(array_type_id).as_array().unwrap().size_type;
+                        self.types.get(ctx.expected_type_id.unwrap()).as_array().unwrap().size_type;
                     let span_to_array = self.synth_typed_call_typed_args(
                         self.ast.idents.f.span_to_array.with_span(span),
                         &[element_type, array_size_type],
@@ -7116,8 +7080,8 @@ impl TypedProgram {
         call_span: Span,
         ctx: EvalExprContext,
     ) -> K1Result<TypeId> {
-        match self.ast.mem.get_nth_opt(call.type_args(&self.ast.mem), 0) {
-            Some(type_arg) => self.eval_type_expr(type_arg.type_expr, ctx.scope_id),
+        match self.get_builtin_type_arg_opt(call, call_span)? {
+            Some(type_expr) => self.eval_type_expr(type_expr, ctx.scope_id),
             None => match ctx.expected_type_id {
                 None => {
                     kbail!(
@@ -7813,23 +7777,10 @@ impl TypedProgram {
 
         let cons_ctx = if if_expr.alt.is_none() { cond_ctx.with_discarded() } else { cond_ctx };
         let consequent = self.eval_expr(if_expr.cons, cons_ctx)?;
-        let consequent_original_type = self.exprs.get_type(consequent);
 
-        let cons_original_never = consequent_original_type == NEVER_TYPE_ID;
-
-        // if without else:
-        // If there is no alternate, we coerce the consequent to return Unit, so both
-        // branches have a matching type, making codegen simpler
-        // However, if the consequent is a never type (does not return), we don't need to do this, in
-        // fact we can't because then we'd have an expression following a never expression
-        let consequent = if if_expr.alt.is_none()
-            && !cons_original_never
-            && consequent_original_type != self.builtin_types.empty
-        {
-            self.synth_discard(consequent)
-        } else {
-            consequent
-        };
+        // An if without an else discards its consequent, so both branches are empty
+        let consequent =
+            if if_expr.alt.is_none() { self.synth_discard(consequent) } else { consequent };
 
         let consequent_type = self.get_type_family_type(self.exprs.get_type(consequent));
         let cons_never = consequent_type == NEVER_TYPE_ID;
@@ -8853,6 +8804,7 @@ impl TypedProgram {
             if let ParsedExpr::InterpolatedString(is) = self.ast.exprs.get(receiver) {
                 let parts = is.parts;
                 let values_arg = self.ast.mem.get_nth(fn_call.args, 1).value;
+                self.get_builtin_type_args::<0>(fn_call.type_args(&self.ast.mem), call_span, n)?;
                 let values = self.eval_expr(values_arg, ctx.with_no_expected_type())?;
                 let result = if self.expected_type_is_code(ctx.expected_type_id) {
                     self.synth_interpolated_code(parts, call_span, ctx, Some(values))?
@@ -8868,6 +8820,7 @@ impl TypedProgram {
                 if fn_call.args.len() != 1 {
                     kbail!(self, call_span, "test-compile takes one argument");
                 }
+                self.get_builtin_type_args::<0>(fn_call.type_args(&self.ast.mem), call_span, n)?;
                 let arg = self.ast.mem.get_nth(fn_call.args, 0);
                 // Because test-compile errors get swallowed, we have to be
                 // more restrictive about what you can do in there
@@ -8892,6 +8845,7 @@ impl TypedProgram {
                 if fn_call.args.len() != 1 {
                     kbail!(self, call_span, "type-of takes one argument");
                 }
+                self.get_builtin_type_args::<0>(fn_call.type_args(&self.ast.mem), call_span, n)?;
                 let arg = self.ast.mem.get_nth(fn_call.args, 0);
                 let type_id = self.eval_type_of_operand(arg.value, ctx.scope_id)?;
                 Ok(Some(self.synth_type_id_literal(type_id, call_span)))
@@ -8982,11 +8936,15 @@ impl TypedProgram {
         // Special cases of this syntax that aren't really method calls
         if let Some(base_arg) = first_arg {
             if fn_name == self.ast.idents.b.impl_of
-                && let Some(type_arg) = self.ast.mem.get_nth_opt(call.type_args(&self.ast.mem), 0)
+                && let Some(type_expr) = self.get_builtin_type_arg_opt(call, call_span)?
             {
-                let ability_app = match self.ast.type_exprs.get(type_arg.type_expr) {
+                let ability_app = match self.ast.type_exprs.get(type_expr) {
                     ParsedTypeExpr::TypeApplication(app) => *app,
-                    _ => kbail!(self, type_arg.span, "impl-of takes an ability"),
+                    _ => kbail!(
+                        self,
+                        self.ast.get_type_expr_span(type_expr),
+                        "impl-of takes an ability"
+                    ),
                 };
                 if args.len() != 1 {
                     kbail!(self, call_span, "impl-of takes no arguments");
@@ -9008,7 +8966,7 @@ impl TypedProgram {
                 let span_type_id =
                     self.instantiate_generic_type(self.builtin_types.span(), &[type_id_type]);
                 let impl_args_value_id = self.add_static_container_from_ids(
-                    StaticContainerKind::Span,
+                    ContainerKind::Span,
                     span_type_id,
                     impl_arg_value_ids.as_slice(),
                 );
@@ -9023,24 +8981,19 @@ impl TypedProgram {
                 return Ok(CallResolution::OtherExpr(impl_of_call));
             }
             if fn_name == self.ast.idents.b.to_dyn {
-                let explicit_target = match self
-                    .ast
-                    .mem
-                    .get_nth_opt(call.type_args(&self.ast.mem), 0)
-                {
+                let explicit_target = match self.get_builtin_type_arg_opt(call, call_span)? {
                     None => None,
-                    Some(type_arg) => {
-                        match self.try_eval_dyn_ability_type(type_arg.type_expr, ctx.scope_id)? {
+                    Some(type_expr) => {
+                        match self.try_eval_dyn_ability_type(type_expr, ctx.scope_id)? {
                             Some(t) => Some(t),
                             None => {
-                                let evaled =
-                                    self.eval_type_expr(type_arg.type_expr, ctx.scope_id)?;
+                                let evaled = self.eval_type_expr(type_expr, ctx.scope_id)?;
                                 match self.types.get(evaled) {
                                     Type::AbilityObject(_) | Type::LambdaObject(_) => Some(evaled),
                                     Type::Function(_) => Some(self.add_lambda_object(evaled)),
                                     _ => kbail!(
                                         self,
-                                        type_arg.span,
+                                        self.ast.get_type_expr_span(type_expr),
                                         "to-dyn takes an ability or a function type, not {}",
                                         evaled
                                     ),
@@ -9153,6 +9106,7 @@ impl TypedProgram {
                 if call.args.len() != 1 {
                     kbail!(self, call_span, ".toStatic() takes no additional arguments");
                 }
+                self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
                 let base_value = self.eval_expr(base_arg.value, ctx.with_no_expected_type())?;
                 return match self.attempt_static_lift(base_value) {
                     Err(msg) => {
@@ -9161,6 +9115,7 @@ impl TypedProgram {
                     Ok(static_expr_id) => Ok(CallResolution::OtherExpr(static_expr_id)),
                 };
             } else if fn_name == self.ast.idents.b.from_static {
+                self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
                 let base_value = self.eval_expr(base_arg.value, ctx.with_no_expected_type())?;
                 let base_type_id = self.exprs.get_type(base_value);
                 let Some(static_type) = self.get_static_type_of_type(base_type_id) else {
@@ -9202,10 +9157,9 @@ impl TypedProgram {
         if (is_low || is_trunc || is_to_float)
             && matches!(self.types.get(base_expr_type), Type::Integer(_) | Type::Float(_))
         {
-            let target_type = if is_to_f32 {
-                F32_TYPE_ID
-            } else if is_to_float {
-                F64_TYPE_ID
+            let target_type = if is_to_float {
+                self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
+                if is_to_f32 { F32_TYPE_ID } else { F64_TYPE_ID }
             } else {
                 self.get_conversion_target(call, call_span, ctx)?
             };
@@ -9256,6 +9210,7 @@ impl TypedProgram {
         if fn_name == self.ast.idents.b.len
             && let Type::Array(array_type) = self.types.get(base_for_method)
         {
+            self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
             let size_type = array_type.size_type;
             let array_length = match self.get_concrete_count_of_array(size_type) {
                 None => self.synth_phony(size_type, call_span),
@@ -9377,6 +9332,7 @@ impl TypedProgram {
                 None
             };
             if let Some((_writer_impl, self_adjust)) = writer_impl {
+                self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
                 let ctx_no_hint = ctx.with_no_expected_type();
                 let writer =
                     self.apply_self_adjust(base_expr, self_adjust, call_span).map_err(|e| {
@@ -10737,13 +10693,9 @@ impl TypedProgram {
                     kbail!(self, span, "Method-position macros are not yet supported");
                 }
                 let type_args = self.ast.mem.getn(fn_call.type_args(&self.ast.mem));
-                let mut macro_args: SV8<_> = smallvec![];
-                for arg in self.ast.mem.getn(fn_call.args) {
-                    macro_args.push(*arg)
-                }
                 return match self.execute_macro_call(
                     type_args,
-                    &macro_args,
+                    self.ast.mem.getn(fn_call.args),
                     span,
                     function_id,
                     false,
@@ -11972,7 +11924,6 @@ impl TypedProgram {
         &mut self,
         stmt: ParsedStmtId,
         ctx: EvalExprContext,
-        coerce_expr: bool,
         stmt_index: usize,
     ) -> K1Result<Option<TypedStmtId>> {
         match self.ast.stmts.get(stmt) {
@@ -12060,11 +12011,7 @@ impl TypedProgram {
                     let Some(value_expr) = value_expr else {
                         kbail!(self, parsed_let.span, "Cannot discard uninit");
                     };
-                    let discarded = if actual_type == Some(self.builtin_types.empty) {
-                        value_expr
-                    } else {
-                        self.synth_discard(value_expr)
-                    };
+                    let discarded = self.synth_discard(value_expr);
                     let discard_stmt =
                         self.stmts.add(TypedStmt::Expr(discarded, self.builtin_types.empty));
                     Ok(Some(discard_stmt))
@@ -12284,48 +12231,29 @@ impl TypedProgram {
                 static_assert_size!(parse::AssignStmt, 16);
                 let assignment = *assign;
                 let lhs_span = self.ast.exprs.get_span(assignment.lhs);
-                let (destination, root_variable) = if let ParsedExpr::Variable(lhs_variable) =
+                let destination = if let ParsedExpr::Variable(lhs_variable) =
                     self.ast.exprs.get(assignment.lhs)
                 {
-                    let lhs_name = lhs_variable.name;
-                    let (typed_variable_id, lhs) = self.eval_variable_named(lhs_name, ctx, true)?;
-                    let Some(variable_id) = typed_variable_id else {
+                    let (typed_variable_id, lhs) =
+                        self.eval_variable_named(lhs_variable.name, ctx, true)?;
+                    if typed_variable_id.is_none() {
                         kbail!(self, lhs_span, "Must be a regular variable, eg not a function");
-                    };
-                    match self.variables.get(variable_id).kind {
-                        VariableKind::FnParam(_) => {
-                            kbail!(
-                                self,
-                                lhs_span,
-                                "Cannot re-assign a function parameter; declare a local, or store through a reference with `param.* = ...`"
-                            );
-                        }
-                        VariableKind::StackSynthetic => {
-                            kbail!(
-                                self,
-                                lhs_span,
-                                "Cannot re-assign a synthetic variable or binding; if this is a pattern-bound reference, store through it with `x.* = ...`"
-                            );
-                        }
-                        VariableKind::Stack | VariableKind::Global(_) => {}
                     }
-                    (lhs, Some(variable_id))
+                    lhs
                 } else {
-                    let lhs = self.eval_expr(assignment.lhs, ctx.with_no_expected_type())?;
-                    let kind = self.check_address_of(lhs, None, lhs_span).map_err(|mut e| {
+                    self.eval_expr(assignment.lhs, ctx.with_no_expected_type())?
+                };
+                let kind =
+                    self.check_address_of(destination, None, lhs_span).map_err(|mut e| {
                         e.message = self.ast.idents.intern(format!(
                             "Assignment destination must be a place: {}",
                             self.ident_str(e.message)
                         ));
                         e
                     })?;
-                    let root_variable = match kind {
-                        AddressOfKind::StackVariable(v) | AddressOfKind::GlobalVariable(v) => {
-                            Some(v)
-                        }
-                        AddressOfKind::ReferenceExpr => None,
-                    };
-                    (lhs, root_variable)
+                let root_variable = match kind {
+                    AddressOfKind::StackVariable(v) | AddressOfKind::GlobalVariable(v) => Some(v),
+                    AddressOfKind::ReferenceExpr => None,
                 };
                 if let Some(root_variable) = root_variable
                     && let Some(global_id) = self.variables.get(root_variable).global_id()
@@ -12401,11 +12329,7 @@ impl TypedProgram {
                 Ok(None)
             }
             ParsedStmt::LoneExpression(expression) => {
-                let expr = if coerce_expr {
-                    self.eval_expr_with_coercion(*expression, ctx, false)?
-                } else {
-                    self.eval_expr(*expression, ctx)?
-                };
+                let expr = self.eval_expr_with_coercion(*expression, ctx, false)?;
                 let expr_type = self.exprs.get_type(expr);
                 let stmt_id = self.stmts.add(TypedStmt::Expr(expr, expr_type));
                 Ok(Some(stmt_id))
@@ -12468,12 +12392,8 @@ impl TypedProgram {
             }
             let is_last = index + 1 == block.stmts.len() as usize;
             let stmt_ctx = if is_last { ctx } else { ctx.with_discarded() };
-            let expected_type = stmt_ctx.expected_type_id;
-
-            let coerce = expected_type.is_some();
-            debug!("eval_stmt {index} with type {}", self.type_id_to_string_opt(expected_type));
             let tmp_mark = self.tmp.mark();
-            let stmt_result = self.eval_stmt(*stmt, stmt_ctx, coerce, index);
+            let stmt_result = self.eval_stmt(*stmt, stmt_ctx, index);
             self.tmp.reset_to(tmp_mark);
             let stmt_id = match stmt_result {
                 Ok(Some(stmt_id)) => stmt_id,
@@ -13844,8 +13764,7 @@ impl TypedProgram {
         let should_compile =
             self.execute_static_condition(ast_fn.compile_condition, parent_scope_id);
         if !should_compile {
-            self.ast.functions.get_mut(parsed_function_id).typer_state =
-                ParsedFunctionDeclareOutcome::IfDefedOut;
+            self.ast.functions.get_mut(parsed_function_id).typer_state = DeclareOutcome::IfDefedOut;
             self.emit_semantic_token(ast_fn.span, parse::SemanticTokenKind::Comment);
             return Ok(None);
         }
@@ -13991,17 +13910,11 @@ impl TypedProgram {
             {
                 is_method = true;
                 let receiver_type_id = self.get_type_id_dereferenced(type_id);
-                if is_ability_decl {
-                    let ability_self_type = self.abilities.get(ability_id.unwrap()).self_type_id;
-                    if receiver_type_id != ability_self_type {
-                        kbail!(
-                            self,
-                            fn_param.span,
-                            "First parameter named 'self' must be of the ability's self type, got {}",
-                            type_id,
-                        );
-                    }
-                } else if !is_ability_impl {
+                let expected_receiver = if is_ability_decl {
+                    Some(self.abilities.get(ability_id.unwrap()).self_type_id)
+                } else if is_ability_impl {
+                    None
+                } else {
                     let Some(companion_type_id) = companion_type_id else {
                         kbail!(
                             self,
@@ -14009,31 +13922,21 @@ impl TypedProgram {
                             "Cannot use name 'self' unless defining a method",
                         );
                     };
-                    if receiver_type_id != companion_type_id {
-                        match (
-                            self.types.get(companion_type_id),
-                            self.get_instance_info(receiver_type_id),
-                        ) {
-                            (Type::Generic(_g), Some(spec_info)) => {
-                                if spec_info.generic_parent != companion_type_id {
-                                    kbail!(
-                                        self,
-                                        fn_param.span,
-                                        "First parameter named 'self' did not have a companion type",
-                                    );
-                                }
-                            }
-                            _other => {
-                                kbail!(
-                                    self,
-                                    fn_param.span,
-                                    "First parameter named 'self' must be of the companion type, expected {} got {}",
-                                    companion_type_id,
-                                    type_id,
-                                );
-                            }
-                        }
-                    }
+                    Some(companion_type_id)
+                };
+                if let Some(expected_receiver) = expected_receiver
+                    && receiver_type_id != expected_receiver
+                    && !self
+                        .get_instance_info(receiver_type_id)
+                        .is_some_and(|info| info.generic_parent == expected_receiver)
+                {
+                    kbail!(
+                        self,
+                        fn_param.span,
+                        "First parameter named 'self' must be of type {} got {}",
+                        expected_receiver,
+                        type_id,
+                    );
                 }
             }
 
@@ -14298,11 +14201,11 @@ impl TypedProgram {
             {
                 std::assert_matches!(
                     self.ast.functions.get(parsed_function_id).typer_state,
-                    ParsedFunctionDeclareOutcome::Parsed
+                    DeclareOutcome::Parsed
                 );
             }
             self.ast.functions.get_mut(parsed_function_id).typer_state =
-                ParsedFunctionDeclareOutcome::Declared(function_id);
+                DeclareOutcome::Declared(function_id);
         }
 
         self.scopes.set_scope_owner_id(fn_scope_id, ScopeOwnerId::Function(function_id));
@@ -14442,14 +14345,10 @@ impl TypedProgram {
     ) -> K1Result<Option<FunctionId>> {
         debug_assert!(matches!(
             self.ast.get_macro(parsed_macro_id).typer_state,
-            ParsedMacroDeclareOutcome::Parsed
+            DeclareOutcome::Parsed
         ));
         let result = self.declare_macro_inner(parsed_macro_id, parent_scope_id);
-        self.ast.macros.get_mut(parsed_macro_id).typer_state = match result {
-            Ok(Some(function_id)) => ParsedMacroDeclareOutcome::Declared(function_id),
-            Ok(None) => ParsedMacroDeclareOutcome::IfDefedOut,
-            Err(_) => ParsedMacroDeclareOutcome::Failed,
-        };
+        self.ast.macros.get_mut(parsed_macro_id).typer_state = DeclareOutcome::from_result(&result);
         result
     }
 
@@ -15052,34 +14951,25 @@ impl TypedProgram {
         let parse::ParsedAbility { span, name, typer_state, .. } =
             *self.ast.get_ability(parsed_ability_id);
         match typer_state {
-            ParsedAbilityDeclareOutcome::Declared(ability_id) => return Ok(Some(ability_id)),
-            ParsedAbilityDeclareOutcome::IfDefedOut => return Ok(None),
-            ParsedAbilityDeclareOutcome::Failed => {
+            DeclareOutcome::Declared(ability_id) => return Ok(Some(ability_id)),
+            DeclareOutcome::IfDefedOut => return Ok(None),
+            DeclareOutcome::Failed => {
                 return Err(kerr!(self, span, "Ability {} has an invalid definition", name));
             }
-            ParsedAbilityDeclareOutcome::Parsed => {}
+            DeclareOutcome::Parsed => {}
         }
         let result = self.compile_ability_definition_inner(parsed_ability_id, scope_id);
-        self.ast.abilities.get_mut(parsed_ability_id).typer_state = match result {
-            Ok(Some(ability_id)) => ParsedAbilityDeclareOutcome::Declared(ability_id),
-            Ok(None) => {
-                self.emit_semantic_token(span, parse::SemanticTokenKind::Comment);
-                ParsedAbilityDeclareOutcome::IfDefedOut
-            }
-            Err(_) => ParsedAbilityDeclareOutcome::Failed,
-        };
-        result
+        self.ast.abilities.get_mut(parsed_ability_id).typer_state =
+            DeclareOutcome::from_result(&result);
+        result.map(Some)
     }
 
     fn compile_ability_definition_inner(
         &mut self,
         parsed_ability_id: ParsedAbilityId,
         scope_id: ScopeId,
-    ) -> K1Result<Option<AbilityId>> {
+    ) -> K1Result<AbilityId> {
         let parsed_ability = self.ast.get_ability(parsed_ability_id).clone();
-        if !self.execute_static_condition(parsed_ability.compile_condition, scope_id) {
-            return Ok(None);
-        }
         let parent_namespace_id = self.scopes.get_scope_owner(scope_id).as_namespace().unwrap();
         self.fail_if_reload_ns(parent_namespace_id, parsed_ability.span, "ability definitions")?;
 
@@ -15234,7 +15124,7 @@ impl TypedProgram {
             );
         }
         self.ast.abilities.get_mut(parsed_ability_id).typer_state =
-            ParsedAbilityDeclareOutcome::Declared(ability_id);
+            DeclareOutcome::Declared(ability_id);
         self.scopes.set_scope_owner_id(ability_scope_id, ScopeOwnerId::Ability(ability_id));
 
         let mut typed_functions: List<TypedAbilityFunctionRef, _> =
@@ -15278,7 +15168,7 @@ impl TypedProgram {
             });
         }
         self.abilities.get_mut(ability_id).functions = typed_functions.to_slice();
-        Ok(Some(ability_id))
+        Ok(ability_id)
     }
 
     fn find_ability_or_declare(
@@ -15305,13 +15195,11 @@ impl TypedProgram {
     ) -> K1Result<AbilityImplId> {
         debug_assert!(matches!(
             self.ast.get_ability_impl(parsed_id).typer_state,
-            ParsedAbilityImplDeclareOutcome::Parsed
+            DeclareOutcome::Parsed
         ));
         let result = self.declare_ability_impl_inner(parsed_id, scope_id);
-        self.ast.ability_impls.get_mut(parsed_id).typer_state = match result {
-            Ok(impl_id) => ParsedAbilityImplDeclareOutcome::Declared(impl_id),
-            Err(_) => ParsedAbilityImplDeclareOutcome::Failed,
-        };
+        self.ast.ability_impls.get_mut(parsed_id).typer_state =
+            DeclareOutcome::from_result(&result);
         result
     }
 
@@ -15663,13 +15551,12 @@ impl TypedProgram {
         _scope_id: ScopeId,
     ) -> K1Result<()> {
         let ability_impl_id = match self.ast.get_ability_impl(parsed_ability_impl_id).typer_state {
-            ParsedAbilityImplDeclareOutcome::Parsed => {
+            DeclareOutcome::Parsed => {
                 let span = self.ast.get_ability_impl(parsed_ability_impl_id).span;
                 self.ice_span(span, "ability impl is not declared")
             }
-            ParsedAbilityImplDeclareOutcome::IfDefedOut
-            | ParsedAbilityImplDeclareOutcome::Failed => return Ok(()),
-            ParsedAbilityImplDeclareOutcome::Declared(id) => id,
+            DeclareOutcome::IfDefedOut | DeclareOutcome::Failed => return Ok(()),
+            DeclareOutcome::Declared(id) => id,
         };
         let ability_impl = *self.ability_impls.get(ability_impl_id);
 
@@ -15729,16 +15616,16 @@ impl TypedProgram {
             ParsedId::Function(parsed_function_id) => {
                 let function_state = self.ast.functions.get(parsed_function_id).typer_state;
                 let function_id = match function_state {
-                    ParsedFunctionDeclareOutcome::Parsed => {
+                    DeclareOutcome::Parsed => {
                         let span = self.ast.get_span_for_id(parsed_defn_id);
                         let e =
                             kerr!(self, span, "[internal compiler error] function is not declared");
                         self.report(e);
                         return;
                     }
-                    ParsedFunctionDeclareOutcome::IfDefedOut => return,
-                    ParsedFunctionDeclareOutcome::Failed => return,
-                    ParsedFunctionDeclareOutcome::Declared(function_id) => function_id,
+                    DeclareOutcome::IfDefedOut => return,
+                    DeclareOutcome::Failed => return,
+                    DeclareOutcome::Declared(function_id) => function_id,
                 };
                 if let Err(e) = self.eval_function_body(function_id) {
                     self.report(e);
@@ -15746,17 +15633,17 @@ impl TypedProgram {
             }
             ParsedId::Macro(parsed_macro_id) => {
                 let function_id = match self.ast.get_macro(parsed_macro_id).typer_state {
-                    ParsedMacroDeclareOutcome::Parsed => {
+                    DeclareOutcome::Parsed => {
                         let span = self.ast.get_span_for_id(parsed_defn_id);
                         let e =
                             kerr!(self, span, "[internal compiler error] macro is not declared");
                         self.report(e);
                         return;
                     }
-                    ParsedMacroDeclareOutcome::IfDefedOut | ParsedMacroDeclareOutcome::Failed => {
+                    DeclareOutcome::IfDefedOut | DeclareOutcome::Failed => {
                         return;
                     }
-                    ParsedMacroDeclareOutcome::Declared(function_id) => function_id,
+                    DeclareOutcome::Declared(function_id) => function_id,
                 };
                 if let Err(e) = self.eval_function_body(function_id) {
                     self.report(e);
@@ -15807,12 +15694,10 @@ impl TypedProgram {
         parsed_namespace_id: ParsedNamespaceId,
         skip_defns: &[ParsedId],
     ) {
-        let ParsedNamespaceDeclareOutcome::Declared(namespace_id) =
-            self.ast.namespaces.get(parsed_namespace_id).typer_state
+        let Some((_, namespace_scope_id)) = self.declared_namespace_scope(parsed_namespace_id)
         else {
             return;
         };
-        let namespace_scope_id = self.namespaces.get(namespace_id).scope_id;
         for &defn in defns {
             self.register_definition(defn, namespace_scope_id, skip_defns, false);
         }
@@ -15842,9 +15727,12 @@ impl TypedProgram {
                 let name = parsed.name;
                 let span = parsed.span;
                 let condition = parsed.compile_condition;
-                if condition.is_some() != in_order
-                    || !self.execute_static_condition(condition, namespace_scope_id)
-                {
+                if condition.is_some() != in_order {
+                    return;
+                }
+                if !self.execute_static_condition(condition, namespace_scope_id) {
+                    self.ast.globals.get_mut(global_id).typer_state = DeclareOutcome::IfDefedOut;
+                    self.emit_semantic_token(span, parse::SemanticTokenKind::Comment);
                     return;
                 }
                 if !self.scopes.add_pending_global(namespace_scope_id, name, global_id) {
@@ -15861,7 +15749,7 @@ impl TypedProgram {
                     namespace_scope_id,
                 ) {
                     self.ast.type_defns.get_mut(type_defn_id).typer_state =
-                        ParsedTypeDefnDeclareOutcome::IfDefedOut;
+                        DeclareOutcome::IfDefedOut;
 
                     self.emit_semantic_token(
                         parsed_type_defn.span,
@@ -15891,9 +15779,13 @@ impl TypedProgram {
                 let name = parsed_ability_defn.name;
                 let span = parsed_ability_defn.span;
                 let condition = parsed_ability_defn.compile_condition;
-                if condition.is_some() != in_order
-                    || !self.execute_static_condition(condition, namespace_scope_id)
-                {
+                if condition.is_some() != in_order {
+                    return;
+                }
+                if !self.execute_static_condition(condition, namespace_scope_id) {
+                    self.ast.abilities.get_mut(parsed_ability_id).typer_state =
+                        DeclareOutcome::IfDefedOut;
+                    self.emit_semantic_token(span, parse::SemanticTokenKind::Comment);
                     return;
                 }
                 let added = self.scopes.add_pending_ability_defn(
@@ -15911,8 +15803,7 @@ impl TypedProgram {
                     return;
                 }
                 if !self.execute_static_condition(condition, namespace_scope_id) {
-                    self.ast.namespaces.get_mut(child).typer_state =
-                        ParsedNamespaceDeclareOutcome::IfDefedOut;
+                    self.ast.namespaces.get_mut(child).typer_state = DeclareOutcome::IfDefedOut;
                     let ns_span = self.ast.namespaces.get(child).span;
                     self.emit_semantic_token(ns_span, parse::SemanticTokenKind::Comment);
                     return;
@@ -15932,7 +15823,7 @@ impl TypedProgram {
                 }
                 if !self.execute_static_condition(condition, namespace_scope_id) {
                     self.ast.ability_impls.get_mut(parsed_id).typer_state =
-                        ParsedAbilityImplDeclareOutcome::IfDefedOut;
+                        DeclareOutcome::IfDefedOut;
                     self.emit_semantic_token(span, parse::SemanticTokenKind::Comment);
                     return;
                 }
@@ -15963,12 +15854,10 @@ impl TypedProgram {
         parsed_namespace_id: ParsedNamespaceId,
         skip_defns: &[ParsedId],
     ) {
-        let ParsedNamespaceDeclareOutcome::Declared(namespace_id) =
-            self.ast.namespaces.get(parsed_namespace_id).typer_state
+        let Some((_, namespace_scope_id)) = self.declared_namespace_scope(parsed_namespace_id)
         else {
             return;
         };
-        let namespace_scope_id = self.namespaces.get(namespace_id).scope_id;
         let parsed_namespace = self.ast.namespaces.get(parsed_namespace_id);
         for defn in parsed_namespace.definitions.as_slice(&self.ast.mem) {
             if skip_defns.contains(defn) {
@@ -15995,14 +15884,12 @@ impl TypedProgram {
         parsed_namespace_id: ParsedNamespaceId,
         skip_defns: &[ParsedId],
     ) {
-        let ParsedNamespaceDeclareOutcome::Declared(namespace_id) =
-            self.ast.namespaces.get(parsed_namespace_id).typer_state
+        let Some((namespace_id, namespace_scope_id)) =
+            self.declared_namespace_scope(parsed_namespace_id)
         else {
             return;
         };
-        let namespace = self.namespaces.get(namespace_id);
-        let namespace_scope_id = namespace.scope_id;
-        let ns_reload = namespace.reload;
+        let ns_reload = self.namespaces.get(namespace_id).reload;
         // Before the ns's own defns: a user fn named load/load-async then
         // collides with the synthesized one and fails like any duplicate name
         if ns_reload {
@@ -16178,14 +16065,20 @@ impl TypedProgram {
         hash
     }
 
+    fn declared_namespace_scope(
+        &self,
+        parsed_namespace_id: ParsedNamespaceId,
+    ) -> Option<(NamespaceId, ScopeId)> {
+        let namespace_id = self.ast.namespaces.get(parsed_namespace_id).typer_state.declared()?;
+        Some((namespace_id, self.namespaces.get(namespace_id).scope_id))
+    }
+
     fn compile_ns_body(&mut self, ast_namespace_id: ParsedNamespaceId, skip_defns: &[ParsedId]) {
         let ast_namespace = self.ast.namespaces.get(ast_namespace_id);
         let ast_definitions = &ast_namespace.definitions;
-        let ParsedNamespaceDeclareOutcome::Declared(namespace_id) = ast_namespace.typer_state
-        else {
+        let Some((_, ns_scope_id)) = self.declared_namespace_scope(ast_namespace_id) else {
             return;
         };
-        let ns_scope_id = self.namespaces.get(namespace_id).scope_id;
         for defn in ast_definitions.as_slice(&self.ast.mem) {
             if skip_defns.contains(defn) {
                 continue;
@@ -16291,10 +16184,8 @@ impl TypedProgram {
         parent_scope: ScopeId,
     ) -> K1Result<NamespaceId> {
         let result = self.declare_namespace_inner(parsed_namespace_id, parent_scope);
-        self.ast.namespaces.get_mut(parsed_namespace_id).typer_state = match result {
-            Ok(namespace_id) => ParsedNamespaceDeclareOutcome::Declared(namespace_id),
-            Err(_) => ParsedNamespaceDeclareOutcome::Failed,
-        };
+        self.ast.namespaces.get_mut(parsed_namespace_id).typer_state =
+            DeclareOutcome::from_result(&result);
         result
     }
 
@@ -16318,7 +16209,11 @@ impl TypedProgram {
             debug!("Inserting re-definition node for ns {}", self.ident_str(ast_namespace.name));
             if ast_namespace.reload && !self.namespaces.get(existing).reload {
                 let existing_scope = self.namespaces.get(existing).scope_id;
-                if self.scopes.iter_scope_namespaces(existing_scope).next().is_some() {
+                if self
+                    .scopes
+                    .iter_scope_namespaces(existing_scope)
+                    .any(|(_, _, provenance)| provenance == Provenance::Defined)
+                {
                     kbail!(
                         self,
                         name_span,
@@ -16360,12 +16255,11 @@ impl TypedProgram {
         skip_defns: &[ParsedId],
     ) {
         let ast_namespace = self.ast.namespaces.get(parsed_namespace_id);
-        let ParsedNamespaceDeclareOutcome::Declared(namespace_id) = ast_namespace.typer_state
+        let Some((_, namespace_scope_id)) = self.declared_namespace_scope(parsed_namespace_id)
         else {
             return;
         };
         let ast_definitions = ast_namespace.definitions.as_slice(&self.ast.mem);
-        let namespace_scope_id = self.namespaces.get(namespace_id).scope_id;
 
         // new_defns will contain all of the namespace's original parsed definitions
         // as well as any new ones generated via metaprogramming; the worklist processes a
@@ -16611,10 +16505,8 @@ impl TypedProgram {
         while i < self.types_pending_definition.len() {
             let tpd = self.types_pending_definition[i];
             i += 1;
-            if !matches!(
-                self.ast.type_defns.get(tpd.parsed_id).typer_state,
-                ParsedTypeDefnDeclareOutcome::Parsed
-            ) {
+            if !matches!(self.ast.type_defns.get(tpd.parsed_id).typer_state, DeclareOutcome::Parsed)
+            {
                 continue;
             }
             let tmp_mark = self.tmp.mark();

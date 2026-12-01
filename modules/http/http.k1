@@ -7,6 +7,10 @@ type header-field = { name: string, value: string }
 ns for header-field {
   fn has-control-char(text: string): bool { text.exists(fn c. c.is-ascii-control() and c != '\t') }
 
+  fn is-valid-name(name: string): bool {
+    name.non-empty() and not name.exists(fn c. not (c.is-ascii-letter() or c.is-ascii-digit() or "!#$%&'*+-.^_`|~".contains(c)))
+  }
+
   fn find(fields: span[header-field], name: string): ?string {
     for h in fields { if h.name.equals-ignore-ascii-case(name) { return :some h.value } }
     :none
@@ -26,8 +30,8 @@ ns for request-head {
 
   fn accepts-encoding(self: request-head, coding: string): bool {
     require self.find-header("Accept-Encoding") is :some value else return false
-    for value.split-by-char-iter(',') {
-      let params = it.split-by-char-iter(';')
+    for value.split(",") {
+      let params = it.split(";")
       if not (params.next() ? "").trim-ascii-space().equals-ignore-ascii-case(coding) continue
       for p in params {
         let param = p.trim-ascii-space()

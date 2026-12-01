@@ -24,12 +24,12 @@ ns for cookie {
 
   fn parse-header(header: string): span[pair] {
     let out = list/empty[pair]()
-    for part in header.split-by-char-iter(';') { if parse-pair(part) is :some p out.push(p) }
+    for part in header.split(";") { if parse-pair(part) is :some p out.push(p) }
     out.as-span()
   }
 
   fn parse-set-cookie(header: string): ?cookie {
-    let attr-iter = header.split-by-char-iter(';')
+    let attr-iter = header.split(";")
     require parse-pair(attr-iter.next() ? "") is :some first else { return :none }
     let c = new(first.name, first.value)
     for attr in attr-iter {
@@ -61,9 +61,9 @@ ns for cookie {
     :some c
   }
 
-  fn to-set-cookie(self: cookie): string {
+  fn to-set-cookie(self: cookie): header-field {
     let out = string-builder/new()
-    out.write("Set-Cookie: ${self.name}=${percent/encode(self.value, :unreserved)}")
+    out.write("${self.name}=${percent/encode(self.value, :unreserved)}")
     if self.domain is :some domain { out.write("; Domain=$domain") }
     if self.path is :some path { out.write("; Path=$path") }
     if self.expires is :some seconds { out.write("; Expires=${date/to-string(seconds)}") }
@@ -76,6 +76,6 @@ ns for cookie {
       :strict  -> "; SameSite=Strict",
       :none    -> "; SameSite=None",
     })
-    out.build()
+    .{ name = "Set-Cookie", value = out.build() }
   }
 }

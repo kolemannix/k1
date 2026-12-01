@@ -19,29 +19,10 @@ pub struct StaticSum {
     pub payload: Option<StaticValueId>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum StaticContainerKind {
-    Span,
-    Buffer,
-    Array,
-    List,
-}
-
-impl StaticContainerKind {
-    pub fn name(&self) -> &'static str {
-        match self {
-            StaticContainerKind::Span => "span",
-            StaticContainerKind::Array => "array",
-            StaticContainerKind::Buffer => "buffer",
-            StaticContainerKind::List => "list",
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct StaticContainer {
     pub elements: StaticValueSlice,
-    pub kind: StaticContainerKind,
+    pub kind: ContainerKind,
     pub type_id: TypeId,
 }
 
@@ -59,7 +40,7 @@ impl StaticContainer {
 pub struct StaticRawContainer {
     pub bytes: MSlice<u8, StaticValuePool>,
     pub type_id: TypeId,
-    pub kind: StaticContainerKind,
+    pub kind: ContainerKind,
     pub scalar: ScalarType,
 }
 

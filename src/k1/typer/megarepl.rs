@@ -575,7 +575,7 @@ impl TypedProgram {
                     }
                 }
                 ParsedStmt::LoneExpression(_) => {
-                    let Some(stmt_id) = self.eval_stmt(*stmt, ctx, false, index)? else {
+                    let Some(stmt_id) = self.eval_stmt(*stmt, ctx, index)? else {
                         continue;
                     };
                     // Intermediate expressions with a runtime value get captured
@@ -621,7 +621,7 @@ impl TypedProgram {
                     kbail!(self, defer.span, "defer is not supported at the top level of a cell");
                 }
                 ParsedStmt::Use(_) | ParsedStmt::Require(_) | ParsedStmt::Assign(_) => {
-                    if let Some(stmt_id) = self.eval_stmt(*stmt, ctx, false, index)? {
+                    if let Some(stmt_id) = self.eval_stmt(*stmt, ctx, index)? {
                         self.push_block_stmt_id(&mut cell_block, stmt_id);
                     }
                 }

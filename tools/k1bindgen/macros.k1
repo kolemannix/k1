@@ -131,7 +131,7 @@ fn transpile-literal(t: *macro-transpile, text: string): result[string, string] 
     return :ok (v.to-string())
   }
   if is-float-literal(text) return transpile-float-literal(t, text)
-  let digits = strip-int-suffix(text)
+  let digits = text.drop-right-while(fn c. c == 'u' or c == 'U' or c == 'l' or c == 'L')
   if digits.is-empty() or digits.len() > 18 return :err "unsupported literal $text"
   if digits.starts-with-ignore-ascii-case("0x") {
     let hex = digits.drop(2)
@@ -204,15 +204,6 @@ fn string-macro-value(body: span[c-token]): result[macro-value, string] {
   }
   let content = out.build()
   :ok .{ type = "string", text = `"$content"` }
-}
-
-fn strip-int-suffix(text: string): string {
-  let end = text.len()
-  while end > 0 {
-    let c = text.[end - 1]
-    if c == 'u' or c == 'U' or c == 'l' or c == 'L' { end = end - 1 } else break
-  }
-  text.take(end)
 }
 
 fn parse-char-literal(text: string): result[i64, string] {

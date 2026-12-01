@@ -2731,7 +2731,7 @@ impl TypedProgram {
                 None
             }
         } else if let Type::Array(array_type) = self.types.get(type_id) {
-            Some((array_type.element_type, ContainerKind::Array(type_id)))
+            Some((array_type.element_type, ContainerKind::Array))
         } else {
             None
         }
@@ -2897,9 +2897,21 @@ impl TypedProgram {
 
 // Talks about the 4 kinds of contiguous 'collection' / 'container' types that
 // the compiler knows about
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ContainerKind {
-    Array(TypeId),
+    Array,
     Buffer,
     Span,
     List,
+}
+
+impl ContainerKind {
+    pub fn name(&self) -> &'static str {
+        match self {
+            ContainerKind::Span => "span",
+            ContainerKind::Array => "array",
+            ContainerKind::Buffer => "buffer",
+            ContainerKind::List => "list",
+        }
+    }
 }

@@ -12,20 +12,16 @@ impl TypedProgram {
         let parse::ParsedTypeDefn { name_span, name, typer_state, .. } =
             *self.ast.get_type_defn(parsed_type_defn_id);
         match typer_state {
-            ParsedTypeDefnDeclareOutcome::Defined(type_id) => return Ok(type_id),
-            ParsedTypeDefnDeclareOutcome::Failed => {
+            DeclareOutcome::Declared(type_id) => return Ok(type_id),
+            DeclareOutcome::Failed => {
                 return Err(kerr!(self, name_span, "Type {} has an invalid definition", name));
             }
-            ParsedTypeDefnDeclareOutcome::IfDefedOut => {
-                self.ice_span(name_span, "eval ifdefed-out type defn")
-            }
-            ParsedTypeDefnDeclareOutcome::Parsed => {}
+            DeclareOutcome::IfDefedOut => self.ice_span(name_span, "eval ifdefed-out type defn"),
+            DeclareOutcome::Parsed => {}
         }
         let result = self.eval_type_defn_inner(parsed_type_defn_id, namespace_scope_id);
-        self.ast.type_defns.get_mut(parsed_type_defn_id).typer_state = match result {
-            Ok(type_id) => ParsedTypeDefnDeclareOutcome::Defined(type_id),
-            Err(_) => ParsedTypeDefnDeclareOutcome::Failed,
-        };
+        self.ast.type_defns.get_mut(parsed_type_defn_id).typer_state =
+            DeclareOutcome::from_result(&result);
         result
     }
 
@@ -352,32 +348,7 @@ impl TypedProgram {
                 self.add_struct_type(fields.as_slice(), kind)
             }
             ParsedTypeExpr::TypeApplication(ty_app) => {
-                let ty_app = *ty_app;
-                if ty_app.name.name != self.ast.idents.b.dyn_ || ty_app.name.has_path() {
-                    self.eval_type_application(ty_app, scope_id)
-                } else {
-                    // dyn
-                    if ty_app.args.len() != 1 {
-                        kbail!(self, ty_app.span, "Expected 1 type parameter for dyn");
-                    }
-                    let inner_type_expr_id = self.ast.mem.get_nth(ty_app.args, 0).type_expr;
-                    // dyn over an ability: the inner expr names an ability, which is not
-                    // a type, so it must be intercepted before type evaluation
-                    if let Some(object_type) =
-                        self.try_eval_dyn_ability_type(inner_type_expr_id, scope_id)?
-                    {
-                        return Ok(object_type);
-                    }
-                    let inner = self.eval_type_expr(inner_type_expr_id, scope_id)?;
-                    if self.types.get(inner).as_function().is_none() {
-                        kbail!(
-                            self,
-                            ty_app.span,
-                            "Expected function type or ability signature for dyn"
-                        );
-                    }
-                    Ok(self.add_lambda_object(inner))
-                }
+                self.eval_type_application(*ty_app, scope_id)
             }
             ParsedTypeExpr::Optional(opt) => {
                 // Rewrite the sugar and compile the parsed
@@ -760,23 +731,102 @@ impl TypedProgram {
                             },
                         }
                     } else {
-                        if let Some(opaque_type_id) = self.handle_opaque_tyapp(&ty_app)? {
-                            Ok(opaque_type_id)
-                        } else if let Some(vector_type_id) =
-                            self.handle_vector_tyapp(&ty_app, scope_id)?
-                        {
-                            Ok(vector_type_id)
-                        } else if let Some(array_type_id) =
-                            self.handle_array_tyapp(&ty_app, scope_id)?
-                        {
-                            Ok(array_type_id)
+                        // Builtin type constructors
+                        let b = &self.ast.idents.b;
+                        let (b_dyn, b_opaque, b_array, b_vector) =
+                            (b.dyn_, b.opaque, b.array, b.vector);
+                        let name = ty_app.name.name;
+                        if ty_app.name.has_path() {
+                            kbail!(self, ty_app.name.name_span, "Type '{}' not found", &ty_app.name)
+                        } else if name == b_dyn {
+                            let [inner_type_expr_id] =
+                                self.get_builtin_type_args(ty_app.args, ty_app.span, name)?;
+                            // dyn over an ability: the inner expr names an ability, which is not
+                            // a type, so it must be intercepted before type evaluation
+                            if let Some(object_type) =
+                                self.try_eval_dyn_ability_type(inner_type_expr_id, scope_id)?
+                            {
+                                return Ok(object_type);
+                            }
+                            let inner = self.eval_type_expr(inner_type_expr_id, scope_id)?;
+                            if self.types.get(inner).as_function().is_none() {
+                                kbail!(
+                                    self,
+                                    ty_app.span,
+                                    "Expected function type or ability signature for dyn"
+                                );
+                            }
+                            Ok(self.add_lambda_object(inner))
+                        } else if name == b_opaque {
+                            let [size_expr, align_expr] = self.get_builtin_type_args(
+                                ty_app.args,
+                                ty_app.span,
+                                ty_app.name.name,
+                            )?;
+                            let ParsedTypeExpr::StaticLiteral(
+                                ParsedLiteral::Int(size_literal),
+                                size_span,
+                            ) = *self.ast.type_exprs.get(size_expr)
+                            else {
+                                kbail!(
+                                    self,
+                                    ty_app.span,
+                                    "Expected an integer literal for opaque size"
+                                );
+                            };
+                            let ParsedTypeExpr::StaticLiteral(
+                                ParsedLiteral::Int(align_literal),
+                                align_span,
+                            ) = *self.ast.type_exprs.get(align_expr)
+                            else {
+                                kbail!(
+                                    self,
+                                    ty_app.span,
+                                    "Expected an integer literal for opaque alignment"
+                                );
+                            };
+                            let TypedIntValue::U32(size) = self.eval_integer_value(
+                                size_literal,
+                                size_span,
+                                Some(IntegerType::U32.type_id()),
+                            )?
+                            else {
+                                kbail!(self, size_span, "Expected a u32 value for opaque size");
+                            };
+                            let TypedIntValue::U32(align) = self.eval_integer_value(
+                                align_literal,
+                                align_span,
+                                Some(IntegerType::U32.type_id()),
+                            )?
+                            else {
+                                kbail!(
+                                    self,
+                                    align_span,
+                                    "Expected a u32 value for opaque alignment"
+                                );
+                            };
+
+                            if align == 0 || !align.is_power_of_two() || align > 128 {
+                                kbail!(
+                                    self,
+                                    align_span,
+                                    "Alignment must be a non-zero power of two, not exceeding 128, got {}",
+                                    align
+                                );
+                            }
+
+                            Ok(self.add_type(Type::Opaque(OpaqueType { size, align })))
+                        } else if name == b_array {
+                            let (element_type, size_type) =
+                                self.eval_sized_tyapp(&ty_app, "array size", scope_id)?;
+                            Ok(self.add_type(Type::Array(ArrayType { element_type, size_type })))
+                        } else if name == b_vector {
+                            let (element_type, size_type) =
+                                self.eval_sized_tyapp(&ty_app, "Vector lane count", scope_id)?;
+                            self.validate_vector_parts(element_type, size_type, ty_app.span)?;
+                            Ok(self.add_type(Type::Vector(ArrayType { element_type, size_type })))
                         } else {
-                            Err(kerr!(
-                                self,
-                                ty_app.name.name_span,
-                                "Type '{}' not found",
-                                &ty_app.name
-                            ))
+                            kbail!(self, ty_app.name.name_span, "Type '{}' not found", &ty_app.name)
                         }
                     }
                 }
@@ -1239,63 +1289,34 @@ impl TypedProgram {
         Ok(Some(self.add_value_type(inner_type_id, Some(static_value_id))))
     }
 
-    pub(super) fn handle_opaque_tyapp(
-        &mut self,
-        ty_app: &parse::TypeApplication,
-    ) -> K1Result<Option<TypeId>> {
-        if ty_app.name.name != self.ast.idents.b.opaque {
+    pub(super) fn get_builtin_type_args<const N: usize>(
+        &self,
+        args: AstSlice<NamedTypeArg>,
+        span: Span,
+        what: StringId,
+    ) -> K1Result<[ParsedTypeExprId; N]> {
+        if args.len() as usize != N {
+            kbail!(self, span, "Expected {} type arguments for {}, got {}", N, what, args.len());
+        }
+        for arg in self.ast.mem.getn(args) {
+            if let Some(name) = arg.name {
+                kbail!(self, arg.span, "{} takes no type argument named {}", what, name);
+            }
+        }
+        Ok(std::array::from_fn(|index| self.ast.mem.get_nth(args, index).type_expr))
+    }
+
+    pub(super) fn get_builtin_type_arg_opt(
+        &self,
+        call: &ParsedCall,
+        span: Span,
+    ) -> K1Result<Option<ParsedTypeExprId>> {
+        let type_args = call.type_args(&self.ast.mem);
+        if type_args.is_empty() {
             return Ok(None);
         }
-        if ty_app.name.has_path() {
-            kbail!(
-                self,
-                ty_app.span,
-                "Expected 'opaque' with no namespace, got '{}'",
-                &ty_app.name
-            );
-        }
-        if ty_app.args.len() != 2 {
-            kbail!(
-                self,
-                ty_app.span,
-                "Expected 2 type parameters for opaque, got {}",
-                ty_app.args.len()
-            );
-        }
-        let size_expr = self.ast.mem.get_nth(ty_app.args, 0).type_expr;
-        let align_expr = self.ast.mem.get_nth(ty_app.args, 1).type_expr;
-        let ParsedTypeExpr::StaticLiteral(ParsedLiteral::Int(size_literal), size_span) =
-            *self.ast.type_exprs.get(size_expr)
-        else {
-            kbail!(self, ty_app.span, "Expected an integer literal for opaque size");
-        };
-        let ParsedTypeExpr::StaticLiteral(ParsedLiteral::Int(align_literal), align_span) =
-            *self.ast.type_exprs.get(align_expr)
-        else {
-            kbail!(self, ty_app.span, "Expected an integer literal for opaque alignment");
-        };
-        let TypedIntValue::U32(size) =
-            self.eval_integer_value(size_literal, size_span, Some(IntegerType::U32.type_id()))?
-        else {
-            kbail!(self, size_span, "Expected a u32 value for opaque size");
-        };
-        let TypedIntValue::U32(align) =
-            self.eval_integer_value(align_literal, align_span, Some(IntegerType::U32.type_id()))?
-        else {
-            kbail!(self, align_span, "Expected a u32 value for opaque alignment");
-        };
-
-        if align == 0 || !align.is_power_of_two() || align > 128 {
-            kbail!(
-                self,
-                align_span,
-                "Alignment must be a non-zero power of two, not exceeding 128, got {}",
-                align
-            );
-        }
-
-        let opaque_type = self.add_type(Type::Opaque(OpaqueType { size, align }));
-        Ok(Some(opaque_type))
+        let [type_expr] = self.get_builtin_type_args(type_args, span, call.name.name)?;
+        Ok(Some(type_expr))
     }
 
     fn eval_sized_tyapp(
@@ -1304,28 +1325,10 @@ impl TypedProgram {
         what: &str,
         scope_id: ScopeId,
     ) -> K1Result<(TypeId, TypeId)> {
-        if ty_app.name.has_path() {
-            kbail!(
-                self,
-                ty_app.span,
-                "Expected '{}' with no namespace, got '{}'",
-                self.ident_str(ty_app.name.name),
-                &ty_app.name
-            );
-        }
-        if ty_app.args.len() != 2 {
-            kbail!(
-                self,
-                ty_app.span,
-                "Expected 2 type parameters for {}, got {}",
-                self.ident_str(ty_app.name.name),
-                ty_app.args.len()
-            );
-        }
-        let element_type =
-            self.eval_type_expr(self.ast.mem.get_nth(ty_app.args, 0).type_expr, scope_id)?;
-        let size_type_id =
-            self.eval_type_expr(self.ast.mem.get_nth(ty_app.args, 1).type_expr, scope_id)?;
+        let [element_expr, size_expr] =
+            self.get_builtin_type_args(ty_app.args, ty_app.span, ty_app.name.name)?;
+        let element_type = self.eval_type_expr(element_expr, scope_id)?;
+        let size_type_id = self.eval_type_expr(size_expr, scope_id)?;
         let Some(static_type) = self.get_static_type_of_type(size_type_id) else {
             kbail!(self, ty_app.span, "{} must be a static type", what);
         };
@@ -1464,32 +1467,6 @@ impl TypedProgram {
                 partial,
             })
         }))
-    }
-
-    pub(super) fn handle_array_tyapp(
-        &mut self,
-        ty_app: &parse::TypeApplication,
-        scope_id: ScopeId,
-    ) -> K1Result<Option<TypeId>> {
-        if ty_app.name.name != self.ast.idents.b.array {
-            return Ok(None);
-        }
-        let (element_type, size_type) = self.eval_sized_tyapp(ty_app, "array size", scope_id)?;
-        Ok(Some(self.add_type(Type::Array(ArrayType { element_type, size_type }))))
-    }
-
-    pub(super) fn handle_vector_tyapp(
-        &mut self,
-        ty_app: &parse::TypeApplication,
-        scope_id: ScopeId,
-    ) -> K1Result<Option<TypeId>> {
-        if ty_app.name.name != self.ast.idents.b.vector {
-            return Ok(None);
-        }
-        let (element_type, size_type) =
-            self.eval_sized_tyapp(ty_app, "Vector lane count", scope_id)?;
-        self.validate_vector_parts(element_type, size_type, ty_app.span)?;
-        Ok(Some(self.add_type(Type::Vector(ArrayType { element_type, size_type }))))
     }
 
     pub(super) fn validate_vector_parts(

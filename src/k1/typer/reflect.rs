@@ -243,7 +243,7 @@ impl TypedProgram {
             );
         }
         let args_value_id = self.add_static_container_from_ids(
-            StaticContainerKind::Span,
+            ContainerKind::Span,
             args_span_type_id,
             arg_value_ids.as_slice(),
         );
@@ -313,7 +313,7 @@ impl TypedProgram {
             arg_value_ids.push(self.add_type_id_value(arg));
         }
         let args_span_value_id = self.add_static_container_from_ids(
-            StaticContainerKind::Span,
+            ContainerKind::Span,
             args_span_type_id,
             arg_value_ids.as_slice(),
         );
@@ -398,7 +398,7 @@ impl TypedProgram {
                     ))
                 }
                 let variants_span_value_id = self.add_static_container_from_ids(
-                    StaticContainerKind::Span,
+                    ContainerKind::Span,
                     values_span_type_id,
                     member_values.as_slice(),
                 );
@@ -448,7 +448,7 @@ impl TypedProgram {
                     ));
                 }
                 let span_value_id = self.add_static_container_from_ids(
-                    StaticContainerKind::Span,
+                    ContainerKind::Span,
                     struct_schema_fields_span_type_id,
                     field_values.as_slice(),
                 );
@@ -541,31 +541,17 @@ impl TypedProgram {
                     let tag_value_id =
                         self.static_values.add(StaticValue::Sum(tag_value_sum_value));
 
-                    let payload_info_opt_type_id =
+                    let payload_opt_type_id =
                         self.get_struct_field(variant_struct_type_id, 2).type_id;
-                    let payload_info_struct_id = self
-                        .get_instance_arg(payload_info_opt_type_id, self.builtin_types.opt())
-                        .unwrap();
-
-                    let payload_info_value_id = match variant.payload {
-                        None => synth_static_option(
-                            &mut self.static_values,
-                            payload_info_opt_type_id,
-                            None,
-                        ),
-                        Some(payload_type_id) => {
-                            let type_id_value_id = self.add_type_id_value(payload_type_id);
-
-                            let payload_info_struct_id = self
-                                .static_values
-                                .add_struct_from_slice(payload_info_struct_id, &[type_id_value_id]);
-                            synth_static_option(
-                                &mut self.static_values,
-                                payload_info_opt_type_id,
-                                Some(payload_info_struct_id),
-                            )
-                        }
+                    let payload_type_value_id = match variant.payload {
+                        None => None,
+                        Some(payload_type_id) => Some(self.add_type_id_value(payload_type_id)),
                     };
+                    let payload_info_value_id = synth_static_option(
+                        &mut self.static_values,
+                        payload_opt_type_id,
+                        payload_type_value_id,
+                    );
 
                     variant_values.push(self.static_values.add_struct_from_slice(
                         variant_struct_type_id,
@@ -574,13 +560,13 @@ impl TypedProgram {
                             name_value_id,
                             // tag: IntValue,
                             tag_value_id,
-                            // payload: { typeId: u64 },
+                            // payload: ?type-id,
                             payload_info_value_id,
                         ],
                     ))
                 }
                 let variants_span_value_id = self.add_static_container_from_ids(
-                    StaticContainerKind::Span,
+                    ContainerKind::Span,
                     variants_span_type_id,
                     variant_values.as_slice(),
                 );
@@ -612,7 +598,7 @@ impl TypedProgram {
                     params_value_ids.push(self.add_type_id_value(param.type_id));
                 }
                 let params_span_value_id = self.add_static_container_from_ids(
-                    StaticContainerKind::Span,
+                    ContainerKind::Span,
                     function_params_span_type_id,
                     params_value_ids.as_slice(),
                 );
@@ -642,7 +628,7 @@ impl TypedProgram {
                     param_name_value_ids.push(self.static_values.add_string(name));
                 }
                 let param_names_span_value_id = self.add_static_container_from_ids(
-                    StaticContainerKind::Span,
+                    ContainerKind::Span,
                     param_names_span_type_id,
                     param_name_value_ids.as_slice(),
                 );

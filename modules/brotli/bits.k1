@@ -69,7 +69,7 @@ ns for bit-reader {
   fn(inline) fill(self: *bit-reader) {
     if self.bit-pos > 56 return
     if self.avail >= 8 {
-      self.val = self.val | (vector/load-word(self.next) << self.bit-pos)
+      self.val = self.val | (ptr/read-unaligned[u64](self.next) << self.bit-pos)
       let n = (63 - self.bit-pos) >> 3
       self.next = self.next.add-bytes(n)
       self.avail = self.avail - n

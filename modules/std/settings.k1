@@ -112,7 +112,7 @@ ns internal {
           :args -> cb.line(`"$name" -> { ${it.name}-val.push($value) },`),
           :env -> {
             let item = spell-conversion(source, it.name, kind.value-type, "part.trim-ascii-space()")
-            cb.line(`"$name" -> { for part in value.split-by-char(',') { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
+            cb.line(`"$name" -> { for part in value.split(",") { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
           },
         },
       }

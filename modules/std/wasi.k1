@@ -45,17 +45,12 @@ ns wasi {
     false
   }
 
-  fn counter(): u64 {
-    let monotonic: u32 = 1
-    let t: u64 = 0
-    if clock-time-get(monotonic, 1, a32(t.&.as[ptr])) != 0 crash("wasi clock_time_get failed")
-    t
-  }
+  let CLOCK_REALTIME: u32 = 0
+  let CLOCK_MONOTONIC: u32 = 1
 
-  fn wall-nanos(): u64 {
-    let realtime: u32 = 0
+  fn get-time(clock-id: u32): u64 {
     let t: u64 = 0
-    if clock-time-get(realtime, 1, a32(t.&.as[ptr])) != 0 crash("wasi clock_time_get failed")
+    if clock-time-get(clock-id, 1, a32(t.&.as[ptr])) != 0 crash("wasi clock_time_get failed")
     t
   }
 

@@ -20,7 +20,8 @@ $std/deftype/flags(init(u32)) {
   custom = first-custom << 4,
 }
 
-$std/deftype/bitfield(ship(u16)) { shielded, cloaked, damaged, sector-id = 5, foo = 8 }
+ns hw { type(alias) reg = u16 }
+$std/deftype/bitfield(ship(hw/reg)) { shielded, cloaked, damaged, sector-id = 5, foo = 8 }
 
 $std/deftype/flag-sum(shape(u8), [rounded, even]) {
   circle({ radius: i32 }) = [rounded, even],
@@ -55,6 +56,8 @@ fn(test) string-enum-converts-and-lists-members() {
   assert-equals(types/size[status], 1)
   let bad: result[status, string] = from-string@(status)/from-string("Done")
   assert(bad is :err msg and msg == "`Done` is not a status; expected one of New, In Progress, Pending Payment")
+  assert-equals[string](std/json/to-string(status:pending), "\"Pending Payment\"")
+  assert(std/json/parse[status]("\"New\"") is :ok :new)
 }
 
 fn(test) flags-assign-bits-and-combine() {

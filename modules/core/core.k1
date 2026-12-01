@@ -51,9 +51,8 @@ fn eprintln(context locn: k1/source-location)(s: string) {
 fn(inline) get-context-writer[w: writer](context w)(): w { w }
 
 ns io {
-  type out-stream = { file-no: i32 }
-  let stdout: out-stream = .{ file-no = 1 }
-  let stderr: out-stream = .{ file-no = 2 }
+  let stdout: platform/io/file-handle = platform/io/STDOUT
+  let stderr: platform/io/file-handle = platform/io/STDERR
 
   type stdout-buffering = either(u8) { unknown, line, block }
   type(alias) STDOUT_BUF_CAP = 8192
@@ -67,11 +66,11 @@ ns io {
     stdout-mode
   }
 
-  fn write-all(file-no: i32, data: ptr, count: size) {
+  fn write-all(file: platform/io/file-handle, data: ptr, count: size) {
     let written: size = 0
     while written < count {
       let n = if platform/io/write(
-        file = .{ raw = file-no },
+        file,
         data = data.add-bytes(written),
         count = count - written
       ).result() is {
@@ -85,7 +84,7 @@ ns io {
 
   fn flush-stdout() {
     if stdout-buf.non-empty() {
-      write-all(1, stdout-buf.as-span().data-ptr(), stdout-buf.len())
+      write-all(stdout, stdout-buf.as-span().data-ptr(), stdout-buf.len())
       stdout-buf.clear()
     }
   }
@@ -93,7 +92,7 @@ ns io {
   fn stdout-buffer-bytes(bytes: span[byte]) {
     if bytes.len() >= stdout-buf.cap() {
       flush-stdout()
-      write-all(1, bytes.data-ptr(), bytes.len())
+      write-all(stdout, bytes.data-ptr(), bytes.len())
       return
     }
     if stdout-buf.try-push-n(bytes) is :err {
@@ -105,24 +104,24 @@ ns io {
     }
   }
 
-  impl writer for out-stream {
+  impl writer for platform/io/file-handle {
     fn write-byte(self, value: u8) {
-      if self.file-no == 1 {
+      if self.raw == 1 {
         if stdout-buf.try-push(value) is :err {
           flush-stdout()
           stdout-buf.push(value)
         }
         if value == 10 and (stdout-buffering-mode() is :line) flush-stdout()
       } else {
-        write-all(self.file-no, value.&.as[ptr], 1)
+        write-all(self, value.&.as[ptr], 1)
       }
       .{}
     }
     fn write-bytes(self, bytes: span[byte]) {
-      if self.file-no == 1 {
+      if self.raw == 1 {
         stdout-buffer-bytes(bytes)
       } else {
-        write-all(self.file-no, bytes.data-ptr(), bytes.len())
+        write-all(self, bytes.data-ptr(), bytes.len())
       }
       .{}
     }

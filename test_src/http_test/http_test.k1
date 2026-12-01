@@ -71,12 +71,12 @@ fn(test) test-parsers() {
   assert(pair/find(c, "plus") == :some "a+b")
   assert(pair/find(c, "empty") == :some "")
   assert(pair/find(c, "raw") == :some "%zz")
-  assert-equals(cookie/new("who", "bob smith;").to-set-cookie(), "Set-Cookie: who=bob%20smith%3B")
+  assert-equals(cookie/new("who", "bob smith;").to-set-cookie().value, "who=bob%20smith%3B")
   let set = "sid=a%20b; Domain=.Example.COM; path=/app; Expires=Sunday, 06-Nov-94 08:49:37 GMT; Max-Age=-5; secure; HttpOnly; SameSite=strict; Partitioned"
   assert-equals(
-    cookie/parse-set-cookie(set).!.to-set-cookie(),
-    "Set-Cookie: sid=a%20b; Domain=example.com; Path=/app; Expires=Sun, 06 Nov 1994 08:49:37 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict")
-  assert-equals(cookie/parse-set-cookie(" k = v ; Path=rel; SameSite=bogus; Expires=soon").!.to-set-cookie(), "Set-Cookie: k=v")
+    cookie/parse-set-cookie(set).!.to-set-cookie().value,
+    "sid=a%20b; Domain=example.com; Path=/app; Expires=Sun, 06 Nov 1994 08:49:37 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict")
+  assert-equals(cookie/parse-set-cookie(" k = v ; Path=rel; SameSite=bogus; Expires=soon").!.to-set-cookie().value, "k=v")
   assert(cookie/parse-set-cookie("no-equals; Path=/") is :none)
   let rh: http/response-head = .{
     status = 200,
@@ -109,9 +109,9 @@ fn(test) test-parsers() {
   assert(not plain.accepts-encoding("zstd"))
   assert(not plain.accepts-encoding("deflate"))
   let moved = response/redirect(:see-other, "/a?b=1")
-  moved.add-header("Set-Cookie: k=v")
-  assert-equals(moved.other-headers.[0], "Location: /a?b=1")
-  assert-equals(moved.other-headers.[1], "Set-Cookie: k=v")
+  moved.add-header("Set-Cookie", "k=v")
+  assert-equals(moved.other-headers.[0].value, "/a?b=1")
+  assert-equals(moved.other-headers.[1].name, "Set-Cookie")
   assert-equals(moved.status.to-string(), "303 See Other")
   assert(moved.status.may-have-content())
   assert(not response/no-content().status.may-have-content())
@@ -180,7 +180,7 @@ fn handle(req: http/request, bus: *pubsub/bus[span[u8]], pool: *worker-pool): re
   else if url == "/stall" { libuv/sleep(2000); response/text(:ok, "stall-done") }
   else if url == "/outlast" { libuv/sleep(2600); response/text(:ok, "outlast-done") }
   else if url == "/events" response/sse(source/through(source/through(bus.subscribe("t"), rc-byte-stream/new()), sse-encoder/new("t", "")))
-  else if url == "/bye" response/text(:ok, "bye") | .{ close = true, other-headers = ["X-Kept: 1", "X-Split: 1\r\nX-Injected: 1"] }
+  else if url == "/bye" response/text(:ok, "bye") | .{ close = true, other-headers = [.{ name = "X-Kept", value = "1" }, .{ name = "X-Split", value = "1\r\nX-Injected: 1" }, .{ name = "X Spaced", value = "1" }] }
   else if url == "/worker-woken" {
     let src: *worker-woken = mem/new(.{ pool, waker = waker/noop(), state = uninit, sent = false })
     response/stream("text/plain", src.to-dyn[source[t = u8]])
@@ -238,21 +238,21 @@ fn on-connect(req: optref[libuv/connect], status: i32) {
   let c = req.get().get-data[client]
   if status != 0 crash("client connect failed: $status")
   c.buf = libuv/buf/wrap-span(c.send.span-bytes())
-  uv/check(libuv/write(c.write-req.&.as(), c.tcp.&.as-stream().as(), c.buf.&.as(), 1, fn(req, status) {
+  uv/check(libuv/write(c.write-req.&.as(), c.tcp.&.as-stream(), c.buf.&.as(), 1, fn(req, status) {
     uv/check(status).!
     let c = req.get().get-data[client]
-    if c.hang-up { libuv/close(c.tcp.&.as-handle().as(), fn _h. .{}) }
+    if c.hang-up { libuv/close(c.tcp.&.as-handle(), fn _h. .{}) }
     if c.rest.non-empty() {
       c.rest-timer.start(fn t. {
         let c = t.get().get-data[client]
-        libuv/close(t.get().as-handle().as(), fn _h. .{})
+        libuv/close(t.get().as-handle(), fn _h. .{})
         c.buf = libuv/buf/wrap-span(c.rest.span-bytes())
-        uv/check(libuv/write(c.rest-req.&.as(), c.tcp.&.as-stream().as(), c.buf.&.as(), 1, fn(_req, status) { uv/check(status).! })).!
+        uv/check(libuv/write(c.rest-req.&.as(), c.tcp.&.as-stream(), c.buf.&.as(), 1, fn(_req, status) { uv/check(status).! })).!
       }, 50, 0)
     }
   })).!
   if c.hang-up return
-  if libuv/read_start(c.tcp.&.as-stream().as(), fn(h, _size, buf) {
+  if libuv/read_start(c.tcp.&.as-stream(), fn(h, _size, buf) {
     let c = h.get().get-data[client]
     buf.get().* = libuv/buf/wrap-span(c.read-buf.&.as-span())
   }, on-read.&) != 0 crash("client read_start")
@@ -265,7 +265,7 @@ fn on-read(stream: optref[libuv/stream], nread: size, buf: optref[libuv/buf]) {
   } else if nread < 0 {
     c.eof = true
     c.elapsed-ms = libuv/now(libuv/default_loop()) - c.started
-    libuv/close(c.tcp.&.as-handle().as(), fn h. {
+    libuv/close(c.tcp.&.as-handle(), fn h. {
       let c = h.get().get-data[client]
       (c.on-eof)(c)
     })
@@ -313,7 +313,7 @@ fn on-slowloris-eof(c: *client) {
                 worker-woke-stream = true
                 client/start(get-server().port, "GET /bye HTTP/1.1\r\nHost: x\r\n\r\n", fn c. {
                   assert(c.text().contains-string("\r\nX-Kept: 1\r\nConnection: close\r\n"))
-                  assert(not c.text().contains-string("X-Injected"))
+                  assert(not (c.text().contains-string("X-Injected") or c.text().contains-string("X Spaced")))
                   client/start-split(get-server().port, "HEAD /hello HTTP/1.1\r\nHost: x\r\n\r\n", "GET /bye HTTP/1.1\r\nHost: x\r\n\r\n", fn c. {
                     assert(c.text().contains-string("Content-Length: 2\r\n\r\nHTTP/1.1 200 OK\r\n"))
                     assert(c.text().ends-with("\r\n\r\nbye"))
@@ -373,7 +373,7 @@ fn phase2() {
   uv/check(libuv/timer_init(libuv/default_loop(), t.as())).!
   let _ = libuv/timer_start(t.as(), fn t. {
     get-server().stop()
-    libuv/close(t.get().as-handle().as(), fn _h. .{})
+    libuv/close(t.get().as-handle(), fn _h. .{})
   }, 100, 0)
 }
 
@@ -437,7 +437,7 @@ fn(test-runtime) test-server() {
       assert(c.text().starts-with("HTTP/1.1 503 Service Unavailable\r\n"))
       over-cap-rejected = true
     })
-    libuv/close(t.get().as-handle().as(), fn _h. .{})
+    libuv/close(t.get().as-handle(), fn _h. .{})
   }, 50, 0)
   s.run()
   pool.join()

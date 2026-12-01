@@ -82,11 +82,11 @@ fn(test) base64-encode-and-decode() {
   }
 }
 
-fn(test) string-split-by-char() {
-  assert("".split-by-char('.') == [])
-  assert("a...".split-by-char('.') == ["a", "", ""])
-  assert("..".split-by-char('.') == ["", ""])
-  assert-equals("aaaa.bbbb.cccc.dddd.eeee.ffff.gggg".split-by-char('.').len(), 7)
+fn(test) string-split() {
+  assert("".split(".").to-list() == [])
+  assert("a...".split(".").to-list() == ["a", "", ""])
+  assert("..".split(".").to-list() == ["", ""])
+  assert-equals("aaaa.bbbb.cccc.dddd.eeee.ffff.gggg".split(".").to-list().len(), 7)
 }
 
 fn(test) numeric-from-string-bounds() {

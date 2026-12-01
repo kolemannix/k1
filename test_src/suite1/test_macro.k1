@@ -36,7 +36,7 @@ fn(test) twice-evaluates-arg-twice() {
 }
 
 fn(test) repeat-unrolls-body() {
-  repeat(3, incr-repeat())
+  repeat(body = incr-repeat(), n = 3)
   assert-equals(repeat-counter, 3)
 }
 

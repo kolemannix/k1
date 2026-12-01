@@ -51,7 +51,7 @@ fn(test) schema-and-instance-reflection() {
   require schema[either { yes, no, maybe-so(string) }]
     is :either .{ variants, payload-offset }
     and payload-offset == 8
-    and variants.[2].payload is :some .{ type-id }
+    and variants.[2].payload is :some type-id
     and type-id == types/id[string]
     else crash("")
   require schema[either { yes(int) }:yes] is :int :i64 else crash("")

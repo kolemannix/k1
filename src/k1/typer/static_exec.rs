@@ -183,13 +183,7 @@ impl TypedProgram {
             return Ok(shortcut_value_id);
         }
         self.compile_static_unit(expr, self.ast.exprs.is_debug(parsed_expr))?;
-        let execution_result = bc::exec::execute_compiled_expr(self, vm, expr, true);
-
-        vm.reset(self.global_id_k1_arena);
-
-        let static_value_id = execution_result?;
-
-        Ok(static_value_id)
+        bc::exec::execute_compiled_expr(self, vm, expr, true)
     }
 
     pub(super) fn typecheck_parsed_expr_for_exec(
@@ -228,14 +222,7 @@ impl TypedProgram {
         is_debug: bool,
     ) -> K1Result<()> {
         ir::compile_top_level_expr(self, expr, is_debug)?;
-        ir::optimize_unit(self, IrUnitId::Expr(expr))?;
-        if is_debug {
-            eprintln!(
-                "executing optimized unit.\n{}",
-                ir::unit_to_string(self, IrUnitId::Expr(expr), false)
-            );
-        }
-        Ok(())
+        ir::optimize_unit(self, IrUnitId::Expr(expr))
     }
 
     pub(super) fn execute_static_expr(
@@ -272,6 +259,7 @@ impl TypedProgram {
             Some(vm) => (vm, false),
         };
         let res = f(self, &mut vm);
+        vm.reset(self.global_id_k1_arena);
         if !used_alt {
             *self.vm = Some(vm);
         } else {
@@ -289,10 +277,7 @@ impl TypedProgram {
         span: Span,
     ) -> K1Result<StaticValueId> {
         self.do_with_vm(span, 0, |k1, vm| {
-            let result =
-                Self::static_exec_function_with_vm(k1, vm, function_id, function_parameters, span);
-            vm.reset(k1.global_id_k1_arena);
-            result
+            Self::static_exec_function_with_vm(k1, vm, function_id, function_parameters, span)
         })
     }
 
@@ -318,7 +303,6 @@ impl TypedProgram {
                         output.push_str(&format!(" at {filename}:{}\n", line.line_number()));
                     }
                 }
-                vm.reset(k1.global_id_k1_arena);
                 (result, output)
             });
             let ending = match result {
@@ -412,8 +396,7 @@ impl TypedProgram {
             }
             cases.push(self.static_values.add_struct_from_slice(case_type, &fields));
         }
-        let cases =
-            self.add_static_container_from_ids(StaticContainerKind::Span, cases_type, &cases);
+        let cases = self.add_static_container_from_ids(ContainerKind::Span, cases_type, &cases);
         let module_name = self.static_values.add_string(self.primary_module().name);
         self.test_suite =
             Some(self.static_values.add_struct_from_slice(suite_type, &[module_name, cases]));
@@ -480,17 +463,11 @@ impl TypedProgram {
         parsed_global_id: ParsedGlobalId,
         scope_id: ScopeId,
     ) -> K1Result<Option<TypedGlobalId>> {
-        if let ParsedGlobalDeclareOutcome::Declared(global_id) =
-            self.ast.globals.get(parsed_global_id).typer_state
-        {
-            return Ok(Some(global_id));
-        }
         let parsed = *self.ast.get_global(parsed_global_id);
-        if !self.execute_static_condition(parsed.compile_condition, scope_id) {
-            self.ast.globals.get_mut(parsed_global_id).typer_state =
-                ParsedGlobalDeclareOutcome::IfDefedOut;
-            self.emit_semantic_token(parsed.span, parse::SemanticTokenKind::Comment);
-            return Ok(None);
+        match parsed.typer_state {
+            DeclareOutcome::Declared(global_id) => return Ok(Some(global_id)),
+            DeclareOutcome::IfDefedOut => return Ok(None),
+            DeclareOutcome::Parsed | DeclareOutcome::Failed => {}
         }
         let owner_ns = match self.scopes.get_scope(scope_id).owner_id {
             ScopeOwnerId::Namespace(ns) => ns,
@@ -543,7 +520,7 @@ impl TypedProgram {
             self.global_id_k1_arena = Some(global_id)
         };
         self.ast.globals.get_mut(parsed_global_id).typer_state =
-            ParsedGlobalDeclareOutcome::Declared(global_id);
+            DeclareOutcome::Declared(global_id);
         self.scopes.add_variable(scope_id, parsed.name, variable_id);
 
         self.emit_ls_entity(parsed.name_span, LsEntityKind::Variable { variable_id });
@@ -585,16 +562,16 @@ impl TypedProgram {
         parsed_global_id: ParsedGlobalId,
     ) -> K1Result<()> {
         match self.ast.globals.get(parsed_global_id).typer_state {
-            ParsedGlobalDeclareOutcome::Parsed => {
+            DeclareOutcome::Parsed => {
                 kbail!(
                     self,
                     self.ast.globals.get(parsed_global_id).span,
                     "[internal error] eval undeclared global"
                 )
             }
-            ParsedGlobalDeclareOutcome::IfDefedOut => Ok(()),
-            ParsedGlobalDeclareOutcome::Failed => Ok(()),
-            ParsedGlobalDeclareOutcome::Declared(global_id) => {
+            DeclareOutcome::IfDefedOut => Ok(()),
+            DeclareOutcome::Failed => Ok(()),
+            DeclareOutcome::Declared(global_id) => {
                 if self.module_params_phase == ModuleParamsPhase::HostDiscovery
                     && let Some(expr) = self.globals.get(global_id).parsed_expr
                     && self.find_module_params_call_args(expr).is_some()
@@ -797,7 +774,7 @@ impl TypedProgram {
 
     pub(crate) fn add_static_container_from_ids(
         &mut self,
-        kind: StaticContainerKind,
+        kind: ContainerKind,
         container_type_id: TypeId,
         elements: &[StaticValueId],
     ) -> StaticValueId {
@@ -844,7 +821,7 @@ impl TypedProgram {
 
     pub(crate) fn add_static_container_from_bytes(
         &mut self,
-        kind: StaticContainerKind,
+        kind: ContainerKind,
         container_type_id: TypeId,
         scalar: ScalarType,
         src: *const u8,
@@ -937,11 +914,8 @@ impl TypedProgram {
         let span_value = self
             .static_values
             .add_struct_from_slice(span_type, &[start_value, len_value, source_value]);
-        let spans_value = self.add_static_container_from_ids(
-            StaticContainerKind::List,
-            spans_list_type,
-            &[span_value],
-        );
+        let spans_value =
+            self.add_static_container_from_ids(ContainerKind::List, spans_list_type, &[span_value]);
         self.static_values.add_struct_from_slice(code_type, &[text_value, spans_value])
     }
 
@@ -990,8 +964,7 @@ impl TypedProgram {
         let kind_type = self.get_struct_field(token_type, 0).type_id;
         let spacing_type = self.get_struct_field(token_type, 3).type_id;
         let parts_type = self.get_struct_field(token_type, 4).type_id;
-        let no_parts =
-            self.add_static_container_from_ids(StaticContainerKind::Span, parts_type, &[]);
+        let no_parts = self.add_static_container_from_ids(ContainerKind::Span, parts_type, &[]);
         let token_span = |token: crate::lex::Token| {
             let (token_start, token_len) = lexed.get_token_start_len(token);
             Span { global_start: code_span.global_start + token_start, len: token_len }
@@ -1158,7 +1131,7 @@ impl TypedProgram {
                         })));
                     }
                     let parts = self.add_static_container_from_ids(
-                        StaticContainerKind::Span,
+                        ContainerKind::Span,
                         parts_type,
                         part_values.as_slice(),
                     );
@@ -1193,7 +1166,7 @@ impl TypedProgram {
             i += 1;
         }
         Ok(self.add_static_container_from_ids(
-            StaticContainerKind::Span,
+            ContainerKind::Span,
             self.builtin_types.code_token_span(),
             elements.as_slice(),
         ))
@@ -1250,13 +1223,9 @@ impl TypedProgram {
                 LsEntityKind::Function { function_id, is_defn: false },
             );
 
-            let mut macro_args: SV8<_> = smallvec![];
-            for parsed_arg in self.ast.mem.getn(call.args) {
-                macro_args.push(*parsed_arg)
-            }
             return self.execute_macro_call(
                 self.ast.mem.getn(call.type_args(&self.ast.mem)),
-                &macro_args,
+                self.ast.mem.getn(call.args),
                 span,
                 function_id,
                 true,
@@ -1319,22 +1288,18 @@ impl TypedProgram {
     ) -> K1Result<StaticExecutionResult> {
         let emitted = self.do_with_vm(span, ctx.trace_flags(), |k1, vm| {
             vm.meta_call_site = Some((ctx, span));
-            let result = (|| {
-                let raw = run(k1, vm)?;
-                // Read the emitted code while VM memory is still good
-                if !raw.returns_value || Some(raw.result_type_id) != k1.builtin_types.code {
-                    kbail!(
-                        k1,
-                        span,
-                        "Metaprogram must evaluate to `code`; got {}. Wrap a plain string with code/from-string",
-                        raw.result_type_id
-                    );
-                }
-                let code = unsafe { *(raw.ret_addr as *const k1_types::K1Code) };
-                k1.read_emitted_code(code, span, content, is_definition)
-            })();
-            vm.reset(k1.global_id_k1_arena);
-            result
+            let raw = run(k1, vm)?;
+            // Read the emitted code while VM memory is still good
+            if !raw.returns_value || Some(raw.result_type_id) != k1.builtin_types.code {
+                kbail!(
+                    k1,
+                    span,
+                    "Metaprogram must evaluate to `code`; got {}. Wrap a plain string with code/from-string",
+                    raw.result_type_id
+                );
+            }
+            let code = unsafe { *(raw.ret_addr as *const k1_types::K1Code) };
+            k1.read_emitted_code(code, span, content, is_definition)
         })?;
         let Some((content, table)) = emitted else {
             return if is_definition {
@@ -1393,7 +1358,9 @@ impl TypedProgram {
         match origin {
             EmissionOrigin::Macro(function_id) => {
                 content.push_str("macro ");
-                write_header_value(content, |w| self.display_specialization_label(w, function_id));
+                dump::write_bounded_line(content, HEADER_VALUE_MAX_CHARS, |w| {
+                    self.display_specialization_label(w, function_id)
+                });
             }
             EmissionOrigin::Label(label) => content.push_str(label),
         }
@@ -1409,7 +1376,9 @@ impl TypedProgram {
             && let Some(function_id) = self.scopes.nearest_parent_function(scope_id)
         {
             content.push_str("// in ");
-            write_header_value(content, |w| self.display_specialization_label(w, function_id));
+            dump::write_bounded_line(content, HEADER_VALUE_MAX_CHARS, |w| {
+                self.display_specialization_label(w, function_id)
+            });
             content.push('\n');
         }
     }
@@ -1485,7 +1454,7 @@ impl TypedProgram {
         self.execute_static_arg(parsed_expr, type_id, ctx.with_speculative())
     }
 
-    fn execute_static_arg(
+    pub(super) fn execute_static_arg(
         &mut self,
         parsed_expr: ParsedExprId,
         type_id: TypeId,
@@ -1744,9 +1713,7 @@ impl TypedProgram {
         let is_generic = !function.is_concrete();
         let function_name = function.name;
         let function_type_params = function.type_params;
-        let Some(parsed_macro_id) = function.parsed_id.as_macro_id() else {
-            self.ice_span(span, "Macro function without a parsed macro")
-        };
+        let param_count = function.params.len();
         let typed_type_args = self.check_type_args_against_params(
             function_type_params,
             type_args,
@@ -1754,14 +1721,24 @@ impl TypedProgram {
             span,
         )?;
 
-        let parsed_params = self.ast.get_macro(parsed_macro_id).params;
-        if args.len() != parsed_params.len() as usize {
+        let mut placed_args: TmpList<Option<ParsedCallArg>> = self.tmp.new_list(param_count);
+        placed_args.fill_to_cap(None);
+        self.place_args(
+            placed_args.as_slice_mut(),
+            args.len(),
+            |i| (args[i].name, args[i]),
+            |arg| self.ast.exprs.get_span(arg.value),
+            |p| self.get_declared_param_name(function_id, p),
+            span,
+            "",
+        )?;
+        if placed_args.as_slice().iter().any(|arg| arg.is_none()) {
             kbail!(
                 self,
                 span,
                 "Macro '{}' takes {} arguments, got {}",
                 function_name,
-                parsed_params.len(),
+                param_count,
                 args.len()
             );
         }
@@ -1806,21 +1783,10 @@ impl TypedProgram {
 
         let mut static_args: SV8<StaticValueId> = smallvec![];
         for (index, (param, arg)) in
-            self.mem.getn(fn_param_types).iter().zip(args.iter()).enumerate()
+            self.mem.getn(fn_param_types).iter().zip(placed_args.as_slice()).enumerate()
         {
-            let parsed_arg = *arg;
+            let parsed_arg = arg.unwrap();
             let param_name = self.get_declared_param_name(function_to_run, index);
-            if let Some(passed_name) = parsed_arg.name {
-                if passed_name != param_name {
-                    kbail!(
-                        self,
-                        span,
-                        "Macro argument name mismatch: expected {}, got {}",
-                        param_name,
-                        passed_name,
-                    );
-                }
-            }
             match param.kind {
                 FnParamKind::MacroCode => {
                     static_args.push(self.code_from_parsed_expr(parsed_arg.value));
@@ -1831,7 +1797,7 @@ impl TypedProgram {
                 FnParamKind::Plain | FnParamKind::Context => {
                     let value_id = self.execute_static_arg(parsed_arg.value, param.type_id, ctx)?;
                     write!(&mut content, "// {} = ", self.ident_str(param_name)).unwrap();
-                    write_header_value(&mut content, |w| {
+                    dump::write_bounded_line(&mut content, HEADER_VALUE_MAX_CHARS, |w| {
                         self.display_static_value(w, value_id, false)
                     });
                     content.push('\n');
@@ -1964,41 +1930,4 @@ pub(super) enum EmissionOrigin {
     Label(&'static str),
 }
 
-const HEADER_VALUE_MAX_BYTES: usize = 160;
-
-struct HeaderValueWriter<'a> {
-    content: &'a mut String,
-    budget: usize,
-}
-
-impl std::fmt::Write for HeaderValueWriter<'_> {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        for c in s.chars() {
-            let escape =
-                crate::lex::SHARED_STRING_ESCAPED_CHARS.iter().find(|e| e.output as char == c);
-            let len = if escape.is_some() { 2 } else { c.len_utf8() };
-            if len > self.budget {
-                return Err(std::fmt::Error);
-            }
-            self.budget -= len;
-            match escape {
-                Some(e) => {
-                    self.content.push('\\');
-                    self.content.push(e.sentinel);
-                }
-                None => self.content.push(c),
-            }
-        }
-        Ok(())
-    }
-}
-
-fn write_header_value(
-    content: &mut String,
-    write: impl FnOnce(&mut HeaderValueWriter) -> std::fmt::Result,
-) {
-    let mut w = HeaderValueWriter { content, budget: HEADER_VALUE_MAX_BYTES };
-    if write(&mut w).is_err() {
-        w.content.push('…');
-    }
-}
+const HEADER_VALUE_MAX_CHARS: usize = 160;

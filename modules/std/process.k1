@@ -11,49 +11,32 @@ ns process {
   // streams (:none inherits); the child closes them and every handle in
   // extra-close. ok = pid, err = errno
   fn spawn-path(path: string, argv: span[string], stdin: ?file-handle, stdout: ?file-handle, stderr: ?file-handle, extra-close: span[file-handle]): result[i32, i32] {
-    if k1/is-static posix/port/spawn(path, argv, stdin, stdout, stderr, extra-close)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/spawn(path, argv, stdin, stdout, stderr, extra-close),
-      :wasi or :bare -> crash("processes are not supported on this platform")
-    }
+    k1/only-posix("processes are not supported on this platform", fn[path, argv, stdin, stdout, stderr, extra-close]. posix/port/spawn(path, argv, stdin, stdout, stderr, extra-close))
   }
   fn fork(child-fn: some fn() -> i32, stdin: ?file-handle, stdout: ?file-handle, stderr: ?file-handle, extra-close: span[file-handle]): result[i32, i32] {
     core/io/flush-stdout()
     let forked =
-      if k1/is-static posix/port/fork(stdin, stdout, stderr, extra-close)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/fork(stdin, stdout, stderr, extra-close),
-        :wasi or :bare -> crash("processes are not supported on this platform")
-      }
+      k1/only-posix("processes are not supported on this platform", fn[stdin, stdout, stderr, extra-close]. posix/port/fork(stdin, stdout, stderr, extra-close))
     let pid = forked.try
     if pid == 0 sys/exit(child-fn())
     :ok pid
   }
   fn wait(pid: i32): result[wait-status, i32] {
-    if k1/is-static posix/port/wait(pid)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/wait(pid),
-      :wasi or :bare -> crash("processes are not supported on this platform")
-    }
+    k1/only-posix("processes are not supported on this platform", fn[pid]. posix/port/wait(pid))
   }
   fn kill(pid: i32) {
-    if k1/is-static posix/port/kill(pid)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/kill(pid),
-      :wasi or :bare -> crash("processes are not supported on this platform")
-    }
+    k1/only-posix("processes are not supported on this platform", fn[pid]. posix/port/kill(pid))
   }
 
   // :inherit streams the child's stdout/stderr to ours (output is empty)
   type output-mode = either { drop, capture, inherit }
 
-  // signal == 0 means normal exit; when killed by a signal, exit-code is -1;
   // output is empty for :drop and :inherit
-  type run-output = { exit-code: i32, signal: i32, output: string }
+  type run-output = { status: wait-status, output: string }
 
   type run-error = either {
     spawn({ program: string, message: string }),
-    failed({ program: string, status: run-output }),
+    failed({ program: string, run: run-output }),
   }
 
   impl print for run-error {
@@ -61,14 +44,14 @@ ns process {
       if self is {
         :spawn s -> w.write("'${s.program}': ${s.message}"),
         :failed f -> {
-          if f.status.signal != 0 {
-            w.write("'${f.program}' killed by signal ${f.status.signal}")
+          if f.run.status.signal != 0 {
+            w.write("'${f.program}' killed by signal ${f.run.status.signal}")
           } else {
-            w.write("'${f.program}' exited with code ${f.status.exit-code}")
+            w.write("'${f.program}' exited with code ${f.run.status.exit-code}")
           }
-          if f.status.output.non-empty() {
+          if f.run.output.non-empty() {
             w.write(": ")
-            w.write(f.status.output)
+            w.write(f.run.output)
           }
         }
       }
@@ -87,7 +70,7 @@ ns process {
     require sys/env("PATH") is :some path else {
       return :err :spawn .{ program = program, message = "PATH is unset" }
     }
-    for dir in path.split-by-char-iter(':') {
+    for dir in path.split(":") {
       let candidate = if dir.is-empty() "./$program" else "$dir/$program"
       if files/is-executable(candidate) return :ok candidate
     }
@@ -101,9 +84,9 @@ ns process {
     argv.as-span()
   }
 
-  fn reap(pid: i32, program: string): result[run-output, run-error] {
+  fn reap(pid: i32, program: string): result[wait-status, run-error] {
     if wait(pid) is {
-      :ok(s) -> :ok .{ exit-code = s.exit-code, signal = s.signal, output = "" },
+      :ok(s) -> :ok s,
       :err(code) -> :err :spawn .{
         program = program,
         message = "waitpid failed: ${sys/error-string(code)}"
@@ -171,16 +154,15 @@ ns process {
       }
     } else ""
 
-    let r = reap(pid, program).try
-    :ok .{ exit-code = r.exit-code, signal = r.signal, output = output }
+    :ok .{ status = reap(pid, program).try, output }
   }
 
   // Any failure -- spawn, nonzero exit, death by signal -- is the err; ok is
   // the captured output (empty for :drop and :inherit)
   fn run-command(program: string, args: span[string], mode: output-mode): result[string, run-error] {
     let r = run-status(program, args, mode).try
-    if r.exit-code == 0 { :ok r.output }
-    else :err :failed .{ program = program, status = r }
+    if r.status.exit-code == 0 { :ok r.output }
+    else :err :failed .{ program = program, run = r }
   }
 
   // Runs `program`, resolved via PATH, with stdout and stderr merged into the output
@@ -279,7 +261,7 @@ ns process {
   ns for child {
 
     // Closes both pipes (EOF on the child's stdin) and reaps
-    fn wait(self: *child): result[run-output, run-error] {
+    fn wait(self: *child): result[wait-status, run-error] {
       child-close-pipes(self)
       reap(self.pid, self.program)
     }

@@ -2526,7 +2526,7 @@ fn main(): i32 {
     tick()
     if frames >= 10 and tap-env is :some(taps) {
       let ti = frames - 10
-      let tap-iter = taps.split-by-char-iter(';')
+      let tap-iter = taps.split(";")
       if tap-iter.nth(ti) is :some one {
         require one.split-once(",") is .{ before = x, after = :some y } else crash("tap needs x,y")
         let tx = u64/from-string(x).!

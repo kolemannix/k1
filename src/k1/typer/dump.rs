@@ -1736,3 +1736,41 @@ impl DepDisplay<TypedProgram, K1DisplayArgs> for crate::bc::UnitKind {
         write!(f, "{self:?}")
     }
 }
+
+pub struct BoundedLineWriter<'a> {
+    out: &'a mut String,
+    budget: usize,
+}
+
+impl std::fmt::Write for BoundedLineWriter<'_> {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for c in s.chars() {
+            let escape =
+                crate::lex::SHARED_STRING_ESCAPED_CHARS.iter().find(|e| e.output as char == c);
+            let len = if escape.is_some() { 2 } else { 1 };
+            if len > self.budget {
+                return Err(std::fmt::Error);
+            }
+            self.budget -= len;
+            match escape {
+                Some(e) => {
+                    self.out.push('\\');
+                    self.out.push(e.sentinel);
+                }
+                None => self.out.push(c),
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn write_bounded_line(
+    out: &mut String,
+    budget_chars: usize,
+    write: impl FnOnce(&mut BoundedLineWriter) -> std::fmt::Result,
+) {
+    let mut w = BoundedLineWriter { out, budget: budget_chars };
+    if write(&mut w).is_err() {
+        w.out.push('…');
+    }
+}

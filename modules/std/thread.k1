@@ -6,11 +6,7 @@ type(alias) thread = ptr
 // second thread is unsound by construction
 fn start[t](handle: *thread, function: *fn(*t) -> ptr, input: *t) {
   let spawned =
-    if k1/is-static posix/port/thread-spawn(function.as[ptr], input.as[ptr])
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/thread-spawn(function.as[ptr], input.as[ptr]),
-      :wasi or :bare -> crash("threads are not supported on this platform")
-    }
+    k1/only-posix("threads are not supported on this platform", fn[function, input]. posix/port/thread-spawn(function.as[ptr], input.as[ptr]))
   if spawned.is-null() crash("thread spawn failed")
   handle.* = spawned
 }
@@ -87,17 +83,9 @@ ns for sleep-poll-mutex {
 }
 
 fn join(thread: thread): ptr {
-  if k1/is-static posix/port/thread-join(thread)
-  else #if k1/platform is {
-    :posix-macos or :posix-linux -> posix/port/thread-join(thread),
-    :wasi or :bare -> crash("threads are not supported on this platform")
-  }
+  k1/only-posix("threads are not supported on this platform", fn[thread]. posix/port/thread-join(thread))
 }
 
 fn detach(thread: thread) {
-  if k1/is-static posix/port/thread-detach(thread)
-  else #if k1/platform is {
-    :posix-macos or :posix-linux -> posix/port/thread-detach(thread),
-    :wasi or :bare -> crash("threads are not supported on this platform")
-  }
+  k1/only-posix("threads are not supported on this platform", fn[thread]. posix/port/thread-detach(thread))
 }

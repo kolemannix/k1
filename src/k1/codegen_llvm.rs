@@ -48,12 +48,13 @@ use crate::lex::Span;
 use crate::parse::{FileId, NumericWidth, StringId};
 use crate::perfect_hash::{self, PerfectHash};
 use crate::typer::types::{
-    AbiMode, AggType, AggregateTypeId, IntegerType, Layout, NamedScalarId, PhysicalType,
-    PhysicalTypeEnum, PhysicalTypeResult, RegisterClass, ScalarType, StructField, Type, TypeId,
+    AbiMode, AggType, AggregateTypeId, ContainerKind, IntegerType, Layout, NamedScalarId,
+    PhysicalType, PhysicalTypeEnum, PhysicalTypeResult, RegisterClass, ScalarType, StructField,
+    Type, TypeId,
 };
 use crate::typer::{
-    FunctionId, K1Result, Linkage as TyperLinkage, NamespaceId, StaticContainerKind,
-    StaticRawContainer, StaticValue, StaticValueId, TypedGlobal, TypedGlobalId, TypedProgram,
+    FunctionId, K1Result, Linkage as TyperLinkage, NamespaceId, StaticRawContainer, StaticValue,
+    StaticValueId, TypedGlobal, TypedGlobalId, TypedProgram,
 };
 use crate::{SV4, SV8, ir, kbail, kmem};
 
@@ -99,6 +100,8 @@ pub struct CgFunctionType<'ctx> {
 
     // Does not include sret
     param_abi_mappings: MSlice<AbiParamMapping, CgPerm>,
+    // Each param's index among the function's typed params. zero-sized params have been dropped by now
+    param_original_indices: MSlice<Option<u16>, CgPerm>,
     return_logical_cg_type: CgType<'ctx>,
     return_abi_mapping: AbiParamMapping,
     is_sret: bool,
@@ -2476,6 +2479,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let mut param_llvm_types: List<CgType<'ctx>, _> = self.mem.new_list(param_count);
         // Foreach k1 param above, describe how to map it to LLVM params
         let mut param_abi_mappings: List<AbiParamMapping, _> = self.mem.new_list(param_count);
+        let mut param_original_indices: List<Option<u16>, _> = self.mem.new_list(param_count);
 
         // The physical LLVM params; the ones the function will have.
         // For now this is 1:1 in count with the logical params, as I choose to pass the int pairs
@@ -2492,6 +2496,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             let param_cg_type = self.codegen_type(param.pt);
             let abi_mapping = self.get_abi_mapping_for_type(param.pt, false, abi);
             param_abi_mappings.push(abi_mapping);
+            param_original_indices.push(param.original_index);
             param_llvm_types.push(param_cg_type);
             let mapped_type = self.mapped_abi_type_param(param.pt, abi_mapping);
             function_final_params.push(mapped_type.into());
@@ -2507,6 +2512,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             llvm_function_type: fn_type,
             param_k1_types: param_llvm_types.to_slice(),
             param_abi_mappings: param_abi_mappings.to_slice(),
+            param_original_indices: param_original_indices.to_slice(),
             return_logical_cg_type,
             return_abi_mapping: return_type_abi_mapping,
             is_sret,
@@ -3132,20 +3138,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             Indirect(PointerValue<'ctx>),
         }
         let (llvm_callee, cg_fn_type) = match callee {
-            IrCallee::BackendBuiltin(
-                function_id,
-                BackendBuiltin::MakeStruct
-                | BackendBuiltin::MakeEither
-                | BackendBuiltin::MakeReference
-                | BackendBuiltin::MakeArray
-                | BackendBuiltin::MakeFn
-                | BackendBuiltin::MakeInstance
-                | BackendBuiltin::Eval
-                | BackendBuiltin::TryEval
-                | BackendBuiltin::BakeStaticValue
-                | BackendBuiltin::ImplOf
-                | BackendBuiltin::TypeSpell,
-            ) => {
+            IrCallee::BackendBuiltin(function_id, crate::compile_time_only_builtin!()) => {
                 let name = self.k1.ident_str(self.k1.get_function(function_id).name);
                 cgbail!(span, "{name} is only available to compile-time code");
             }
@@ -3642,17 +3635,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 self.store_k1_value(&type_info_cg_type, out_storage, info);
                 self.builder.build_return(None).unwrap()
             }
-            BackendBuiltin::MakeStruct
-            | BackendBuiltin::MakeEither
-            | BackendBuiltin::MakeReference
-            | BackendBuiltin::MakeArray
-            | BackendBuiltin::MakeFn
-            | BackendBuiltin::MakeInstance
-            | BackendBuiltin::Eval
-            | BackendBuiltin::TryEval
-            | BackendBuiltin::BakeStaticValue
-            | BackendBuiltin::ImplOf
-            | BackendBuiltin::TypeSpell => self.builder.build_unreachable().unwrap(),
+            crate::compile_time_only_builtin!() => self.builder.build_unreachable().unwrap(),
             BackendBuiltin::CompilerMessage => self.builder.build_return(None).unwrap(),
             BackendBuiltin::ReplCheckbox => self.builder.build_return(None).unwrap(),
         };
@@ -4921,9 +4904,14 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 param.set_name("sret")
             } else {
                 let offset = if is_sret { 1 } else { 0 };
-                let typed_param = self.k1.mem.get_nth(typed_function_params, i - offset);
-                let v = self.k1.variables.get(typed_param.variable_id);
-                param.set_name(self.k1.ident_str(v.name));
+                let original_index =
+                    *self.mem.get_nth_lt(llvm_function_type.param_original_indices, i - offset);
+                if let Some(original_index) = original_index {
+                    let typed_param =
+                        self.k1.mem.get_nth(typed_function_params, original_index as usize);
+                    let v = self.k1.variables.get(typed_param.variable_id);
+                    param.set_name(self.k1.ident_str(v.name));
+                }
 
                 // Without the byval attribute, X86 (System V) big struct calls don't work
                 let abi_mapping =
@@ -5126,6 +5114,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let is_sret = cg_function_type.is_sret;
         let param_k1_types = cg_function_type.param_k1_types;
         let param_abi_mappings = cg_function_type.param_abi_mappings;
+        let param_original_indices = cg_function_type.param_original_indices;
         let function_value = codegened_function.function_value;
 
         self.debug.push_scope(
@@ -5148,22 +5137,23 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             let param_k1_type = *self.mem.get_nth_lt(param_k1_types, logical_param_index);
             let param_abi_mapping = *self.mem.get_nth_lt(param_abi_mappings, logical_param_index);
 
-            // let typed_param_record =
-            //     self.k1.mem.get_nth(typed_function_params, logical_param_index);
-
             let mapped_value =
                 self.canonicalize_abi_param_value(param_abi_mapping, &param_k1_type, param);
 
             self.set_debug_location_from_span(function_span);
             let ps = &mut self.llvm_functions.get_mut(&function_id).unwrap().param_values;
             ps.push(mapped_value);
-            if !self.debug.line_tables_only {
-                let typed_param = self.k1.mem.get_nth(typed_function_params, logical_param_index);
+            let original_index = *self.mem.get_nth_lt(param_original_indices, logical_param_index);
+            if !self.debug.line_tables_only
+                && let Some(original_index) = original_index
+            {
+                let typed_param =
+                    self.k1.mem.get_nth(typed_function_params, original_index as usize);
                 let name = self.k1.ident_str(self.k1.variables.get(typed_param.variable_id).name);
                 let di_local_variable = self.debug.debug_builder.create_parameter_variable(
                     self.debug.current_scope(),
                     name,
-                    logical_param_index as u32,
+                    original_index as u32 + 1,
                     self.debug.current_file(),
                     function_line_number,
                     param_k1_type.debug_type().unwrap(),
@@ -5487,7 +5477,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 let cont = *cont;
                 let element_type = self.k1.get_linear_container_element(cont.type_id).unwrap();
                 let span_elements = self.k1.static_values.mem.getn(cont.elements);
-                let elements_writable = writable && cont.kind != StaticContainerKind::Span;
+                let elements_writable = writable && cont.kind != ContainerKind::Span;
                 let array_value = self.codegen_static_elements_array(
                     element_type,
                     span_elements,
@@ -5541,16 +5531,16 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         &mut self,
         static_value_id: StaticValueId,
         container_type_id: TypeId,
-        kind: StaticContainerKind,
+        kind: ContainerKind,
         len: usize,
         element_align: u32,
         array_value: BasicValueEnum<'ctx>,
         writable: bool,
     ) -> BasicValueEnum<'ctx> {
         match kind {
-            StaticContainerKind::Array => array_value,
-            StaticContainerKind::Span | StaticContainerKind::Buffer | StaticContainerKind::List => {
-                let data_global = if writable && kind != StaticContainerKind::Span {
+            ContainerKind::Array => array_value,
+            ContainerKind::Span | ContainerKind::Buffer | ContainerKind::List => {
+                let data_global = if writable && kind != ContainerKind::Span {
                     self.make_global_from_value(
                         array_value,
                         element_align,
@@ -5570,20 +5560,18 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 let data = data_global.as_pointer_value();
                 let len = len as u64;
                 let final_struct = match kind {
-                    StaticContainerKind::Buffer => {
+                    ContainerKind::Buffer => {
                         let buffer_pt =
                             self.k1.get_physical_type_computed(container_type_id).unwrap();
                         let buffer_cg_type = self.codegen_type(buffer_pt).expect_struct();
                         self.make_buffer_struct(buffer_cg_type.struct_type, len, data)
                     }
-                    StaticContainerKind::Span => {
-                        self.make_span_struct(container_type_id, len, data)
-                    }
-                    StaticContainerKind::List => {
+                    ContainerKind::Span => self.make_span_struct(container_type_id, len, data),
+                    ContainerKind::List => {
                         let buffer_struct = self.make_span_struct(container_type_id, len, data);
                         self.make_list_struct(container_type_id, buffer_struct, len)
                     }
-                    StaticContainerKind::Array => unreachable!(),
+                    ContainerKind::Array => unreachable!(),
                 };
                 final_struct.as_basic_value_enum()
             }

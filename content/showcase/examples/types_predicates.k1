@@ -9,7 +9,7 @@ ns pre {
       :int _ or :float _ or :bool or :char or :enum _ -> true,
       :struct .{ fields } or :union .{ fields } -> fields.find(fn f. not is-pod-id(f.type-id)) is :none,
       :array .{ element-type-id } -> is-pod-id(element-type-id),
-      :either .{ variants } -> variants.find(fn v. v.payload is :some p and not is-pod-id(p.type-id)) is :none,
+      :either .{ variants } -> variants.find(fn v. v.payload is :some p and not is-pod-id(p)) is :none,
       _ -> false
     }
   }

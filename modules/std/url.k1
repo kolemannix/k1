@@ -118,7 +118,7 @@ fn parse(text: string): result[url, error] {
     authority-start = i + 2
     let end = find-stop(text, authority-start, '/', '?', '#', invisible = false)
     host-start = authority-start
-    if text.slice(authority-start, end).index-of('@') is :some at {
+    if text.slice(authority-start, end).position('@') is :some at {
       host-start = authority-start + at + 1
       if find-invalid(text, authority-start, host-start - 1, :userinfo) is :some bad {
         return :err .{ pos = bad, kind = :invalid-userinfo }
@@ -126,7 +126,7 @@ fn parse(text: string): result[url, error] {
     }
     host-end = host-start
     if host-start < end and text.[host-start] == '[' {
-      require text.slice(host-start, end).index-of(']') is :some close else {
+      require text.slice(host-start, end).position(']') is :some close else {
         return :err .{ pos = host-start, kind = :invalid-host }
       }
       host-end = host-start + close + 1
@@ -161,7 +161,7 @@ fn parse(text: string): result[url, error] {
   i = scan-visible(text, i, '?', '#').try
   if authority-start == 0 and scheme-end == 0 and path-start < i and text.[path-start] != '/' {
     let first = text.slice(path-start, i)
-    if first.split-once("/").before.index-of(':') is :some c return :err .{ pos = path-start + c, kind = :invalid-scheme }
+    if first.split-once("/").before.position(':') is :some c return :err .{ pos = path-start + c, kind = :invalid-scheme }
   }
 
   let query-start = i
@@ -232,7 +232,7 @@ fn remove-dot-segments(path: string): string {
     } else if input == "." or input == ".." {
       input = ""
     } else {
-      let end = (input.drop(1).index-of('/') ? (input.len() - 1)) + 1
+      let end = (input.drop(1).position('/') ? (input.len() - 1)) + 1
       out.append-span(input.take(end).span)
       input = input.drop(end)
     }
@@ -322,9 +322,7 @@ ns for url {
       if query is :none { query = self.query() }
     } else {
       let base = self.path()
-      let k = base.len()
-      while k > 0 and base.[k - 1] != '/' { k = k - 1 }
-      let merged = if self.authority-start != 0 and base.is-empty() "/".concat(path) else base.take(k).concat(path)
+      let merged = if self.authority-start != 0 and base.is-empty() "/".concat(path) else base.drop-right-while(fn c. c != '/').concat(path)
       path = remove-dot-segments(merged)
     }
 
@@ -581,7 +579,7 @@ ns form {
 
   fn parse(s: string): span[pair] {
     let fields = list/empty[pair]()
-    for field in s.split-by-char-iter('&') { if field.non-empty() fields.push(decode-field(field)) }
+    for field in s.split("&") { if field.non-empty() fields.push(decode-field(field)) }
     fields.as-span()
   }
 }

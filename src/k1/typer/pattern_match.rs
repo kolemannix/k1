@@ -611,7 +611,8 @@ impl TypedProgram {
                         _ => Err(kerr!(
                             self,
                             self.ast.get_pattern_span(pat_expr),
-                            "'null' is a pattern that applies to ptr; a reference (*t) is never null"
+                            "'null' is a pattern on ptr, not {}",
+                            target_type_id
                         )),
                     }
                 } else {

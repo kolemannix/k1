@@ -530,9 +530,7 @@ impl codec/decoder for *text-decoder {
     :ok(.{})
   }
 
-  fn(inline) error[t](self, kind: codec/error-kind): result[t, codec/error] {
-    :err codec/new-error(kind, :some .{ pos = self.pos, input = self.input })
-  }
+  fn(inline) location(self): ?codec/location { :some .{ pos = self.pos, input = self.input } }
 }
 
 type tree-encoder = {
@@ -614,7 +612,6 @@ impl codec/decoder for *tree-decoder {
     :ok :some members.[index].key
   }
   fn skip-value(_self: self): result[empty, codec/error] { :ok(.{}) }
-  fn(inline) error[t](self, kind: codec/error-kind): result[t, codec/error] { :err codec/new-error(kind, :none) }
 }
 
 ns internal {
@@ -632,7 +629,7 @@ ns internal {
         d.begin-seq().try
         let mark = scratch.len
         while d.begin-item(scratch.len - mark).try { scratch.push(decode-value(d, arena, scratch, members).try) }
-        let items = arena.push-span(scratch.as-span().drop(mark)).as-span()
+        let items = scratch.as-span().drop(mark).cloned-in(arena)
         scratch.len = mark
         :ok :array items
       },
@@ -643,7 +640,7 @@ ns internal {
           require d.read-key(members.len - mark).try is :some key else { break }
           members.push(.{ key, value = decode-value(d, arena, scratch, members).try })
         }
-        let out = arena.push-span(members.as-span().drop(mark)).as-span()
+        let out = members.as-span().drop(mark).cloned-in(arena)
         members.len = mark
         :ok :object out
       }

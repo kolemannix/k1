@@ -8,18 +8,6 @@ fn setup() { tablegen/generate() }
 ns tablegen {
   let VENDOR: string = "vendor"
 
-  fn is-space(c: char): bool {
-    c == ' ' or c == '\n' or c == '\r' or c == '\t'
-  }
-
-  fn trim(s: string): string {
-    let start: size = 0
-    let end = s.len()
-    while start < end and is-space(s.[start]) { start = start + 1 }
-    while end > start and is-space(s.[end - 1]) { end = end - 1 }
-    s.slice(start, end)
-  }
-
   fn declared-count(decl: string, initializer-count: size): size {
     if decl == "" initializer-count
     else if decl == "BROTLI_NUM_COMMAND_SYMBOLS" 704
@@ -82,12 +70,12 @@ ns tablegen {
       if src.[i] == '[' {
         require src.drop(i).position(']') is :some rel else crash("unterminated [ for $name")
         let close = i + rel
-        let decl = trim(src.slice(i + 1, close))
+        let decl = src.slice(i + 1, close).trim-ascii-space()
         let j = close + 1
-        while is-space(src.[j]) { j = j + 1 }
+        while src.[j].is-ascii-space() { j = j + 1 }
         if src.[j] == '=' {
           j = j + 1
-          while is-space(src.[j]) { j = j + 1 }
+          while src.[j].is-ascii-space() { j = j + 1 }
           return .{ decl, at = j }
         }
       }
@@ -102,8 +90,8 @@ ns tablegen {
     }
     let body = strip-comments-and-braces(src.slice(init.at + 1, init.at + end-rel))
     let tokens: list[string] = list/empty()
-    for part in body.split-by-char-iter(',') {
-      let t = trim(part)
+    for part in body.split(",") {
+      let t = part.trim-ascii-space()
       if t.non-empty() tokens.push(t)
     }
     .{ tokens, declared = declared-count(init.decl, tokens.len() / group) * group }
@@ -151,7 +139,7 @@ ns tablegen {
       }
       i = i + 1
       loop {
-        while is-space(src.[i]) { i = i + 1 }
+        while src.[i].is-ascii-space() { i = i + 1 }
         if src.[i] == '/' and src.[i + 1] == '*' {
           require src.drop(i + 2).index-of-string("*/") is :some rel else crash("unterminated comment")
           i = i + 2 + rel + 2

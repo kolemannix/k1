@@ -26,10 +26,6 @@ pub fn optimize_unit(k1: &mut TypedProgram, root: IrUnitId) -> K1Result<()> {
 }
 
 fn optimize_unit_body(k1: &mut TypedProgram, root: IrUnitId, unit: IrUnit) -> K1Result<()> {
-    if unit.is_debug {
-        eprintln!("optimizing {}", unit_to_string(k1, root, true));
-    }
-
     let skip_inline = !k1.optimize_ir();
 
     let mut visit_stack = std::mem::take(&mut k1.ir.opt_buf_visit_stack);
@@ -111,6 +107,9 @@ fn optimize_unit_body(k1: &mut TypedProgram, root: IrUnitId, unit: IrUnit) -> K1
     k1.ir.opt_buf_visited = visited;
     k1.ir.opt_buf_callees = callees;
     k1.trace.set_top_count(insts_created);
+    if unit.is_debug && result.is_ok() {
+        eprintln!("optimized unit\n{}", unit_to_string(k1, root, false));
+    }
     result
 }
 

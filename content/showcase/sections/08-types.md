@@ -11,9 +11,9 @@ The parser is ordinary k1:
 ```k1
   fn table(schema: string): types/type-id {
     let fields: list[{ name: string, type: types/type-id }] = []
-    for column in schema.split-by-char(',') {
+    for column in schema.split(",") {
       let parts = column.split-once(":")
-      fields.push(.{ name = trim(parts.before), type = column-type(trim(parts.after.!)) })
+      fields.push(.{ name = parts.before.trim-ascii-space(), type = column-type(parts.after.!.trim-ascii-space()) })
     }
     types/make-struct(:struct, fields.as-span())
   }
@@ -151,7 +151,7 @@ fn read(file: string): string {
 fn message-of(src: string, name: string): types/type-id {
   let fields: list[types/make-struct.fields.t] = []
   for s in statements(src, "message", name) {
-    let parts = s.split-by-char(' ')
+    let parts = s.split(" ").to-list()
     fields.push(.{ name = parts.[1], type = scalar(parts.[0]) ? enum-of(src, parts.[0]) })
   }
   types/make-struct(:struct, fields.as-span())
@@ -383,7 +383,7 @@ Plain old data, as a recursive walk over the schema:
       :int _ or :float _ or :bool or :char or :enum _ -> true,
       :struct .{ fields } or :union .{ fields } -> fields.find(fn f. not is-pod-id(f.type-id)) is :none,
       :array .{ element-type-id } -> is-pod-id(element-type-id),
-      :either .{ variants } -> variants.find(fn v. v.payload is :some p and not is-pod-id(p.type-id)) is :none,
+      :either .{ variants } -> variants.find(fn v. v.payload is :some p and not is-pod-id(p)) is :none,
       _ -> false
     }
   }

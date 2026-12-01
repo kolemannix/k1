@@ -81,6 +81,15 @@ impl TypedProgram {
         buf
     }
 
+    pub fn make_function_qualified_name(&self, function_id: FunctionId) -> String {
+        self.make_qualified_name(
+            self.get_function_namespace(function_id),
+            self.get_function(function_id).name,
+            "/",
+            true,
+        )
+    }
+
     /// `impl_<ability>.<fn>_for_t<self>` for ability impl fns, the plain name otherwise
     pub fn write_function_name(&self, w: &mut impl std::fmt::Write, function_id: FunctionId) {
         let function = self.get_function(function_id);

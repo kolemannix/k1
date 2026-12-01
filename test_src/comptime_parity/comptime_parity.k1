@@ -78,7 +78,7 @@ ns work {
       w.write("${s.take(2)},${s.drop(2)},${s.take-right(2)},${s.drop-right(2)},")
       w.write("${s.take(99)},${s.drop(99)},${s.take-right(99)},${s.drop-right(99)},")
       w.write("${s.index-of-string("a")},${s.contains-string("l")},")
-      w.write("${s.split-by-char('l').len()},${s.compare("abc")};")
+      w.write("${s.split("l").to-list().len()},${s.compare("abc")};")
     }
     for base in [2: u64, 8, 10, 16, 36] {
       for value in [0: u64, 1, 41, 1048576, 0xFFFFFFFFFFFFFFFF] {

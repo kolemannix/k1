@@ -115,7 +115,7 @@ fn fetch(self: *client, request: http/request): result[response, error] { self.s
 fn stream(self: *client, request: http/request): result[stream-response, error] {
   // Validate the request headers
   for h in request.head.headers {
-    if h.name.is-empty() or h.name.exists(fn c. not (c.is-ascii-letter() or c.is-ascii-digit() or "!#$%&'*+-.^_`|~".contains(c))) {
+    if not http/header-field/is-valid-name(h.name) {
       return :err(:invalid-request("bad header name `${h.name}`"))
     }
     if http/header-field/has-control-char(h.value) {

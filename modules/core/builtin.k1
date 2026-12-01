@@ -132,6 +132,8 @@ ns types {
 
   fn(builtin) id[t](): type-id
 
+  // The id of the type `type-expr` spells where the running macro was called
+  fn id-from-code(type-expr: code): type-id { meta/eval("types/id[$type-expr]") }
   fn name[t](): string { id[t].info().name }
 
   fn type-name-of-val[t](_t: t): string { name[t] }
@@ -240,7 +242,7 @@ ns types {
       variants: span[{
         name: string,
         tag: int-value,
-        payload: ?{ type-id: type-id }
+        payload: ?type-id
       }],
     }),
     string,
@@ -913,6 +915,11 @@ ns k1 {
     } else {
       #if platform is { :posix-macos -> macos(), :posix-linux or :wasi or :bare -> linux() }
     }
+  }
+  // Runs `f` where the platform is posix (static execution always is), else crashes
+  fn only-posix[t](context locn: source-location)(msg: string, f: some fn() -> t): t {
+    if is-static f()
+    else #if platform is { :posix-macos or :posix-linux -> f(), :wasi or :bare -> crash(msg) }
   }
   let platform-macos: bool = #if platform is { :posix-macos -> true, :posix-linux or :wasi or :bare -> false }
   let platform-linux: bool = #if platform is { :posix-linux -> true, :posix-macos or :wasi or :bare -> false }

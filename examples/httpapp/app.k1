@@ -116,7 +116,7 @@ fn login(req: http/request): response {
     :some fields -> if pair/find(fields, "who") is {
       :some who -> {
         let logged-in = response/text(:ok, "logged in\n")
-        logged-in.add-header((cookie/new("who", who) | .{ path = :some "/", http-only = true, same-site = :lax }).to-set-cookie())
+        logged-in.other-headers.push((cookie/new("who", who) | .{ path = :some "/", http-only = true, same-site = :lax }).to-set-cookie())
         logged-in
       },
       :none -> response/text(:bad-request, "missing who\n"),

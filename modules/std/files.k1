@@ -67,25 +67,13 @@ ns files {
   type dir-handle = { raw: ptr }
 
   fn dir-open(path: string): result[dir-handle, i32] {
-    if k1/is-static posix/port/dir-open(path)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/dir-open(path),
-      :wasi or :bare -> crash("directories are not supported on this platform")
-    }
+    k1/only-posix("directories are not supported on this platform", fn[path]. posix/port/dir-open(path))
   }
   fn dir-next(dir: dir-handle): ?string {
-    if k1/is-static posix/port/dir-next(dir.raw)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/dir-next(dir.raw),
-      :wasi or :bare -> crash("directories are not supported on this platform")
-    }
+    k1/only-posix("directories are not supported on this platform", fn[dir]. posix/port/dir-next(dir.raw))
   }
   fn dir-close(dir: dir-handle) {
-    if k1/is-static posix/port/dir-close(dir.raw)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/dir-close(dir.raw),
-      :wasi or :bare -> crash("directories are not supported on this platform")
-    }
+    k1/only-posix("directories are not supported on this platform", fn[dir]. posix/port/dir-close(dir.raw))
   }
 
   fn list-dir(path: string): result[list[string], error] {
@@ -111,55 +99,35 @@ ns files {
 
   fn make-dir(path: string): result[empty, error] {
     status(
-      if k1/is-static posix/port/make-dir(path)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/make-dir(path),
-        :wasi or :bare -> crash("directories are not supported on this platform")
-      },
+      k1/only-posix("directories are not supported on this platform", fn[path]. posix/port/make-dir(path)),
       path
     )
   }
 
   fn link(from: string, to: string): result[empty, error] {
     status(
-      if k1/is-static posix/port/link(from, to)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/link(from, to),
-        :wasi or :bare -> crash("links are not supported on this platform")
-      },
+      k1/only-posix("links are not supported on this platform", fn[from, to]. posix/port/link(from, to)),
       to
     )
   }
 
   fn rename(from: string, to: string): result[empty, error] {
     status(
-      if k1/is-static posix/port/rename(from, to)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/rename(from, to),
-        :wasi or :bare -> crash("rename is not supported on this platform")
-      },
+      k1/only-posix("rename is not supported on this platform", fn[from, to]. posix/port/rename(from, to)),
       from
     )
   }
 
   fn remove(path: string): result[empty, error] {
     status(
-      if k1/is-static posix/port/remove(path)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/remove(path),
-        :wasi or :bare -> crash("remove is not supported on this platform")
-      },
+      k1/only-posix("remove is not supported on this platform", fn[path]. posix/port/remove(path)),
       path
     )
   }
 
   fn remove-dir(path: string): result[empty, error] {
     status(
-      if k1/is-static posix/port/remove-dir(path)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/remove-dir(path),
-        :wasi or :bare -> crash("directories are not supported on this platform")
-      },
+      k1/only-posix("directories are not supported on this platform", fn[path]. posix/port/remove-dir(path)),
       path
     )
   }

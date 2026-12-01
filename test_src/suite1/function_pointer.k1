@@ -59,6 +59,7 @@ fn(test) fn-values-coerce-to-pointers() {
   assert-equals(takes-ptr(fn(x: int) x + 10, 1), 11)
   assert(test-compile( { let k = 1; let p: *fn(int) -> int = fn[k](x: int) x + k; p } ) is :some _)
   assert(test-compile({ let p: *fn(int) -> int = fn(_n: never) 1; p }) is :some _)
+  assert(test-compile({ let p: *fn(int) -> int = never-returns.&; p }) is :some _)
   assert-equals((ptr-from(fn() static-add-one.&))(2), 3)
 }
 
@@ -141,3 +142,5 @@ fn(test) unit-return-drops-the-arrow() {
   assert-equals(types/id[dyn[fn()]], types/id[dyn[fn() -> {}]])
   assert-equals(type-of(bumper()), types/id[ticker.tick])
 }
+
+fn never-returns(_n: int): never { crash("never-returns") }

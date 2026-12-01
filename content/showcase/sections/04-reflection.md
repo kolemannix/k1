@@ -47,7 +47,7 @@ with the same `if x is { ... }` as any other sum, at compile time or runtime.
       variants: span[{
         name: string,
         tag: int-value,
-        payload: ?{ type-id: type-id }
+        payload: ?type-id
       }],
     }),
     string,

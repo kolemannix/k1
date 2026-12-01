@@ -136,11 +136,8 @@
   fn wait(w: *watch/watcher): result[list[watch/event], string] {
     let events = list/empty[watch/event]()
     let buf = buffer/allocate[u8](4096)
-    let n = posix/read(w.fd, buf.data, buf.len)
-    while n < 0 and libc/errno() == libc/EINTR {
-      n = posix/read(w.fd, buf.data, buf.len)
-    }
-    if n <= 0 return :err "watch/wait read failed: ${libc/errno-k1-string()}"
+    let n = posix/port/read(w.fd, buf.data, buf.len)
+    if n <= 0 return :err "watch/wait read failed: ${libc/strerror-string((0 - n).low[i32])}"
     let offset: size = 0
     while offset < n {
       let ev = buf.data.add-bytes(offset).ref[event-t].*

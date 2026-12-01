@@ -391,6 +391,23 @@ impl InstId {
     }
 }
 
+#[macro_export]
+macro_rules! compile_time_only_builtin {
+    () => {
+        $crate::ir::BackendBuiltin::MakeStruct
+            | $crate::ir::BackendBuiltin::MakeEither
+            | $crate::ir::BackendBuiltin::MakeReference
+            | $crate::ir::BackendBuiltin::MakeArray
+            | $crate::ir::BackendBuiltin::MakeFn
+            | $crate::ir::BackendBuiltin::MakeInstance
+            | $crate::ir::BackendBuiltin::Eval
+            | $crate::ir::BackendBuiltin::TryEval
+            | $crate::ir::BackendBuiltin::BakeStaticValue
+            | $crate::ir::BackendBuiltin::ImplOf
+            | $crate::ir::BackendBuiltin::TypeSpell
+    };
+}
+
 crate::tag_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum BackendBuiltin {
@@ -1289,13 +1306,7 @@ fn compile_function_body_into(
         Some(_) => None,
         None => None,
     };
-    finalize_unit(&mut b, return_type_id, unit_id, phys_fn_type, is_debug, maybe_backend_builtin)?;
-
-    if is_debug {
-        let s = unit_to_string(b.k1, unit_id, true);
-        eprintln!("{s}");
-    }
-    Ok(())
+    finalize_unit(&mut b, return_type_id, unit_id, phys_fn_type, is_debug, maybe_backend_builtin)
 }
 
 pub fn compile_top_level_expr(
@@ -1339,13 +1350,7 @@ fn compile_top_level_expr_into(
     debug!("Compiling expr {}", b.k1.expr_to_string(expr));
     let _result = compile_expr(&mut b, None, expr)?;
     let unit_id = IrUnitId::Expr(expr);
-    finalize_unit(&mut b, return_type_id, unit_id, phys_fn_type, is_debug, None)?;
-
-    if is_debug {
-        let s = unit_to_string(b.k1, unit_id, true);
-        eprintln!("{s}");
-    }
-    Ok(())
+    finalize_unit(&mut b, return_type_id, unit_id, phys_fn_type, is_debug, None)
 }
 
 fn finalize_unit(
@@ -1379,6 +1384,9 @@ fn finalize_unit(
 
     if cfg!(debug_assertions) {
         validate_unit(b.k1, unit_id)?;
+    }
+    if is_debug {
+        eprintln!("{}", unit_to_string(b.k1, unit_id, true));
     }
 
     b.k1.ir.b_variables.clear();
@@ -4516,14 +4524,7 @@ pub fn display_unit_name(
 ) -> std::fmt::Result {
     match unit {
         IrUnitId::Function(function_id) => {
-            let function = k1.functions.get(function_id);
-            k1.write_qualified_name(
-                w,
-                k1.get_function_namespace(function_id),
-                k1.ident_str(function.name),
-                "/",
-                true,
-            );
+            w.write_str(&k1.make_function_qualified_name(function_id))?;
         }
         IrUnitId::Expr(typed_expr_id) => {
             let expr_span = k1.exprs.get_span(typed_expr_id);

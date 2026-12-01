@@ -179,60 +179,36 @@ ns for resolve-error {
 impl print for resolve-error {
   fn print-to[w: writer](self, w) {
     let reason =
-      if k1/is-static posix/port/resolve-error-string(self)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/resolve-error-string(self),
-        :wasi or :bare -> crash("sockets are not supported on this platform")
-      }
+      k1/only-posix("sockets are not supported on this platform", fn[self]. posix/port/resolve-error-string(self))
     w.write("`${self.host}`: $reason")
   }
 }
 
 fn resolve(host: string, port: u16): result[list[socket-address], resolve-error] {
-  if k1/is-static posix/port/resolve(host, port)
-  else #if k1/platform is {
-    :posix-macos or :posix-linux -> posix/port/resolve(host, port),
-    :wasi or :bare -> crash("sockets are not supported on this platform")
-  }
+  k1/only-posix("sockets are not supported on this platform", fn[host, port]. posix/port/resolve(host, port))
 }
 
 fn connect(address: socket-address, timeout-ms: u64): result[tcp-stream, i32] {
   let fd =
-    if k1/is-static posix/port/connect(address, timeout-ms)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/connect(address, timeout-ms),
-      :wasi or :bare -> crash("sockets are not supported on this platform")
-    }
-  if fd < 0 :err(0 - fd) else :ok(.{ file = .{ raw = fd } })
+    k1/only-posix("sockets are not supported on this platform", fn[address, timeout-ms]. posix/port/connect(address, timeout-ms)).try
+  :ok(.{ file = .{ raw = fd } })
 }
 
 fn listen(address: socket-address, backlog: i32): result[tcp-listener, i32] {
   let fd =
-    if k1/is-static posix/port/listen(address, backlog)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/listen(address, backlog),
-      :wasi or :bare -> crash("sockets are not supported on this platform")
-    }
-  if fd < 0 :err(0 - fd) else :ok(.{ file = .{ raw = fd } })
+    k1/only-posix("sockets are not supported on this platform", fn[address, backlog]. posix/port/listen(address, backlog)).try
+  :ok(.{ file = .{ raw = fd } })
 }
 
 fn is-timeout(code: i32): bool { code == libc/EAGAIN() or code == libc/ETIMEDOUT() }
 
 ns for tcp-listener {
   fn accept(self): result[accepted, i32] {
-    if k1/is-static posix/port/accept(self.file.raw)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/accept(self.file.raw),
-      :wasi or :bare -> crash("sockets are not supported on this platform")
-    }
+    k1/only-posix("sockets are not supported on this platform", fn[self]. posix/port/accept(self.file.raw))
   }
 
   fn local-address(self): result[socket-address, i32] {
-    if k1/is-static posix/port/local-address(self.file.raw)
-    else #if k1/platform is {
-      :posix-macos or :posix-linux -> posix/port/local-address(self.file.raw),
-      :wasi or :bare -> crash("sockets are not supported on this platform")
-    }
+    k1/only-posix("sockets are not supported on this platform", fn[self]. posix/port/local-address(self.file.raw))
   }
 
   fn close(self) { fd/close(self.file) }
@@ -241,11 +217,7 @@ ns for tcp-listener {
 ns for tcp-stream {
   fn write(self, data: ptr, count: size): io-result {
     let n =
-      if k1/is-static posix/port/send(self.file.raw, data, count)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/send(self.file.raw, data, count),
-        :wasi or :bare -> crash("sockets are not supported on this platform")
-      }
+      k1/only-posix("sockets are not supported on this platform", fn[self, data, count]. posix/port/send(self.file.raw, data, count))
     .{ raw = n }
   }
 
@@ -259,13 +231,7 @@ ns for tcp-stream {
       :write -> posix/SHUT_WR,
       :both -> posix/SHUT_RDWR,
     }
-    let rc =
-      if k1/is-static posix/port/shutdown(self.file.raw, how)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/shutdown(self.file.raw, how),
-        :wasi or :bare -> crash("sockets are not supported on this platform")
-      }
-    if rc < 0 :err(0 - rc) else :ok
+    k1/only-posix("sockets are not supported on this platform", fn[self, how]. posix/port/shutdown(self.file.raw, how))
   }
 
   fn set-read-timeout(self, ms: ?u64): result[empty, i32] { self.set-timeout(posix/SO_RCVTIMEO(), ms) }
@@ -273,23 +239,11 @@ ns for tcp-stream {
   fn set-write-timeout(self, ms: ?u64): result[empty, i32] { self.set-timeout(posix/SO_SNDTIMEO(), ms) }
 
   fn set-timeout(self, option: i32, ms: ?u64): result[empty, i32] {
-    let rc =
-      if k1/is-static posix/port/set-timeout(self.file.raw, option, ms)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/set-timeout(self.file.raw, option, ms),
-        :wasi or :bare -> crash("sockets are not supported on this platform")
-      }
-    if rc < 0 :err(0 - rc) else :ok
+    k1/only-posix("sockets are not supported on this platform", fn[self, option, ms]. posix/port/set-timeout(self.file.raw, option, ms))
   }
 
   fn set-no-delay(self, enabled: bool): result[empty, i32] {
-    let rc =
-      if k1/is-static posix/port/set-flag-option(self.file.raw, posix/IPPROTO_TCP, posix/TCP_NODELAY, enabled)
-      else #if k1/platform is {
-        :posix-macos or :posix-linux -> posix/port/set-flag-option(self.file.raw, posix/IPPROTO_TCP, posix/TCP_NODELAY, enabled),
-        :wasi or :bare -> crash("sockets are not supported on this platform")
-      }
-    if rc < 0 :err(0 - rc) else :ok
+    k1/only-posix("sockets are not supported on this platform", fn[self, enabled]. posix/port/set-flag-option(self.file.raw, posix/IPPROTO_TCP, posix/TCP_NODELAY, enabled))
   }
 
   fn close(self) { fd/close(self.file) }

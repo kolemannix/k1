@@ -97,9 +97,9 @@ ns test-runner {
       failure-len = failure.len(),
       captured-len = captured.len(),
     }
-    core/io/write-all(file.raw, header.&.as[ptr], types/size[outcome-header])
-    core/io/write-all(file.raw, failure.span().data-ptr(), failure.len())
-    core/io/write-all(file.raw, captured.span().data-ptr(), captured.len())
+    core/io/write-all(file, header.&.as[ptr], types/size[outcome-header])
+    core/io/write-all(file, failure.span().data-ptr(), failure.len())
+    core/io/write-all(file, captured.span().data-ptr(), captured.len())
   }
 
   fn receive-outcome(file: file-handle): outcome {

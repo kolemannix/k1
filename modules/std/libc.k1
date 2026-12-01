@@ -3,26 +3,20 @@ ns libc {
   use core/c-int
   use core/c-long
 
-  fn(extern) exit(code: i32): never
-  fn(extern) abort(): never
+  use(expose) core/platform/impls/posix/c/exit
+  use(expose) core/platform/impls/posix/c/abort
 
   fn(extern) memcmp(s1: ptr, s2: ptr, size: size): i32
   fn(extern) malloc(size: size): ptr
-  fn(extern) calloc(count: int, size: size): ptr
-  fn(extern) free(ptr: ptr)
-  fn(extern) realloc(ptr: ptr, size: size): ptr
+  use(expose) core/platform/impls/posix/c/calloc
+  use(expose) core/platform/impls/posix/c/free
+  use(expose) core/platform/impls/posix/c/realloc
 
   fn(extern) strlen(c-str: *u8): size
   fn(extern) getenv(name: *u8): optref[u8]
 
-  // errno is a libc thread-local reached through its address fn; there is
-  // no plain symbol to bind
-  fn(extern("__error")) errno-location-macos(): ptr
-  fn(extern("__errno_location")) errno-location-linux(): ptr
-  fn errno(): c-int {
-    k1/select-os(macos = fn. errno-location-macos(), linux = fn. errno-location-linux()).ref[c-int].*
-  }
-  let EINTR: c-int = 4
+  use(expose) core/platform/impls/posix/errno-now as errno
+  use(expose) core/platform/impls/posix/c/EINTR
   fn EAGAIN(): c-int { k1/select-os(macos = fn. 35, linux = fn. 11) }
   fn EINPROGRESS(): c-int { k1/select-os(macos = fn. 36, linux = fn. 115) }
   fn ETIMEDOUT(): c-int { k1/select-os(macos = fn. 60, linux = fn. 110) }
@@ -40,12 +34,12 @@ ns libc {
   ns files {
     let SEEK_END: i32 = 2
     let SEEK_SET: i32 = 0
-    fn(extern) fopen(path: *u8, mode: *u8): ptr
-    fn(extern) fseek(file-desc: ptr, offset: i64, whence: i32): i32
-    fn(extern) fread(buffer: ptr, size: size, num: size, stream: ptr): size
-    fn(extern) fclose(file-desc: ptr): c-int
-    fn(extern) ftell(file-desc: ptr): c-long
-    fn(extern) fwrite(data-ptr: ptr, item-size: size, item-count: size, file-desc: ptr): size
+    fn(extern) fopen(path: *u8, mode: *u8): optref[FILE]
+    fn(extern) fseek(stream: optref[FILE], offset: i64, whence: i32): i32
+    fn(extern) fread(buffer: ptr, size: size, num: size, stream: optref[FILE]): size
+    fn(extern) fclose(stream: optref[FILE]): c-int
+    fn(extern) ftell(stream: optref[FILE]): c-long
+    fn(extern) fwrite(data-ptr: ptr, item-size: size, item-count: size, stream: optref[FILE]): size
   }
 
   fn(extern) strtod(nptr: *u8, endptr: *ptr): f64

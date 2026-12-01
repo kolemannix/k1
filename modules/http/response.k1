@@ -90,14 +90,14 @@ ns for status {
 type response = {
   status: status,
   content-type: string,
-  other-headers: list[string],
+  other-headers: list[header-field],
   body: either { complete(span[span[u8]]), stream(byte-source) },
   close: bool,
 }
 
 ns for response {
   fn new(status: status): response { .0 | .{ status } }
-  fn add-header(self: *response, header: string) { self.other-headers.push(header) }
+  fn add-header(self: *response, name: string, value: string) { self.other-headers.push(.{ name, value }) }
 
   fn from-string(status: status, content-type: string, body: string): response {
     new(status) | .{ content-type, body = :complete span/single(body.span-bytes()) }
@@ -108,22 +108,19 @@ ns for response {
   fn(inline) not-found(): response { text(:not-found, "Not Found\n") }
   fn(inline) no-content(): response { new(:no-content) }
   fn method-not-allowed(allowed: span[string]): response {
-    let allow = string-builder/new()
-    allow.write("Allow: ")
-    allow.join(allowed, ", ")
     let refused = text(:method-not-allowed, "Method Not Allowed\n")
-    refused.add-header(allow.build())
+    refused.add-header("Allow", string/join(allowed, ", "))
     refused
   }
   fn redirect(status: status, location: string): response {
     let moved = new(status)
-    moved.add-header("Location: $location")
+    moved.add-header("Location", location)
     moved
   }
   fn stream(content-type: string, source: byte-source): response { new(:ok) | .{ content-type, body = :stream source } }
   fn sse(events: byte-source): response {
     let streamed = stream("text/event-stream", events)
-    streamed.add-header("Cache-Control: no-cache")
+    streamed.add-header("Cache-Control", "no-cache")
     streamed
   }
 }

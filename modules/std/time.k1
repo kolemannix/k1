@@ -5,7 +5,7 @@ ns time {
     if k1/is-static posix/port/counter()
     else #if k1/platform is {
       :posix-macos or :posix-linux -> posix/port/counter(),
-      :wasi -> wasi/counter(),
+      :wasi -> wasi/get-time(wasi/CLOCK_MONOTONIC),
       :bare -> bare/clock-nanos()
     }
   }
@@ -26,7 +26,7 @@ ns time {
     if k1/is-static posix/port/wall-nanos()
     else #if k1/platform is {
       :posix-macos or :posix-linux -> posix/port/wall-nanos(),
-      :wasi -> wasi/wall-nanos(),
+      :wasi -> wasi/get-time(wasi/CLOCK_REALTIME),
       :bare -> crash("no wall clock on this platform")
     }
   }

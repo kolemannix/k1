@@ -191,6 +191,8 @@ ns platform {
         let PROT_READ: c-int = 0x1
         let PROT_WRITE: c-int = 0x2
         let MAP_PRIVATE: c-int = 0x0002
+        // MAP_ANONYMOUS = 0x20 on Linux, but MAP_ANON = 0x1000 on macOS.
+        fn MAP_ANON(): c-int { k1/select-os(macos = fn. 0x1000, linux = fn. 0x20) }
         let MAP_FAILED: i64 = -1
         fn(extern) mmap(addr: ptr, len: size, prot: i32, flags: c-int, fd: c-int, offset: size): ptr
         fn(extern) munmap(addr: ptr, len: size): i32
@@ -219,8 +221,7 @@ ns platform {
       }
 
       fn reserve(min-size: size): memory/region {
-        let map-anon: c-int = k1/select-os(macos = fn. 0x1000, linux = fn. 0x20)
-        let private-anon = c/MAP_PRIVATE | map-anon
+        let private-anon = c/MAP_PRIVATE | c/MAP_ANON()
         let addr = c/mmap(
           addr = ptr/null,
           len = min-size,
@@ -254,9 +255,10 @@ ns platform {
       fn free(p: ptr) { c/free(p) }
 
       fn write(file-no: i32, data: ptr, count: size): i64 {
-        let n = c/write(file-no, data, count)
+        let capped = count.min(i32/max-value.as[i64])
+        let n = c/write(file-no, data, capped)
         while n < 0 and errno-now() == c/EINTR {
-          n = c/write(file-no, data, count)
+          n = c/write(file-no, data, capped)
         }
         if n < 0 { 0 - errno-now().as[i64] } else n
       }

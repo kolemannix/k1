@@ -2,43 +2,43 @@ use std/pubsub
 use std/rc
 
 ability handle {
-  fn as-handle(self: *self): *libuv/handle
-  fn set-data[t](self: *self, data: *t) { libuv/handle_set_data(self.as-handle().as(), data.as[ptr]) }
-  fn get-data[t](self: *self): *t { libuv/handle_get_data(self.as-handle().as()).narrow[*t] }
+  fn as-handle(self: *self): optref[libuv/handle]
+  fn set-data[t](self: *self, data: *t) { libuv/handle_set_data(self.as-handle(), data.as[ptr]) }
+  fn get-data[t](self: *self): *t { libuv/handle_get_data(self.as-handle()).narrow[*t] }
 }
 
-impl handle for libuv/handle { fn as-handle(self: *self): *libuv/handle { self } }
-impl handle for libuv/tcp { fn as-handle(self: *self): *libuv/handle { self.narrow() } }
-impl handle for libuv/async { fn as-handle(self: *self): *libuv/handle { self.narrow() } }
-impl handle for libuv/timer { fn as-handle(self: *self): *libuv/handle { self.narrow() } }
-impl handle for libuv/signal { fn as-handle(self: *self): *libuv/handle { self.narrow() } }
-impl handle for libuv/prepare { fn as-handle(self: *self): *libuv/handle { self.narrow() } }
-impl handle for libuv/stream { fn as-handle(self: *self): *libuv/handle { self.narrow() } }
+impl handle for libuv/handle { fn as-handle(self: *self): optref[libuv/handle] { self.as() } }
+impl handle for libuv/tcp { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/async { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/timer { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/signal { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/prepare { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/stream { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
 
 ability req {
-  fn as-req(self: *self): *libuv/req
-  fn set-data[t](self: *self, data: *t) { libuv/req_set_data(self.as-req().as(), data.as[ptr]) }
-  fn get-data[t](self: *self): *t { libuv/req_get_data(self.as-req().as()).narrow[*t] }
+  fn as-req(self: *self): optref[libuv/req]
+  fn set-data[t](self: *self, data: *t) { libuv/req_set_data(self.as-req(), data.as[ptr]) }
+  fn get-data[t](self: *self): *t { libuv/req_get_data(self.as-req()).narrow[*t] }
 }
 
-impl req for libuv/fs { fn as-req(self: *self): *libuv/req { self.narrow() } }
-impl req for libuv/work { fn as-req(self: *self): *libuv/req { self.narrow() } }
-impl req for libuv/write { fn as-req(self: *self): *libuv/req { self.narrow() } }
-impl req for libuv/connect { fn as-req(self: *self): *libuv/req { self.narrow() } }
+impl req for libuv/fs { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/work { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/write { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/connect { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
 
 ability stream {
-  fn as-stream(self: *self): *libuv/stream
+  fn as-stream(self: *self): optref[libuv/stream]
   fn read-start(self: *self, alloc-cb: libuv/alloc_cb, read-cb: libuv/read_cb): result[empty, libuv/errno] {
-    check(libuv/read_start(self.as-stream().as(), alloc-cb, read-cb))
+    check(libuv/read_start(self.as-stream(), alloc-cb, read-cb))
   }
-  fn read-stop(self: *self) { check(libuv/read_stop(self.as-stream().as())).! }
+  fn read-stop(self: *self) { check(libuv/read_stop(self.as-stream())).! }
   fn write(self: *self, req: *libuv/write, bufs: span[span[u8]], cb: libuv/write_cb): result[empty, libuv/errno] {
-    check(libuv/write(req.as(), self.as-stream().as(), bufs.data-ptr().opt(), bufs.len().low[u32], cb))
+    check(libuv/write(req.as(), self.as-stream(), bufs.data-ptr().opt(), bufs.len().low[u32], cb))
   }
 }
 
-impl stream for libuv/stream { fn as-stream(self: *self): *libuv/stream { self } }
-impl stream for libuv/tcp { fn as-stream(self: *self): *libuv/stream { self.narrow() } }
+impl stream for libuv/stream { fn as-stream(self: *self): optref[libuv/stream] { self.as() } }
+impl stream for libuv/tcp { fn as-stream(self: *self): optref[libuv/stream] { self.narrow() } }
 
 ns libuv {
   ns for buf {
@@ -189,7 +189,7 @@ ns bus {
     let bus = pubsub/create[t](async-waker(async-handle), subscriber-cap-count, subscriber-cap-weight, weight-fn)
     check(libuv/async_init(uv-loop.as(), async-handle.as(), fn handle. handle.get().get-data[pubsub/bus[t]].dispatch())).!
     async-handle.set-data(bus)
-    libuv/unref(async-handle.as-handle().as())
+    libuv/unref(async-handle.as-handle())
     bus
   }
 }

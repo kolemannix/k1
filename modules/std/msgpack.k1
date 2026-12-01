@@ -259,5 +259,4 @@ impl codec/decoder for *decoder {
     :ok(.{})
   }
 
-  fn(inline) error[t](self, kind: codec/error-kind): result[t, codec/error] { :err codec/new-error(kind, :none) }
 }

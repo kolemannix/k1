@@ -18,9 +18,9 @@ use crate::typer::types::{
     PhysicalTypeResult, RecordKind, ScalarType, Type, TypeId,
 };
 use crate::typer::{
-    ErrorKind, FunctionId, GlobalInitialValue, K1Message, K1Result, MessageLevel,
-    StaticContainerKind, StaticSum, StaticValue, StaticValueId, StaticValuePool, TypedFloatValue,
-    TypedGlobalId, TypedIntValue, TypedProgram,
+    ErrorKind, FunctionId, GlobalInitialValue, K1Message, K1Result, MessageLevel, StaticSum,
+    StaticValue, StaticValueId, StaticValuePool, TypedFloatValue, TypedGlobalId, TypedIntValue,
+    TypedProgram,
 };
 use crate::{
     ice_span, kbail, kerr,
@@ -647,10 +647,10 @@ pub fn store_static_value(
             let array_layout = k1.get_layout(element_type).unwrap().array_me(len);
 
             match kind {
-                StaticContainerKind::Array => {
+                ContainerKind::Array => {
                     store_static_array_elements(k1, target, dst, element_type, container_elements)
                 }
-                StaticContainerKind::Span => {
+                ContainerKind::Span => {
                     let mut shared = StaticStack::Shared;
                     let data = push_static_layout(k1, &mut shared, array_layout);
                     store_static_array_elements(
@@ -662,7 +662,7 @@ pub fn store_static_value(
                     );
                     store_container_header(kind, dst, data, len)
                 }
-                StaticContainerKind::Buffer | StaticContainerKind::List => {
+                ContainerKind::Buffer | ContainerKind::List => {
                     let data = push_static_layout(k1, target, array_layout);
                     store_static_array_elements(k1, target, data, element_type, container_elements);
                     store_container_header(kind, dst, data, len)
@@ -674,11 +674,11 @@ pub fn store_static_value(
             let bytes = k1.static_values.mem.getn(raw.bytes);
             let (bytes_ptr, bytes_len) = (bytes.as_ptr(), bytes.len());
             match raw.kind {
-                StaticContainerKind::Array => memcopy(bytes_ptr, dst, bytes_len),
-                StaticContainerKind::Span => {
+                ContainerKind::Array => memcopy(bytes_ptr, dst, bytes_len),
+                ContainerKind::Span => {
                     store_container_header(raw.kind, dst, bytes_ptr.cast_mut(), raw.len())
                 }
-                StaticContainerKind::Buffer | StaticContainerKind::List => {
+                ContainerKind::Buffer | ContainerKind::List => {
                     let layout = raw.scalar.get_layout().array_me(raw.len());
                     let data = push_static_layout(k1, target, layout);
                     memcopy(bytes_ptr, data, bytes_len);
@@ -689,14 +689,14 @@ pub fn store_static_value(
     };
 }
 
-fn store_container_header(kind: StaticContainerKind, dst: *mut u8, data: *mut u8, len: usize) {
+fn store_container_header(kind: ContainerKind, dst: *mut u8, data: *mut u8, len: usize) {
     match kind {
-        StaticContainerKind::Array => {}
-        StaticContainerKind::Span | StaticContainerKind::Buffer => {
+        ContainerKind::Array => {}
+        ContainerKind::Span | ContainerKind::Buffer => {
             let header = k1_types::K1BufferLike { len: len as i64, data };
             unsafe { *(dst as *mut k1_types::K1BufferLike) = header };
         }
-        StaticContainerKind::List => {
+        ContainerKind::List => {
             let header = k1_types::K1List {
                 k1_buffer: k1_types::K1BufferLike { data, len: len as i64 },
                 len: len as i64,
@@ -1096,7 +1096,7 @@ pub fn vm_value_to_static_value(
             let data = vm_value.as_ptr();
             container_to_static_value(
                 k1,
-                StaticContainerKind::Array,
+                ContainerKind::Array,
                 type_id,
                 element_type,
                 data,
@@ -1113,35 +1113,23 @@ pub fn vm_value_to_static_value(
             } else if let Some((element_type, container_kind)) =
                 k1.get_as_container_instance(type_id)
             {
-                match container_kind {
-                    ContainerKind::Array(_) => unreachable!(),
-                    ContainerKind::Span | ContainerKind::List | ContainerKind::Buffer => {
-                        let k1_span: k1_types::K1BufferLike = match container_kind {
-                            ContainerKind::List => {
-                                let list = value_as_list(vm_value);
-                                k1_types::K1BufferLike { data: list.k1_buffer.data, len: list.len }
-                            }
-                            ContainerKind::Span => value_as_span(vm_value),
-                            ContainerKind::Buffer => value_as_span(vm_value),
-                            _ => unreachable!(),
-                        };
-                        let static_kind = match container_kind {
-                            ContainerKind::Array(_) => unreachable!(),
-                            ContainerKind::Buffer => StaticContainerKind::Buffer,
-                            ContainerKind::Span => StaticContainerKind::Span,
-                            ContainerKind::List => StaticContainerKind::List,
-                        };
-                        container_to_static_value(
-                            k1,
-                            static_kind,
-                            type_id,
-                            element_type,
-                            k1_span.data,
-                            k1_span.len as usize,
-                            span,
-                        )?
+                let k1_span: k1_types::K1BufferLike = match container_kind {
+                    ContainerKind::List => {
+                        let list = value_as_list(vm_value);
+                        k1_types::K1BufferLike { data: list.k1_buffer.data, len: list.len }
                     }
-                }
+                    ContainerKind::Span | ContainerKind::Buffer => value_as_span(vm_value),
+                    ContainerKind::Array => unreachable!(),
+                };
+                container_to_static_value(
+                    k1,
+                    container_kind,
+                    type_id,
+                    element_type,
+                    k1_span.data,
+                    k1_span.len as usize,
+                    span,
+                )?
             } else if pt.is_scalar() {
                 let field_type = k1.mem.get_nth(struct_type.fields, 0).type_id;
                 let field_value_id = vm_value_to_static_value(k1, field_type, vm_value, span)?;
@@ -1277,7 +1265,7 @@ pub fn value_as_span(span_value: Value) -> k1_types::K1BufferLike {
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 fn container_to_static_value(
     k1: &mut TypedProgram,
-    kind: StaticContainerKind,
+    kind: ContainerKind,
     type_id: TypeId,
     element_type: TypeId,
     data: *const u8,

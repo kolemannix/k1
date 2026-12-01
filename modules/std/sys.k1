@@ -94,22 +94,3 @@ fn parse-main-args(arg-count: u32, args: ptr): span[string] {
   let strings = list/from-mapping(buf, fn cstr. string/wrap-c(cstr))
   strings.as-span()
 }
-
-fn read-line(max-length-bytes: size): result[string, string] {
-  let buffer = buffer/allocate[byte](max-length-bytes)
-  let bytes-read: i64 = posix/read(0, buffer.data, buffer.len)
-
-  if bytes-read < 0 {
-    return :err "Failed to read line"
-  }
-  if bytes-read == 0 {
-    return :err "EOF"
-  }
-
-  // The last line before EOF may not be newline-terminated
-  let length: size = if buffer.[bytes-read - 1] == '\n'.as-u8() bytes-read - 1 else bytes-read
-  buffer.len = length
-
-  let result = string/wrap-byte-buffer(buffer)
-  :ok result
-}

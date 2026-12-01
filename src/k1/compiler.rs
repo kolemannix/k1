@@ -1329,7 +1329,7 @@ fn plan_program(
     if is_setup {
         return Ok(Planned::Setup(host));
     }
-    if config.tools.cache && lsp.source_overlay.is_empty() {
+    if config.tools.cache {
         let _ = plan.store(&plan_path, request_hash);
     }
     Ok(Planned::Plan(plan, HostProgram::Built(host)))

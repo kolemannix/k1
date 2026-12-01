@@ -33,7 +33,7 @@ fn parse-pattern(tok: code-token, pat: string): list[seg] {
   let rest = pat.drop(1)
   loop {
     if rest.starts-with("{") {
-      require rest.index-of('}') is :some close else tok.fail("Unclosed `{` in `$pat`")
+      require rest.position('}') is :some close else tok.fail("Unclosed `{` in `$pat`")
       let inner = rest.slice(1, close)
       require inner.split-once(":") is .{ before, after = :some after } else tok.fail("Expected `{name: type}`, got `{${inner}}`")
       let name = before.trim-ascii-space()
@@ -197,7 +197,7 @@ fn payload-code(payload-id: types/type-id, n: size): code {
     for f in fields {
       if it-index >= n cb.line("let q$it-index: ?string = :none")
     }
-    cb.block(`for field in (u.query() ? "").split-by-char-iter('&')`, fn[cb, fields, n]. {
+    cb.block(`for field in (u.query() ? "").split("&")`, fn[cb, fields, n]. {
       cb.line("if field.is-empty() continue")
       cb.line("let kv = std/url/form/decode-field(field)")
       for f in fields {
@@ -443,7 +443,7 @@ type route-error = either {
 
 fn split-path(path: string): fixlist[string, 17] {
   let out = fixlist/uninit[string, 17]()
-  for segment in path.drop(1).split-by-char-iter('/') { if out.try-push(segment) is :err break }
+  for segment in path.drop(1).split("/") { if out.try-push(segment) is :err break }
   out
 }
 
