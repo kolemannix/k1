@@ -184,24 +184,19 @@ pub mod k1_types {
         ///# Safety
         /// None of this is safe
         pub unsafe fn to_slice<'a, T>(self) -> &'a [T] {
+            if self.len == 0 {
+                return &[];
+            }
             unsafe { std::slice::from_raw_parts(self.data as *const T, self.len as usize) }
         }
 
         ///# Safety
         /// Really make sure its a char buffer
         pub unsafe fn to_str<'a>(self) -> Result<&'a str, &'static str> {
-            if self.data.is_null() {
-                if self.len == 0 {
-                    Ok("")
-                } else {
-                    Err("Null, non-empty K1 span cannot be converted to Rust str")
-                }
-            } else {
-                unsafe {
-                    let slice = self.to_slice();
-                    std::str::from_utf8(slice).map_err(|_| "it is not valid UTF-8")
-                }
+            if self.data.is_null() && self.len != 0 {
+                return Err("Null, non-empty K1 span cannot be converted to Rust str");
             }
+            unsafe { std::str::from_utf8(self.to_slice()).map_err(|_| "it is not valid UTF-8") }
         }
     }
 }
@@ -633,7 +628,7 @@ pub fn store_static_value(
             let payload = e.payload;
             let sum_agg_id = k1.get_physical_type(e.sum_type_id).unwrap().expect_agg();
             let sum_pt = k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
-            let variant_pt = k1.mem.get_nth(sum_pt.variants, variant_index as usize);
+            let variant_pt = k1.get_sum_variant_pt(sum_pt, variant_index).unwrap();
 
             let (tag_t, tag_bits) = variant_pt.tag.scalar_bits();
             store_scalar(tag_t, dst, Value(tag_bits));
@@ -1191,15 +1186,17 @@ pub fn vm_value_to_static_value(
 
             let tag =
                 load_scalar(sum_pt.tag_pt.expect_scalar(), sum_ptr).as_typed_int(tag_int_type);
-            let Some(variant) = k1.mem.getn(variants).iter().find(|v| v.tag_value == tag) else {
+            let Some(variant_pt) = k1.mem.getn(sum_pt.variants).iter().find(|v| v.tag == tag)
+            else {
                 kbail!(k1, span, "No variant found with tag value {}", tag);
             };
-            let variant_index = variant.index;
+            let variant_index = variant_pt.index;
 
-            let payload = match variant.payload {
+            let payload = match variant_pt.payload {
                 None => None,
-                Some(payload_type_id) => {
-                    let payload_pt = k1.get_physical_type(payload_type_id).unwrap();
+                Some(payload_pt) => {
+                    let payload_type_id =
+                        k1.mem.get_nth(variants, variant_index as usize).payload.unwrap();
                     let payload_ptr = unsafe { sum_ptr.byte_add(payload_offset as usize) };
 
                     let payload_value = load_value(payload_pt, payload_ptr);

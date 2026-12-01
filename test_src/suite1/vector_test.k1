@@ -71,6 +71,8 @@ fn(test) vector-lane-ops() {
 
   assert-equals(BAKED.get-lane(0), 9)
   assert-equals(BAKED.get-lane(31), 4)
+  let global-sum: u8 = #static (BAKED + BAKED).get-lane(31)
+  assert-equals(global-sum, 8)
 
   let width: size = k1/simd-bytes
   let native = vector/splat[u8, k1/simd-bytes](5)

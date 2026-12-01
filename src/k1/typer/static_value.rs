@@ -144,20 +144,6 @@ impl StaticValue {
         }
     }
 
-    pub fn as_container(&self) -> Option<&StaticContainer> {
-        match self {
-            StaticValue::LinearContainer(cont) => Some(cont),
-            _ => None,
-        }
-    }
-
-    pub fn as_raw_container(&self) -> Option<&StaticRawContainer> {
-        match self {
-            StaticValue::RawContainer(cont) => Some(cont),
-            _ => None,
-        }
-    }
-
     pub fn as_string(&self) -> Option<StringId> {
         match self {
             StaticValue::String(s) => Some(*s),

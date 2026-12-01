@@ -25,6 +25,8 @@ fn ref-payload-is-inhabited(r: result[int, *never]): int {
   if r is { :ok v -> v, :err _ -> -1 }
 }
 
+fn empty-of[t](): list[t] { [] }
+
 fn(builtin("llvm.trap")) trap-never(): never
 let(mutable) trap-gate: bool = false
 
@@ -44,6 +46,9 @@ fn(test) uninhabited-payloads() {
   assert-equals(types/size[{ p: *never }], 8)
   assert-equals(types/size[result[int, never]], 16)
   assert-equals(ref-payload-is-inhabited(:ok 5), 5)
+  let late-variant: result[never, int] = if false { :ok crash("unreachable") } else { :err 5 }
+  assert(late-variant is :err 5)
+  assert-equals(empty-of[never]().len(), 0)
   if trap-gate { trap-never() }
 
   let names = if parse-all[never, string](["ada", "grace"]) is { :ok v -> v }

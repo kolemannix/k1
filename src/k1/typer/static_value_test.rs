@@ -218,17 +218,12 @@ fn test_raw_container() {
     let b = raw_u16_span(&mut system, TYPE1, &[1, 2, 3]);
     let c = raw_u16_span(&mut system, TYPE1, &[1, 2, 4]);
     let d = raw_u16_span(&mut system, TYPE2, &[1, 2, 3]);
-    let empty1 = raw_u16_span(&mut system, TYPE1, &[]);
-    let empty2 = raw_u16_span(&mut system, TYPE1, &[]);
 
     assert_eq!(a, b, "Same bytes and type should deduplicate");
     assert_ne!(a, c, "Different bytes should be different");
     assert_ne!(a, d, "Same bytes under a different container type should be different");
-    assert_eq!(empty1, empty2);
-    assert_ne!(empty1, a);
-    assert_eq!(system.get(a).as_raw_container().unwrap().len(), 3);
-    assert_eq!(system.get(empty1).as_raw_container().unwrap().len(), 0);
-    assert_eq!(system.pool.len(), BUILTIN_VALUE_COUNT + 4);
+    assert!(matches!(system.get(a), StaticValue::RawContainer(raw) if raw.len() == 3));
+    assert_eq!(system.pool.len(), BUILTIN_VALUE_COUNT + 3);
 }
 
 #[test]
@@ -242,7 +237,7 @@ fn test_raw_container_snapshot() {
     let mut restored = StaticValuePool::make();
     let mut r = crate::snap::SnapReader::new(&bytes, crate::snap::InputsHash::ZERO).unwrap();
     restored.restore(&mut r);
-    assert_eq!(restored.get(a).as_raw_container().unwrap().len(), 3);
+    assert!(matches!(restored.get(a), StaticValue::RawContainer(raw) if raw.len() == 3));
     let again = raw_u16_span(&mut restored, TYPE1, &[7, 8, 9]);
     assert_eq!(again, a, "Re-adding the same bytes after restore should hit the restored id");
 }

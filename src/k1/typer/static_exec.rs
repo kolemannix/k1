@@ -801,6 +801,9 @@ impl TypedProgram {
         container_type_id: TypeId,
         elements: &[StaticValueId],
     ) -> StaticValueId {
+        if elements.is_empty() {
+            return self.static_values.add(StaticValue::Zero(container_type_id));
+        }
         let element_type = self.get_linear_container_element(container_type_id).unwrap();
         match self.get_raw_scalar(element_type) {
             Some(scalar) => {
@@ -847,10 +850,12 @@ impl TypedProgram {
         src: *const u8,
         count: usize,
     ) -> StaticValueId {
+        if count == 0 {
+            return self.static_values.add(StaticValue::Zero(container_type_id));
+        }
         let byte_len = scalar.get_layout().size as usize * count;
         let align = self.get_layout(container_type_id).unwrap().align;
-        let src_bytes: &[u8] =
-            if byte_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(src, byte_len) } };
+        let src_bytes = unsafe { std::slice::from_raw_parts(src, byte_len) };
         self.static_values.add_with_storage(|mem| {
             StaticValue::RawContainer(StaticRawContainer {
                 bytes: mem.push_bytes_aligned(src_bytes, align),
@@ -878,6 +883,7 @@ impl TypedProgram {
                     Type::Array(array) => {
                         Some(self.get_concrete_count_of_array(array.size_type)? as usize)
                     }
+                    _ if self.get_as_container_instance(*type_id).is_some() => Some(0),
                     _ => None,
                 }
             }
@@ -1368,16 +1374,9 @@ impl TypedProgram {
         let Ok(text) = (unsafe { code.text.to_str() }) else {
             kbail!(self, span, "Metaprogram produced non-utf8 code");
         };
-        let spans: &[K1CodeSpan] = if code.spans.len == 0 {
-            &[]
-        } else {
-            unsafe {
-                std::slice::from_raw_parts(
-                    code.spans.k1_buffer.data as *const K1CodeSpan,
-                    code.spans.len as usize,
-                )
-            }
-        };
+        let spans_buffer =
+            k1_types::K1BufferLike { data: code.spans.k1_buffer.data, len: code.spans.len };
+        let spans: &[K1CodeSpan] = unsafe { spans_buffer.to_slice() };
         let emitted = self.build_emitted_source(content, is_definition, text, spans);
         self.trace_pop(frame);
         emitted

@@ -103,9 +103,8 @@ pub(crate) struct LowerCtx {
     u: UnitView<'static>,
     ret_pt: PhysicalType,
     frame_bytes: u32,
-    scratch0: u32,
-    scratch1: u32,
-    scratch_flip: bool,
+    scratch: [u32; 5],
+    scratch_used: usize,
 
     inst_to_frame_value: IdMap<InstId, u32>,
     inst_to_parent_value: IdMap<InstId, ir::Value>,
@@ -137,9 +136,8 @@ impl LowerCtx {
             u: UnitView::EMPTY,
             ret_pt: PhysicalType::EMPTY,
             frame_bytes: 0,
-            scratch0: 0,
-            scratch1: 0,
-            scratch_flip: false,
+            scratch: [0; 5],
+            scratch_used: 0,
             inst_to_frame_value: IdMap::default(),
             inst_to_parent_value: IdMap::default(),
             folded_struct_offsets: IdMap::default(),
@@ -168,9 +166,8 @@ impl LowerCtx {
         self.u = u;
         self.ret_pt = ret_pt;
         self.frame_bytes = 0;
-        self.scratch0 = 0;
-        self.scratch1 = 0;
-        self.scratch_flip = false;
+        self.scratch = [0; 5];
+        self.scratch_used = 0;
         self.inst_to_frame_value.clear();
         self.inst_to_parent_value.clear();
         self.folded_struct_offsets.clear();
@@ -273,13 +270,17 @@ impl LowerCtx {
     }
 
     fn begin_inst(&mut self) {
-        self.scratch_flip = false;
+        self.scratch_used = 0;
     }
 
     fn next_scratch(&mut self) -> u32 {
-        let s = if self.scratch_flip { self.scratch1 } else { self.scratch0 };
-        self.scratch_flip = !self.scratch_flip;
-        s
+        let word = self.scratch[self.scratch_used];
+        self.scratch_used += 1;
+        word
+    }
+
+    fn is_scratch(&self, word: u32) -> bool {
+        self.scratch.contains(&word)
     }
 
     fn walk_to_frame_value(&self, mut value: ir::Value) -> ir::Value {
@@ -560,9 +561,10 @@ fn lower_unit_with_ctx(
         }
     }
 
-    ctx.scratch0 = next_word;
-    ctx.scratch1 = next_word + 1;
-    next_word += 2;
+    for word in &mut ctx.scratch {
+        *word = next_word;
+        next_word += 1;
+    }
 
     let mut area_bytes: u32 = next_word * 8;
     for i in 0..ctx.allocas.len() {
@@ -793,10 +795,10 @@ fn emit_inst(
             let is_float = vop.elem.is_float();
             match vop.op {
                 VecOpIr::Splat => {
-                    let (addr, base_off) = resolve_addr(k1, ctx, vop.dst);
+                    let addr = resolve_lowered_value(k1, ctx, vop.dst);
                     let val = resolve_lowered_value(k1, ctx, vop.lhs);
                     for lane in 0..vop.lanes as u16 {
-                        ctx.emit_store(elem_bits, addr, base_off + lane * stride, val);
+                        ctx.emit_store(elem_bits, addr, lane * stride, val);
                     }
                 }
                 VecOpIr::Add
@@ -808,15 +810,15 @@ fn emit_inst(
                 | VecOpIr::EqLanes
                 | VecOpIr::LtLanesS
                 | VecOpIr::LtLanesU => {
-                    let (lhs_addr, lhs_off) = resolve_addr(k1, ctx, vop.lhs);
-                    let (rhs_addr, rhs_off) = resolve_addr(k1, ctx, vop.rhs);
-                    let (dst_addr, dst_off) = resolve_addr(k1, ctx, vop.dst);
+                    let lhs_addr = resolve_lowered_value(k1, ctx, vop.lhs);
+                    let rhs_addr = resolve_lowered_value(k1, ctx, vop.rhs);
+                    let dst_addr = resolve_lowered_value(k1, ctx, vop.dst);
                     let s0 = ctx.next_scratch();
                     let s1 = ctx.next_scratch();
                     for lane in 0..vop.lanes as u16 {
                         let off = lane * stride;
-                        ctx.emit_load(elem_bits, s0, lhs_addr, lhs_off + off);
-                        ctx.emit_load(elem_bits, s1, rhs_addr, rhs_off + off);
+                        ctx.emit_load(elem_bits, s0, lhs_addr, off);
+                        ctx.emit_load(elem_bits, s1, rhs_addr, off);
                         match vop.op {
                             VecOpIr::EqLanes | VecOpIr::LtLanesS | VecOpIr::LtLanesU => {
                                 let opcode = match (vop.op, is_float) {
@@ -853,25 +855,25 @@ fn emit_inst(
                                 ctx.push(s1);
                             }
                         }
-                        ctx.emit_store(elem_bits, dst_addr, dst_off + off, s0);
+                        ctx.emit_store(elem_bits, dst_addr, off, s0);
                     }
                 }
                 VecOpIr::BitNot => {
-                    let (lhs_addr, lhs_off) = resolve_addr(k1, ctx, vop.lhs);
-                    let (dst_addr, dst_off) = resolve_addr(k1, ctx, vop.dst);
+                    let lhs_addr = resolve_lowered_value(k1, ctx, vop.lhs);
+                    let dst_addr = resolve_lowered_value(k1, ctx, vop.dst);
                     let s0 = ctx.next_scratch();
                     for lane in 0..vop.lanes as u16 {
                         let off = lane * stride;
-                        ctx.emit_load(elem_bits, s0, lhs_addr, lhs_off + off);
+                        ctx.emit_load(elem_bits, s0, lhs_addr, off);
                         ctx.emit(Opcode::BitNot, elem_bits, 0);
                         ctx.push(s0);
                         ctx.push(s0);
-                        ctx.emit_store(elem_bits, dst_addr, dst_off + off, s0);
+                        ctx.emit_store(elem_bits, dst_addr, off, s0);
                     }
                 }
                 VecOpIr::Shl | VecOpIr::ShrS | VecOpIr::ShrU => {
-                    let (lhs_addr, lhs_off) = resolve_addr(k1, ctx, vop.lhs);
-                    let (dst_addr, dst_off) = resolve_addr(k1, ctx, vop.dst);
+                    let lhs_addr = resolve_lowered_value(k1, ctx, vop.lhs);
+                    let dst_addr = resolve_lowered_value(k1, ctx, vop.dst);
                     let count = resolve_lowered_value(k1, ctx, vop.rhs);
                     let s0 = ctx.next_scratch();
                     let opcode = match vop.op {
@@ -881,43 +883,43 @@ fn emit_inst(
                     };
                     for lane in 0..vop.lanes as u16 {
                         let off = lane * stride;
-                        ctx.emit_load(elem_bits, s0, lhs_addr, lhs_off + off);
+                        ctx.emit_load(elem_bits, s0, lhs_addr, off);
                         ctx.emit(opcode, elem_bits, 0);
                         ctx.push(s0);
                         ctx.push(s0);
                         ctx.push(count);
-                        ctx.emit_store(elem_bits, dst_addr, dst_off + off, s0);
+                        ctx.emit_store(elem_bits, dst_addr, off, s0);
                     }
                 }
                 VecOpIr::Shuffle { mask } => {
-                    let (lhs_addr, lhs_off) = resolve_addr(k1, ctx, vop.lhs);
-                    let (rhs_addr, rhs_off) = resolve_addr(k1, ctx, vop.rhs);
-                    let (dst_addr, dst_off) = resolve_addr(k1, ctx, vop.dst);
+                    let lhs_addr = resolve_lowered_value(k1, ctx, vop.lhs);
+                    let rhs_addr = resolve_lowered_value(k1, ctx, vop.rhs);
+                    let dst_addr = resolve_lowered_value(k1, ctx, vop.dst);
                     let s0 = ctx.next_scratch();
                     for lane in 0..vop.lanes as u16 {
                         let index =
                             k1.get_static_container_element(mask, lane as usize).as_size().unwrap()
                                 as u16;
                         let (src_addr, src_off) = if index < vop.lanes as u16 {
-                            (lhs_addr, lhs_off + index * stride)
+                            (lhs_addr, index * stride)
                         } else {
-                            (rhs_addr, rhs_off + (index - vop.lanes as u16) * stride)
+                            (rhs_addr, (index - vop.lanes as u16) * stride)
                         };
                         ctx.emit_load(elem_bits, s0, src_addr, src_off);
-                        ctx.emit_store(elem_bits, dst_addr, dst_off + lane * stride, s0);
+                        ctx.emit_store(elem_bits, dst_addr, lane * stride, s0);
                     }
                 }
                 VecOpIr::ShuffleBytes => {
-                    let (table_addr, table_off) = resolve_addr(k1, ctx, vop.lhs);
-                    let (idx_addr, idx_off) = resolve_addr(k1, ctx, vop.rhs);
-                    let (dst_addr, dst_off) = resolve_addr(k1, ctx, vop.dst);
+                    let table_addr = resolve_lowered_value(k1, ctx, vop.lhs);
+                    let idx_addr = resolve_lowered_value(k1, ctx, vop.rhs);
+                    let dst_addr = resolve_lowered_value(k1, ctx, vop.dst);
                     let s0 = ctx.next_scratch();
                     let s1 = ctx.next_scratch();
                     let low = k1.bc.intern_const(15);
                     let seven = k1.bc.intern_const(7);
                     let one = k1.bc.intern_const(1);
                     for lane in 0..vop.lanes as u16 {
-                        ctx.emit_load(8, s0, idx_addr, idx_off + lane);
+                        ctx.emit_load(8, s0, idx_addr, lane);
                         ctx.emit(Opcode::BitAnd, 8, 0);
                         ctx.push(s1);
                         ctx.push(s0);
@@ -927,7 +929,7 @@ fn emit_inst(
                         ctx.push(table_addr);
                         ctx.push(s1);
                         ctx.push(1);
-                        ctx.emit_load(8, s1, s1, table_off);
+                        ctx.emit_load(8, s1, s1, 0);
                         ctx.emit(Opcode::ShrU, 8, 0);
                         ctx.push(s0);
                         ctx.push(s0);
@@ -940,11 +942,11 @@ fn emit_inst(
                         ctx.push(s0);
                         ctx.push(s0);
                         ctx.push(s1);
-                        ctx.emit_store(8, dst_addr, dst_off + lane, s0);
+                        ctx.emit_store(8, dst_addr, lane, s0);
                     }
                 }
                 VecOpIr::ReduceOr => {
-                    let (lhs_addr, lhs_off) = resolve_addr(k1, ctx, vop.lhs);
+                    let lhs_addr = resolve_lowered_value(k1, ctx, vop.lhs);
                     let acc = ctx.bc_value_of(inst_id);
                     let s0 = ctx.next_scratch();
                     let zero = k1.bc.intern_const(0);
@@ -952,7 +954,7 @@ fn emit_inst(
                     ctx.push(acc);
                     ctx.push(zero);
                     for lane in 0..vop.lanes as u16 {
-                        ctx.emit_load(elem_bits, s0, lhs_addr, lhs_off + lane * stride);
+                        ctx.emit_load(elem_bits, s0, lhs_addr, lane * stride);
                         ctx.emit(Opcode::BitOr, elem_bits, 0);
                         ctx.push(acc);
                         ctx.push(acc);
@@ -960,7 +962,7 @@ fn emit_inst(
                     }
                 }
                 VecOpIr::ToMask => {
-                    let (lhs_addr, lhs_off) = resolve_addr(k1, ctx, vop.lhs);
+                    let lhs_addr = resolve_lowered_value(k1, ctx, vop.lhs);
                     let acc = ctx.bc_value_of(inst_id);
                     let s0 = ctx.next_scratch();
                     let zero = k1.bc.intern_const(0);
@@ -969,7 +971,7 @@ fn emit_inst(
                     ctx.push(acc);
                     ctx.push(zero);
                     for lane in 0..vop.lanes as u16 {
-                        ctx.emit_load(elem_bits, s0, lhs_addr, lhs_off + lane * stride);
+                        ctx.emit_load(elem_bits, s0, lhs_addr, lane * stride);
                         ctx.emit(Opcode::ShrU, elem_bits, 0);
                         ctx.push(s0);
                         ctx.push(s0);
@@ -1275,7 +1277,7 @@ fn emit_call(
     for (k, arg) in args.iter().enumerate() {
         ctx.begin_inst();
         let mut arg_lowered = resolve_lowered_value(k1, ctx, *arg);
-        if arg_lowered == ctx.scratch0 || arg_lowered == ctx.scratch1 {
+        if ctx.is_scratch(arg_lowered) {
             let park = ctx.out_arg_word(k as u32);
             ctx.emit(Opcode::Mov, 0, 0);
             ctx.push(park);
@@ -1293,7 +1295,7 @@ fn emit_call(
     } else {
         k1.bc.intern_const(0)
     };
-    if sret_lowered == ctx.scratch0 || sret_lowered == ctx.scratch1 {
+    if ctx.is_scratch(sret_lowered) {
         let park = ctx.out_sret_word();
         ctx.emit(Opcode::Mov, 0, 0);
         ctx.push(park);

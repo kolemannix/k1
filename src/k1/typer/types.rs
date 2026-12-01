@@ -1494,6 +1494,7 @@ pub struct SumPt {
 
 #[derive(Clone, Copy)]
 pub struct SumVariantPt {
+    pub index: u32,
     pub tag: TypedIntValue,
     pub payload: Option<PhysicalType>,
 }
@@ -2460,24 +2461,27 @@ impl TypedProgram {
                 let e = self.types.get(type_id).expect_sum();
 
                 for v in self.mem.getn(e.variants) {
-                    if let Some(payload) = &v.payload {
-                        if !self.type_variable_counts.get(*payload).is_inhabited {
-                            continue;
-                        }
-                        match self.get_physical_type(*payload) {
-                            PhysicalTypeResult::No => return PhysicalTypeResult::No,
-                            PhysicalTypeResult::Yes(payload_pt) => {
-                                union_members.push(UnionMember { name: v.name, ty: payload_pt });
-
-                                physical_variants.push(SumVariantPt {
-                                    tag: v.tag_value,
-                                    payload: Some(payload_pt),
-                                });
+                    let payload = match v.payload {
+                        None => None,
+                        Some(payload) => {
+                            if !self.type_variable_counts.get(payload).is_inhabited {
+                                continue;
+                            }
+                            match self.get_physical_type(payload) {
+                                PhysicalTypeResult::No => return PhysicalTypeResult::No,
+                                PhysicalTypeResult::Yes(payload_pt) => {
+                                    union_members
+                                        .push(UnionMember { name: v.name, ty: payload_pt });
+                                    Some(payload_pt)
+                                }
                             }
                         }
-                    } else {
-                        physical_variants.push(SumVariantPt { tag: v.tag_value, payload: None });
-                    }
+                    };
+                    physical_variants.push(SumVariantPt {
+                        index: v.index,
+                        tag: v.tag_value,
+                        payload,
+                    });
                 }
 
                 let union_id = self.make_union_type(type_id, union_members.as_slice());
@@ -2643,6 +2647,10 @@ impl TypedProgram {
         index: u32,
     ) -> &TypedSumVariant {
         self.mem.get_nth(variants, index as usize)
+    }
+
+    pub fn get_sum_variant_pt(&self, sum: &SumPt, variant_index: u32) -> Option<SumVariantPt> {
+        self.mem.getn(sum.variants).iter().find(|v| v.index == variant_index).copied()
     }
 
     pub fn get_physical_type(&mut self, type_id: TypeId) -> PhysicalTypeResult {

@@ -740,8 +740,11 @@ impl TypedProgram {
     }
 
     fn field_list(&self, value: StaticValueId, name: &str) -> &'static [StaticValueId] {
-        let list = *self.static_values.get(self.static_field(value, name)).as_container().unwrap();
-        self.static_values.mem.getn(list.elements)
+        match *self.static_values.get(self.static_field(value, name)) {
+            StaticValue::LinearContainer(list) => self.static_values.mem.getn(list.elements),
+            StaticValue::Zero(_) => &[],
+            _ => self.ice_span(Span::NONE, format!("static field '{name}' is not a list")),
+        }
     }
 
     fn field_type(&self, struct_type: TypeId, name: &str) -> TypeId {

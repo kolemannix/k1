@@ -2622,8 +2622,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
         TypedExpr::SumConstructor(sum_c) => {
             let sum_pt = b.get_physical_type(expr_type)?;
             let sum_agg_id = sum_pt.expect_agg();
-            let sum_pt_agg = b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
-            let variants = sum_pt_agg.variants;
+            let sum_pt_agg = *b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
             let sum_struct_repr = PhysicalType::agg(sum_pt_agg.struct_repr);
             let sum_base = match dst {
                 Some(dst) => dst,
@@ -2631,10 +2630,11 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             };
 
             let tag_base = sum_base;
-            let sum_variant = b.k1.mem.get_nth(variants, sum_c.variant_index as usize);
-            let (tag_t, tag_bits) = sum_variant.tag.scalar_bits();
-            let int_imm = b.push_const(tag_t, tag_bits, IrComment::SumTag);
-            b.push_store(tag_base, int_imm, IrComment::StoreSumLitTag);
+            if let Some(sum_variant) = b.k1.get_sum_variant_pt(&sum_pt_agg, sum_c.variant_index) {
+                let (tag_t, tag_bits) = sum_variant.tag.scalar_bits();
+                let int_imm = b.push_const(tag_t, tag_bits, IrComment::SumTag);
+                b.push_store(tag_base, int_imm, IrComment::StoreSumLitTag);
+            }
 
             if let Some(payload_expr) = &sum_c.payload {
                 let payload_offset =

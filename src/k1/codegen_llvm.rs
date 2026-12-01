@@ -5434,10 +5434,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                     self.k1.get_physical_type_computed(sum.sum_type_id).unwrap().expect_agg();
                 let sum_agg_record = self.k1.agg_types.get(sum_agg_id);
                 let sum_pt = sum_agg_record.agg_type.expect_sum();
-                let variant = self.k1.mem.get_nth(sum_pt.variants, sum.variant_index as usize);
+                let variant = self.k1.get_sum_variant_pt(sum_pt, sum.variant_index).unwrap();
                 let variant_tag = variant.tag;
                 let envelope_layout = sum_agg_record.layout;
-                let variant_payload_pt = variant.payload;
                 let payload_offset = sum_pt.payload_offset;
 
                 let (tag_t, tag_bits) = variant_tag.scalar_bits();
@@ -5468,8 +5467,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                             self.codegen_static_value_as_const(payload, writable)?;
                         packed_values.push(payload_value);
 
-                        let payload_pt = variant_payload_pt.unwrap();
-                        let payload_size = self.k1.get_pt_layout(payload_pt).size;
+                        let payload_size = self.k1.get_pt_layout(variant.payload.unwrap()).size;
                         let written_so_far = payload_offset + payload_size;
                         let padding_to_end = envelope_layout.size - written_so_far;
                         if padding_to_end > 0 {
@@ -5531,9 +5529,6 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
     fn codegen_raw_bytes_array(&mut self, raw: StaticRawContainer) -> ArrayValue<'ctx> {
         let element_type = self.scalar_basic_type(raw.scalar);
         let bytes = self.k1.static_values.mem.getn(raw.bytes);
-        if bytes.is_empty() {
-            return element_type.array_type(0).const_zero();
-        }
         let value = unsafe {
             llvm_sys::core::LLVMConstDataArray(
                 element_type.as_type_ref(),
