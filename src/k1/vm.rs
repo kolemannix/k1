@@ -984,10 +984,7 @@ pub fn load_scalar(t: ScalarType, ptr: *const u8) -> Value {
 
 pub fn load_value(t: PhysicalType, ptr: *const u8) -> Value {
     match t.as_enum() {
-        PhysicalTypeEnum::Empty => {
-            eprintln!("load_value on Empty");
-            Value(0)
-        }
+        PhysicalTypeEnum::Empty => Value(0),
         PhysicalTypeEnum::Scalar(st) => load_scalar(st, ptr),
         PhysicalTypeEnum::Agg(_) => Value::ptr(ptr),
     }

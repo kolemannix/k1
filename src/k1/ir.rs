@@ -1653,6 +1653,7 @@ impl<'k1> Builder<'k1> {
         volatile: bool,
         comment: IrComment,
     ) -> InstId {
+        debug_assert!(t != PhysicalType::EMPTY, "Load of the empty type");
         let unaligned = forced_unaligned || self.is_addr_unaligned(src);
         self.push_inst(Inst::Load { t, src, volatile, unaligned }, comment)
     }

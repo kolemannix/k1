@@ -1605,6 +1605,8 @@ impl TypedProgram {
         *self.type_defn_info.get_mut(id) = defn_info;
         let variable_counts = self.compute_type_info(id);
         *self.type_variable_counts.get_mut(id) = variable_counts;
+        self.phys_types.grow_and_set(id, None);
+        self.type_infos.remove(&id);
         self.index_type(id);
     }
 
@@ -1669,6 +1671,7 @@ impl TypedProgram {
         debug_assert_eq!(id, id2);
         debug_assert_eq!(id, id3);
         debug_assert_eq!(id, id4);
+        self.phys_types.grow_and_set(id, Some(PhysicalTypeResult::No));
         id
     }
 

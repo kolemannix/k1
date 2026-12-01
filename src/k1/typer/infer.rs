@@ -473,10 +473,11 @@ impl TypedProgram {
 
             let specialized_ability = self.abilities.get(sig.specialized_ability_id);
             let base_ability_id = specialized_ability.base_ability_id;
+            let ability_args = specialized_ability.kind.arguments(self);
             let impl_handle = match self.find_valid_ability_impl(
                 solution_type_id,
                 base_ability_id,
-                specialized_ability.kind.arguments(self),
+                ability_args,
                 scope_id,
                 span,
             ) {
@@ -492,6 +493,10 @@ impl TypedProgram {
                     span,
                 ) {
                     Ok(impl_handle) => impl_handle,
+                    Err(_) if !ability_args.iter().all(|a| self.is_type_free_of_holes(*a)) => {
+                        debug!("[infer {infer_depth}] deferring until the ability args are solved");
+                        continue;
+                    }
                     Err(msg) => {
                         let signature = self.ability_impls.get(constraint.full_impl_id).signature();
                         kbail!(

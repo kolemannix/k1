@@ -886,8 +886,12 @@ impl TypedProgram {
             _ => false,
         };
         let mut block =
-            self.new_block_builder(ctx.scope_id, ScopeType::LexicalBlock, span, parts.len() + 1);
+            self.new_block_builder(ctx.scope_id, ScopeType::LexicalBlock, span, parts.len() + 2);
         let block_scope = block.scope_id;
+        let writer_variable =
+            self.synth_variable_defn_simple(self.ast.idents.b.writer, writer_expr, block_scope);
+        self.push_block_stmt_id(&mut block, writer_variable.defn_stmt);
+        let writer_expr = self.synth_variable_ref(writer_variable.variable_id);
         let args_variable =
             self.synth_variable_defn_simple(self.ast.idents.b.fmtargs, args_expr, block_scope);
         self.push_block_stmt_id(&mut block, args_variable.defn_stmt);
@@ -1071,11 +1075,7 @@ impl TypedProgram {
             }
             i += 1
         }
-        if block.statements.is_empty() {
-            Ok(self.synth_empty_value(span))
-        } else {
-            Ok(self.exprs.add_block(block, EMPTY_TYPE_ID))
-        }
+        Ok(self.exprs.add_block(block, EMPTY_TYPE_ID))
     }
 
     /// Produces a string, resulting from using a core/string-builder

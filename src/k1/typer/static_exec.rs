@@ -1370,10 +1370,10 @@ impl TypedProgram {
         use crate::vm::k1_types::K1CodeSpan;
         #[cfg(debug_assertions)]
         self.assert_code_layouts();
-        let frame = self.trace_push(TraceKind::VmValueFerry, span.global_start, 0);
         let Ok(text) = (unsafe { code.text.to_str() }) else {
             kbail!(self, span, "Metaprogram produced non-utf8 code");
         };
+        let frame = self.trace_push(TraceKind::VmValueFerry, span.global_start, 0);
         let spans_buffer =
             k1_types::K1BufferLike { data: code.spans.k1_buffer.data, len: code.spans.len };
         let spans: &[K1CodeSpan] = unsafe { spans_buffer.to_slice() };

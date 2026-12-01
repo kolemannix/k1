@@ -270,6 +270,11 @@ impl TypedProgram {
         mode: TypeDisplayMode,
         visiting: &mut Vec<TypeId>,
     ) -> std::fmt::Result {
+        if let Some(reserved) =
+            self.type_defn_context.stack.iter().find(|e| e.reserved_type_id == Some(type_id))
+        {
+            return self.write_ident(w, self.ast.get_type_defn(reserved.parsed_id).name);
+        }
         let defn_info = self.get_defn_info(type_id);
         if let Some(enclosing) = visiting.iter().position(|t| *t == type_id) {
             if mode == TypeDisplayMode::Structural {

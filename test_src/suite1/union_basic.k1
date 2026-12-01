@@ -41,4 +41,6 @@ fn(test) union-fields-share-storage() {
   let lit: holder = .{ tag = 1, payload = .{ a = 0x3F800000 }, trailer = 2 }
   assert-equals(lit.payload.b, 1.0: f32)
   assert-equals(lit.trailer, 2)
+  assert(test-compile(w == w).is-some())
+  assert(test-compile("$w").is-some())
 }

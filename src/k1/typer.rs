@@ -4426,7 +4426,15 @@ impl TypedProgram {
                 return Ok(impl_handle);
             }
         }
-        if target_base_ability_id == self.builtin_abilities.equals {
+        // No derived print for `code`: printing it as text would drop its
+        // source spans silently
+        let is_print = target_base_ability_id == self.builtin_abilities.print;
+        if is_print && Some(self_type_id) == self.builtin_types.code {
+            err_msg = Some(k1_format_user!(
+                self,
+                "`code` does not implement print; use .text for the text alone, or write to a code-builder to keep source spans",
+            ));
+        } else if is_print || target_base_ability_id == self.builtin_abilities.equals {
             match self.types.get(self_type_id) {
                 Type::Enum(_) => {
                     let impl_handle = self.generate_builtin_ability_impl(
@@ -4437,7 +4445,11 @@ impl TypedProgram {
                     );
                     return Ok(impl_handle);
                 }
-                Type::Sum(_) | Type::Struct(_) => {
+                Type::Sum(_)
+                | Type::Struct(StructType {
+                    record_kind: RecordKind::Struct | RecordKind::Packed,
+                    ..
+                }) => {
                     match self.generate_builtin_member_wise_impl(
                         self_type_id,
                         target_base_ability_id,
@@ -4449,42 +4461,6 @@ impl TypedProgram {
                     }
                 }
                 _ => {}
-            }
-        }
-
-        if target_base_ability_id == self.builtin_abilities.print {
-            // No derived print for `code`: printing it as text would drop its
-            // source spans silently
-            let is_code = Some(self_type_id) == self.builtin_types.code;
-            if is_code {
-                err_msg = Some(k1_format_user!(
-                    self,
-                    "`code` does not implement print; use .text for the text alone, or write to a code-builder to keep source spans",
-                ));
-            } else {
-                match self.types.get(self_type_id) {
-                    Type::Enum(_) => {
-                        let impl_handle = self.generate_builtin_ability_impl(
-                            self_type_id,
-                            target_base_ability_id,
-                            EMPTY_TYPE_SLICE,
-                            span,
-                        );
-                        return Ok(impl_handle);
-                    }
-                    Type::Sum(_) | Type::Struct(_) => {
-                        match self.generate_builtin_member_wise_impl(
-                            self_type_id,
-                            target_base_ability_id,
-                            scope_id,
-                            span,
-                        ) {
-                            Ok(impl_handle) => return Ok(impl_handle),
-                            Err(msg) => err_msg = Some(msg),
-                        }
-                    }
-                    _ => {}
-                }
             }
         }
 
@@ -4605,7 +4581,7 @@ impl TypedProgram {
             for (arg_to_blanket, arg_to_target) in
                 blanket_arguments.iter().zip(parameter_constraints)
             {
-                if *arg_to_target != TypeId::PENDING {
+                if *arg_to_target != TypeId::PENDING && self.is_type_free_of_holes(*arg_to_target) {
                     args_and_params.push(InferenceInputPair {
                         arg: TypeOrParsedExpr::Type(*arg_to_target),
                         param_type: *arg_to_blanket,
@@ -8717,6 +8693,9 @@ impl TypedProgram {
         let return_value_type = self.exprs.get_type(return_value);
         if return_value_type == NEVER_TYPE_ID {
             return Ok(return_value);
+        }
+        if expected_return_type.is_none() {
+            kbail!(self, span, "The return type here is unknown; annotate it");
         }
         self.synth_exit(ctx.scope_id, DeferExtent::FunctionTop, return_value, span, |k1, value| {
             k1.exprs.add_return(value, returned_variable, span)
@@ -13419,9 +13398,6 @@ impl TypedProgram {
                 specialized_ability_scope,
                 Some(FunctionAbilityContextInfo::ability_id_only(specialized_ability_id)),
             );
-            if let Err(e) = result {
-                self.ice("Failed while specializing ability", Some(&e))
-            }
             let Ok(Some(function_id)) = result else {
                 continue;
             };
