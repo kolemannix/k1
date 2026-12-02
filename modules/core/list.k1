@@ -41,7 +41,7 @@ ns for list {
   }
 
   fn(inline) reserve[t](self: *list[t], count: size) {
-    self.reserve-in(mem/current-arena(), count)
+    if self.cap() < count self._grow(mem/current-arena(), count)
   }
 
   fn(inline) single[t](value: t): list[t] { filled[t](1, value) }
@@ -114,16 +114,18 @@ ns for list {
   }
 
   fn(inline) append-buffer[t](self: *list[t], other: buffer[t]) {
-    self.append-buffer-in(mem/current-arena(), other)
-  }
-  fn append-buffer-in[t, a: allocator](self: *list[t], alloc: a, other: buffer[t]) {
     let needed = self.len + other.len
-    if needed > self.cap() {
-      let doubled = self.cap() * 2
-      self.reserve-in(alloc, if doubled > needed doubled else needed)
-    }
-    buffer/copy(src = other, dst = self.buffer.slice(self.len, needed))
-    self.len = needed
+    if needed > self.cap() self._grow(mem/current-arena(), needed.max(self.cap() * 2))
+    self._append-reserved(other)
+  }
+  fn(inline) append-buffer-in[t, a: allocator](self: *list[t], alloc: a, other: buffer[t]) {
+    let needed = self.len + other.len
+    if needed > self.cap() self._grow(alloc, needed.max(self.cap() * 2))
+    self._append-reserved(other)
+  }
+  fn _append-reserved[t](self: *list[t], other: buffer[t]) {
+    buffer/copy(src = other, dst = self.buffer.slice(self.len, self.len + other.len))
+    self.len = self.len + other.len
   }
 
   fn(inline) append-span[t](self: *list[t], other: span[t]) {

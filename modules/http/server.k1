@@ -206,7 +206,6 @@ type connection = {
   request-read-buffer: buffer[u8],
 
   active-stream: ?byte-source,
-  parsed-head: ?http/request-head,
   closes-after-response: bool,
 }
 
@@ -233,16 +232,12 @@ ns for connection {
       active-stream = :none,
       request-parser = uninit,
       request-read-buffer = request-arena.alloc-buffer(64 * core/arena/kb),
-      parsed-head = :none,
       closes-after-response = false,
     })
     let conn = s.connections.get(slot)
     conn.slot = slot
     conn.request-parser.init(
       request-arena,
-      user-data = conn,
-      on-head-complete = on-complete-http-head.&,
-      on-body-complete = on-complete-http-body.&,
       max-header-size = s.config.max-header-size,
       max-url-size = s.config.max-url-size,
       max-body-size = s.config.max-body-size,
@@ -280,7 +275,6 @@ ns for connection {
       self.close()
       return
     }
-    self.parsed-head = :none
     self.request-arena.pop-to-mark(self.request-start)
     self.request-parser.reset(self.request-arena)
     self.enter-phase(:idle)
@@ -344,9 +338,9 @@ ns for connection {
       if http/header-field/is-valid-name(h.name) and not http/header-field/has-control-char(h.value) out.write("${h.name}: ${h.value}\r\n")
       else tprintln("conn${self.serial-no} dropped an invalid response header")
     }
-    if resp.close or self.server.draining or not (self.parsed-head is :some h and h.keep-alive) { self.closes-after-response = true }
+    if resp.close or self.server.draining or not (self.request-parser.head is :some h and h.keep-alive) { self.closes-after-response = true }
     if self.closes-after-response out.write("Connection: close\r\n")
-    let sends-body = resp.status.may-have-content() and not (self.parsed-head is :some h and h.method is :HEAD)
+    let sends-body = resp.status.may-have-content() and not (self.request-parser.head is :some h and h.method is :HEAD)
     let body = if resp.body is {
       :complete segments -> {
         if resp.status.may-have-content() {
@@ -521,13 +515,39 @@ fn on-client-read(client: optref[libuv/stream], nread: size, buf: optref[libuv/b
   let parser = connection.request-parser.&
   let bytes = span/wrap-raw[byte](buf.get().base.inner, nread)
   let result = parser.parse(bytes)
-  if parser.reject is :some status {
+  let refused: ?http/status = if parser.reject is :some status {
     tprintln("conn${connection.serial-no} rejected with $status; closing after response")
+    :some status
+  } else if result is :paused leftover {
+    if leftover > 0 {
+      tprintln("client pipelined $leftover unparsed bytes; closing after response")
+      connection.closes-after-response = true
+    }
+    // The request is complete: hand it to a handler
+    let work: *http-handler-work = connection.request-arena.push(.{
+      connection,
+      request = .{ head = parser.head.!, body = parser.body.as-span() },
+      response = :none,
+      link = null(),
+    })
+    connection.client().read-stop()
+    let s = connection.server
+    if s.worker-pool.submit(work, run-handler.&) is :some job {
+      connection.handler-job = job
+      s.await-event()
+      connection.enter-phase(:handling)
+      :none
+    } else {
+      tprintln("conn${connection.serial-no} handler queue full; answering 503")
+      :some :service-unavailable
+    }
+  } else {
+    if connection.phase is :header and parser.head.is-some() { connection.enter-phase(:body) }
+    :none
+  }
+  if refused is :some status {
     connection.client().read-stop()
     connection.begin-response(response/text(status, "${status.reason-phrase()}\n") | .{ close = true })
-  } else if result is :paused leftover and leftover > 0 {
-    tprintln("client pipelined $leftover unparsed bytes; closing after response")
-    connection.closes-after-response = true
   }
 }
 
@@ -536,30 +556,6 @@ fn on-hangup-read(client: optref[libuv/stream], nread: size, _buf: optref[libuv/
   let connection = client.get().get-data[connection]
   if nread > 0 tprintln("client sent $nread bytes during a streamed response; closing")
   connection.close()
-}
-
-fn on-complete-http-head(connection: *connection, head: http/request-head) {
-  connection.parsed-head = :some head
-  connection.enter-phase(:body)
-}
-
-fn on-complete-http-body(connection: *connection, body: span[u8]) {
-  let work: *http-handler-work = connection.request-arena.push(.{
-    connection,
-    request = .{ head = connection.parsed-head.get(), body },
-    response = :none,
-    link = null(),
-  })
-  connection.client().read-stop()
-  let s = connection.server
-  require s.worker-pool.submit(work, run-handler.&) is :some job else {
-    tprintln("conn${connection.serial-no} handler queue full; answering 503")
-    connection.begin-response(response/text(:service-unavailable, "Service Unavailable\n") | .{ close = true })
-    return
-  }
-  connection.handler-job = job
-  s.await-event()
-  connection.enter-phase(:handling)
 }
 
 fn on-new-connection(listener: optref[libuv/stream], status: i32) {

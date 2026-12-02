@@ -297,8 +297,7 @@ pub struct LsEntity {
     pub span: lex::Span,
 }
 
-/// Spliced into the buffer at the cursor by the LSP so the file parses; the
-/// typer records the CompletionSite when it evaluates the marker ident
+/// The completion marker is a sentinel text run that is spliced into the source buffer at the cursor by the LSP
 pub const COMPLETION_MARKER: &str = "__k1_completion__";
 
 pub struct CompletionState {
@@ -310,19 +309,40 @@ pub struct CompletionState {
 #[derive(Clone, Copy)]
 pub enum CompletionSite {
     /// value.<cursor>
-    Member { raw_base_type_id: TypeId, base_type_id: TypeId, scope_id: ScopeId },
+    Member {
+        raw_base_type_id: TypeId,
+        base_type_id: TypeId,
+        scope_id: ScopeId,
+    },
     /// ns/path/<cursor>
-    Path { path_scope_id: ScopeId, is_absolute: bool },
+    Path {
+        path_scope_id: ScopeId,
+        is_absolute: bool,
+    },
     /// bare <cursor>
-    Scope { scope_id: ScopeId },
+    Scope {
+        scope_id: ScopeId,
+    },
     /// type:<cursor> or :<cursor>, in expressions and patterns
-    Variant { type_id: TypeId },
+    Variant {
+        type_id: TypeId,
+    },
     /// f(a, <cursor>): the cursor is a direct call argument; arg_index counts
     /// parsed args, so it includes the receiver of a method call
-    CallArg { function_id: FunctionId, arg_index: u32, scope_id: ScopeId },
+    CallArg {
+        function_id: FunctionId,
+        arg_index: u32,
+        scope_id: ScopeId,
+    },
     /// .{ a = 1, <cursor> } with an expected struct type; the parsed literal
     /// says which fields are already present
-    StructField { type_id: TypeId, parsed_struct_id: ParsedExprId },
+    StructField {
+        type_id: TypeId,
+        parsed_struct_id: ParsedExprId,
+    },
+    Modifier {
+        modifiers: &'static [&'static str],
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -3190,6 +3210,11 @@ impl TypedProgram {
                     file_id,
                 );
                 parser.parse_file_into_module();
+                if let Some(modifiers) = parser.completion_modifiers
+                    && self.completion.is_some()
+                {
+                    self.set_completion_site(CompletionSite::Modifier { modifiers });
+                }
             }
         }
         for e in &self.ast.errors[error_count_start..] {
@@ -8174,7 +8199,7 @@ impl TypedProgram {
         self_type: TypeId,
         ability_id: AbilityId,
         fn_name: StringId,
-    ) -> Option<(FunctionId, FunctionId)> {
+    ) -> Option<FunctionId> {
         self.drain_declare_pending_impls_of_ability(ability_id);
         let handles = self
             .ability_impl_table_by_ability
@@ -8184,9 +8209,7 @@ impl TypedProgram {
         let ability_fn =
             self.abilities.get(ability_id).find_function_by_name(&self.mem, fn_name)?;
         match self.get_ability_impl_function(impl_id, ability_fn.index) {
-            AbilityImplFunction::FunctionId(function_id) => {
-                Some((ability_fn.function_id, function_id))
-            }
+            AbilityImplFunction::FunctionId(function_id) => Some(function_id),
             AbilityImplFunction::Abstract(_) | AbilityImplFunction::Unavailable(_) => None,
         }
     }
@@ -8242,7 +8265,7 @@ impl TypedProgram {
         let lhs_type = self.exprs.get_type(lhs);
         let self_type = self.get_type_family_type(lhs_type);
         let result = match self.direct_ability_fn(self_type, ability_id, fn_name.name) {
-            Some((declaration, function_id)) => {
+            Some(function_id) => {
                 let lhs = self.check_and_coerce_expr(self_type, lhs, ctx.scope_id, false)?;
                 let fn_type = *self
                     .types
@@ -8269,7 +8292,7 @@ impl TypedProgram {
                     args: self.mem.pushn(&[lhs, rhs]),
                     type_args: EMPTY_TYPE_SLICE,
                 };
-                self.finish_call(call, Some(declaration), span, ctx)?
+                self.finish_call(call, span, ctx)?
             }
             None => {
                 let lhs = match lhs_hint {
@@ -11010,12 +11033,7 @@ impl TypedProgram {
             }
         }
 
-        self.finish_call(
-            Call { callee, args: typechecked_arguments, type_args },
-            declaration,
-            span,
-            ctx,
-        )
+        self.finish_call(Call { callee, args: typechecked_arguments, type_args }, span, ctx)
     }
 
     fn check_c_varargs_params(
@@ -11040,7 +11058,6 @@ impl TypedProgram {
     fn finish_call(
         &mut self,
         call: Call,
-        declaration: Option<FunctionId>,
         span: Span,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
@@ -11052,9 +11069,6 @@ impl TypedProgram {
             match builtin {
                 Builtin::TyperInline(kind) => {
                     return self.handle_inline_builtin(call, span, kind, ctx);
-                }
-                Builtin::Ir(BuiltinIr::Scalar(_)) => {
-                    return Ok(self.add_call_expr(call, return_type, span));
                 }
                 Builtin::Backend(BackendBuiltin::TypeInfo) => {
                     let type_id_arg = *self.mem.get_nth(call.args, 0);
@@ -11079,7 +11093,6 @@ impl TypedProgram {
             }
         }
 
-        self.warn_large_arg_copies(call.args, callee_function_type, declaration);
         Ok(self.add_call_expr(call, return_type, span))
     }
 
@@ -11095,65 +11108,6 @@ impl TypedProgram {
         }
         let call_id = self.calls.add(call);
         self.exprs.add(TypedExpr::Call { call_id }, return_type, span)
-    }
-
-    const LARGE_ARG_COPY_BYTES: u32 = 1024;
-
-    fn warn_large_arg_copies(
-        &mut self,
-        args: PermSlice<TypedExprId>,
-        function_type_id: TypeId,
-        declaration: Option<FunctionId>,
-    ) {
-        let Type::Function(function_type) = self.types.get(function_type_id) else { return };
-        let params = function_type.logical_params();
-        if args.len() != params.len() {
-            return;
-        }
-        for i in 0..args.len() as usize {
-            let param = *self.mem.get_nth(params, i);
-            if matches!(param.kind, FnParamKind::MacroCode | FnParamKind::MacroTokens) {
-                continue;
-            }
-            let arg = *self.mem.get_nth(args, i);
-            if !self.expr_is_place_read(arg) {
-                continue;
-            }
-            let Some(layout) = self.get_layout(param.type_id) else { continue };
-            if layout.size < Self::LARGE_ARG_COPY_BYTES {
-                continue;
-            }
-            let span = self.exprs.get_span(arg);
-            self.report(kwarn!(
-                self,
-                span,
-                "Implicit copy of {} bytes: parameter '{}' takes {} by value; consider a reference parameter",
-                layout.size,
-                self.get_param_name(declaration, i),
-                param.type_id
-            ));
-        }
-    }
-
-    fn expr_is_place_read(&self, expr: TypedExprId) -> bool {
-        match self.exprs.get(expr) {
-            TypedExpr::Variable(_)
-            | TypedExpr::Deref(_)
-            | TypedExpr::StructFieldAccess(_)
-            | TypedExpr::ArrayGetElement(_)
-            | TypedExpr::SumGetPayload(_) => true,
-            TypedExpr::Block(block) => {
-                let last_stmt = self.mem.getn(block.statements).last().copied();
-                if let Some(TypedStmt::Expr(trailing_expr, _)) =
-                    last_stmt.map(|s| self.stmts.get(s))
-                {
-                    self.expr_is_place_read(*trailing_expr)
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        }
     }
 
     ////////////////////////////////

@@ -1016,12 +1016,6 @@ pub struct ParsedMemberAccess {
     pub span: Span,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TypeModifier {
-    Alias,
-    Opaque,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum NumericWidth {
@@ -2206,7 +2200,27 @@ pub struct Parser<'toks, 'module> {
     /// Nonzero while parsing code that executes at compile time; tokens
     /// emitted in that state carry SemanticToken::COMPTIME.
     comptime_depth: u32,
+    pub completion_modifiers: Option<&'static [&'static str]>,
 }
+
+pub const FN_MODIFIERS: &[&str] = &[
+    "builtin",
+    "extern",
+    "export",
+    "lib",
+    "native",
+    "inline",
+    "noinline",
+    "cold",
+    "test",
+    "test-static",
+    "test-runtime",
+];
+const LET_MODIFIERS: &[&str] = &["context", "returned"];
+const GLOBAL_MODIFIERS: &[&str] = &["mutable", "tls", "extern", "export"];
+const TYPE_MODIFIERS: &[&str] = &["alias"];
+const NS_MODIFIERS: &[&str] = &["lib", "reload"];
+const USE_MODIFIERS: &[&str] = &["expose"];
 
 impl<'toks, 'ast> Parser<'toks, 'ast> {
     pub fn make_for_file(
@@ -2231,6 +2245,7 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
             string_buffer: String::with_capacity(1024),
             scratch_defns: Vec::with_capacity(128),
             comptime_depth: 0,
+            completion_modifiers: None,
         }
     }
     pub fn parse_file_into_module(&mut self) {
@@ -2401,6 +2416,38 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
 
     fn error_expected(&mut self, expected: impl AsRef<str>, token: Token) -> ParseError {
         self.error(format!("Expected {}", expected.as_ref()), token)
+    }
+
+    fn eat_modifiers(
+        &mut self,
+        keyword: &str,
+        modifiers: &'static [&'static str],
+        mut eat: impl FnMut(&mut Self, &'static str, Token) -> ParseResult<()>,
+    ) -> ParseResult<()> {
+        if self.maybe_consume(K::OpenParen).is_none() {
+            return Ok(());
+        }
+        loop {
+            let token = self.peek();
+            let chars = self.token_chars(token);
+            let is_word = token.kind == K::Ident || token.kind.is_keyword();
+            let Some(modifier) = modifiers.iter().find(|m| is_word && **m == chars) else {
+                if chars == typer::COMPLETION_MARKER {
+                    self.completion_modifiers = Some(modifiers);
+                }
+                return Err(self.error_expected(
+                    format!("{keyword} modifier: {}", modifiers.join(", ")),
+                    token,
+                ));
+            };
+            self.advance();
+            eat(self, modifier, token)?;
+            if self.maybe_consume(K::Comma).is_none() {
+                break;
+            }
+        }
+        self.expect_kind(K::CloseParen)?;
+        Ok(())
     }
 
     fn tok_span(&self, t: Token) -> Span {
@@ -4335,38 +4382,27 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         self.emit_semantic_token(eaten_keyword, SemanticTokenKind::Keyword);
         let mut flags = 0u8;
         let mut context_abilities: List<TypeApplication, _> = self.ast.mem.new_list(0);
-        if self.maybe_consume(K::OpenParen).is_some() {
-            loop {
-                let p = self.peek();
-                match p.kind {
-                    K::KeywordContext => {
-                        self.advance();
-                        flags |= ParsedLet::FLAG_CONTEXT;
-                        // `let(context(impl <ability>, ..)) x = ...`: an ability-keyed context variable
-                        if self.peek_kind() == K::OpenParen {
-                            self.advance();
-                            self.expect_kind(K::KeywordImpl)?;
-                            self.eat_delimited(
-                                "Context abilities",
-                                &mut context_abilities,
-                                false,
-                                K::CloseParen,
-                                |p| p.expect_ability_expr(),
-                            )?;
-                        }
+        self.eat_modifiers("let", LET_MODIFIERS, |p, modifier, _| {
+            match modifier {
+                "context" => {
+                    flags |= ParsedLet::FLAG_CONTEXT;
+                    // `let(context(impl <ability>, ..)) x = ...`: an ability-keyed context variable
+                    if p.maybe_consume(K::OpenParen).is_some() {
+                        p.expect_kind(K::KeywordImpl)?;
+                        p.eat_delimited(
+                            "Context abilities",
+                            &mut context_abilities,
+                            false,
+                            K::CloseParen,
+                            |p| p.expect_ability_expr(),
+                        )?;
                     }
-                    K::Ident if self.token_chars(p) == "returned" => {
-                        self.advance();
-                        flags |= ParsedLet::FLAG_RETURNED
-                    }
-                    _ => return Err(self.error_expected("let modifier: context or returned", p)),
                 }
-                if self.maybe_consume(K::Comma).is_none() {
-                    break;
-                }
+                "returned" => flags |= ParsedLet::FLAG_RETURNED,
+                _ => unreachable!(),
             }
-            self.expect_kind(K::CloseParen)?;
-        }
+            Ok(())
+        })?;
         let name_token = self.expect_kind(K::Ident)?;
         self.emit_semantic_token_mods(
             name_token,
@@ -4417,48 +4453,31 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let mut is_thread_local = false;
         let mut is_mutable = false;
         let mut linkage = Linkage::Standard;
-        if self.maybe_consume(K::OpenParen).is_some() {
-            loop {
-                let ident = self.expect_kind(K::Ident)?;
-                match self.token_chars(ident) {
-                    "tls" => is_thread_local = true,
-                    "mutable" => is_mutable = true,
-                    modifier @ ("extern" | "export") => {
-                        if linkage != Linkage::Standard {
-                            return Err(
-                                self.error_expected("a single extern or export modifier", ident)
-                            );
-                        }
-                        let link_name = if self.maybe_consume(K::OpenParen).is_some() {
-                            let symbol = self.expect_dq_ident()?;
-                            self.expect_kind(K::CloseParen)?;
-                            Some(symbol)
-                        } else {
-                            None
-                        };
-                        linkage = if modifier == "extern" {
-                            Linkage::External {
-                                module_id: self.module_id,
-                                lib_name: None,
-                                link_name,
-                            }
-                        } else {
-                            Linkage::Exported { link_name }
-                        };
+        self.eat_modifiers("global", GLOBAL_MODIFIERS, |p, modifier, token| {
+            match modifier {
+                "tls" => is_thread_local = true,
+                "mutable" => is_mutable = true,
+                "extern" | "export" => {
+                    if linkage != Linkage::Standard {
+                        return Err(p.error_expected("a single extern or export modifier", token));
                     }
-                    _ => {
-                        return Err(self.error_expected(
-                            "global modifier: tls, export, extern, or mutable",
-                            ident,
-                        ));
-                    }
+                    let link_name = if p.maybe_consume(K::OpenParen).is_some() {
+                        let symbol = p.expect_dq_ident()?;
+                        p.expect_kind(K::CloseParen)?;
+                        Some(symbol)
+                    } else {
+                        None
+                    };
+                    linkage = if modifier == "extern" {
+                        Linkage::External { module_id: p.module_id, lib_name: None, link_name }
+                    } else {
+                        Linkage::Exported { link_name }
+                    };
                 }
-                if self.maybe_consume(K::Comma).is_none() {
-                    break;
-                }
+                _ => unreachable!(),
             }
-            self.expect_kind(K::CloseParen)?;
-        }
+            Ok(())
+        })?;
         let name_token = self.expect_kind(K::Ident)?;
         let mut mods = SemanticToken::STATIC;
         mods |= if linkage.is_external() {
@@ -4962,117 +4981,88 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         compiler_debug: bool,
     ) -> ParseResult<ParsedFunctionId> {
         let fn_keyword = self.expect_kind(K::KeywordFn)?;
-        let (linkage, builtin, is_native, inlining, is_cold, test) = if self
-            .maybe_consume(K::OpenParen)
-            .is_some()
-        {
-            let mut linkage: Option<Linkage> = None;
-            let mut builtin: Option<ParsedBuiltin> = None;
-            let mut lib_name: Option<StringId> = None;
-            let mut lib_token: Option<Token> = None;
-            let mut is_native = false;
-            let mut inlining = Inlining::Auto;
-            let mut is_cold = false;
-            let mut test: Option<TestRuns> = None;
-            loop {
-                let modifier = self.peek();
-                let is_builtin = modifier.kind == K::KeywordBuiltin;
-                let is_extern = modifier.kind == K::Ident && self.token_chars(modifier) == "extern";
-                let is_export = modifier.kind == K::Ident && self.token_chars(modifier) == "export";
-                if is_builtin || is_extern || is_export {
+        let mut linkage: Option<Linkage> = None;
+        let mut builtin: Option<ParsedBuiltin> = None;
+        let mut lib_name: Option<StringId> = None;
+        let mut lib_token: Option<Token> = None;
+        let mut is_native = false;
+        let mut inlining = Inlining::Auto;
+        let mut is_cold = false;
+        let mut test: Option<TestRuns> = None;
+        self.eat_modifiers("fn", FN_MODIFIERS, |p, modifier, token| {
+            match modifier {
+                "builtin" | "extern" | "export" => {
                     if linkage.is_some() || builtin.is_some() {
-                        return Err(self.error_expected(
+                        return Err(p.error_expected(
                             "a single builtin, extern, or export modifier",
-                            modifier,
+                            token,
                         ));
                     }
-                    self.advance();
-                    let symbol = if self.peek_kind() == K::OpenParen {
-                        self.advance();
-                        let symbol = self.expect_dq_ident()?;
-                        self.expect_kind(K::CloseParen)?;
+                    let symbol = if p.maybe_consume(K::OpenParen).is_some() {
+                        let symbol = p.expect_dq_ident()?;
+                        p.expect_kind(K::CloseParen)?;
                         Some(symbol)
                     } else {
                         None
                     };
-                    if is_builtin {
-                        builtin = Some(match symbol {
-                            Some(llvm_name) => ParsedBuiltin::Llvm(llvm_name),
-                            None => ParsedBuiltin::ByName,
-                        });
-                    } else if is_extern {
-                        linkage = Some(Linkage::External {
-                            module_id: self.module_id,
-                            lib_name: None,
-                            link_name: symbol,
-                        });
-                    } else {
-                        linkage = Some(Linkage::Exported { link_name: symbol });
+                    match modifier {
+                        "builtin" => {
+                            builtin = Some(match symbol {
+                                Some(llvm_name) => ParsedBuiltin::Llvm(llvm_name),
+                                None => ParsedBuiltin::ByName,
+                            })
+                        }
+                        "extern" => {
+                            linkage = Some(Linkage::External {
+                                module_id: p.module_id,
+                                lib_name: None,
+                                link_name: symbol,
+                            })
+                        }
+                        _ => linkage = Some(Linkage::Exported { link_name: symbol }),
                     }
-                } else if modifier.kind == K::Ident && self.token_chars(modifier) == "lib" {
-                    self.advance();
-                    self.expect_kind(K::OpenParen)?;
-                    lib_name = Some(self.expect_dq_ident()?);
-                    self.expect_kind(K::CloseParen)?;
-                    lib_token = Some(modifier);
-                } else if modifier.kind == K::Ident && self.token_chars(modifier) == "native" {
-                    self.advance();
-                    is_native = true;
-                } else if modifier.kind == K::Ident
-                    && let Some(requested) = match self.token_chars(modifier) {
-                        "inline" => Some(Inlining::Always),
-                        "noinline" => Some(Inlining::Never),
-                        _ => None,
-                    }
-                {
+                }
+                "lib" => {
+                    p.expect_kind(K::OpenParen)?;
+                    lib_name = Some(p.expect_dq_ident()?);
+                    lib_token = Some(token);
+                    p.expect_kind(K::CloseParen)?;
+                }
+                "native" => is_native = true,
+                "inline" | "noinline" => {
+                    let requested =
+                        if modifier == "inline" { Inlining::Always } else { Inlining::Never };
                     if inlining != Inlining::Auto && inlining != requested {
-                        return Err(self.error_expected("one of inline or noinline", modifier));
+                        return Err(p.error_expected("one of inline or noinline", token));
                     }
-                    self.advance();
                     inlining = requested;
-                } else if modifier.kind == K::Ident && self.token_chars(modifier) == "cold" {
-                    self.advance();
-                    is_cold = true;
-                } else if modifier.kind == K::Ident
-                    && let Some(runs) = match self.token_chars(modifier) {
-                        "test" => Some(TestRuns::Both),
-                        "test-static" => Some(TestRuns::Static),
-                        "test-runtime" => Some(TestRuns::Runtime),
-                        _ => None,
-                    }
-                {
+                }
+                "cold" => is_cold = true,
+                "test" | "test-static" | "test-runtime" => {
                     if test.is_some() {
-                        return Err(self.error_expected("a single test modifier", modifier));
+                        return Err(p.error_expected("a single test modifier", token));
                     }
-                    self.advance();
-                    test = Some(runs);
-                } else {
-                    return Err(self.error_expected(
-                        "fn modifier: builtin, extern, export, native, inline, noinline, cold, test, test-static, test-runtime, or lib",
-                        modifier,
-                    ));
+                    test = Some(match modifier {
+                        "test" => TestRuns::Both,
+                        "test-static" => TestRuns::Static,
+                        _ => TestRuns::Runtime,
+                    });
                 }
-                if self.maybe_consume(K::Comma).is_none() {
-                    break;
-                }
+                _ => unreachable!(),
             }
-            self.expect_kind(K::CloseParen)?;
-            let linkage = match (linkage, lib_name) {
-                (Some(Linkage::External { module_id, link_name, .. }), lib_name) => {
-                    Linkage::External { module_id, lib_name, link_name }
-                }
-                (_, Some(_)) => {
-                    return Err(self.error_expected(
-                        "lib(..) requires the extern modifier",
-                        lib_token.unwrap(),
-                    ));
-                }
-                (Some(linkage), None) => linkage,
-                (None, None) => Linkage::Standard,
-            };
-            (linkage, builtin, is_native, inlining, is_cold, test)
-        } else {
-            (Linkage::Standard, None, false, Inlining::Auto, false, None)
+            Ok(())
+        })?;
+        let linkage = match (linkage, lib_name) {
+            (Some(Linkage::External { module_id, link_name, .. }), lib_name) => {
+                Linkage::External { module_id, lib_name, link_name }
+            }
+            (_, Some(_)) => {
+                return Err(
+                    self.error_expected("lib(..) requires the extern modifier", lib_token.unwrap())
+                );
+            }
+            (Some(linkage), None) => linkage,
+            (None, None) => Linkage::Standard,
         };
         let (func_name, func_name_id) = self.expect_ident()?;
         self.emit_semantic_token(fn_keyword, SemanticTokenKind::Keyword);
@@ -5399,19 +5389,10 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         self.emit_semantic_token(keyword_type, SemanticTokenKind::Keyword);
 
         let mut flags = ParsedTypeDefnFlags::new(false);
-        if self.maybe_consume(K::OpenParen).is_some() {
-            loop {
-                let modifier = self.expect_kind(K::Ident)?;
-                match self.token_chars(modifier) {
-                    "alias" => flags.set_alias(),
-                    _ => return Err(self.error_expected("type modifier: alias", modifier)),
-                }
-                if self.maybe_consume(K::Comma).is_none() {
-                    break;
-                }
-            }
-            self.expect_kind(K::CloseParen)?;
-        }
+        self.eat_modifiers("type", TYPE_MODIFIERS, |_, _, _| {
+            flags.set_alias();
+            Ok(())
+        })?;
 
         let (name_token, name) = self.expect_ident()?;
         self.emit_semantic_token_mods(
@@ -5461,24 +5442,18 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         self.emit_semantic_token(keyword, SemanticTokenKind::Keyword);
         let mut lib_name: Option<StringId> = None;
         let mut reload = false;
-        if self.maybe_consume(K::OpenParen).is_some() {
-            loop {
-                let modifier = self.expect_kind(K::Ident)?;
-                match self.token_chars(modifier) {
-                    "lib" => {
-                        self.expect_kind(K::OpenParen)?;
-                        lib_name = Some(self.expect_dq_ident()?);
-                        self.expect_kind(K::CloseParen)?;
-                    }
-                    "reload" => reload = true,
-                    _ => return Err(self.error_expected("ns modifier: lib, reload", modifier)),
+        self.eat_modifiers("ns", NS_MODIFIERS, |p, modifier, _| {
+            match modifier {
+                "lib" => {
+                    p.expect_kind(K::OpenParen)?;
+                    lib_name = Some(p.expect_dq_ident()?);
+                    p.expect_kind(K::CloseParen)?;
                 }
-                if self.maybe_consume(K::Comma).is_none() {
-                    break;
-                }
+                "reload" => reload = true,
+                _ => unreachable!(),
             }
-            self.expect_kind(K::CloseParen)?;
-        }
+            Ok(())
+        })?;
         let is_type = if let Some(keyword_for) = self.maybe_consume(K::KeywordFor) {
             self.emit_semantic_token(keyword_for, SemanticTokenKind::Keyword);
             true
@@ -5636,16 +5611,10 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_use(&mut self) -> ParseResult<ParsedUseId> {
         let use_token = self.expect_kind(K::KeywordUse)?;
         let mut exposed = false;
-        if self.maybe_consume(K::OpenParen).is_some() {
-            let p = self.peek();
-            if p.kind == K::Ident && self.token_chars(p) == "expose" {
-                self.advance();
-                exposed = true;
-            } else {
-                return Err(self.error_expected("use modifier: expose", p));
-            }
-            self.expect_kind(K::CloseParen)?;
-        }
+        self.eat_modifiers("use", USE_MODIFIERS, |_, _, _| {
+            exposed = true;
+            Ok(())
+        })?;
         let namespaced_ident = self.expect_namespaced_ident()?;
         let next = self.peek();
         let next_chars = self.token_chars(next);

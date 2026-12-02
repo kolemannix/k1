@@ -34,12 +34,43 @@ ns for json {
   }
 }
 
-type text-encoder[w] = { w: w }
+type text-encoder[w, o: static codec/opts] = { w: w, indent: size, depth: size, just-opened: bool }
 
-impl[w: writer] codec/encoder for text-encoder[w] {
+ns for text-encoder {
+  fn new[w: writer, o: static codec/opts](w, indent: size): text-encoder[w, o] { .{ w, indent, depth = 0, just-opened = false } }
+
+  fn(inline) open[w: writer, o: static codec/opts](self: *text-encoder[w, o], bracket: char) {
+    self.w.write-char(bracket)
+    #if o.pretty {
+      self.depth = self.depth + 1
+      self.just-opened = true
+    }
+  }
+  fn(inline) begin-line[w: writer, o: static codec/opts](self: *text-encoder[w, o], index: size) {
+    if index > 0 self.w.write-char(',')
+    #if o.pretty {
+      self.w.write-char('\n')
+      self.w.repeat(" ", self.depth * self.indent)
+      self.just-opened = false
+    }
+  }
+  fn(inline) close[w: writer, o: static codec/opts](self: *text-encoder[w, o], bracket: char) {
+    #if o.pretty {
+      self.depth = self.depth - 1
+      if not self.just-opened {
+        self.w.write-char('\n')
+        self.w.repeat(" ", self.depth * self.indent)
+      }
+      self.just-opened = false
+    }
+    self.w.write-char(bracket)
+  }
+}
+
+impl[w: writer, o: static codec/opts] codec/encoder for *text-encoder[w, o] {
   fn encode-name(kind: codec/name-kind, name: string, out: *string-builder) {
     write-string(out, name)
-    if not (kind is :unit-variant) { out.write-char(':') }
+    if not (kind is :unit-variant) { out.write(#if o.pretty ": " else ":") }
   }
   fn write-null(self) { self.w.write("null") }
   fn write-bool(self, b: bool) { b.print-to(self.w) }
@@ -47,40 +78,41 @@ impl[w: writer] codec/encoder for text-encoder[w] {
   fn write-uint(self, u: u64) { u.print-to(self.w) }
   fn write-float(self, f: f64) { write-float(self.w, f) }
   fn write-string(self, s: string) { write-string(self.w, s) }
-  fn begin-seq(self, _len: size) { self.w.write-char('[') }
-  fn begin-item(self, index: size) { if index > 0 self.w.write-char(',') }
-  fn end-seq(self) { self.w.write-char(']') }
-  fn begin-map(self, _len: size) { self.w.write-char('{') }
+  fn begin-seq(self, _len: size) { self.open('[') }
+  fn begin-item(self, index: size) { self.begin-line(index) }
+  fn end-seq(self) { self.close(']') }
+  fn begin-map(self, _len: size) { self.open('{') }
   fn write-field-name(self, index: size, name: string) {
-    if index > 0 self.w.write-char(',')
+    self.begin-line(index)
     self.w.write(name)
   }
   fn write-key(self, index: size, key: string) {
-    if index > 0 self.w.write-char(',')
+    self.begin-line(index)
     write-string(self.w, key)
-    self.w.write-char(':')
+    #if o.pretty { self.w.write(": ") } else { self.w.write-char(':') }
   }
-  fn end-map(self) { self.w.write-char('}') }
+  fn end-map(self) { self.close('}') }
   fn write-unit-variant(self, name: string) { self.w.write(name) }
 }
 
 fn write[t: codec/encode, w: writer](w, value: t) {
-  let e: text-encoder[w] = .{ w }
-  value.encode[o = codec/opts/default](e)
+  let e = text-encoder/new[w, codec/opts/default](w, 0)
+  value.encode[o = codec/opts/default](e.&)
 }
 
 fn to-string[t: codec/encode](value: t): string { to-string-with[o = codec/opts/default](value) }
 
 fn to-string-with[t: codec/encode, o: static codec/opts](value: t): string {
   let sb = string-builder/new()
-  let e: text-encoder[*string-builder] = .{ w = sb.& }
-  value.encode[o = o](e)
+  let e = text-encoder/new[*string-builder, o](sb.&, 0)
+  value.encode[o = o](e.&)
   sb.build()
 }
 
 fn to-string-pretty[t: codec/encode](value: t, indent: size): string {
   let sb = string-builder/new()
-  pretty(sb.&, to-string(value), indent)
+  let e = text-encoder/new[*string-builder, codec/opts/pretty](sb.&, indent)
+  value.encode[o = codec/opts/pretty](e.&)
   sb.build()
 }
 
@@ -125,51 +157,6 @@ impl codec/decode for json {
     let scratch: list[json] = list/empty()
     let members: list[{ key: string, value: json }] = list/empty()
     internal/decode-value(d, mem/current-arena(), scratch.&, members.&)
-  }
-}
-
-fn pretty[w: writer](w, compact: string, indent: size) {
-  let len = compact.len()
-  let depth: size = 0
-  let i: size = 0
-  while i < len {
-    let c = compact.[i]
-    if c == '"' {
-      let end = i + 1
-      loop {
-        if end >= len break
-        let e = compact.[end]
-        end = end + (if e == '\\' 2 else 1)
-        if e == '"' break
-      }
-      w.write(compact.slice(i, end))
-      i = end
-      continue
-    }
-    i = i + 1
-    if c == '{' or c == '[' {
-      let close = if c == '{' '}' else ']'
-      if i < len and compact.[i] == close {
-        w.write-char(c)
-        w.write-char(close)
-        i = i + 1
-        continue
-      }
-      depth = depth + 1
-      w.write-char(c)
-      internal/newline(w, depth, indent)
-    } else if c == '}' or c == ']' {
-      depth = depth - 1
-      internal/newline(w, depth, indent)
-      w.write-char(c)
-    } else if c == ',' {
-      w.write-char(c)
-      internal/newline(w, depth, indent)
-    } else if c == ':' {
-      w.write(": ")
-    } else {
-      w.write-char(c)
-    }
   }
 }
 
@@ -687,11 +674,6 @@ ns internal {
       i = i + 1
     }
     len
-  }
-
-  fn newline[w: writer](w, depth: size, indent: size) {
-    w.write-char('\n')
-    w.repeat(" ", depth * indent)
   }
 
   fn skip-digits(s: string, from: size): size {

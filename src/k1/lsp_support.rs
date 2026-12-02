@@ -169,8 +169,8 @@ pub fn get_entity_definition_span(k1: &TypedProgram, entity_kind: LsEntityKind) 
 }
 
 /// Replace the identifier word containing `offset` with the completion marker
-/// (pure insertion when there is no word), so the buffer parses and the typer
-/// records the CompletionSite at the cursor
+/// (pure insertion when there is no word), so the compile records the
+/// CompletionSite at the cursor
 pub fn splice_completion_marker(content: &str, mut offset: usize) -> String {
     offset = offset.min(content.len());
     while offset > 0 && !content.is_char_boundary(offset) {
@@ -239,6 +239,7 @@ pub fn collect_completions(
     site: CompletionSite,
 ) -> Vec<CompletionCandidate> {
     let mut items: Vec<CompletionCandidate> = vec![];
+    let mut keywords: &[&str] = &[];
     match site {
         CompletionSite::Member { raw_base_type_id, base_type_id, .. } => {
             if let Type::Struct(st) = k1.types.get(base_type_id) {
@@ -300,16 +301,9 @@ pub fn collect_completions(
         }
         CompletionSite::Scope { scope_id } | CompletionSite::CallArg { scope_id, .. } => {
             collect_scope_chain(k1, scope_id, &mut items);
-            for kw in KEYWORDS {
-                items.push(CompletionCandidate {
-                    label: kw.to_string(),
-                    kind: NameKind::Keyword,
-                    detail: String::new(),
-                    sort_group: 9,
-                    snippet: None,
-                });
-            }
+            keywords = KEYWORDS;
         }
+        CompletionSite::Modifier { modifiers } => keywords = modifiers,
         CompletionSite::Path { path_scope_id, is_absolute } => {
             collect_completion_candidates_in_scope_immediate(
                 k1,
@@ -398,6 +392,15 @@ pub fn collect_completions(
                 });
             }
         }
+    }
+    for kw in keywords {
+        items.push(CompletionCandidate {
+            label: kw.to_string(),
+            kind: NameKind::Keyword,
+            detail: String::new(),
+            sort_group: 9,
+            snippet: None,
+        });
     }
     items.sort_by(|a, b| (a.sort_group, &a.label).cmp(&(b.sort_group, &b.label)));
     items
@@ -915,6 +918,21 @@ fn use-it(): int {
         let site = k1.completion.as_ref().unwrap().site.expect("expected a site");
         assert!(matches!(site, CompletionSite::Scope { .. }));
         assert!(labels(&mut k1).contains(&"use-it".to_string()));
+    }
+
+    #[test]
+    fn modifier_completion() {
+        let mut k1 = compile_with_cursor(
+            "modifier",
+            r#"
+ns completion-modifier
+
+fn(inline, @@) helper(): int { 3 }
+"#,
+        );
+        let labels = labels(&mut k1);
+        assert_eq!(labels.len(), crate::parse::FN_MODIFIERS.len());
+        assert!(labels.contains(&"test-static".to_string()));
     }
 
     const MACRO_SRC: &str = r#"

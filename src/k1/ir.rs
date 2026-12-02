@@ -3570,11 +3570,7 @@ fn compile_cast(
     }
 }
 
-fn compile_scalar_op(
-    b: &mut Builder,
-    scalar_op: ScalarOp,
-    dst: Option<Value>,
-) -> K1Result<Value> {
+fn compile_scalar_op(b: &mut Builder, scalar_op: ScalarOp, dst: Option<Value>) -> K1Result<Value> {
     let mut operands: SV4<Value> = smallvec::smallvec![];
     for index in 0..scalar_op.operands.len() as usize {
         let operand = *b.k1.mem.get_nth(scalar_op.operands, index);

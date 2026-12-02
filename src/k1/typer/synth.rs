@@ -29,7 +29,7 @@ impl TypedProgram {
         let rhs_type = self.exprs.get_type(rhs);
         debug_assert_eq!(ty, rhs_type);
         let equals_name = self.ast.idents.f.equals__equals.name;
-        let Some((_, equals_function_id)) =
+        let Some(equals_function_id) =
             self.direct_ability_fn(ty, self.builtin_abilities.equals, equals_name)
         else {
             self.ice_span(span, "expected equals impl")
@@ -132,7 +132,7 @@ impl TypedProgram {
             )?);
         }
         let args = self.mem.pushn(&checked_args);
-        self.finish_call(Call { callee, args, type_args }, Some(ability_fn.function_id), span, ctx)
+        self.finish_call(Call { callee, args, type_args }, span, ctx)
     }
 
     pub(super) fn synth_test_thunk(

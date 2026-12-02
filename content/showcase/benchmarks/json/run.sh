@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$(cd ../../../.. && pwd)
 CORPUS=$ROOT/perf/json
-K1=${k1:-k1}
+k1=${K1:-k1}
 export K1_HOME=${K1_HOME:-$ROOT}
 mkdir -p gen
 $k1 --optimize --no-cache build k1/bench.k1

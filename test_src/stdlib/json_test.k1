@@ -24,8 +24,8 @@ type person = {
   home-city: string,
 }
 
-let camel-skip: std/codec/opts = .{ key-case = :camel, skip-none = true, renames = [] }
-let snake-renamed: std/codec/opts = .{ key-case = :snake, skip-none = false, renames = [.{ field = "home-city", key = "city" }] }
+let camel-skip: std/codec/opts = .0 | .{ key-case = :camel, skip-none = true }
+let snake-renamed: std/codec/opts = .0 | .{ key-case = :snake, renames = [.{ field = "home-city", key = "city" }] }
 
 fn(test) write() {
   let ada: person = .{

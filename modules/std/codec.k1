@@ -4,10 +4,12 @@ type opts = {
   key-case: either { as-is, camel, snake },
   skip-none: bool,
   renames: span[{ field: string, key: string }],
+  pretty: bool,
 }
 
 ns for opts {
   let default: opts = .0
+  let pretty: opts = .0 | .{ pretty = true }
 
   fn apply-key-case(self, name: string): string {
     if self.key-case is :as-is { return name }
