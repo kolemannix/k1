@@ -1083,10 +1083,11 @@ pub struct CallTypeArg {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DynThunkCallee {
+pub enum ThunkCallee {
     Function(FunctionId),
     EnvReceiver(FunctionId, TypeId),
     EnvPointer(TypeId),
+    Builtin(FunctionId),
 }
 
 #[derive(Clone)]
@@ -2545,7 +2546,7 @@ pub struct TypedProgram {
     pub stmts: VPool<TypedStmt, TypedStmtId>,
     pub static_values: StaticValuePool,
     pub type_infos: FxHashMap<TypeId, StaticValueId>,
-    pub dyn_thunks: FxHashMap<DynThunkCallee, FunctionId>,
+    pub thunks: FxHashMap<ThunkCallee, FunctionId>,
     pub scopes: Scopes,
     pub messages: RefCell<Vec<K1Message>>,
     pub namespaces: Namespaces,
@@ -2766,7 +2767,7 @@ impl TypedProgram {
             stmts: VPool::make("typed_stmts"),
             static_values: StaticValuePool::make(),
             type_infos: FxHashMap::new(),
-            dyn_thunks: FxHashMap::new(),
+            thunks: FxHashMap::new(),
             scopes,
             messages: RefCell::new(vec![]),
             namespaces,
@@ -5224,7 +5225,16 @@ impl TypedProgram {
                             self.ast.idents.get_string(name.name),
                         );
                     }
-                    Ok((None, self.function_to_id_reference(fn_id, variable_name_span)))
+                    let fn_type = self.get_function(fn_id).type_id;
+                    Ok((
+                        None,
+                        self.function_to_id_reference(
+                            fn_id,
+                            fn_type,
+                            variable_name_span,
+                            variable_name_span,
+                        ),
+                    ))
                 }
             },
             Some(variable_id) => {
@@ -6049,11 +6059,11 @@ impl TypedProgram {
                 let value_id = self.code_from_parsed_expr(expr_id);
                 Ok(self.add_static_constant_expr(value_id, span))
             }
-            ParsedExpr::QualifiedAbilityCall(qcall) => {
-                let qcall = *qcall;
-                let self_type_id = self.eval_type_expr(qcall.self_name, ctx.scope_id)?;
+            ParsedExpr::QualifiedAbilityFn(qfn) => {
+                let qfn = *qfn;
+                let self_type_id = self.eval_type_expr(qfn.self_name, ctx.scope_id)?;
                 let signature = self.eval_ability_expr(
-                    *self.ast.mem.get(qcall.ability_expr),
+                    *self.ast.mem.get(qfn.ability_expr),
                     AbilityExprRole::Lookup,
                     ctx.scope_id,
                 )?;
@@ -6067,19 +6077,22 @@ impl TypedProgram {
                     )
                     .map_err(|msg| kerr!(self, span, "{}", msg))?;
 
-                let call_ast_expr = *self.ast.exprs.get(qcall.call_expr).expect_call();
-                let call_span = self.ast.exprs.get_span(qcall.call_expr);
-                let call_name = call_ast_expr.name.name;
+                let fn_span = self.ast.exprs.get_span(qfn.fn_expr);
+                let (fn_name, call_ast_expr) = match self.ast.exprs.get(qfn.fn_expr) {
+                    ParsedExpr::Call(call) => (call.name, Some(*call)),
+                    ParsedExpr::Variable(variable) => (variable.name, None),
+                    _ => unreachable!("qualified ability fn is a call or a name"),
+                };
                 let Some(tafr) = self
                     .abilities
                     .get(signature.specialized_ability_id)
-                    .find_function_by_name(&self.mem, call_name)
+                    .find_function_by_name(&self.mem, fn_name.name)
                 else {
                     kbail!(
                         self,
-                        call_ast_expr.name.name_span,
+                        fn_name.name_span,
                         "No such function `{}` in ability `{}`",
-                        call_name,
+                        fn_name.name,
                         self.ability_signature_to_string(signature)
                     );
                 };
@@ -6089,8 +6102,34 @@ impl TypedProgram {
                     ctx.scope_id,
                     span,
                 )?;
+                let Some(call_ast_expr) = call_ast_expr else {
+                    // Named as a value: the impl's fn, or the declaration while self is abstract
+                    let function_id = match callee {
+                        Callee::StaticFunction(function_id) => {
+                            self.check_function_has_address(function_id, fn_name.name_span)?;
+                            function_id
+                        }
+                        _ => tafr.function_id,
+                    };
+                    if !impl_fn_signature.type_params.is_empty()
+                        || !impl_fn_signature.fnlike_type_params.is_empty()
+                    {
+                        kbail!(
+                            self,
+                            fn_name.name_span,
+                            "'{}' is generic and has no single address",
+                            fn_name.name
+                        );
+                    }
+                    return Ok(self.function_to_id_reference(
+                        function_id,
+                        impl_fn_signature.function_type,
+                        fn_name.name_span,
+                        span,
+                    ));
+                };
                 let (type_args, args) =
-                    self.bind_ability_call_args(tafr, &call_ast_expr, call_span, None, None, ctx)?;
+                    self.bind_ability_call_args(tafr, &call_ast_expr, fn_span, None, None, ctx)?;
                 let resolution = CallResolution::AbilityCall {
                     callee,
                     signature: impl_fn_signature,
@@ -6099,7 +6138,7 @@ impl TypedProgram {
                     type_args,
                     args,
                 };
-                self.eval_function_call(&call_ast_expr, call_span, None, ctx, Some(resolution))
+                self.eval_function_call(&call_ast_expr, fn_span, None, ctx, Some(resolution))
             }
             ParsedExpr::TypeHint(th) => {
                 let th = *th;
@@ -6974,7 +7013,7 @@ impl TypedProgram {
             {
                 return Ok(self.function_to_pointer(body_function_id, span));
             }
-            return Ok(self.function_to_id_reference(body_function_id, span));
+            return Ok(self.function_to_id_reference(body_function_id, function_type, span, span));
         }
 
         let ClosureSetup {
@@ -9043,17 +9082,14 @@ impl TypedProgram {
                 let base_type = self.exprs.get_type(base);
                 let erased = match *self.types.get(base_type) {
                     Type::FunctionIdReference(fr) => {
-                        let function = self.get_function(fr.function_id);
-                        if !function.is_concrete() {
-                            kbail!(
-                                self,
-                                call_span,
-                                "Cannot call to-dyn with a generic function; apply its type arguments first"
-                            );
+                        if self.get_type_variable_counts(fr.function_type).is_abstract() {
+                            let dyn_type = self.add_lambda_object(fr.function_type);
+                            Some(self.synth_phony(dyn_type, call_span))
+                        } else {
+                            let lambda_object =
+                                self.function_to_lambda_object(fr.function_id, call_span);
+                            Some(self.synth_discard_then(base, lambda_object, ctx.scope_id))
                         }
-                        let lambda_object =
-                            self.function_to_lambda_object(fr.function_id, call_span);
-                        Some(self.synth_discard_then(base, lambda_object, ctx.scope_id))
                     }
                     Type::Lambda(lambda_type_id) => {
                         Some(self.lambda_to_lambda_object(base, lambda_type_id, ctx.scope_id)?)
@@ -9061,8 +9097,8 @@ impl TypedProgram {
                     Type::LambdaObject(_) => Some(base),
                     Type::FunctionPointer(fp) => {
                         let dyn_type = self.add_lambda_object(fp.function_type_id);
-                        let thunk_id = self.get_dyn_thunk(
-                            DynThunkCallee::EnvPointer(base_type),
+                        let thunk_id = self.get_thunk(
+                            ThunkCallee::EnvPointer(base_type),
                             self.types.get(dyn_type).as_lambda_object().unwrap().function_type,
                             base_arg.value.into(),
                             call_span,
@@ -9526,11 +9562,23 @@ impl TypedProgram {
                 self.ident_str(function.name)
             );
         }
+        // Builtins the typer dissolves or checks per call have no body to point at
         match function.builtin_type {
-            None | Some(Builtin::TyperPhysicalFunction(_)) => {}
-            Some(_) => {
+            Some(
+                Builtin::TyperInline(_)
+                | Builtin::Ir(
+                    BuiltinIr::Bitcast
+                    | BuiltinIr::AtomicLoad
+                    | BuiltinIr::AtomicStore
+                    | BuiltinIr::AtomicRmw(_)
+                    | BuiltinIr::AtomicCmpxchg { .. }
+                    | BuiltinIr::AtomicFence
+                    | BuiltinIr::VectorOp(VecOpKind::Shuffle),
+                ),
+            ) => {
                 kbail!(self, span, "Builtin '{}' has no address", self.ident_str(function.name))
             }
+            _ => {}
         }
         if let TypedFunctionKind::AbilityDefn(_) = function.kind {
             kbail!(
@@ -9580,17 +9628,10 @@ impl TypedProgram {
         if self.get_type_variable_counts(specialized_function_type).is_abstract()
             || ctx.is_inference()
         {
-            let reference_type =
-                self.add_function_id_reference_type(generic_function_id, specialized_function_type);
-            self.emit_ls_entity(
+            return Ok(self.function_to_id_reference(
+                generic_function_id,
+                specialized_function_type,
                 call.name.name_span,
-                LsEntityKind::Function { function_id: generic_function_id, is_defn: false },
-            );
-            return Ok(self.exprs.add(
-                TypedExpr::FunctionIdReference(FunctionIdReferenceExpr {
-                    function_id: generic_function_id,
-                }),
-                reference_type,
                 span,
             ));
         }
@@ -9603,13 +9644,23 @@ impl TypedProgram {
                 specialized_function_type,
             ),
         };
-        Ok(self.function_to_id_reference(specialized_function_id, span))
+        Ok(self.function_to_id_reference(
+            specialized_function_id,
+            specialized_function_type,
+            span,
+            span,
+        ))
     }
 
-    pub fn function_to_id_reference(&mut self, function_id: FunctionId, span: Span) -> TypedExprId {
-        let function_type = self.get_function(function_id).type_id;
+    pub fn function_to_id_reference(
+        &mut self,
+        function_id: FunctionId,
+        function_type: TypeId,
+        name_span: Span,
+        span: Span,
+    ) -> TypedExprId {
         let reference_type = self.add_function_id_reference_type(function_id, function_type);
-        self.emit_ls_entity(span, LsEntityKind::Function { function_id, is_defn: false });
+        self.emit_ls_entity(name_span, LsEntityKind::Function { function_id, is_defn: false });
         self.exprs.add(
             TypedExpr::FunctionIdReference(FunctionIdReferenceExpr { function_id }),
             reference_type,
@@ -9639,6 +9690,17 @@ impl TypedProgram {
         function_type: TypeId,
         span: Span,
     ) -> TypedExprId {
+        let function = self.get_function(function_id);
+        let function_id = match function.builtin_type {
+            None | Some(Builtin::TyperPhysicalFunction(_)) => function_id,
+            Some(_) if self.get_type_variable_counts(function_type).is_abstract() => function_id,
+            Some(_) => self.get_thunk(
+                ThunkCallee::Builtin(function_id),
+                function.type_id,
+                function.parsed_id,
+                span,
+            ),
+        };
         let function_pointer_type = self.add_function_pointer_type(function_type);
         self.get_function_mut(function_id).flags.insert(TypedFunctionFlags::AddressTaken);
         self.exprs.add(
@@ -9675,14 +9737,14 @@ impl TypedProgram {
         let function = self.get_function(function_id);
         let parsed_id = function.parsed_id;
         let lambda_object_type_id = self.add_lambda_object(function.type_id);
-        let dyn_function_id = self.get_dyn_thunk(
-            DynThunkCallee::Function(function_id),
+        let thunk_id = self.get_thunk(
+            ThunkCallee::Function(function_id),
             self.types.get(lambda_object_type_id).as_lambda_object().unwrap().function_type,
             parsed_id,
             call_span,
         );
         let null_ptr_expr = self.add_static_constant_expr(StaticValuePool::NULLPTR, call_span);
-        self.synth_lambda_object(dyn_function_id, null_ptr_expr, lambda_object_type_id, call_span)
+        self.synth_lambda_object(thunk_id, null_ptr_expr, lambda_object_type_id, call_span)
     }
 
     fn synth_lambda_object(
@@ -9702,25 +9764,27 @@ impl TypedProgram {
         self.exprs.add(TypedExpr::Struct(StructLiteral { fields }), lambda_object_type_id, span)
     }
 
-    fn get_dyn_thunk(
+    fn get_thunk(
         &mut self,
-        callee: DynThunkCallee,
+        callee: ThunkCallee,
         thunk_type: TypeId,
         parsed_id: ParsedId,
         span: Span,
     ) -> FunctionId {
-        if let Some(thunk_id) = self.dyn_thunks.get(&callee) {
+        if let Some(thunk_id) = self.thunks.get(&callee) {
             return *thunk_id;
         }
         let (name, parent_scope) = match callee {
-            DynThunkCallee::Function(function_id) | DynThunkCallee::EnvReceiver(function_id, _) => {
+            ThunkCallee::Function(function_id)
+            | ThunkCallee::EnvReceiver(function_id, _)
+            | ThunkCallee::Builtin(function_id) => {
                 let function_name = self.get_function(function_id).name;
                 let name =
-                    self.ast.idents.intern(k1_format_user!(self, "{}__dyn_thunk", function_name));
+                    self.ast.idents.intern(k1_format_user!(self, "{}__thunk", function_name));
                 (name, self.get_function_scope(function_id))
             }
-            DynThunkCallee::EnvPointer(_) => {
-                (self.ast.idents.intern("fn_pointer__dyn_thunk"), self.scopes.core_scope_id)
+            ThunkCallee::EnvPointer(_) => {
+                (self.ast.idents.intern("fn_pointer__thunk"), self.scopes.core_scope_id)
             }
         };
         let function_type = *self.types.get(thunk_type).as_function().unwrap();
@@ -9734,15 +9798,10 @@ impl TypedProgram {
         let mut thunk_params = self.mem.new_list(logical_params.len() as u32 + 1);
         let mut call_args: TmpList<TypedExprId> =
             self.tmp.new_list(logical_params.len() as u32 + 1);
-        for index in 0..logical_params.len() + 1 {
-            let (param_name, type_id) = if index == 0 {
-                (self.ast.idents.b.lambda_env_var_name, POINTER_TYPE_ID)
-            } else {
-                (self.get_positional_param_name(index - 1), logical_params[index - 1].type_id)
-            };
+        let env_variable = if function_type.is_lambda {
             let variable_id = self.variables.add(Variable {
-                name: param_name,
-                type_id,
+                name: self.ast.idents.b.lambda_env_var_name,
+                type_id: POINTER_TYPE_ID,
                 owner_scope: thunk_scope,
                 kind: VariableKind::FnParam(thunk_id),
                 flags: VariableFlags::empty(),
@@ -9750,22 +9809,37 @@ impl TypedProgram {
                 defn_span: span,
             });
             thunk_params.push(TypedFunctionParam { variable_id, span });
-            if index > 0 {
-                call_args.push(self.synth_variable_expr(variable_id, span));
-            } else if let DynThunkCallee::EnvReceiver(_, implementor_type) = callee {
-                let env = self.synth_variable_expr(variable_id, span);
-                let self_ref_type = self.add_reference_type(implementor_type);
-                let self_ref = self.synth_cast(env, self_ref_type, CastType::Reinterpret, None);
-                call_args.push(self.synth_dereference(self_ref));
-            }
+            Some(variable_id)
+        } else {
+            None
+        };
+        if let ThunkCallee::EnvReceiver(_, implementor_type) = callee {
+            let env = self.synth_variable_expr(env_variable.unwrap(), span);
+            let self_ref_type = self.add_reference_type(implementor_type);
+            let self_ref = self.synth_cast(env, self_ref_type, CastType::Reinterpret, None);
+            call_args.push(self.synth_dereference(self_ref));
+        }
+        for (index, param) in logical_params.iter().enumerate() {
+            let variable_id = self.variables.add(Variable {
+                name: self.get_positional_param_name(index),
+                type_id: param.type_id,
+                owner_scope: thunk_scope,
+                kind: VariableKind::FnParam(thunk_id),
+                flags: VariableFlags::empty(),
+                usage_count: 0,
+                defn_span: span,
+            });
+            thunk_params.push(TypedFunctionParam { variable_id, span });
+            call_args.push(self.synth_variable_expr(variable_id, span));
         }
         let call = match callee {
-            DynThunkCallee::Function(function_id) | DynThunkCallee::EnvReceiver(function_id, _) => {
+            ThunkCallee::Function(function_id)
+            | ThunkCallee::EnvReceiver(function_id, _)
+            | ThunkCallee::Builtin(function_id) => {
                 self.synth_static_call(function_id, call_args.as_slice(), return_type, span)
             }
-            DynThunkCallee::EnvPointer(function_pointer_type) => {
-                let env_variable = self.mem.get_nth(thunk_params.to_slice(), 0).variable_id;
-                let env = self.synth_variable_expr(env_variable, span);
+            ThunkCallee::EnvPointer(function_pointer_type) => {
+                let env = self.synth_variable_expr(env_variable.unwrap(), span);
                 let function_pointer_expr =
                     self.synth_cast(env, function_pointer_type, CastType::Reinterpret, None);
                 let call = Call {
@@ -9788,7 +9862,7 @@ impl TypedProgram {
             TypedFunctionKind::Standard,
         ));
         debug_assert_eq!(actual_thunk_id, thunk_id);
-        self.dyn_thunks.insert(callee, thunk_id);
+        self.thunks.insert(callee, thunk_id);
         thunk_id
     }
 
@@ -13658,8 +13732,8 @@ impl TypedProgram {
                         impl_fn_id
                     } else {
                         let slot_type = slot.function_type_id;
-                        self.get_dyn_thunk(
-                            DynThunkCallee::EnvReceiver(impl_fn_id, implementor_type),
+                        self.get_thunk(
+                            ThunkCallee::EnvReceiver(impl_fn_id, implementor_type),
                             slot_type,
                             impl_fn.parsed_id,
                             span,

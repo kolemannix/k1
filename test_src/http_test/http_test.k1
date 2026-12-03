@@ -130,6 +130,28 @@ fn sse(src: byte-source, event-name: string, data-prefix: string): string {
   drain(source/through(src, sse-encoder/new(event-name, data-prefix)))
 }
 
+fn(test) test-brotli() {
+  let repeated = string-builder/new()
+  repeated.repeat("k1 serves brotli. ", 100)
+  let text = repeated.build()
+  let req = http/request/new(:GET, url/parse("/").!)
+  let plain = response/text(:ok, text).compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
+  assert(http/header-field/find(plain.other-headers.as-span(), "Vary") == :some "Accept-Encoding")
+  assert(http/header-field/find(plain.other-headers.as-span(), "Content-Encoding") is :none)
+  req.head.headers.push(.{ name = "Accept-Encoding", value = "gzip, br" })
+  let small = response/text(:ok, "hi").compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
+  assert(small.other-headers.is-empty())
+  let whole = response/text(:ok, text).compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
+  assert(http/header-field/find(whole.other-headers.as-span(), "Content-Encoding") == :some "br")
+  require whole.body is :complete chunks else crash("complete body became a stream")
+  assert(chunks.[0].len() < text.len() / 4)
+  assert-equals(string/wrap-bytes(brotli/decompress(chunks.[0]).!.as-span()), text)
+  let streamed = response/stream("text/plain", source/from-printed([text])).compress-brotli(req, quality = 5, window-bits = 20, min-size = 0)
+  assert(streamed.other-headers.is-empty())
+  let staged = drain(source/through(source/from-printed([text, "tail"]), brotli/stream-encoder/new(5, 20)))
+  assert-equals(string/wrap-bytes(brotli/decompress(staged.span-bytes()).!.as-span()), text.concat("tail"))
+}
+
 fn(test) test-encoders() {
   assert-equals(drain(source/through(source/from-printed(["0123456789abcdefg"]), chunked-encoder/new())), "11\r\n0123456789abcdefg\r\n0\r\n\r\n")
   assert-equals(drain(source/through(source/once(["".span-bytes()]), chunked-encoder/new())), "0\r\n\r\n")

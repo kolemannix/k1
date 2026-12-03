@@ -69,8 +69,26 @@ fn(test) generic-and-native-fn-pointers() {
   assert-equals(ref-pick[int]().as[ptr], pf-int.as[ptr])
   assert-equals((native-add-three.&)(4), 7)
   assert(test-compile(add/add[u64].&).!.contains-string("Ability function 'add' has no address"))
-  assert(test-compile(f64/sqrt.&).!.contains-string("Builtin 'sqrt' has no address"))
+  assert(test-compile(types/size[int].&).!.contains-string("Builtin 'size' has no address"))
   assert(test-compile(lambdas/some-fn-param1.&).!.contains-string("fn-like type parameters"))
+}
+
+fn compare-through[t](a: t, b: t): ordering where t: comparable {
+  let compare: *fn(t, t) -> ordering = comparable@(t)/compare.&
+  let erased = comparable@(t)/compare.to-dyn()
+  assert(erased(a, b) == compare(a, b))
+  compare(a, b)
+}
+
+fn(test) ability-and-builtin-fn-pointers() {
+  assert-equals((f64/sqrt.&)(4.0), 2.0)
+  let seven: i32 = 7
+  assert-equals((mem/load-volatile[i32].&)(seven.&), 7)
+  assert-equals((add@(int)/add.&)(2, 3), 5)
+  assert(compare-through(1u8, 2u8) is :less)
+  assert(compare-through("b", "a") is :greater)
+  let by-value = comparable@(string)/compare
+  assert(by-value("a", "a") is :equal)
 }
 
 fn(test) callee-evaluated-once() {

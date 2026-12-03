@@ -288,10 +288,14 @@ impl TypedProgram {
         return_type: TypeId,
         span: Span,
     ) -> TypedExprId {
+        let type_args = match self.get_function(function_id).specialization_info {
+            Some(specialization) => specialization.type_arguments,
+            None => EMPTY_TYPE_SLICE,
+        };
         let call = Call {
             callee: Callee::StaticFunction(function_id),
             args: self.mem.pushn(args),
-            type_args: EMPTY_TYPE_SLICE,
+            type_args,
         };
         self.add_call_expr(call, return_type, span)
     }

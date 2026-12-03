@@ -107,6 +107,10 @@ fn(test) string-compare-and-sort() {
   let words: list[string] = ["pear", "apple", "fig", "apple", ""]
   words.sort()
   assert-equals(string/join(words, "|"), "|apple|apple|fig|pear")
+  words.sort-with(fn(a: string, b: string) b.compare(a))
+  assert-equals(string/join(words, "|"), "pear|fig|apple|apple|")
+  words.sort-by(fn w. w.len())
+  assert-equals(string/join(words, "|"), "|fig|pear|apple|apple")
 }
 
 fn(test) writer-join() {

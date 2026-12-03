@@ -635,13 +635,13 @@ pub struct ParsedCode {
     pub content: Span,
 }
 
-/// When you need to refer to a specific ability implementation:
-/// `to-string@(int)/to-string()`
+/// A fn of one specific ability implementation, called or named as a value:
+/// `to-string@(int)/to-string(x)`, `comparable@(int)/compare.&`
 #[derive(Clone, Copy)]
-pub struct ParsedQAbilityCall {
+pub struct ParsedQAbilityFn {
     pub ability_expr: AstHandle<TypeApplication>,
     pub self_name: ParsedTypeExprId,
-    pub call_expr: ParsedExprId,
+    pub fn_expr: ParsedExprId,
 }
 
 static_assert_size!(ParsedExpr, 32);
@@ -731,7 +731,7 @@ pub enum ParsedExpr {
     Zero,
     Static(ParsedStaticExpr),
     Code(ParsedCode),
-    QualifiedAbilityCall(ParsedQAbilityCall),
+    QualifiedAbilityFn(ParsedQAbilityFn),
     /// ```md
     /// <inner: expr>: <ty: type-expr>
     /// ```
@@ -788,14 +788,6 @@ impl ParsedExpr {
     }
     pub fn as_match(&self) -> Option<&ParsedMatch> {
         if let Self::Match(v) = self { Some(v) } else { None }
-    }
-
-    #[track_caller]
-    pub fn expect_call(&self) -> &ParsedCall {
-        match self {
-            ParsedExpr::Call(call) => call,
-            _ => panic!("expected fn call"),
-        }
     }
 
     #[track_caller]
@@ -4055,28 +4047,34 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                                 Ok(Some(self.add_expression(ParsedExpr::Call(call), span)))
                             }
                             K::At => {
-                                // Qualified ability call with first_type_args: Ability[<first_type_args>]@(int)/baz()
+                                // Qualified ability fn with first_type_args: Ability[<first_type_args>]@(int)/baz()
                                 self.advance();
                                 self.expect_kind(K::OpenParen)?;
                                 let target_type = self.expect_type_expression()?;
                                 self.expect_kind(K::CloseParen)?;
                                 self.expect_kind(K::Slash)?;
-                                let (call_name_token, call_name) = self.expect_ident()?;
-                                let call_type_args = self.parse_bracketed_type_args()?;
-                                let args = self.expect_fn_call_args()?;
-
+                                let (fn_name_token, fn_name) = self.expect_ident()?;
+                                let fn_name_span = self.tok_span(fn_name_token);
+                                let fn_name = QIdent::naked(fn_name, fn_name_span);
+                                let after_name = self.peek();
+                                let fn_expr = if !after_name.is_whitespace_preceded()
+                                    && matches!(after_name.kind, K::OpenParen | K::OpenBracket)
+                                {
+                                    let call_type_args = self.parse_bracketed_type_args()?;
+                                    let args = self.expect_fn_call_args()?;
+                                    let args = args.to_slice_trim(&mut self.ast.mem);
+                                    ParsedExpr::Call(ParsedCall::make(
+                                        &mut self.ast.mem,
+                                        fn_name,
+                                        call_type_args,
+                                        args,
+                                        false,
+                                    ))
+                                } else {
+                                    ParsedExpr::Variable(ParsedVariable { name: fn_name })
+                                };
                                 let span = self.extend_tok_to_here(first);
-
-                                let call_name_span = self.tok_span(call_name_token);
-                                let args = args.to_slice_trim(&mut self.ast.mem);
-                                let call = ParsedExpr::Call(ParsedCall::make(
-                                    &mut self.ast.mem,
-                                    QIdent::naked(call_name, call_name_span),
-                                    call_type_args,
-                                    args,
-                                    false,
-                                ));
-                                let call_expr_id = self.add_expression(call, span);
+                                let fn_expr_id = self.add_expression(fn_expr, span);
 
                                 let ab_expr_span = self.extend_to_here(namespaced_ident.name_span);
                                 let ability_expr_id = self.ast.mem.push_h(TypeApplication {
@@ -4085,10 +4083,10 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                                     span: ab_expr_span,
                                 });
                                 Ok(Some(self.add_expression(
-                                    ParsedExpr::QualifiedAbilityCall(ParsedQAbilityCall {
+                                    ParsedExpr::QualifiedAbilityFn(ParsedQAbilityFn {
                                         ability_expr: ability_expr_id,
                                         self_name: target_type,
-                                        call_expr: call_expr_id,
+                                        fn_expr: fn_expr_id,
                                     }),
                                     span,
                                 )))
@@ -5909,13 +5907,12 @@ impl ParsedProgram {
                 w.write_str(self.sources.get_span_content(&self.mem, code.content))?;
                 Ok(())
             }
-            ParsedExpr::QualifiedAbilityCall(qcall) => {
-                // Qualified ability call: foo/Ability@int/baz()
-                self.display_type_application(w, self.mem.get(qcall.ability_expr))?;
+            ParsedExpr::QualifiedAbilityFn(qfn) => {
+                self.display_type_application(w, self.mem.get(qfn.ability_expr))?;
                 w.write_char('@')?;
-                self.display_type_expr_id(qcall.self_name, w)?;
+                self.display_type_expr_id(qfn.self_name, w)?;
                 w.write_char('/')?;
-                self.display_expr_id(w, qcall.call_expr)?;
+                self.display_expr_id(w, qfn.fn_expr)?;
                 Ok(())
             }
             ParsedExpr::TypeHint(th) => {
