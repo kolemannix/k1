@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
 use std::fmt::Write;
 
 use crate::lex::{Lexed, TokenKind as K, TokenTriviaKind};

@@ -112,6 +112,7 @@ fn main() {
         link_static_cpp_runtime();
     }
     println!("cargo:rustc-link-search=native={llvm_prefix}/lib");
+    println!("cargo:rustc-link-lib=static=lldELF");
     println!("cargo:rustc-link-lib=static=lldWasm");
     println!("cargo:rustc-link-lib=static=lldCommon");
 }

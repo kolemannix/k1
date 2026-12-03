@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
 use crate::arith::{
     self, Cmp3Op, FloatCmpPred, FloatOp, FloatUnop, IntCmpPred, IntOp, IntUnop, OverflowOp,
 };

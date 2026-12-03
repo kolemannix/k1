@@ -121,18 +121,18 @@ consumes the result.
 
 ## Token macros: typechecked embedded HTML+k1 templating
 
-`code` arguments must parse as k1. `\{ ... }` only has to lex: a
+`code` arguments must parse as k1. A brace group after a `$` call only has to lex: a
 `span[code-token]` parameter gets the balanced group as tokens, each with its
 own span. `std/html` is a template language built on that, in a few hundred
 lines of k1:
 
 ```k1
 fn todo-item[w: writer](context w)(t: todo) {
-  html/write(\{
+  $html/write {
     <li class=${if t.done "done" else "open"} data-on:click="@post('/toggle')">
       ${t.title} #if t.done { <small>"(done)"</small> }
     </li>
-  })
+  }
 }
 ```
 
@@ -144,14 +144,14 @@ and returns the result as a `dom/node`:
 
 ```k1
 fn page(user: string, todos: span[todo]): html/dom/node {
-  html/markup(\{
+  $html/markup {
     <main id="todos">
       <h1>Hello, ${user}! ${todos.len()} things to do</h1>
       <ul>
         #for t in todos { #do { todo-item(t) } }
       </ul>
     </main>
-  })
+  }
 }
 ```
 
@@ -172,12 +172,12 @@ The macro checks structure as it expands:
 
 ```k1
 fn card(title: string): html/dom/node {
-  html/markup(\{
+  $html/markup {
     <section>
       <h2>$title</h2>
       <p>Cards close their tags.</div>
     </section>
-  })
+  }
 }
 ```
 
@@ -185,13 +185,13 @@ fn card(title: string): html/dom/node {
 ┌────────────────────────────────────────╴
 /Users/knix/dev/k1/content/showcase/examples/macro_html_wrong.k1:7:34: error
 ├─────
-│     html/markup(\{
+│     $html/markup {
 │       <section>
 │         <h2>$title</h2>
 │ ->      <p>Cards close their tags.</div>
 │                                     ^^^
 │       </section>
-│     })
+│     }
 ├─────
 │  </div> does not close <p>
 ```
@@ -208,16 +208,14 @@ declares its routes once, as a token stream: method, name, path pattern.
 
 ```k1 path=examples/httpapp/app.k1
 $http/routing/define(route) {
-  get    home         "/"
-  get    events       "/events"
-  get    counter      "/counter/events"
-  get    big-file     "/static/big-file.json"
-  get    starry       "/app/starry-night"
-  get    visits       "/visits" ?{ who: ?string }
-  post   login        "/login"
-  get    game-events  "/game/{id: u64}/events"
-  post   game-poke    "/game/{id: u64}/poke"
-  delete delete-game  "/game/{id: u64}"
+  get  home        "/"
+  get  events      "/events"
+  get  counter     "/counter/events"
+  get  big-file    "/static/big-file.json"
+  get  visits      "/visits" ?{ who: ?string }
+  post login       "/login"
+  get  game-events "/game/{id: u64}/events"
+  post game-poke   "/game/{id: u64}/poke"
 }
 ```
 
@@ -233,12 +231,11 @@ query captures as a struct:
 
 ```text
 type route = either {
-  home, events, counter, big-file, starry,
+  home, events, counter, big-file,
   visits({ who: ?string }),
   login,
   game-events({ id: u64 }),
   game-poke({ id: u64 }),
-  delete-game({ id: u64 }),
 }
 ```
 

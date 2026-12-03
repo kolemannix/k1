@@ -1,6 +1,3 @@
-// Copyright (c) 2025 knix
-// All rights reserved.
-
 // a growable, ordered collection of elements.
 // Backed by an efficient, contiguously allocated buffer
 ns for list {

@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use super::static_exec::EmissionOrigin;
 use super::*;
 use crate::compiler::{

@@ -10,6 +10,8 @@ BT_SRCS := atomic.c backtrace.c dwarf.c elf.c fileline.c mmap.c mmapio.c posix.c
 ifneq ($(OS),Darwin)
 BT_OBJS := $(BT_SRCS:%.c=bt-%.o)
 endif
+# The archive k1 links into this host's own executables
+HOST_ARCHIVE := $(if $(filter Darwin, $(OS)),libk1rt.a,libk1rt-linux.a)
 
 # The LLVM we are building against, not whichever one sits in this checkout:
 # a checkout may hold an LLVM built for another host (or none at all)
@@ -18,12 +20,12 @@ LLVM_PREFIX := $(if $(LLVM_SYS_231_PREFIX),$(LLVM_SYS_231_PREFIX),$(REPO_LLVM))
 LLVM_BIN := $(LLVM_PREFIX)/bin
 CLANG_RESOURCE_DIR = $(shell $(LLVM_BIN)/clang -print-resource-dir)
 
-.PHONY: all build clean filc wasm nocrt
+.PHONY: all build clean filc wasm nocrt linux
 
-build: libk1rt.a libk1rt.$(DYLIB_EXT) libk1rt-freestanding.a
+build: $(HOST_ARCHIVE) libk1rt.$(DYLIB_EXT) libk1rt-freestanding.a
 
 clean:
-	rm -f *.o libk1rt.a libk1rt.so libk1rt.dylib libk1rt-freestanding.a libk1rt-filc.a libk1rt-wasm.a libk1rt-nocrt.a
+	rm -f *.o libk1rt.a libk1rt.so libk1rt.dylib libk1rt-freestanding.a libk1rt-linux-filc.a libk1rt-wasm.a libk1rt-nocrt.a libk1rt-linux.a
 
 k1rt.o: k1rt.c $(HEADERS)
 	$(CC) $(MINVER) -O2 -fPIC -c k1rt.c -o k1rt.o
@@ -34,8 +36,8 @@ k1rt_hosted.o: k1rt_hosted.c
 bt-%.o: $(BT_DIR)/%.c
 	$(CC) -O2 -fPIC -I$(BT_DIR) -c $< -o $@
 
-libk1rt.a: k1rt.o k1rt_hosted.o $(BT_OBJS)
-	ar rcs libk1rt.a k1rt.o k1rt_hosted.o $(BT_OBJS)
+libk1rt.a: k1rt.o k1rt_hosted.o
+	ar rcs libk1rt.a k1rt.o k1rt_hosted.o
 
 libk1rt.$(DYLIB_EXT): k1rt.c k1rt_hosted.c $(HEADERS) $(BT_OBJS)
 	$(CC) $(MINVER) -O2 -fPIC -shared k1rt.c k1rt_hosted.c $(BT_OBJS) -o libk1rt.$(DYLIB_EXT)
@@ -58,6 +60,26 @@ k1rt-wasm.o: k1rt.c $(HEADERS)
 libk1rt-wasm.a: k1rt-wasm.o
 	$(LLVM_BIN)/llvm-ar rcs libk1rt-wasm.a k1rt-wasm.o
 
+# Hosted runtime for intel64-linux targets, built the same on every host; needs
+# the repo LLVM's clang and `just linux-sysroot`
+linux: libk1rt-linux.a
+
+LINUX_SYSROOT := intel64-linux-sysroot
+LINUX_CC := $(LLVM_BIN)/clang --target=x86_64-unknown-linux-gnu --sysroot=$(LINUX_SYSROOT) -O2 -fPIC
+LINUX_OBJS := k1rt-linux.o k1rt_hosted-linux.o $(BT_SRCS:%.c=bt-linux-%.o)
+
+k1rt-linux.o: k1rt.c $(HEADERS) $(LINUX_SYSROOT)/glibc-version
+	$(LINUX_CC) -c k1rt.c -o k1rt-linux.o
+
+k1rt_hosted-linux.o: k1rt_hosted.c $(LINUX_SYSROOT)/glibc-version
+	$(LINUX_CC) -c k1rt_hosted.c -o k1rt_hosted-linux.o
+
+bt-linux-%.o: $(BT_DIR)/%.c $(LINUX_SYSROOT)/glibc-version
+	$(LINUX_CC) -I$(BT_DIR) -c $< -o $@
+
+libk1rt-linux.a: $(LINUX_OBJS)
+	$(LLVM_BIN)/llvm-ar rcs libk1rt-linux.a $(LINUX_OBJS)
+
 # OS-free compute runtime (float fmt, ffc, mem shims) for freestanding
 # x86_64-linux consumers of k1 libraries; needs the repo LLVM's clang
 nocrt: libk1rt-nocrt.a
@@ -75,9 +97,9 @@ libk1rt-nocrt.a: k1rt-core-nocrt.o
 
 # Fil-C variant for `k1 --filc` builds; requires K1_FILC pointing at a Fil-C
 # installation (Linux/x86_64 only)
-filc: libk1rt-filc.a
+filc: libk1rt-linux-filc.a
 
-libk1rt-filc.a: k1rt.c k1rt_hosted.c $(HEADERS)
+libk1rt-linux-filc.a: k1rt.c k1rt_hosted.c $(HEADERS)
 	$(K1_FILC)/build/bin/clang -O2 -c k1rt.c -o k1rt-filc.o
 	$(K1_FILC)/build/bin/clang -O2 -c k1rt_hosted.c -o k1rt_hosted-filc.o
-	ar rcs libk1rt-filc.a k1rt-filc.o k1rt_hosted-filc.o
+	ar rcs libk1rt-linux-filc.a k1rt-filc.o k1rt_hosted-filc.o

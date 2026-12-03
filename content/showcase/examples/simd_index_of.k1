@@ -1,0 +1,4 @@
+fn main() {
+  let log = "GET /health 200\nGET /orders 500 upstream timeout\nGET /health 200"
+  if log.index-of-string("500") is :some at println("first failure at byte $at")
+}

@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
 //! Snapshotting program memory for incremental and cached compilation
 
 use std::mem::size_of;

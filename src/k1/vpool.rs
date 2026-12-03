@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use std::hash::{Hash, Hasher};
 use std::{num::NonZeroU32, ops::Add};
 

@@ -1,12 +1,12 @@
 use std/html
 
 fn card(title: string): html/dom/node {
-  html/markup(\{
+  $html/markup {
     <section>
       <h2>$title</h2>
       <p>Cards close their tags.</div>
     </section>
-  })
+  }
 }
 
 fn main(): i32 {

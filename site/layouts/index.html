@@ -6,10 +6,11 @@
   <div>
     <h1>a very good programming language</h1>
     <p class="sub">designed for <em>both</em> the programmer and the computer</p>
+
     <p class="sub">semantically dense source code, compiled with haste into efficient native code</p>
     <p class="sub">I spent years building the language I wished existed, and I hope you like it.</p>
-    <p class="sub">high performance, best-in-class <a href="#compile-times">compile times</a>, <a href="#compile-time-sql-queries-and-schema-driven-codegen">unrivaled metaprogramming</a>, <a href="#one-line-reflection">one-line reflection</a>, <a href="#typesafe-runtime-optimal-http-routing">machine-optimal algebraic data types with pattern matching</a>, <a href="#simd-in-the-standard-library">automatic portable SIMD</a>, <a href="#abilities-for-modular-late-bound-polymorphism">ad-hoc polymorphism</a>, <a href="#an-embedded-html+k1-language-implemented-with-code-token-macros-and-eval">extensible syntax</a>, <a href="#generics">real generics</a>, fully programmable builds, <a href="#control-flow">powerful control flow</a> (<code>never</code> type, <code>defer</code>), precise and convenient memory management, <a href="#compile-time-sql-queries-and-schema-driven-codegen">C in</a>, C out, and no runtime</p>
-    <div class="btns"><a class="btn" href="/install/">Get k1</a><a class="btn o" href="/tenets/">Read the tenets</a></div>
+    <p class="sub">high performance, best-in-class <a href="#compile-times">compile times</a>, <a href="#compile-time-sql-queries-and-schema-driven-codegen">unrivaled metaprogramming</a>, <a href="#one-line-reflection">one-line reflection</a>, <a href="#typesafe-runtime-optimal-http-routing">machine-optimal algebraic data types with pattern matching</a>, <a href="#simd-in-the-standard-library">automatic portable SIMD</a>, <a href="#abilities">ad-hoc polymorphism</a>, <a href="#an-embedded-html+k1-language-implemented-with-code-token-macros-and-eval">extensible syntax</a>, <a href="#generics">real generics</a>, fully programmable builds, <a href="#control-flow">powerful control flow</a> (<code>never</code> type, <code>defer</code>), precise and convenient memory management, <a href="#compile-time-sql-queries-and-schema-driven-codegen">C in</a>, C out, and no runtime</p>
+    {{ partial "btns.html" . }}
   </div>
   <div class="demo">
     {{ partial "perft.html" . }}
@@ -36,13 +37,13 @@
 {{ partial "carousel.html" (dict "title" "Beyond the basics" "cards" hugo.Data.carousel) }}
 
 <section class="close"><div class="wrap">
-    <p>Status</p>
+    <h2>Status</h2>
     <p>I'm building commercial web applications in k1, and have prototyped native games and desktop apps. It's highly usable, fast, and enjoyable.</p>
     <p>Some of the std code, and the included `modules`, are more AI-assisted than I'd like. Its an incredibly useful scaffolding technique, but ultimately
     in the long term, antithetical to the project. I'd love community support and help to build out the ecosystem by hand, with craft and care, and
     tear down the scaffolds!</p>
     <p>k1 still has a long way to go. Considering joining me in making it even better and building software with it.</p>
-  <div class="btns"><a class="btn" href="/install/">Get k1</a><a class="btn o" href="/tenets/">Read the tenets</a></div>
+  {{ partial "btns.html" . }}
 </div></section>
 </main>
 {{ with resources.Get "js/carousel.js" | minify | fingerprint }}<script src="{{ .RelPermalink }}" defer></script>{{ end }}

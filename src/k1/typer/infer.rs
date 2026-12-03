@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use super::trace::TraceKind;
 /// Inference in the `typer` phase.
 ///

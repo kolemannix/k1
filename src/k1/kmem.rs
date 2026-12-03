@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
 /// A wildly unsafe memory Arena because I never
 /// intend to free any of this except when throwing
 /// away the entire compiler and I simply cannot deal

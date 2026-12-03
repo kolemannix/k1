@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use std::ffi::c_void;
 
 use crate::debug;

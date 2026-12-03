@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use crate::typer::{IntrinsicArithOpOp as Op, TypedFloatValue, TypedIntValue};
 
 use crate::vmtw::Value;

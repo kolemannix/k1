@@ -14,6 +14,7 @@ k1_lsp.log*
 *.dylib
 *.so
 
+modules/core/libs/intel64-linux-sysroot
 llvm/build-llvm
 llvm/install-llvm
 llvm/llvm-project

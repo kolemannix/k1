@@ -1,5 +1,5 @@
 fn render-sign-in-form(url: string, notice: ?string): wren/view {
-  .{ title = "Sign in", url, status = :ok, body = html/markup(\{
+  .{ title = "Sign in", url, status = :ok, body = $html/markup {
     <main>
       <h1>Sign in</h1>
       #if notice is :some text { <p>$text</p> }
@@ -8,5 +8,5 @@ fn render-sign-in-form(url: string, notice: ?string): wren/view {
         <button>Email me a sign-in link</button>
       </form>
     </main>
-  }) }
+  } }
 }

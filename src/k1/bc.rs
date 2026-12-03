@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 pub mod disasm;
 pub mod exec;
 pub mod lower;

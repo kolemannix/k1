@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2025 knix
- * All rights reserved.
- */
-
 #ifdef __FILC__
 #include <stdfil.h>
 void _k1_print_backtrace(int max_count) {

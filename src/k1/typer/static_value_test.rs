@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use crate::typer::*;
 
 const BUILTIN_VALUE_COUNT: usize = 4;

@@ -1,10 +1,7 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use std::path::{Path, PathBuf};
 
 use crate::SV8;
-use crate::compiler::{BuildConfig, SetupRequest};
+use crate::compiler::{BuildConfig, SetupRequest, Target};
 use crate::kmem::{MSlice, Mem};
 use crate::kpath;
 use crate::parse::{IdentPool, Interner, StringId};
@@ -204,8 +201,10 @@ impl BuildPlan {
             self.strings.intern("core"),
             self.strings.intern(core_path.as_str()),
         );
+        let runtime =
+            if self.config.target == Target::Intel64Linux { "k1rt-linux" } else { "k1rt" };
         core.libs = self.mem.pushn(&[PlannedLib {
-            name: self.strings.intern("k1rt"),
+            name: self.strings.intern(runtime),
             link_type: LibRefLinkType::Static,
         }]);
         modules.push(core);

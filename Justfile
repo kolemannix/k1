@@ -82,13 +82,16 @@ ts-freestanding:
 watch dir:
   watchexec -w {{dir}} -e k1 -- target/debug/k1 build {{dir}}
 
-# The language site: hugo dev server, and the full build (wasm demo, benchmark data, showcase check, hugo)
+# The language site: hugo dev server, the full build (wasm demo, benchmark data, showcase check, hugo), and publishing that build
 site: refchess-wasm-web
   hugo server --source site --port 1313 --buildDrafts --renderToMemory
 
 site-build:
   cargo build --features=llvm-sys/prefer-dynamic --bin k1
   site/build.sh
+
+site-deploy: site-build
+  npx wrangler deploy
 
 # exhaustive path; notably builds and runs every project in examples
 test:
@@ -134,13 +137,30 @@ valgrind-linux:
 bundle:
   just bundle-{{os}}
 
-bundle-macos:
+bundle-macos: linux-sysroot
   ./builds/bundle.sh builds/{{bundle-name}}
 
 # glibc 2.34 container (builds/Dockerfile-linux) so the bundle runs on older distros
 bundle-linux:
   podman build --platform linux/amd64 -t k1-linux-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}} --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
   podman run --platform linux/amd64 --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v k1-linux-target:/work/target k1-linux-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
+
+# What linking and compiling C for intel64-linux needs, copied out of the glibc 2.34 image
+linux-sysroot:
+  podman run --platform linux/amd64 --rm -v {{justfile_directory()}}/builds:/builds:ro -v {{justfile_directory()}}/modules/core/libs:/out {{manylinux}} /builds/linux_sysroot.sh /out/intel64-linux-sysroot
+
+# Builds both bundles from a clean, pushed master and uploads them as a draft GitHub release `tag` (vYYYY.MM.NN)
+release tag title=(trim_start_match(tag, "v") + " alpha build"):
+  #!/usr/bin/env bash
+  set -euo pipefail
+  [ {{os}} = macos ] || { echo "release runs on macOS: it builds the macOS bundle natively and the Linux one in podman"; exit 1; }
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "tracked changes in the working tree"; exit 1; }
+  git fetch origin master
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "HEAD is not origin/master"; exit 1; }
+  ! gh release view {{tag}} >/dev/null 2>&1 || { echo "release {{tag}} exists"; exit 1; }
+  just bundle-macos
+  just bundle-linux
+  gh release create {{tag}} --draft --target "$(git rev-parse HEAD)" --title "{{title}}" --generate-notes builds/k1-macos.tar.gz builds/{{linux-bundle}}.tar.gz
 
 # After changing llvm/: bump llvm-release, run llvm-linux and llvm-macos, upload both files from builds/ as a
 # release of that name, and set the two sha256s

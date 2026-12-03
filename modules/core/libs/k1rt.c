@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2025 knix
- * All rights reserved.
- */
-
 #define NDEBUG
 #include <stdbool.h>
 #include <stddef.h>

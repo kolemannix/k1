@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 //! Compiler-internal paths are canonical, absolute, UTF-8 strings using the
 //! host's separator; the canonicalize fns are the only intake and the only
 //! place non-UTF-8 is rejected. Joins are named by destination: [join_pathbuf]

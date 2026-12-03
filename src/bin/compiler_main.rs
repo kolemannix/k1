@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 

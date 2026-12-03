@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 //! Disassembler for the bc stream — used for `#debug` unit dumps, divergence
 //! logs, and tests.
 

@@ -1,0 +1,43 @@
+let input: string = `
+  57
+  57
+  55
+  57
+  76
+  78
+  57
+  45
+  43
+  78
+  43
+  76
+  43
+  78
+  57
+  45
+  57
+  76
+  43
+  43
+  76`
+fn solve(input: string): int {
+  let m = std/map/new[int, int]
+  for input.split("\n") {
+    println(it)
+    let count = m.get-or-insert(i64/from-string(it).!, fn. 0)
+    count.* = count.* + 1
+  }
+  println(m)
+
+  let es = m.iterator().to-list().map(fn e. e.value)
+  es.sort()
+  es.reverse()
+  println(es)
+
+  crash("")
+}
+
+fn(test) part1() {
+  solve(input)
+  {}
+}

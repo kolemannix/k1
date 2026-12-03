@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use std::fmt::{Display, Formatter};
 
 use crate::typer::types::ScalarType;

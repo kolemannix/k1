@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use k1::debug;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

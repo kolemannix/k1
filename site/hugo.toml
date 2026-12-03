@@ -47,6 +47,7 @@ disableKinds = ['taxonomy', 'term', 'rss']
 [params]
   description = 'k1 is an expressive language for systems and applications, designed around what you can do.'
   repo = 'https://github.com/kolemannix/k1'
+  discord = 'https://discord.gg/3NazSTsUw'
 
 [[menu.main]]
   name = 'tenets'

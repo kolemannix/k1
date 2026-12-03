@@ -1,15 +1,15 @@
-ns(reload) handlers {
-  let(mutable) HITS: i64 = 0
+let(mutable) pokes: i64 = 0
 
-  fn handle-request(path: string): string {
-    HITS = HITS + 1
-    if (path == "/") "200 <h1>hello</h1>" else "404 $path"
-  }
+ns(reload) live {
+  fn poke() { pokes = pokes + 1 }
+  fn get(): string { "hello, poked $pokes times" }
 }
 
 fn main() {
-  handlers/watch().!
-  for path in ["/", "/about", "/"] {
-    println("${handlers/handle-request(path)}  hits=${handlers/HITS} v${handlers/loaded-version()}")
+  live/watch().!
+  let stdin = std/fd/reader/new(core/platform/io/STDIN)
+  loop {
+    require stdin.read-line() is :ok :some line else break
+    if line == "poke" live/poke() else println(live/get())
   }
 }

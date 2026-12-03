@@ -4,7 +4,7 @@
 ns settings
 
 fn help-text[t](summary: string): string {
-  let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+  require types/schema[t] is :struct s else crash("need a struct")
   let sb = string-builder/new()
   if summary.non-empty() sb.writeln(summary)
   sb.writeln(`supported command line arguments`)
@@ -14,7 +14,7 @@ fn help-text[t](summary: string): string {
       :optional -> "optional",
       :list     -> "list, repeat to add",
     }
-    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`)
+    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`) // (thank you rexim https://rexim.github.io/)
   }
   sb.build()
 }
@@ -22,7 +22,7 @@ fn help-text[t](summary: string): string {
 // Each argument after the program name is `name=value`; one starting with `/` is skipped, and a list field takes one item per mention
 fn from-args[t](args: span[string]): result[t, string] {
   #meta {
-    let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+    require types/schema[t] is :struct s else crash("need a struct")
     let cb-storage = code-builder/new()
     let(context) cb = cb-storage.&
     internal/emit-field-locals(s)
@@ -45,7 +45,7 @@ fn from-args[t](args: span[string]): result[t, string] {
 // reads `APP_DATA_DIR` into `data-dir`. An empty value counts as absent, a list splits on commas, and other names with the prefix are ignored
 fn from-env[t](entries: span[string], prefix: string): result[t, string] {
   #meta {
-    let s = if types/schema[t] is { :struct s -> s, _ -> crash("need a struct") }
+    require types/schema[t] is :struct s else crash("need a struct")
     let cb-storage = code-builder/new()
     let(context) cb = cb-storage.&
     internal/emit-field-locals(s)

@@ -1,6 +1,3 @@
-// Copyright (c) 2025 kni
-// All rights reserved.
-
 // The bump window (base-ptr/cur-addr/end-addr) points into the current
 // chunk. The first chunk holds this header and is where reset restores the
 // window; chunks acquired by growth are chained through extra-chunks.

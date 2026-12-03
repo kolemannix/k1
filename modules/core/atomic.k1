@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 // Platform atomics as operations, not types: every intrinsic acts on ordinary
 // memory through a reference. Orderings must be literals like `:seq-cst`.
 // To dispatch over a runtime ordering, match on it (see `cell` below), which the

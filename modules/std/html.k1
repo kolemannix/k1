@@ -250,15 +250,12 @@ macro write(markup: span[code-token]) {
 
 // takes k1-interpolated html and produces a 'node' value
 macro markup(markup: span[code-token]) {
-  let cb = code-builder/new()
-  cb.line("let html-markup-w: std/html/dom/markup-writer = .0")
-  cb.line("let(context(impl writer)) _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&")
-
-  let emit-markup-code = internal/code-from-markup(markup)
-  cb.write-code(emit-markup-code)
-
-  cb.line("html-markup-w.to-node()")
-  cb.build()
+  `
+    let html-markup-w: std/html/dom/markup-writer = .0
+    let(context(impl writer)) _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&
+    ${internal/code-from-markup(markup)}
+    html-markup-w.to-node()
+  `
 }
 
 ns internal {

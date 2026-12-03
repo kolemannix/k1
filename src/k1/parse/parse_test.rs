@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use crate::parse::*;
 use crate::typer::types::IntegerType;
 use std::fs;

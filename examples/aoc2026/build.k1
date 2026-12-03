@@ -1,0 +1,3 @@
+fn editor(req: k1/build-request): k1/editor-settings {
+  .0 | .{ test-on-check = true }
+}

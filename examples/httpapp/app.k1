@@ -71,16 +71,14 @@ ns for db {
 }
 
 $http/routing/define(route) {
-  get    home         "/"
-  get    events       "/events"
-  get    counter      "/counter/events"
-  get    big-file     "/static/big-file.json"
-  get    starry       "/app/starry-night"
-  get    visits       "/visits" ?{ who: ?string }
-  post   login        "/login"
-  get    game-events  "/game/{id: u64}/events"
-  post   game-poke    "/game/{id: u64}/poke"
-  delete delete-game  "/game/{id: u64}"
+  get  home        "/"
+  get  events      "/events"
+  get  counter     "/counter/events"
+  get  big-file    "/static/big-file.json"
+  get  visits      "/visits" ?{ who: ?string }
+  post login       "/login"
+  get  game-events "/game/{id: u64}/events"
+  post game-poke   "/game/{id: u64}/poke"
 }
 
 fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): response {
@@ -91,16 +89,14 @@ fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): response {
   if route/parse-request(req.head) is {
     :err e -> error-response(e),
     :ok r -> if r is {
-      :home -> home-page(),
-      :events -> global-events(deps),
-      :counter -> counter-events(),
+      :home                -> home-page(),
+      :events              -> global-events(deps),
+      :counter             -> counter-events(),
+      :big-file            -> big-file(),
+      :visits p            -> visits(deps, req, p.who),
+      :login               -> login(req),
       :game-events .{ id } -> game-events(deps, id),
-      :game-poke .{ id } -> game-poke(deps, id),
-      :big-file -> big-file(),
-      :starry -> response/html("todo"),
-      :visits p -> visits(deps, req, p.who),
-      :login -> login(req),
-      :delete-game p -> response/html("todo ${p.id}"),
+      :game-poke .{ id }   -> game-poke(deps, id),
     }
   }
 }
@@ -170,7 +166,7 @@ fn error-response(e: routing/route-error): response {
 
 fn home-page(): response {
   let styles = std/files/read-to-string("web/styles.css").!
-  response/html(html/markup(\{
+  response/html($html/markup {
     <!DOCTYPE html>
     <html lang="en">
       <head>
@@ -190,7 +186,7 @@ fn home-page(): response {
         <div id="grid"></div>
       </body>
     </html>
-  }).to-string())
+  }.to-string())
 }
 
 fn render-big-json(out: *string-builder, rows: size) {

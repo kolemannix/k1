@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use crate::vm::k1_types;
 
 use super::trace::{FrameId, TraceKind};

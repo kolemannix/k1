@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-
 use crate::snap::{SnapReader, SnapWriter, restore_map_snap, write_map_snap};
 
 use super::*;

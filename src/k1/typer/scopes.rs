@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use fxhash::FxHashMap;
 
 use std::{cell::Cell, fmt::Display, num::NonZeroU32};

@@ -27,7 +27,7 @@
       {
         "label": "program",
         "kind": "k1",
-        "code": "fn main() {\n  let words = \"the quick brown fox\".split-by-char(' ')\n  let last-two = words.slice(2, 4)\n  println(last-two)\n  let lengths = words.map(fn w. w.len())\n  let long = words.filter(fn w. w.len() > 3)\n  println(\"$lengths $long ${lengths.sum()}\")\n  let s = \"hello world\"\n  println(s.slice(6, 11))\n}"
+        "code": "fn main() {\n  let words = \"the quick brown fox\".split(\" \").to-list()\n  let last-two = words.slice(2, 4)\n  println(last-two)\n  let lengths = words.map(fn w. w.len())\n  let long = words.filter(fn w. w.len() > 3)\n  println(\"$lengths $long ${lengths.sum()}\")\n  let s = \"hello world\"\n  println(s.slice(6, 11))\n}"
       },
       {
         "label": "output",
@@ -128,17 +128,17 @@
       {
         "label": "program",
         "kind": "k1",
-        "code": "ns ours {\n  ability greet {\n    fn greet(self: *self): string\n  }\n}\n\nns theirs {\n  type cat = { name: string }\n  type robot = { id: int }\n}\n\nimpl ours/greet for theirs/cat {\n  fn greet(self: *self): string { \"meow, I am ${self.name}\" }\n}\n\nimpl ours/greet for theirs/robot {\n  fn greet(self: *self): string { \"unit ${self.id} online\" }\n}\n\nfn introduce[t: ours/greet](x: *t) {\n  println(x.greet())\n}\n\nfn main() {\n  let c = theirs/cat.{ name = \"Ada\" }\n  introduce(c.&)\n  let r = theirs/robot.{ id = 7 }\n  introduce(r.&)\n}",
+        "code": "ns ours {\n  ability greet {\n    fn greet(self: *self): string\n    fn is-best-friend(): bool\n  }\n}\n\nns theirs {\n  type dog = { name: string }\n  type cat = { name: string }\n}\n\nimpl ours/greet for theirs/dog {\n  fn greet(self: *self): string { \"woof, I am ${self.name}\" }\n  // a java interface cannot express this\n  fn is-best-friend(): bool { true }\n}\n\nimpl ours/greet for theirs/cat {\n  fn greet(self: *self): string { \"meow, I am ${self.name}\" }\n  fn is-best-friend(): bool { false }\n}\n\nfn introduce[t: ours/greet](x: *t) {\n  let standing = if ours/greet@(t)/is-best-friend() \"best friend\" else \"roommate\"\n  println(\"${x.greet()}, your $standing\")\n}\n\nfn main() {\n  let d = theirs/dog.{ name = \"Rex\" }\n  introduce(d.&)\n  let c = theirs/cat.{ name = \"Ada\" }\n  introduce(c.&)\n}",
         "alt": {
           "label": "llvm ir",
           "kind": "text",
-          "code": "$ content/showcase/ir.sh examples/basics_abilities.k1 'greet'\ndefine internal [2 x i64] @impl_43greet.greet_for_t8156(ptr %self)\ndefine internal [2 x i64] @impl_43greet.greet_for_t8160(ptr %self)\ndefine internal void @main() {\n  ...\n  %2 = call [2 x i64] @impl_43greet.greet_for_t8156(ptr %1)\n  ...\n  %3 = call [2 x i64] @impl_43greet.greet_for_t8160(ptr %0)\n  ...\n  ret void\n}"
+          "code": "$ content/showcase/ir.sh examples/basics_abilities.k1 'greet|@introduce' 'is-best-friend'\n$ grep -c 'is-best-friend' .k1-out/basics_abilities.ll\n0\ndefine internal [2 x i64] @impl_70greet.greet_for_t10153(ptr %self)\ndefine internal [2 x i64] @impl_70greet.greet_for_t10156(ptr %self)\ndefine internal void @introduce(ptr %x)\ndefine internal void @introduce(ptr %x)\ndefine internal void @main() {\n  ...\n  call void @introduce(ptr %1)\n  ...\n  call void @introduce(ptr %0)\n  ret void\n}"
         }
       },
       {
         "label": "output",
         "kind": "text",
-        "code": "meow, I am Ada\nunit 7 online"
+        "code": "woof, I am Rex, your best friend\nmeow, I am Ada, your roommate"
       }
     ]
   },

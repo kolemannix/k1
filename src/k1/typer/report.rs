@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use super::*;
 use crate::typer::trace::{FRAME_FLAG_EXPR_UNIT, FrameId, RESTORE_SECTIONS, TraceFrame, TraceKind};
 use fxhash::FxHashMap;

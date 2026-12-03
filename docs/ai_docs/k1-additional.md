@@ -116,8 +116,8 @@ ns pre { macro make-point(name: code) { "type $name = { x: i32, y: i32 }" } }
   token whose `parts` are `:text { value (cooked), source }` and
   `:expr { tokens, spec, source }`. `tok.fail(msg)` errors at the token.
   `token-cursor` (`expect`, `expect-ident`, `eat-until-close`) walks them.
-- Worked examples: `std/html` (`html/write(\{ <p class=$c>$t</p> })` writes to
-  the context writer, `html/markup(\{ ... })` binds one and returns a `dom/node`;
+- Worked examples: `std/html` (`$html/write { <p class=$c>$t</p> }` writes to
+  the context writer, `$html/markup { ... }` binds one and returns a `dom/node`;
   tag structure checked at compile time; `attr=${value}` values: `bool` on boolean
   attrs emits bare/nothing, `opt` omits on `:none`), `std/deftype`.
 - `std/deftype` macros share one shape, `$std/deftype/kind(name) { members }`: the
@@ -316,4 +316,4 @@ state pointer means a dyn can't cross `#static` into a runtime constant.
   then b), `vector/shift-bytes[k](prev, cur)`. Library byte scans
   vectorize: `index-of`/`position` first; a stop-at-any-of-N scan follows
   `std/url` `find-stop` (`vector/splat` + `load-unchecked` over `k1/simd-bytes`
-  lanes, scalar tail); `json` `escape-position` ORs `eq-lanes`/`lt-lanes` classes.
+  lanes, scalar tail); `json` `find-byte-to-escape` ORs `eq-lanes`/`lt-lanes` classes.

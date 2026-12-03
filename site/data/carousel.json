@@ -6,7 +6,7 @@
       {
         "label": "route declaration",
         "kind": "k1",
-        "code": "$http/routing/define(route) {\n  get    home         \"/\"\n  get    events       \"/events\"\n  get    counter      \"/counter/events\"\n  get    big-file     \"/static/big-file.json\"\n  get    starry       \"/app/starry-night\"\n  get    visits       \"/visits\" ?{ who: ?string }\n  post   login        \"/login\"\n  get    game-events  \"/game/{id: u64}/events\"\n  post   game-poke    \"/game/{id: u64}/poke\"\n  delete delete-game  \"/game/{id: u64}\"\n}"
+        "code": "$http/routing/define(route) {\n  get  home        \"/\"\n  get  events      \"/events\"\n  get  counter     \"/counter/events\"\n  get  big-file    \"/static/big-file.json\"\n  get  visits      \"/visits\" ?{ who: ?string }\n  post login       \"/login\"\n  get  game-events \"/game/{id: u64}/events\"\n  post game-poke   \"/game/{id: u64}/poke\"\n}"
       },
       {
         "label": "macro definition",
@@ -16,7 +16,7 @@
       {
         "label": "usage; handling a request",
         "kind": "k1",
-        "code": "  if route/parse-request(req.head) is {\n    :err e -> error-response(e),\n    :ok r -> if r is {\n      :home -> home-page(),\n      :events -> global-events(deps),\n      :counter -> counter-events(),\n      :game-events .{ id } -> game-events(deps, id),\n      :game-poke .{ id } -> game-poke(deps, id),\n      :big-file -> big-file(),\n      :starry -> response/html(\"todo\"),\n      :visits p -> visits(deps, req, p.who),\n      :login -> login(req),\n      :delete-game p -> response/html(\"todo ${p.id}\"),\n    }\n  }",
+        "code": "  if route/parse-request(req.head) is {\n    :err e -> error-response(e),\n    :ok r -> if r is {\n      :home                -> home-page(),\n      :events              -> global-events(deps),\n      :counter             -> counter-events(),\n      :big-file            -> big-file(),\n      :visits p            -> visits(deps, req, p.who),\n      :login               -> login(req),\n      :game-events .{ id } -> game-events(deps, id),\n      :game-poke .{ id }   -> game-poke(deps, id),\n    }\n  }",
         "path": "examples/httpapp/app.k1"
       }
     ]
@@ -28,25 +28,31 @@
       {
         "label": "usage",
         "kind": "k1",
-        "code": "fn render-sign-in-form(url: string, notice: ?string): wren/view {\n  .{ title = \"Sign in\", url, status = :ok, body = html/markup(\\{\n    <main>\n      <h1>Sign in</h1>\n      #if notice is :some text { <p>$text</p> }\n      <form method=\"post\" action=${tenant-route:send-sign-in-link.to-string()}>\n        <label>Email <input type=\"email\" name=\"email\" required autocomplete=\"email\"/></label>\n        <button>Email me a sign-in link</button>\n      </form>\n    </main>\n  }) }\n}",
+        "code": "fn render-sign-in-form(url: string, notice: ?string): wren/view {\n  .{ title = \"Sign in\", url, status = :ok, body = $html/markup {\n    <main>\n      <h1>Sign in</h1>\n      #if notice is :some text { <p>$text</p> }\n      <form method=\"post\" action=${tenant-route:send-sign-in-link.to-string()}>\n        <label>Email <input type=\"email\" name=\"email\" required autocomplete=\"email\"/></label>\n        <button>Email me a sign-in link</button>\n      </form>\n    </main>\n  } }\n}",
         "path": "content/showcase/helme2/sign_in.k1"
       },
       {
-        "label": "std/html: the macro",
+        "label": "std/html: the macro returns k1 source",
         "kind": "k1",
-        "code": "macro markup(markup: span[code-token]) {\n  let cb = code-builder/new()\n  cb.line(\"let html-markup-w: std/html/dom/markup-writer = .0\")\n  cb.line(\"let(context(impl writer)) _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&\")\n\n  let emit-markup-code = internal/code-from-markup(markup)\n  cb.write-code(emit-markup-code)\n\n  cb.line(\"html-markup-w.to-node()\")\n  cb.build()\n}",
+        "code": "macro markup(markup: span[code-token]) {\n  `\n    let html-markup-w: std/html/dom/markup-writer = .0\n    let(context(impl writer)) _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&\n    ${internal/code-from-markup(markup)}\n    html-markup-w.to-node()\n  `\n}",
+        "path": "modules/std/html.k1"
+      },
+      {
+        "label": "std/html: #for becomes a k1 for",
+        "kind": "k1",
+        "code": "    fn eat-directive-for(self: *emitter, raw: bool, spaced: bool) {\n      let directive = self.cur.eat()\n      let header = self.eat-header-until-brace(directive)\n      self.cb.write(\"for \")\n      self.cb.write-tokens(header)\n      self.cb.write(\" {\\n\")\n      self.eat-block(raw, spaced)\n      self.cb.write(\"}\\n\")\n    }",
         "path": "modules/std/html.k1"
       }
     ]
   },
   {
     "title": "compile-time sql queries and schema-driven codegen",
-    "blurb": "'dbx' is a k1 sqlite library that will read and execute your schema migrations at compile-time, generate a row type for each table, and insert/update queries; and typecheck your own queries",
+    "blurb": "'dbx' is a k1 sqlite library that will read and execute your schema migrations at compile-time, generate a row type and insert/update queries for each table, and typecheck your own queries at compile-time",
     "blocks": [
       {
         "label": "db schema, the actual sql migrations",
         "kind": "k1",
-        "code": "let schema: dbx/schema = dbx/load-schema() | .{ column-types = [\n  .{ column = \"item.is_group\",                                 type-id = types/id[bool] },\n  .{ column = \"item.growth\",                                   type-id = types/id[growth-kind] },\n  .{ column = \"item.growth_per_year_cents\",                    type-id = types/id[span[i64]] },\n  .{ column = \"item.derivation\",                               type-id = types/id[derivation-kind] },\n  .{ column = \"item.derivation_share_ppm\",                     type-id = types/id[span[i64]] },\n  .{ column = \"item.derivation_enrollment_per_student_cents\",  type-id = types/id[span[i64]] },\n  .{ column = \"item.is_sensitive\",                             type-id = types/id[bool] },\n  .{ column = \"category.flow\",                                 type-id = types/id[flow] },\n  .{ column = \"budget_edit.is_undone\",                         type-id = types/id[bool] },\n  .{ column = \"budget_edit_change.is_inverse\",                 type-id = types/id[bool] },\n  .{ column = \"budget_edit_change.kind\",                       type-id = types/id[change-kind] },\n] }\n\n$dbx/define([wren/wren-schema, schema])",
+        "code": "let schema: dbx/schema = dbx/load-schema() | .{ column-types = [\n  .{ column = \"item.is_group\", type-id = types/id[bool] },\n  .{ column = \"item.growth\",   type-id = types/id[growth-kind] },\n  .{ column = \"category.flow\", type-id = types/id[flow] },\n] }\n\n$dbx/define([schema])",
         "path": "content/showcase/helme2/db.k1"
       },
       {
@@ -75,7 +81,7 @@
       {
         "label": "std/settings: help text from a struct",
         "kind": "k1",
-        "code": "fn help-text[t](summary: string): string {\n  let s = if types/schema[t] is { :struct s -> s, _ -> crash(\"need a struct\") }\n  let sb = string-builder/new()\n  if summary.non-empty() sb.writeln(summary)\n  sb.writeln(`supported command line arguments`)\n  for s.fields {\n    let shape = if internal/get-field-kind(it.type-id).shape is {\n      :required -> \"required\",\n      :optional -> \"optional\",\n      :list     -> \"list, repeat to add\",\n    }\n    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`)\n  }\n  sb.build()\n}",
+        "code": "fn help-text[t](summary: string): string {\n  require types/schema[t] is :struct s else crash(\"need a struct\")\n  let sb = string-builder/new()\n  if summary.non-empty() sb.writeln(summary)\n  sb.writeln(`supported command line arguments`)\n  for s.fields {\n    let shape = if internal/get-field-kind(it.type-id).shape is {\n      :required -> \"required\",\n      :optional -> \"optional\",\n      :list     -> \"list, repeat to add\",\n    }\n    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`) // (thank you rexim https://rexim.github.io/)\n  }\n  sb.build()\n}",
         "path": "modules/std/settings.k1"
       },
       {
@@ -87,7 +93,7 @@
       {
         "label": "std/json",
         "kind": "k1",
-        "code": "fn to-string[t: codec/encode](value: t): string { to-string-with[o = codec/opts/default](value) }\n\nfn to-string-with[t: codec/encode, o: static codec/opts](value: t): string {\n  let sb = string-builder/new()\n  let e: text-encoder[*string-builder] = .{ w = sb.& }\n  value.encode[o = o](e)\n  sb.build()\n}",
+        "code": "fn to-string[t: codec/encode](value: t): string { to-string-with[o = codec/opts/default](value) }\n\nfn to-string-with[t: codec/encode, o: static codec/opts](value: t): string {\n  let sb = string-builder/new()\n  let e = text-encoder/new[*string-builder, o](sb.&, 0)\n  value.encode[o = o](e.&)\n  sb.build()\n}",
         "path": "modules/std/json.k1"
       },
       {
@@ -99,38 +105,8 @@
     ]
   },
   {
-    "title": "Abilities, for modular late-bound polymorphism",
-    "blurb": "Typeclasses: implement one for a type you did not write, bound a generic on it, or implement it for every type that has another.",
-    "blocks": [
-      {
-        "label": "the ability",
-        "kind": "k1",
-        "code": "ability form-value {\n  fn parse(json/json): result[self, string]\n  fn to-form-json(self): json/json\n}",
-        "path": "content/showcase/helme2/forms.k1"
-      },
-      {
-        "label": "a type we do not own",
-        "kind": "k1",
-        "code": "impl form-value for string {\n  fn parse(json/json): result[string, string] { form/read-text(json) }\n  fn to-form-json(self): json/json { :str self }\n}",
-        "path": "content/showcase/helme2/forms.k1"
-      },
-      {
-        "label": "a name",
-        "kind": "k1",
-        "code": "type name-text = { text: string }\nimpl wren/form-value for name-text {\n  fn parse(json/json): result[name-text, string] {\n    let name = wren/form/read-text(json).try.trim-ascii-space()\n    if name.is-empty() or utf8/count-code-points(name) > 200 :err \"A name is 1 to 200 characters.\" else :ok .{ text = name }\n  }\n  fn to-form-json(self): json/json { :str self.text }\n}",
-        "path": "content/showcase/helme2/forms.k1"
-      },
-      {
-        "label": "an amount of money",
-        "kind": "k1",
-        "code": "type amount = { cents: i64 }\nimpl wren/form-value for amount {\n  fn parse(json/json): result[amount, string] {\n    if money/parse-dollars(wren/form/read-text(json).try) is :some cents :ok .{ cents } else :err amount-refusal\n  }\n  fn to-form-json(self): json/json { :str money/format-amount(self.cents) }\n}",
-        "path": "content/showcase/helme2/forms.k1"
-      }
-    ]
-  },
-  {
     "title": "Specialty types via macros",
-    "blurb": "`std/deftype/flags` turns a list of names into a bit-set type with its own flag enum, set operations and printing.",
+    "blurb": "`std/deftype/flags` turns a list of names into a bit-set type with its own flag enum, set operations and printing in 84 lines. You could write your own variant in minutes to perfectly suit your style or conventions.",
     "blocks": [
       {
         "label": "declaration; this is just a macro call",
@@ -147,14 +123,14 @@
       {
         "label": "using the type",
         "kind": "k1",
-        "code": "fn make-reveal-toggles(view-options): h/node {\n  :nodes [\n    wren/ui/toggle.{ command = command/set-view-option(:show-names), is-on = view-options.has(:show-names), label = :text \"Names\" }.to-node(),\n    wren/ui/toggle.{ command = command/set-view-option(:show-sensitive-items), is-on = view-options.has(:show-sensitive-items), label = :text \"Sensitive items\" }.to-node(),\n  ]\n}",
+        "code": "fn make-reveal-toggles(view-options): h/node {\n  let revealing: span[view-options/flag] = [:show-names, :show-sensitive-items]\n  h/each(revealing, fn[view-options] flag. make-toggle(\n    command/set-view-option(flag),\n    is-on = view-options.has(flag),\n    label = flag.enum-name(),\n  ))\n}",
         "path": "content/showcase/helme2/view_options.k1"
       }
     ]
   },
   {
-    "title": "A palette designed in OKLCH, shipped as bytes",
-    "blurb": "The colour math runs early, so every swatch is an sRGB triple baked into the binary.",
+    "title": "OKLCH at compile-time",
+    "blurb": "",
     "blocks": [
       {
         "label": "the math",
@@ -180,13 +156,31 @@
   },
   {
     "title": "SIMD in the standard library",
-    "blurb": "`vector[u8, k1/simd-bytes]` is the target's natural vector width, so std/json finds the next byte to escape a whole vector at a time, with a scalar loop for the tail.",
+    "blurb": "Searching a string compares a whole vector of bytes at a time. `vector[u8, k1/simd-bytes]` is the target's natural width, the byte path is picked by reflecting on `t`, and a scalar loop takes the tail.",
     "blocks": [
       {
-        "label": "std/json",
+        "label": "usage",
         "kind": "k1",
-        "code": "  fn escape-position(s: string, from: size): size {\n    let len = s.len()\n    let base = s.data-ptr()\n    let lanes: size = k1/simd-bytes\n    let i = from\n    if i + lanes <= len {\n      let quote = vector/splat[u8, k1/simd-bytes]('\"'.as-u8())\n      let slash = vector/splat[u8, k1/simd-bytes]('\\\\'.as-u8())\n      let high = vector/splat[u8, k1/simd-bytes](0xE0)\n      let zero = vector/splat[u8, k1/simd-bytes](0)\n      while i + lanes <= len {\n        let chunk = vector/load-unchecked[u8, k1/simd-bytes](base.add-bytes(i))\n        let hit = chunk.eq-lanes(quote).bit-or(chunk.eq-lanes(slash)).bit-or(chunk.bit-and(high).eq-lanes(zero))\n        let mask = hit.to-mask()\n        if mask != 0 return i + mask.trailing-zeros()\n        i = i + lanes\n      }\n    }\n    while i < len {\n      let c = s.[i]\n      if c == '\"' or c == '\\\\' or c < ' ' return i\n      i = i + 1\n    }\n    len\n  }",
-        "path": "modules/std/json.k1"
+        "code": "fn main() {\n  let log = \"GET /health 200\\nGET /orders 500 upstream timeout\\nGET /health 200\"\n  if log.index-of-string(\"500\") is :some at println(\"first failure at byte $at\")\n}",
+        "path": "content/showcase/examples/simd_index_of.k1"
+      },
+      {
+        "label": "core/string",
+        "kind": "k1",
+        "code": "  fn index-of-string(self: string, target: string): ?size {\n    self.span.inner-buffer().index-of-buffer(target.span.inner-buffer())\n  }",
+        "path": "modules/core/string.k1"
+      },
+      {
+        "label": "core/buffer: bytes take the vector path",
+        "kind": "k1",
+        "code": "  fn index-of-buffer[t: equals](self: buffer[t], needle: buffer[t]): ?size {\n    #if types/schema[t] is {\n      :int :u8 or :int :i8 or :char ->\n        index-of-bytes(self.data-ptr(), self.len, needle.data-ptr(), needle.len),\n      _ -> {\n        let k = needle.len\n        if k == 0 return :some 0\n        if k > self.len return :none\n        let i = 0: size\n        while i + k <= self.len {\n          let j = 0: size\n          let matched = true\n          while j < k and matched {\n            if self.[i + j] != needle.[j] { matched = false }\n            j = j + 1\n          }\n          if matched return :some i\n          i = i + 1\n        }\n        :none\n      }\n    }\n  }",
+        "path": "modules/core/buffer.k1"
+      },
+      {
+        "label": "core/buffer: the scan",
+        "kind": "k1",
+        "code": "  fn index-of-bytes(base: ptr, len: size, needle-base: ptr, needle-len: size): ?size {\n    let n = len\n    let k = needle-len\n    if k == 0 return :some 0\n    if k > n return :none\n    if k == 1 return position-lanes[u8, k1/simd-bytes](base, n, needle-base.ref-at[u8](0).*)\n\n    let w: size = k1/simd-bytes\n    let first = vector/splat[u8, k1/simd-bytes](needle-base.ref-at[u8](0).*)\n    let last = vector/splat[u8, k1/simd-bytes](needle-base.ref-at[u8](k - 1).*)\n    let i = 0: size\n    // Both loads must stay in bounds: lanes [i, i+w) paired with [i+k-1, i+k-1+w)\n    while i + w + k - 1 <= n {\n      let block-first = vector/load-unchecked[u8, k1/simd-bytes](base.ref-at[u8](i).as[ptr])\n      let block-last = vector/load-unchecked[u8, k1/simd-bytes](base.ref-at[u8](i + k - 1).as[ptr])\n      let m = block-first.eq-lanes(first).bit-and(block-last.eq-lanes(last)).to-mask()\n      while m != 0 {\n        let j = m.trailing-zeros()\n        if mem/equals(base.ref-at[u8](i + j).as[ptr], needle-base, k) return :some (i + j)\n        m = m.bit-and(m - 1)\n      }\n      i = i + w\n    }\n    while i + k <= n {\n      if mem/equals(base.ref-at[u8](i).as[ptr], needle-base, k) return :some i\n      i = i + 1\n    }\n    :none\n  }",
+        "path": "modules/core/buffer.k1"
       }
     ]
   },
@@ -197,20 +191,18 @@
       {
         "label": "the namespace",
         "kind": "k1",
-        "code": "ns(reload) live {\n  fn handle-call(wren/call, state: ?tab-state): wren/handle-result {\n    let state = state ? empty-tab-state\n    if call.tenant.id == admin-tenant-id return handle-admin-call(call, state)\n    if tenant-route/parse(call.method(), call.url) is :ok r return if r is {\n      :playground-tuition -> :response respond-playground-tuition(),\n      :send-sign-in-link or :redeem-sign-in-link or :sign-out -> :response handle-session-request(call, r, user-session-seconds,\n        fn[call](email) :ok(if db/find-user-id-by-email(call.reader, email).try is :some id { :some \"$id\" } else :none),\n        fn[call](user-id) :ok db/find-user(call.reader, user-id).try.is-some(),\n      ).try,\n      _ -> :page show-page(call, state, r).try,\n    }\n    if playground-command/parse(call).try is :some c return :response handle-playground-command(call, state, c).try\n    if command/parse(call).try is :some c {\n      require find-session-user(call.reader, call.session).try is :some viewer else return :error wren-error/make(:unauthorized, \"Sign in first\")\n      return :response editor.{ call, viewer, view-options = state.view-options }.handle-command(c).try\n    }\n    if call.method() is :GET { :page render-not-found(call) } else { :error wren-error/status(:not-found) }\n  }\n}",
-        "path": "content/showcase/helme2/live.k1"
+        "code": "let(mutable) pokes: i64 = 0\n\nns(reload) live {\n  fn poke() { pokes = pokes + 1 }\n  fn get(): string { \"hello, poked $pokes times\" }\n}"
       },
       {
-        "label": "watch in dev",
-        "kind": "k1",
-        "code": "fn serve(rt: *wren/runtime, config: http/server/config) {\n  if rt.is-dev { live/watch().! }\n  if rt.create-tenant(admin-tenant-id, fn(_conn: *dbx/conn) :ok) is :err message crash(\"create the admin tenant: $message\")\n  wren/serve(\n    rt,\n    config,\n    assets,\n    extra-head-nodes  = [],\n    route-request,\n    handle-call       = live/handle-call,\n    render-error-page = show-error-page,\n  )\n}",
-        "path": "content/showcase/helme2/live.k1"
-      },
-      {
-        "label": "the log",
+        "label": "poke twice, edit the greeting, k1 build",
         "kind": "text",
-        "code": "reload: my-app/live swapped to v1 (1 syms)\nlistening on 127.0.0.1:3000\nreload: my-app/live swapped to v2 (1 syms)\nreload: my-app/live swapped to v3 (1 syms)\nreload: my-app/live swapped to v4 (1 syms)\nreload: my-app/live swapped to v5 (1 syms)\nreload: my-app/live swapped to v6 (1 syms)",
-        "path": "content/showcase/helme2/reload.log"
+        "code": "$ k1 run content/showcase/examples/sys_reload.k1\nreload: sys_reload/live swapped to v1 (2 syms)\npoke\npoke\nget\nhello, poked 2 times\nreload: sys_reload/live swapped to v2 (2 syms)\nget\nhowdy, poked 2 times"
+      },
+      {
+        "label": "the program",
+        "kind": "k1",
+        "code": "fn main() {\n  live/watch().!\n  let stdin = std/fd/reader/new(core/platform/io/STDIN)\n  loop {\n    require stdin.read-line() is :ok :some line else break\n    if line == \"poke\" live/poke() else println(live/get())\n  }\n}",
+        "path": "content/showcase/examples/sys_reload.k1"
       }
     ]
   }

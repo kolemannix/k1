@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 //! The bc VM: executes the flat bytecode stream.
 //!
 //! Runtime state is `pc` (pointer into `k1.bc.code`; frames and fault records

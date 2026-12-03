@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 use crate::nz_u32_id;
 use crate::typer::*;
 

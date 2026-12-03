@@ -1,5 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
 use crate::parse::highlight::highlight_text;
 use crate::parse::parse_standalone;
 

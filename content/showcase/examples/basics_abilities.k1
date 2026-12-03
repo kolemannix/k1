@@ -1,29 +1,34 @@
 ns ours {
   ability greet {
     fn greet(self: *self): string
+    fn is-best-friend(): bool
   }
 }
 
 ns theirs {
+  type dog = { name: string }
   type cat = { name: string }
-  type robot = { id: int }
+}
+
+impl ours/greet for theirs/dog {
+  fn greet(self: *self): string { "woof, I am ${self.name}" }
+  // a java interface cannot express this
+  fn is-best-friend(): bool { true }
 }
 
 impl ours/greet for theirs/cat {
   fn greet(self: *self): string { "meow, I am ${self.name}" }
-}
-
-impl ours/greet for theirs/robot {
-  fn greet(self: *self): string { "unit ${self.id} online" }
+  fn is-best-friend(): bool { false }
 }
 
 fn introduce[t: ours/greet](x: *t) {
-  println(x.greet())
+  let standing = if ours/greet@(t)/is-best-friend() "best friend" else "roommate"
+  println("${x.greet()}, your $standing")
 }
 
 fn main() {
+  let d = theirs/dog.{ name = "Rex" }
+  introduce(d.&)
   let c = theirs/cat.{ name = "Ada" }
   introduce(c.&)
-  let r = theirs/robot.{ id = 7 }
-  introduce(r.&)
 }

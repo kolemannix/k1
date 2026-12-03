@@ -564,39 +564,47 @@ any runtime.
 
 ## Hot reload
 
-Mark a namespace `ns(reload)` and its functions and globals can be swapped
-under a live process:
+Mark a namespace `ns(reload)` and its functions can be swapped under a live
+process:
 
 ```k1
-ns(reload) handlers {
-  let(mutable) HITS: i64 = 0
+let(mutable) pokes: i64 = 0
 
-  fn handle-request(path: string): string {
-    HITS = HITS + 1
-    if (path == "/") "200 <h1>hello</h1>" else "404 $path"
-  }
+ns(reload) live {
+  fn poke() { pokes = pokes + 1 }
+  fn get(): string { "hello, poked $pokes times" }
 }
 ```
 
 ```k1
 fn main() {
-  handlers/watch().!
-  for path in ["/", "/about", "/"] {
-    println("${handlers/handle-request(path)}  hits=${handlers/HITS} v${handlers/loaded-version()}")
+  live/watch().!
+  let stdin = std/fd/reader/new(core/platform/io/STDIN)
+  loop {
+    require stdin.read-line() is :ok :some line else break
+    if line == "poke" live/poke() else println(live/get())
   }
 }
 ```
 
+Type `poke` twice and `get`; then change `hello` to `howdy` and run `k1 build`
+in another terminal:
+
 ```text
-reload: sys_reload/handlers swapped to v1 (2 syms)
-200 <h1>hello</h1>  hits=1 v1
-404 /about  hits=2 v1
-200 <h1>hello</h1>  hits=3 v1
+$ k1 run content/showcase/examples/sys_reload.k1
+reload: sys_reload/live swapped to v1 (2 syms)
+poke
+poke
+get
+hello, poked 2 times
+reload: sys_reload/live swapped to v2 (2 syms)
+get
+howdy, poked 2 times
 ```
 
-Edit `handle-request`, run `k1 build`, and the next request runs the new
-body, with `HITS` intact. The namespace also gets `load()` for a reload on
-demand:
+The next `get` runs the new body, and `pokes` is intact because it lives
+outside the namespace; a global declared inside it gets fresh storage on every
+swap. The namespace also gets `load()` for a reload on demand:
 
 ```k1 path=examples/reload_test/app/app.k1
     } else if line == "load" {

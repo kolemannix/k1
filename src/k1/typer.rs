@@ -1,6 +1,3 @@
-// Copyright (c) 2026 knix
-// All rights reserved.
-
 pub(crate) mod dump;
 pub(crate) mod host;
 pub(crate) mod infer;

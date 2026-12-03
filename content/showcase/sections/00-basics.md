@@ -254,51 +254,59 @@ k1 uses `ability` to model define and implement interfaces, and do all kinds of 
 ns ours {
   ability greet {
     fn greet(self: *self): string
+    fn is-best-friend(): bool
   }
 }
 
 ns theirs {
+  type dog = { name: string }
   type cat = { name: string }
-  type robot = { id: int }
+}
+
+impl ours/greet for theirs/dog {
+  fn greet(self: *self): string { "woof, I am ${self.name}" }
+  // a java interface cannot express this
+  fn is-best-friend(): bool { true }
 }
 
 impl ours/greet for theirs/cat {
   fn greet(self: *self): string { "meow, I am ${self.name}" }
-}
-
-impl ours/greet for theirs/robot {
-  fn greet(self: *self): string { "unit ${self.id} online" }
+  fn is-best-friend(): bool { false }
 }
 
 fn introduce[t: ours/greet](x: *t) {
-  println(x.greet())
+  let standing = if ours/greet@(t)/is-best-friend() "best friend" else "roommate"
+  println("${x.greet()}, your $standing")
 }
 
 fn main() {
+  let d = theirs/dog.{ name = "Rex" }
+  introduce(d.&)
   let c = theirs/cat.{ name = "Ada" }
   introduce(c.&)
-  let r = theirs/robot.{ id = 7 }
-  introduce(r.&)
 }
 ```
 
 ```text
-$ content/showcase/ir.sh examples/basics_abilities.k1 'greet'
-define internal [2 x i64] @impl_43greet.greet_for_t8156(ptr %self)
-define internal [2 x i64] @impl_43greet.greet_for_t8160(ptr %self)
+$ content/showcase/ir.sh examples/basics_abilities.k1 'greet|@introduce' 'is-best-friend'
+$ grep -c 'is-best-friend' .k1-out/basics_abilities.ll
+0
+define internal [2 x i64] @impl_70greet.greet_for_t10153(ptr %self)
+define internal [2 x i64] @impl_70greet.greet_for_t10156(ptr %self)
+define internal void @introduce(ptr %x)
+define internal void @introduce(ptr %x)
 define internal void @main() {
   ...
-  %2 = call [2 x i64] @impl_43greet.greet_for_t8156(ptr %1)
+  call void @introduce(ptr %1)
   ...
-  %3 = call [2 x i64] @impl_43greet.greet_for_t8160(ptr %0)
-  ...
+  call void @introduce(ptr %0)
   ret void
 }
 ```
 
 ```text
-meow, I am Ada
-unit 7 online
+woof, I am Rex, your best friend
+meow, I am Ada, your roommate
 ```
 
 ## Generics

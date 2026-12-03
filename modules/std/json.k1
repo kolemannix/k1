@@ -124,7 +124,7 @@ fn write-string[w: writer](w, s: string) {
   w.write-char('"')
   let i: size = 0
   loop {
-    let next = internal/escape-position(s, i)
+    let next = internal/find-byte-to-escape(s, i)
     w.write(s.slice(i, next))
     if next == s.len() break
     internal/write-escape(w, s.[next])
@@ -650,7 +650,7 @@ ns internal {
     }
   }
 
-  fn escape-position(s: string, from: size): size {
+  fn find-byte-to-escape(s: string, from: size): size {
     let len = s.len()
     let base = s.data-ptr()
     let lanes: size = k1/simd-bytes
