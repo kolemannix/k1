@@ -36,13 +36,18 @@
 
 {{ partial "carousel.html" (dict "title" "Beyond the basics" "cards" hugo.Data.carousel) }}
 
+<section class="blk" id="install"><div class="wrap">
+  <h2>Get k1</h2>
+  <p class="prose">Run the following command; <a href="/install.sh">read the script first</a> if that is your thing. This will put the compiler, language server, and module library under <code>~/.k1</code>.</p>
+  <button class="cmd" type="button" onclick="navigator.clipboard.writeText(this.firstChild.textContent).then(() => this.lastChild.textContent = 'copied')"><code>curl -fsSL https://k1lang.org/install.sh | sh</code><span>click to copy</span></button>
+</div></section>
+
 <section class="close"><div class="wrap">
     <h2>Status</h2>
-    <p>I'm building commercial web applications in k1, and have prototyped native games and desktop apps. It's highly usable, fast, and enjoyable.</p>
-    <p>Some of the std code, and the included `modules`, are more AI-assisted than I'd like. Its an incredibly useful scaffolding technique, but ultimately
-    in the long term, antithetical to the project. I'd love community support and help to build out the ecosystem by hand, with craft and care, and
-    tear down the scaffolds!</p>
-    <p>k1 still has a long way to go. Considering joining me in making it even better and building software with it.</p>
+    <p>I'm building commercial applications in k1, and have prototyped native games, and desktop apps. It's highly usable, fast, and enjoyable.</p>
+    <p>Some of the std code, and the included `modules`, are more AI-assisted than I'd like. It's an incredibly useful scaffolding technique, but ultimately
+    in the long term, antithetical to the project. I'd love community support and help to build out the ecosystem with craft and care.</p>
+    <p>Consider joining me in making it even better and building software with it.</p>
   {{ partial "btns.html" . }}
 </div></section>
 </main>

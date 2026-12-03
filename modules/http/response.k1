@@ -123,6 +123,24 @@ ns for response {
     streamed.add-header("Cache-Control", "no-cache")
     streamed
   }
+
+  fn compress-brotli(self: response, req: request, quality: size, window-bits: size, min-size: size): response {
+    require self.body is :complete chunks else return self
+    if header-field/find(self.other-headers.as-span(), "Content-Encoding") is :some _ return self
+    let len: size = 0
+    for chunks { len = len + it.len() }
+    if len < min-size return self
+    let vary: header-field = .{ name = "Vary", value = "Accept-Encoding" }
+    if not req.accepts-encoding("br") return self | .{ other-headers = self.other-headers.concat([vary]) }
+    let encoder = brotli/encoder/new-in(mem/tmp(), quality, window-bits)
+    let encoded: list[u8] = list/empty()
+    for chunks { encoder.process(it, encoded.&) }
+    encoder.finish(encoded.&)
+    self | .{
+      other-headers = self.other-headers.concat([vary, .{ name = "Content-Encoding", value = "br" }]),
+      body = :complete span/single(encoded.as-span()),
+    }
+  }
 }
 
 // zero-copy chunked transfer framing

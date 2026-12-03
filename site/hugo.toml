@@ -61,5 +61,5 @@ disableKinds = ['taxonomy', 'term', 'rss']
 
 [[menu.main]]
   name = 'install'
-  url = '/install/'
+  url = '/#install'
   weight = 5

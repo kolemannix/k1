@@ -64,6 +64,8 @@ fn check-round-trip(name: string, input: span[u8], encoded: span[u8]) {
 }
 
 fn check-input(name: string, input: span[u8], r: run) {
+  let mark = mem/current-arena().mark()
+  defer mem/current-arena().pop-to-mark(mark)
   let c-out = c-compress(input, r)
 
   let e = brotli/encoder/new-in(mem/current-arena(), r.quality, r.lgwin)
@@ -87,6 +89,8 @@ fn check-input(name: string, input: span[u8], r: run) {
 }
 
 fn check-streaming(name: string, input: span[u8], r: run, chunk-size: size) {
+  let mark = mem/current-arena().mark()
+  defer mem/current-arena().pop-to-mark(mark)
   let chunks = input.len() / chunk-size + 1
   let st = c-new-encoder(r)
   defer cbrotli/encoder-destroy-instance(st)
@@ -172,7 +176,10 @@ fn bench-one(name: string, input: span[u8], r: run) {
   use std/time
 
   let cap = c-out-capacity(input.len())
-  let e = brotli/encoder/new-in(mem/current-arena(), r.quality, r.lgwin)
+  let encoder-arena = core/arena/init(core/arena/mb)
+  defer encoder-arena.release()
+  let e = brotli/encoder/new-in(encoder-arena, r.quality, r.lgwin)
+  let encoder-start = encoder-arena.mark()
   let k1-out: list[u8] = list/with-capacity(cap)
   let c-out = buffer/allocate[u8](cap)
 
@@ -192,6 +199,7 @@ fn bench-one(name: string, input: span[u8], r: run) {
     let c-nanos: u64 = 0
     let decode-nanos: u64 = 0
     for 0.until(reps) {
+      encoder-arena.pop-to-mark(encoder-start)
       let k1-start = time/read-cpu-counter()
       e.reset()
       k1-out.clear()

@@ -4,7 +4,7 @@ let params: { tlog: bool } = k1/module-params(.{ tlog = false })
 
 fn module(): k1/module {
   .0 | .{
-    depend        = ["uv"],
+    depend        = ["uv", "brotli"],
     link          = [.{ name = "llhttp", link-type = :static }],
     setup-inputs  = ["vendor"],
     setup-outputs = ["libs/libllhttp.a", "llhttp.k1"],

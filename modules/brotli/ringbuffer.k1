@@ -14,7 +14,7 @@ type ring-buffer = {
 ns for ring-buffer {
   fn setup(params: *encoder-params): ring-buffer {
     let size = 1 << params.compute-rb-bits()
-    let tail-size = 1 << params.lgblock
+    let tail-size = 1 << params.input-block-bits
     .{ size, mask = size - 1, tail-size, total-size = size + tail-size, cur-size = 0, pos = 0, data = .0, buffer = ptr/null }
   }
 

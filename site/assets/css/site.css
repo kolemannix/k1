@@ -88,6 +88,10 @@ pre code { font-size: inherit; color: inherit; background: none; padding: 0; bor
 section.blk { padding: clamp(2rem, 4vw, 3rem) 0; border-bottom: 1px solid var(--l); }
 .blk h2 { font-family: var(--mono); font-size: 1.125rem; letter-spacing: -.01em; color: var(--b); margin-bottom: .75rem; }
 .prose { max-width: 62ch; color: var(--prose); }
+.cmd { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; width: 100%; padding: 1rem 1.1rem; background: var(--p); border: 1px solid var(--l); font-family: var(--mono); font-size: .8125rem; line-height: 1.55; color: var(--f); text-align: left; cursor: pointer; }
+.cmd:hover { border-color: var(--l2); }
+.cmd code { font-size: inherit; color: inherit; background: none; padding: 0; }
+.cmd span { font-size: .6875rem; color: var(--m); }
 .prose strong { color: var(--f); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: clamp(1.5rem, 3.5vw, 2.75rem); }
 

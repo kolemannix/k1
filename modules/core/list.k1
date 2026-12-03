@@ -132,10 +132,6 @@ ns for list {
     self.append-buffer-in(alloc, other.inner-buffer())
   }
 
-  fn sort[t](self: *list[t]) where t: comparable {
-    self.as-buffer().sort()
-  }
-
   fn from-mapping[t, iter, iterable, u](input: iterable, f: some fn t -> u): list[u]
   where iter: iterator[item = t], iterable: iterable[item = t, i = iter]
   {

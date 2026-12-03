@@ -205,7 +205,8 @@ fn[base, counter.&](x: int) { counter.* = counter.* + base + x }
 - Plain lambdas capture nothing (error). `[name]` copies at creation, `[name.&]`
   captures the address (body sees a reference). Nested lambdas re-list captures.
 - Param types: `some fn int -> int` (specialized, default choice), `dyn[fn()]`
-  (dynamic object), `*fn(int) -> int` (raw pointer: `add-one.&`; null is `ptr/null`).
+  (dynamic object), `*fn(int) -> int` (raw pointer: `add-one.&`, builtins included;
+  null is `ptr/null`).
 - A parenthesized fn type without `->` returns `{}`, as a decl without `: t` does:
   `fn(db-error)` is `fn(db-error) -> {}`. The paren-less form ends its params at
   the arrow, so it keeps it: `fn int -> {}`.
@@ -228,6 +229,7 @@ t: as-pair[x, bb = y]                                  // ability args bind like
 print/print-to(v, w)   has-secret[a = int]@(foo)/secret()   // qualified / impl-selected
 ```
 - `a[..]@(t)` may omit impl params; one it gives must match the impl's.
+- `a@(t)/f` without arguments is the impl's fn as a value: `comparable@(t)/compare.&`.
 - Default methods, overridable. `where` on an ability fn gates it per impl; impls
   don't restate it. Overlapping impls fit when they make the call typecheck; with
   every ability arg known the first fit wins, concrete before blanket; with some

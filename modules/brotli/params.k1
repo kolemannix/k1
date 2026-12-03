@@ -60,43 +60,43 @@ type hasher-params = {
 
 type encoder-params = {
   quality: size,
-  lgwin: size,
-  lgblock: size,
+  window-bits: size,
+  input-block-bits: size,
   size-hint: size,
   dist: distance-params,
   hasher: hasher-params,
 }
 
 ns for encoder-params {
-  fn new(quality: size, lgwin: size): encoder-params {
+  fn new(quality: size, window-bits: size): encoder-params {
     let p: encoder-params = .{
       quality = quality.max(0).min(11),
-      lgwin = lgwin.max(MIN-WINDOW-BITS).min(MAX-WINDOW-BITS),
-      lgblock = 0,
+      window-bits = window-bits.max(MIN-WINDOW-BITS).min(MAX-WINDOW-BITS),
+      input-block-bits = 0,
       size-hint = 0,
       dist = init-distance-params(0, 0),
       hasher = .0,
     }
-    p.lgblock = p.compute-lg-block()
+    p.input-block-bits = p.compute-input-block-bits()
     p
   }
 
-  fn compute-lg-block(self: *encoder-params): size {
-    if self.quality <= 1 self.lgwin
+  fn compute-input-block-bits(self: *encoder-params): size {
+    if self.quality <= 1 self.window-bits
     else if self.quality < MIN-QUALITY-FOR-BLOCK-SPLIT 14
-    else if self.quality >= 9 and self.lgwin > 16 self.lgwin.min(18)
+    else if self.quality >= 9 and self.window-bits > 16 self.window-bits.min(18)
     else 16
   }
 
-  fn(inline) compute-rb-bits(self: *encoder-params): size { 1 + self.lgwin.max(self.lgblock) }
+  fn(inline) compute-rb-bits(self: *encoder-params): size { 1 + self.window-bits.max(self.input-block-bits) }
 
   fn(inline) max-metablock-size(self: *encoder-params): size {
     1 << self.compute-rb-bits().min(MAX-INPUT-BLOCK-BITS)
   }
 
-  fn(inline) input-block-size(self: *encoder-params): size { 1 << self.lgblock }
+  fn(inline) input-block-size(self: *encoder-params): size { 1 << self.input-block-bits }
 
-  fn(inline) max-backward-limit(self: *encoder-params): size { (1 << self.lgwin) - WINDOW-GAP }
+  fn(inline) max-backward-limit(self: *encoder-params): size { (1 << self.window-bits) - WINDOW-GAP }
 
   fn(inline) literal-spree-length-for-sparse-search(self: *encoder-params): size {
     if self.quality < 9 64 else 512
@@ -117,10 +117,10 @@ ns for encoder-params {
       h.kind = 54
     } else if q < 5 {
       h.kind = q
-    } else if self.lgwin <= 16 {
+    } else if self.window-bits <= 16 {
       h.kind = if q < 7 40 else if q < 9 41 else 42
     } else {
-      let large = self.size-hint >= (1 << 20) and self.lgwin >= 19
+      let large = self.size-hint >= (1 << 20) and self.window-bits >= 19
       h.kind = if large 6 else 5
       h.block-bits = q - 1
       h.bucket-bits = if large or q >= 7 15 else 14

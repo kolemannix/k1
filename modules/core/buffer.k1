@@ -322,15 +322,23 @@ ns for buffer {
   let SORT_RUN: size = 24
 
   fn sort[t](self: buffer[t]) where t: comparable {
+    self.sort-with(comparable@(t)/compare)
+  }
+
+  fn sort-by[t, k](self: buffer[t], key: some fn t -> k) where k: comparable {
+    self.sort-with(fn[key](a: t, b: t) key(a).compare(key(b)))
+  }
+
+  fn sort-with[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
     if self.len <= 1 return
     if self.len <= SORT_RUN {
-      self._insertion-sort-range(0, self.len - 1)
+      self._insertion-sort-range(0, self.len - 1, compare)
       return
     }
 
     let run-start: size = 0
     while run-start < self.len {
-      self._insertion-sort-range(run-start, (run-start + SORT_RUN).min(self.len) - 1)
+      self._insertion-sort-range(run-start, (run-start + SORT_RUN).min(self.len) - 1, compare)
       run-start = run-start + SORT_RUN
     }
 
@@ -342,7 +350,7 @@ ns for buffer {
       while lo < src.len {
         let mid = (lo + width).min(src.len)
         let hi = (lo + (width * 2)).min(src.len)
-        _merge-runs(src, dst, lo, mid, hi)
+        _merge-runs(src, dst, lo, mid, hi, compare)
         lo = lo + (width * 2)
       }
       let done = src
@@ -353,15 +361,21 @@ ns for buffer {
     if src.data-ptr() != self.data-ptr() { buffer/copy(src = src, dst = self) }
   }
 
-  fn _merge-runs[t](src: buffer[t], dst: buffer[t], lo: size, mid: size, hi: size)
-  where t: comparable {
+  fn _merge-runs[t](
+    src: buffer[t],
+    dst: buffer[t],
+    lo: size,
+    mid: size,
+    hi: size,
+    compare: some fn(t, t) -> ordering
+  ) {
     let left = lo
     let right = mid
     let out = lo
     while out < hi {
       let take-left = if left >= mid false
         else if right >= hi true
-        else not (src.[right].compare(src.[left]) is :less)
+        else not (compare(src.[right], src.[left]) is :less)
       if take-left {
         dst.[out] = src.[left]
         left = left + 1
@@ -373,13 +387,18 @@ ns for buffer {
     }
   }
 
-  fn _insertion-sort-range[t](self: buffer[t], from: size, to: size) where t: comparable {
+  fn _insertion-sort-range[t](
+    self: buffer[t],
+    from: size,
+    to: size,
+    compare: some fn(t, t) -> ordering
+  ) {
     if to <= from return
     let i = from + 1
     while i <= to {
       let value = self.[i]
       let j = i
-      while j > from and self.[j - 1].compare(value) is :greater {
+      while j > from and compare(self.[j - 1], value) is :greater {
         self.[j] = self.[j - 1]
         j = j - 1
       }

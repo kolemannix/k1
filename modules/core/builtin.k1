@@ -679,6 +679,12 @@ ability as-buffer[impl t] {
   fn sort(self) where t: comparable {
     self.as-buffer().sort()
   }
+  fn sort-by[k](self, key: some fn t -> k) where k: comparable {
+    self.as-buffer().sort-by(key)
+  }
+  fn sort-with(self, compare: some fn(t, t) -> ordering) {
+    self.as-buffer().sort-with(compare)
+  }
   fn first-ref(self): ?*t {
     self.as-buffer().first-ref()
   }

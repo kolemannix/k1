@@ -2,8 +2,7 @@ use core/arena
 
 type encoder = {
   params: encoder-params,
-  heap: *arena,
-  scratch: *arena,
+  *arena,
   one-pass: one-pass-arena,
   two-pass: *two-pass-arena,
   cmd-buf: buffer[u32],
@@ -37,11 +36,11 @@ fn wrap-position(position: size): u32 {
   result
 }
 
-fn encode-window-bits(lgwin: size): { last-bytes: u16, last-bytes-bits: u8 } {
-  if lgwin == 16 .{ last-bytes = 0, last-bytes-bits = 1 }
-  else if lgwin == 17 .{ last-bytes = 1, last-bytes-bits = 7 }
-  else if lgwin > 17 .{ last-bytes = (((lgwin - 17) << 1) | 1).low[u16], last-bytes-bits = 4 }
-  else .{ last-bytes = (((lgwin - 8) << 4) | 1).low[u16], last-bytes-bits = 7 }
+fn encode-window-bits(window-bits: size): { last-bytes: u16, last-bytes-bits: u8 } {
+  if window-bits == 16 .{ last-bytes = 0, last-bytes-bits = 1 }
+  else if window-bits == 17 .{ last-bytes = 1, last-bytes-bits = 7 }
+  else if window-bits > 17 .{ last-bytes = (((window-bits - 17) << 1) | 1).low[u16], last-bytes-bits = 4 }
+  else .{ last-bytes = (((window-bits - 8) << 4) | 1).low[u16], last-bytes-bits = 7 }
 }
 
 fn estimate-entropy(population: buffer[u32], count: size): f64 {
@@ -192,21 +191,17 @@ fn choose-context-mode(params: *encoder-params, data: ptr, pos: size, mask: size
 }
 
 ns for encoder {
-  fn new-in[a: allocator](alloc: a, quality: size, lgwin: size): *encoder {
-    let e: *encoder = alloc.alloc-t[encoder]
-    e.params = encoder-params/new(quality, lgwin)
-    e.heap = arena/init(1 << 22)
-    e.scratch = arena/init(1 << 22)
+  fn new-in(*arena, quality: size, window-bits: size): *encoder {
+    let e: *encoder = arena.alloc-t[encoder]
+    e.params = encoder-params/new(quality, window-bits)
+    e.arena = arena
     if quality == 0 {
-      e.table = buffer/allocate-in[t = i32](alloc, MAX-TABLE-SIZE)
+      e.table = buffer/allocate-in[t = i32](arena, MAX-TABLE-SIZE)
     } else if quality == 1 {
-      e.table = buffer/allocate-in[t = i32](alloc, Q1-MAX-TABLE-SIZE)
-      e.two-pass = alloc.alloc-t[two-pass-arena]
-      e.cmd-buf = buffer/allocate-in[t = u32](alloc, TWO-PASS-BLOCK-SIZE)
-      e.lit-buf = buffer/allocate-in[t = u8](alloc, TWO-PASS-BLOCK-SIZE)
-    }
-    if quality <= 1 {
-      e.storage = buffer/allocate-in[t = u8](alloc, 2 * e.params.input-block-size() + 503 + 8)
+      e.table = buffer/allocate-in[t = i32](arena, Q1-MAX-TABLE-SIZE)
+      e.two-pass = arena.alloc-t[two-pass-arena]
+      e.cmd-buf = buffer/allocate-in[t = u32](arena, TWO-PASS-BLOCK-SIZE)
+      e.lit-buf = buffer/allocate-in[t = u8](arena, TWO-PASS-BLOCK-SIZE)
     }
     e.reset()
     e
@@ -214,22 +209,16 @@ ns for encoder {
 
   fn new(): *encoder { new-in(mem/current-arena(), 0, 18) }
 
-  fn release(self: *encoder) {
-    self.heap.release()
-    self.scratch.release()
-  }
-
   fn reset(self: *encoder) {
-    let header = encode-window-bits(if self.params.quality <= 1 self.params.lgwin.max(18) else self.params.lgwin)
+    let header = encode-window-bits(if self.params.quality <= 1 self.params.window-bits.max(18) else self.params.window-bits)
     self.last-bytes = header.last-bytes
     self.last-bytes-bits = header.last-bytes-bits
     self.finished = false
+    self.storage = .0
     if self.params.quality == 0 {
       init-command-prefix-codes(self.one-pass.&)
     }
     if self.params.quality >= 2 {
-      self.heap.reset()
-      self.scratch.reset()
       self.params.size-hint = 0
       self.params.dist = init-distance-params(0, 0)
       self.params.hasher = .0
@@ -266,12 +255,7 @@ ns for encoder {
     let table-size = hash-table-size(len, quality)
     mem/set(dst = self.table.data-ptr(), value = 0, count = table-size * 4)
 
-    self.storage.index-unchecked(0).* = (self.last-bytes & 0xFF).low[u8]
-    self.storage.index-unchecked(1).* = (self.last-bytes >> 8).low[u8]
-    let bw: bit-writer = .{
-      storage = self.storage.data-ptr(),
-      pos = self.last-bytes-bits,
-    }
+    let bw = self.begin-storage(len)
     bw = if quality == 0 {
       compress-fragment-fast(
         self.one-pass.&, input, len, is-last,
@@ -282,6 +266,14 @@ ns for encoder {
         self.table.slice(0, table-size), table-size, bw)
     }
     self.emit-storage(bw, out)
+  }
+
+  fn begin-storage(self: *encoder, bytes: size): bit-writer {
+    let storage-len = 2 * bytes + 503 + 8
+    if self.storage.len() < storage-len { self.storage = buffer/allocate-in[t = u8](self.arena, storage-len) }
+    self.storage.index-unchecked(0).* = self.last-bytes.low[u8]
+    self.storage.index-unchecked(1).* = (self.last-bytes >> 8).low[u8]
+    .{ storage = self.storage.data-ptr(), pos = self.last-bytes-bits }
   }
 
   fn emit-storage(self: *encoder, bw: bit-writer, out: *list[u8]) {
@@ -300,7 +292,7 @@ ns for encoder {
   }
 
   fn copy-input-to-ring-buffer(self: *encoder, input: ptr, input-size: size) {
-    self.ringbuffer.write(self.heap, input, input-size)
+    self.ringbuffer.write(self.arena, input, input-size)
     self.input-pos = self.input-pos + input-size
     if self.ringbuffer.pos.as-size() <= self.ringbuffer.mask {
       mem/set(self.ringbuffer.buffer.add-bytes(self.ringbuffer.pos.as-size()), 0, 7)
@@ -420,7 +412,7 @@ ns for encoder {
     assert(delta <= self.params.input-block-size())
 
     let params = self.params.&
-    let h = mem/with-arena(self.heap, {
+    let h = mem/with-arena(self.arena, {
       if self.hasher is :some h { h } else {
         params.choose-hasher()
         let h = hasher/new(params, wrapped-last-processed-pos == 0 and is-last, bytes.as-size())
@@ -428,13 +420,15 @@ ns for encoder {
         h
       }
     })
-    mem/with-arena(self.heap, h.init-or-stitch-to-previous-block(data, mask, wrapped-last-processed-pos.as-size(), bytes.as-size(), is-last))
+    h.init-or-stitch-to-previous-block(data, mask, wrapped-last-processed-pos.as-size(), bytes.as-size(), is-last)
     let literal-context-mode = choose-context-mode(
       params, data, wrap-position(self.last-flush-pos).as-size(), mask, self.input-pos - self.last-flush-pos)
     if self.commands.non-empty() and self.last-insert-len == 0 {
       self.extend-last-command(bytes.&, wrapped-last-processed-pos.&)
     }
-    mem/with-arena(self.heap, {
+    self.commands.reserve-in(self.arena, self.commands.len() + bytes.as-size() / 2 + 1)
+    let refs = self.arena.mark()
+    mem/with-arena(self.arena, {
       let dist-cache = self.dist-cache.&.as-buffer()
       if h.kind is :binary-tree tree {
         if params.quality == ZOPFLIFICATION-QUALITY {
@@ -452,6 +446,7 @@ ns for encoder {
           dist-cache, self.last-insert-len.&, self.commands.&, self.num-literals.&)
       }
     })
+    self.arena.pop-to-mark(refs)
     {
       let max-length = params.max-metablock-size()
       let max-literals = max-length / 8
@@ -467,22 +462,19 @@ ns for encoder {
       }
     }
     if self.last-insert-len > 0 {
-      mem/with-arena(self.heap, self.commands.push(command/new-insert(self.last-insert-len)))
+      mem/with-arena(self.arena, self.commands.push(command/new-insert(self.last-insert-len)))
       self.num-literals = self.num-literals + self.last-insert-len
       self.last-insert-len = 0
     }
     if (not is-last) and self.input-pos == self.last-flush-pos return
 
     let metablock-size = self.input-pos - self.last-flush-pos
-    let bw = mem/with-arena(self.scratch, {
-      let storage = buffer/allocate[u8](2 * metablock-size + 503 + 8)
-      storage.index-unchecked(0).* = self.last-bytes.low[u8]
-      storage.index-unchecked(1).* = (self.last-bytes >> 8).low[u8]
-      let bw: bit-writer = .{ storage = storage.data-ptr(), pos = self.last-bytes-bits }
-      self.write-meta-block-internal(data, mask, self.last-flush-pos, metablock-size, is-last, literal-context-mode, bw)
-    })
+    let start = self.begin-storage(metablock-size)
+    let scratch = self.arena.mark()
+    let bw = mem/with-arena(self.arena, self.write-meta-block-internal(
+      data, mask, self.last-flush-pos, metablock-size, is-last, literal-context-mode, start))
+    self.arena.pop-to-mark(scratch)
     self.emit-storage(bw, out)
-    self.scratch.reset()
     self.last-flush-pos = self.input-pos
     if self.update-last-processed-pos() { h.reset() }
     if self.last-flush-pos > 0 {
@@ -594,4 +586,25 @@ ns for encoder {
     }
     self.finished = true
   }
+}
+
+type stream-encoder = { *encoder, encoded: list[u8] }
+
+ns for stream-encoder {
+  fn new(quality: size, window-bits: size): stream-encoder {
+    .{ encoder = encoder/new-in(mem/current-arena(), quality, window-bits), encoded = list/empty() }
+  }
+}
+
+impl std/stream/pipe[t = u8, out = u8] for stream-encoder {
+  fn map(self: *stream-encoder, group: span[span[u8]], out: *list[span[u8]]) {
+    for seg in group { self.encoder.process(seg, self.encoded.&) }
+    self.encoder.flush(self.encoded.&)
+    if self.encoded.non-empty() { out.push(self.encoded.as-span()) }
+  }
+  fn finish(self: *stream-encoder, out: *list[span[u8]]) {
+    self.encoder.finish(self.encoded.&)
+    out.push(self.encoded.as-span())
+  }
+  fn retire(self: *stream-encoder) { self.encoded.clear() }
 }

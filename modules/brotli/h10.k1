@@ -32,9 +32,9 @@ type hasher-h10 = {
 
 ns for hasher-h10 {
   fn new(params: *encoder-params, one-shot: bool, input-size: size): hasher-h10 {
-    let num-nodes = 1 << params.lgwin
+    let num-nodes = 1 << params.window-bits
     if one-shot and input-size < num-nodes { num-nodes = input-size }
-    let window-mask = (1 << params.lgwin) - 1
+    let window-mask = (1 << params.window-bits) - 1
     .{
       window-mask,
       buckets = buffer/allocate[u32](H10-BUCKET-SIZE),
