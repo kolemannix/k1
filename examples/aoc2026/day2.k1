@@ -1,0 +1,69 @@
+ns day2
+let sample: string = `obbvb`
+
+let input: string = "yrrvrrrrggrrvogvryryvrgryvyoroyrvrygrrooyggvgrgygooyrrgryoryovryryrrrrrggoryoryryrrvvrrogrryrrvrrrrogvgogrgrggyyyoryrrrvroyoyogvrrrrovgogyyrryorovovyrvovroryroyryryvrrvrrryvoyrgyyyrorgyvrogrvrgrvyvyvryrgyvrrygyryvgvvryyvyyvgrgogoryryrvgrogryrogorgrrrrrgoyvryvrororgvrooryrgyyvvooyyvorvrroovoggyyyvrvvyvyrrgrrgrvrvvyyyryygygrrgvrorryvrryyyrrooovgvggroryorgrrogryrvryoggvorgvyyryyygoorvooryorgryrryvrogyorrryvgvrvvyyryyygvyvoorrgvrgyyryryyrvorovryryvrrvryrryrggryvryorvrvoyogggovyvyrrryrggyyryygvvyoyorgyvrvvyrggygrrvygrggryyoyygvoyyorryrrggovoryorvgyggyyvororgoyrgyrgovoryvrorrryoygryggorvrroygyorrvrvyrgyyryygggyyryovrgryryrgorygrrygyvvogyvrgvyrgrvyyogrggrovrovrrryrvrgyrrrgrgrvryorgyyrvyyyorvogrryvvryyovogvogggogyoyryryvrgryygrrovvyrogoggrovovryvvyrygvgoogggyovyvrryogrrovroyrgyggggyryyryygvyroyrrrggryvgvyyggyvrrovyvvgyrgrvgrogvryyvvryyoryggvyroggygrgvygorvgryrrgrgrorrvoovyyoyvrrvyyoryrogroggoyyorryroyor"
+
+$std/deftype/string-enum(wp) { o, y, g, b, v, r }
+ns for wp {
+  let count: u8 = members.len().low[u8]
+  fn dist(self, other: wp): u8 {
+    let v1 = self.value
+    let v2 = other.value
+    if v2 == v1 { count } else if v1 < v2 { v2 - v1 } else { v2 - v1 + count }
+  }
+  fn(test) test-dist() {
+    assert-equals(members.map(fn wp. dist(:r, wp)), [1, 2, 3, 4, 5, 6])
+    assert-equals(dist(:v, :b), 5)
+  }
+}
+impl comparable for wp {
+  fn compare(self: wp, other: wp): ordering {
+    self.value.compare(other.value).invert()
+  }
+}
+
+
+fn walk(input: span[wp]): int {
+  let pos = wp:r
+  let traveled = 0
+  for to in input {
+    let dist = pos.dist(to)
+    pos = to
+    traveled = traveled + dist
+  }
+  traveled
+}
+
+fn get-all[u, e, t: try[u, e], i: iterator[t]](iter: i): span[u] {
+  let out = list/empty[u]
+  for iter { out.push(it.!) }
+  out.as-span()
+}
+
+fn solve-p1(input: string): int {
+  // let inputs: span[wp] = input.chunks(1).map(fn s. wp/from-value(s).!)
+  let inputs = get-all(
+    input.chunks(1).map(wp/from-value).iterator()
+  )
+  walk(inputs)
+}
+
+fn solve-p2(input: string): int {
+  let inputs = get-all(
+    input.chunks(1).map(wp/from-value).iterator()
+  )
+  let optimal = inputs.sorted()
+  println(.{ optimal, tags = optimal.map(fn o. o.value) })
+  walk(optimal)
+}
+
+fn(test) ttt() {
+  println(solve-p1(sample))
+  println(solve-p1(input))
+  println(solve-p2("rybryb"))
+  println(solve-p2(input))
+  crash("")
+}
+
+fn(test) p2() {
+}

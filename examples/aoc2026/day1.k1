@@ -1,3 +1,4 @@
+ns day1
 let input: string = `
   57
   57
@@ -20,24 +21,37 @@ let input: string = `
   43
   43
   76`
-fn solve(input: string): int {
+
+let day1-input: string = std/files/read-to-string("day1_input.txt").!
+
+fn solve(input: string, mode: either { p1, p2 }): int {
   let m = std/map/new[int, int]
+  // println("")
   for input.split("\n") {
-    println(it)
+    // println(it)
     let count = m.get-or-insert(i64/from-string(it).!, fn. 0)
     count.* = count.* + 1
   }
-  println(m)
 
-  let es = m.iterator().to-list().map(fn e. e.value)
-  es.sort()
-  es.reverse()
-  println(es)
+  // println("Map: $m")
+  let es = m.iterator().to-list()
+  // println("entries: $es")
+  es.sort-by(fn[mode] e. if mode is { :p1 -> e.value.negated(), :p2 -> e.value })
+  // println("entries sorted: $es")
 
-  crash("")
+  let best3 = es.take(3).map(fn e. e.key)
+  best3.product()
 }
 
-fn(test) part1() {
-  solve(input)
+fn(test) part1-sample() {
+  let r = solve(input, :p1)
+  assert-equals(r, 186276)
   {}
+}
+
+fn(test) real() {
+  let p1 = solve(day1-input, :p1)
+  println("p1: $p1")
+  let p2 = solve(day1-input, :p2)
+  println("p2: $p2")
 }

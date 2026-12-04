@@ -1,0 +1,125 @@
+ns day3
+let sample: string = `
+#.#.#
+.....
+#.#.#
+.....
+#.#.#
+`
+
+let sample2: string = `
+#####
+#####
+#####
+#####
+#####
+`
+
+let input: string = std/files/read-to-string("day3_input.txt").!
+
+use std/hash
+use std/hasher
+type square = { x0: size, x1: size, y0: size, y1: size }
+impl hash for square {
+  fn hash-to[h: hasher](self, *h) {
+    self.x0.hash-to(h)
+    self.x1.hash-to(h)
+    self.y0.hash-to(h)
+    self.y1.hash-to(h)
+  }
+}
+fn solve-p1(input: string): int {
+  let rows = input.split("\n").to-list()
+  println("")
+  let squares = std/set/new[square]
+  for row in rows {
+    let row-index = it-index
+     for @row node in row {
+      let col-index = it-index
+      if node == '#' {
+        for j in (col-index + 1).until(row.len()) {
+          if row.[j] == '#' {
+            // building a square
+            // we have x0 and x1 and y0
+            // println("($col-index, $row-index): CAND ($j, $row-index)")
+            let y0 = row-index
+            let x0 = col-index
+            let x1 = j
+            let len = j - col-index
+            assert(len > 0)
+            let y1 = y0 + len
+            if y1 >= rows.len() { continue @row }
+            let p2 = rows.[y1].[x1]
+            let p3 = rows.[y1].[x0]
+            if p2 == '#' and p3 == '#' {
+              let sq = square.{ x0, x1, y0, y1 }
+              if not squares.add(sq) {
+                println("dupe $sq")
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  squares.len()
+}
+
+impl hash for { x: int, y: int } {
+  fn hash-to[h: hasher](self, *h) {
+    self.x.hash-to(h)
+    self.y.hash-to(h)
+  }
+}
+
+impl hash for { base: { x: int, y: int }, vector-x: int, vector-y: int } {
+  fn hash-to[h: hasher](self, *h) {
+    self.base.hash-to(h)
+    self.vector-x.hash-to(h)
+    self.vector-y.hash-to(h)
+  }
+}
+
+fn solve-p2(input: string): int {
+  let trees = list/empty[{ x: int, y: int }]
+  let tree-set = std/set/new[{ x: int, y: int }]
+  for row in input.split("\n") {
+    let row-index = it-index
+    for node in row {
+      if node == '#' {
+        let tree = .{ x = it-index, y = row-index }
+        tree-set.add(tree)
+        trees.push(tree)
+      }
+    }
+  }
+  println("there are ${trees.len()} trees")
+  let hits = 0
+  for base in trees {
+    let base-index = it-index
+    for cand in trees.drop(base-index + 1) {
+      let vector-x = cand.x - base.x // 3
+      let vector-y = cand.y - base.y // 1
+      // base = (1, 0)
+      // cand = (4, 1)
+      // try1b1 = (3, 4)
+      // try1b2 = (0, 3)
+
+      let try1p1 = .{ x = cand.x   - vector-y, y = cand.y   + vector-x }
+      let try1p2 = .{ x = try1p1.x - vector-x, y = try1p1.y - vector-y }
+      if tree-set.contains(try1p1) and tree-set.contains(try1p2) {
+        hits = hits + 1
+      }
+    }
+  }
+  hits / 2
+}
+
+
+fn(test) ttt() {
+  // println(solve-p1(sample))
+  // println(solve-p1(sample2))
+  // println(solve-p1(input))
+  println("day3 p2: ${solve-p2(input)}")
+  crash("")
+}
