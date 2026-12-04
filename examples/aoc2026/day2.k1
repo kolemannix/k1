@@ -18,7 +18,7 @@ ns for wp {
 }
 impl comparable for wp {
   fn compare(self: wp, other: wp): ordering {
-    self.value.compare(other.value).invert()
+    self.value.compare(other.value).negated()
   }
 }
 

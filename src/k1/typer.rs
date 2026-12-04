@@ -4856,6 +4856,9 @@ impl TypedProgram {
             }
             Type::Sum(sum_type) => {
                 for variant in self.mem.getn(sum_type.variants) {
+                    if !self.is_variant_inhabited(variant) {
+                        continue;
+                    }
                     if let Some(payload) = variant.payload {
                         if self
                             .expect_ability_impl(
@@ -14716,10 +14719,7 @@ impl TypedProgram {
                 let mut arms: List<TypedMatchArm, _> =
                     self.mem.new_list(sum_type.variants.len() + 1);
                 for variant in self.mem.getn(sum_type.variants) {
-                    if variant
-                        .payload
-                        .is_some_and(|p| !self.get_type_variable_counts(p).is_inhabited)
-                    {
+                    if !self.is_variant_inhabited(variant) {
                         continue;
                     }
                     let case = self.static_values.add_int(variant.tag_value);
@@ -14880,10 +14880,7 @@ impl TypedProgram {
 
                 let mut arms: List<TypedMatchArm, _> = self.mem.new_list(variants.len());
                 for variant in self.mem.getn(variants) {
-                    if variant
-                        .payload
-                        .is_some_and(|p| !self.get_type_variable_counts(p).is_inhabited)
-                    {
+                    if !self.is_variant_inhabited(variant) {
                         continue;
                     }
                     let case = self.static_values.add_int(variant.tag_value);

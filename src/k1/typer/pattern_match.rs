@@ -833,6 +833,22 @@ impl TypedProgram {
                         field_type_id: expected_field.type_id,
                     });
                 }
+                if struct_pattern.all_fields {
+                    let named = self.ast.mem.getn(struct_pattern.fields);
+                    let mut missing = String::new();
+                    for field in self.mem.getn(expected_struct.fields) {
+                        if named.iter().any(|(name, _)| *name == field.name) {
+                            continue;
+                        }
+                        if !missing.is_empty() {
+                            missing.push_str(", ");
+                        }
+                        missing.push_str(self.ident_str(field.name));
+                    }
+                    if !missing.is_empty() {
+                        kbail!(self, struct_pattern.span, "pattern is missing fields {}", missing);
+                    }
+                }
                 let struct_pattern = TypedStructPattern {
                     struct_type_id: target_type_id,
                     fields: fields.to_slice(),
@@ -878,6 +894,42 @@ impl TypedProgram {
                 Ok(typed_pattern_id)
             }
         }
+    }
+
+    fn check_arm_bindings(
+        &self,
+        first_pattern: TypedPatternId,
+        pattern: TypedPatternId,
+    ) -> K1Result<()> {
+        let expected_bindings = self.patterns.get_pattern_bindings(first_pattern);
+        let bindings = self.patterns.get_pattern_bindings(pattern);
+        if bindings.len() != expected_bindings.len() {
+            kbail!(
+                self,
+                self.patterns.get(pattern).span(),
+                "Patterns in a multiple pattern arm must have the exact same bindings"
+            );
+        }
+        for (exp_binding, this_binding) in expected_bindings.iter().zip(bindings.iter()) {
+            if exp_binding.name != this_binding.name {
+                kbail!(
+                    self,
+                    this_binding.span,
+                    "Patterns in a multiple pattern arm must have the exact same bindings"
+                );
+            }
+            if exp_binding.type_id != this_binding.type_id {
+                kbail!(
+                    self,
+                    this_binding.span,
+                    "Patterns in a multiple pattern arm must have the exact same bindings; but the type differs for {}: {} vs {}",
+                    exp_binding.name,
+                    exp_binding.type_id,
+                    this_binding.type_id
+                );
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn eval_match_expr(
@@ -933,8 +985,7 @@ impl TypedProgram {
         // Core loop to build up the typed, compiled match arms
         let mut first_error = None;
         for parsed_case in self.ast.mem.getn(parsed_cases) {
-            let multi_pattern = parsed_case.patterns.len() > 1;
-            let mut expected_bindings: Option<SmallVec<[VariablePattern; 8]>> = None;
+            let mut first_pattern: Option<TypedPatternId> = None;
             for parsed_pattern_id in parsed_case.patterns.as_slice(&self.ast.mem).iter() {
                 let pattern = self.compile_pattern_to_type(
                     *parsed_pattern_id,
@@ -942,48 +993,11 @@ impl TypedProgram {
                     ctx.scope_id,
                     allow_bindings,
                 )?;
-                let pattern_bindings = self.patterns.get_pattern_bindings(pattern);
-
-                // If a match arm has multiple patterns, they must produce the exact same
-                // set of variable bindings: matching name and type
-                if multi_pattern {
-                    match &expected_bindings {
-                        None => {
-                            expected_bindings = Some(pattern_bindings.clone());
-                        }
-                        Some(expected_bindings) => {
-                            let this_pattern_bindings = &pattern_bindings;
-                            if this_pattern_bindings.is_empty() && !expected_bindings.is_empty() {
-                                kbail!(
-                                    self,
-                                    self.patterns.get(pattern).span(),
-                                    "Patterns in a multiple pattern arm must have the exact same bindings; but this one has none"
-                                );
-                            }
-                            for (exp_binding, this_binding) in
-                                expected_bindings.iter().zip(this_pattern_bindings.iter())
-                            {
-                                if exp_binding.name != this_binding.name {
-                                    kbail!(
-                                        self,
-                                        this_binding.span,
-                                        "Patterns in a multiple pattern arm must have the exact same bindings"
-                                    );
-                                }
-                                if exp_binding.type_id != this_binding.type_id {
-                                    kbail!(
-                                        self,
-                                        this_binding.span,
-                                        "Patterns in a multiple pattern arm must have the exact same bindings; but the type differs for {}: {} vs {}",
-                                        exp_binding.name,
-                                        exp_binding.type_id,
-                                        this_binding.type_id
-                                    );
-                                }
-                            }
-                        }
-                    }
+                match first_pattern {
+                    None => first_pattern = Some(pattern),
+                    Some(first_pattern) => self.check_arm_bindings(first_pattern, pattern)?,
                 }
+                let pattern_bindings = self.patterns.get_pattern_bindings(pattern);
 
                 if parsed_case.guard_condition_expr.is_none() {
                     all_unguarded_patterns.push(pattern);
@@ -1173,9 +1187,14 @@ impl TypedProgram {
                     "Guard conditions are not supported in static match"
                 );
             }
+            let mut first_pattern: Option<TypedPatternId> = None;
             for pattern_id in case.patterns.as_slice(&self.ast.mem) {
                 let compiled =
                     self.compile_pattern_to_type(*pattern_id, subject_type, ctx.scope_id, true)?;
+                match first_pattern {
+                    None => first_pattern = Some(compiled),
+                    Some(first_pattern) => self.check_arm_bindings(first_pattern, compiled)?,
+                }
                 patterns.push_grow(&mut self.tmp, compiled);
                 arms.push_grow(&mut self.tmp, (compiled, case.expression));
             }
@@ -1330,8 +1349,7 @@ impl TypedProgram {
                         .mem
                         .getn(sum_type.variants)
                         .get(sp.variant_index as usize)
-                        .and_then(|v| v.payload)
-                        .is_some_and(|p| !self.get_type_variable_counts(p).is_inhabited),
+                        .is_some_and(|v| !self.is_variant_inhabited(v)),
                     _ => false,
                 };
                 payload_uninhabited

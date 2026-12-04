@@ -2112,6 +2112,13 @@ impl TypedProgram {
         *self.type_variable_counts.get(type_id)
     }
 
+    pub fn is_variant_inhabited(&self, variant: &TypedSumVariant) -> bool {
+        match variant.payload {
+            None => true,
+            Some(payload) => self.type_variable_counts.get(payload).is_inhabited,
+        }
+    }
+
     /// Computes 'supplementary' type info like type hole counts, zero-safeness, other flags
     /// Prefer to add stuff here rather than creating a new traversal
     pub fn compute_type_info(&self, type_id: TypeId) -> TypeInfo {
@@ -2162,28 +2169,13 @@ impl TypedProgram {
                 let mut has_zero_variant = false;
                 let mut has_inhabited_variant = false;
                 for v in self.mem.getn(e.variants) {
-                    let valid_zero_variant = if v.tag_value.is_zero() {
-                        if let Some(payload) = v.payload {
-                            let payload_info = self.type_variable_counts.get(payload);
-                            payload_info.is_zero_safe
-                        } else {
-                            true
-                        }
-                    } else {
-                        false
+                    let payload = match v.payload {
+                        None => &EMPTY,
+                        Some(payload) => self.type_variable_counts.get(payload),
                     };
-                    if valid_zero_variant {
-                        has_zero_variant = true;
-                    }
-
-                    match v.payload {
-                        None => has_inhabited_variant = true,
-                        Some(payload) => {
-                            let payload_info = self.type_variable_counts.get(payload);
-                            has_inhabited_variant |= payload_info.is_inhabited;
-                            result = result.add(payload_info);
-                        }
-                    }
+                    result = result.add(payload);
+                    has_inhabited_variant |= self.is_variant_inhabited(v);
+                    has_zero_variant |= v.tag_value.is_zero() && payload.is_zero_safe;
                 }
                 result.is_zero_safe = has_zero_variant;
                 result.is_inhabited = has_inhabited_variant;
@@ -2201,7 +2193,7 @@ impl TypedProgram {
                 result.is_zero_safe = has_zero_member;
                 result
             }
-            Type::Never => TypeInfo { is_inhabited: false, ..EMPTY },
+            Type::Never => TypeInfo { is_inhabited: false, is_zero_safe: false, ..EMPTY },
             // The real answer here would be, all the type variables on the RHS that aren't one of
             // the params. In other words, all FREE type variables
             Type::Generic(_gen) => EMPTY,
@@ -2266,15 +2258,11 @@ impl TypedProgram {
                 result
             }
             Type::Array(arr) | Type::Vector(arr) => {
-                // Arrays contain 2 types, the element type and the size type,
-                // which is usually a `static uword`, but can be a type parameter
-                let mut result = self
-                    .type_variable_counts
-                    .get(arr.element_type)
-                    .add(self.type_variable_counts.get(arr.size_type));
-                result.is_zero_safe = true;
-                result.is_inhabited = self.type_variable_counts.get(arr.element_type).is_inhabited
-                    || self.get_type_as_i64(arr.size_type) == Some(0);
+                let element = self.type_variable_counts.get(arr.element_type);
+                let is_empty = self.get_type_as_i64(arr.size_type) == Some(0);
+                let mut result = element.add(self.type_variable_counts.get(arr.size_type));
+                result.is_zero_safe = element.is_zero_safe || is_empty;
+                result.is_inhabited = element.is_inhabited || is_empty;
                 result
             }
         }
@@ -2470,21 +2458,18 @@ impl TypedProgram {
                 let e = self.types.get(type_id).expect_sum();
 
                 for v in self.mem.getn(e.variants) {
+                    if !self.is_variant_inhabited(v) {
+                        continue;
+                    }
                     let payload = match v.payload {
                         None => None,
-                        Some(payload) => {
-                            if !self.type_variable_counts.get(payload).is_inhabited {
-                                continue;
+                        Some(payload) => match self.get_physical_type(payload) {
+                            PhysicalTypeResult::No => return PhysicalTypeResult::No,
+                            PhysicalTypeResult::Yes(payload_pt) => {
+                                union_members.push(UnionMember { name: v.name, ty: payload_pt });
+                                Some(payload_pt)
                             }
-                            match self.get_physical_type(payload) {
-                                PhysicalTypeResult::No => return PhysicalTypeResult::No,
-                                PhysicalTypeResult::Yes(payload_pt) => {
-                                    union_members
-                                        .push(UnionMember { name: v.name, ty: payload_pt });
-                                    Some(payload_pt)
-                                }
-                            }
-                        }
+                        },
                     };
                     physical_variants.push(SumVariantPt {
                         index: v.index,

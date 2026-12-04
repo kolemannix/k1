@@ -63,6 +63,16 @@ fn(test) find-index-first-match() {
   assert(found.find-index(fn v. v > 20) == :none)
 }
 
+fn(test) fold-sum-and-product() {
+  let values: list[int] = [2, 3, 4]
+  assert-equals(values.fold("", fn(s, v) s.concat(v.to-string())), "234")
+  assert-equals(values.sum(), 9)
+  assert-equals(values.product(), 24)
+  let none: span[f64] = []
+  assert-equals(none.sum(), 0.0)
+  assert-equals(none.product(), 1.0)
+}
+
 fn(test) pop-until-empty() {
   let a = [1,2]
   assert(a.pop() == :some 2)

@@ -32,6 +32,9 @@ fn(test) struct-patterns() {
   if foo is .{ x = 1, y } {
     assert(y == "asdf")
   } else crash("")
+  assert(foo is .{ x = 1, y = _ }!)
+  if foo.& is .{ x, y = _ }!* { assert(x.* == 1) } else crash("")
+  assert(test-compile(foo is .{ x }!).is-some())
 }
 
 fn(test) opt-patterns() {

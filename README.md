@@ -11,12 +11,6 @@
   <a href="https://k1lang.org">k1lang.org</a>
 </p>
 
-<p align="center">
-  <a href="https://k1lang.org/#install">Get k1</a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://k1lang.org/tenets/">Read the tenets</a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://discord.gg/3NazSTsUw">Come hang out on Discord</a>
-</p>
-
 high performance, best-in-class compile times, unrivaled metaprogramming, one-line reflection, machine-optimal algebraic data types with pattern matching, automatic portable SIMD, ad-hoc polymorphism, extensible syntax, real generics, fully programmable builds, powerful control flow (`never` type, `defer`), precise and convenient memory management, C in, C out, and no runtime
 
 ## Get k1

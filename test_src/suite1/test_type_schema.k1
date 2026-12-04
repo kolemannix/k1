@@ -104,6 +104,9 @@ fn(test) zero-safe-types() {
   assert(not types/is-zero-safe[*int]())
   assert(types/is-zero-safe[is-zero]())
   assert(not types/is-zero-safe[{ a: int, b: *int }]())
+  assert(not types/is-zero-safe[array[*int, 4]]())
+  assert(not types/is-zero-safe[never]())
+  assert(not types/is-zero-safe[result[never, int]]())
   assert(not types/id[*int].info().zero-safe)
 }
 

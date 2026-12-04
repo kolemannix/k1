@@ -809,6 +809,7 @@ impl ParsedExpr {
 #[derive(Debug, Clone, Copy)]
 pub struct ParsedStructPattern {
     pub fields: AstSlice<(StringId, ParsedPatternId)>,
+    pub all_fields: bool,
     pub span: Span,
 }
 
@@ -2527,10 +2528,14 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
                     return Err(self.error_expected("comma or close brace", next));
                 }
             }
-            let end = self.expect_kind(K::CloseBrace)?;
-            let span = self.extend_token_span(dot_token, end);
-            let pattern =
-                ParsedStructPattern { fields: fields.to_slice_trim(&mut self.ast.mem), span };
+            let close_brace = self.expect_kind(K::CloseBrace)?;
+            let bang = self.maybe_consume_no_whitespace(K::Bang);
+            let span = self.extend_token_span(dot_token, bang.unwrap_or(close_brace));
+            let pattern = ParsedStructPattern {
+                fields: fields.to_slice_trim(&mut self.ast.mem),
+                all_fields: bang.is_some(),
+                span,
+            };
             let pattern_id = self.ast.patterns.add(ParsedPattern::Struct(pattern));
             Ok(pattern_id)
         } else if first.kind == K::Colon
@@ -6019,7 +6024,7 @@ impl ParsedProgram {
                     f.write_str(" = ")?;
                     self.display_pattern_expression_id(*field_pattern, f)?;
                 }
-                f.write_str(" }")
+                f.write_str(if s.all_fields { " }!" } else { " }" })
             }
             ParsedPattern::Sum(s) => {
                 if let Some(sum_name) = s.sum_name {

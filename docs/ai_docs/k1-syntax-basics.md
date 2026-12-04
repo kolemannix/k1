@@ -27,7 +27,7 @@ LLM-maintained K1 notes; fix wrong lines on sight. Companion: `k1-additional.md`
 - Payloads never cross a newline: `return`, `break`, `:variant` at EOL are bare.
 - No unary minus. `-5` is a literal. A `-` spaced before but not after is a sign:
   `if c -1 else 1` yields -1, `x -1` is a parse error, `x - 1` subtracts. Negate
-  values with `x.negated()` (`neg`: wrapping on ints, sign flip on floats, `not` on bool).
+  values with `x.negated()` (`neg`: wrapping on ints, sign flip on floats, `not` on bool, reversal on `ordering`).
 - `not` is bool-only and binds one postfix chain; a binary op right after its
   operand is a parse error: `(not a) == b`, `not (a == b)`, `xs.contains(x).negated()`.
 - Precedence, tightest first: `||` (pipe), `* / %`, `+ -`, `<< >>`, `&`, `^`, `|`,
@@ -150,8 +150,9 @@ if p is { .{ x = 0, y } -> y, .{ x, y } if x == y -> x, :a or :b -> 1, _ -> 0 } 
 require v is :some(x) else crash("none") // x in scope after; else must diverge
 if r is :ok(v)* { v.* = 100 }            // trailing * binds a payload reference when matching through *sum
 ```
-Patterns: literals (int, float, string, char, bool, `.{}`), `_`, bindings, struct,
-sum, `type[int](x)`, ref depth `true***`. `#if x is { ... }` typechecks only the
+Patterns: literals (int, float, string, char, bool, `.{}`), `_`, bindings, struct
+(any subset of fields; `.{ x, y = _ }!` must name every field), sum,
+`type[int](x)`, ref depth `true***`. `#if x is { ... }` typechecks only the
 chosen arm.
 
 ## Loops and defer

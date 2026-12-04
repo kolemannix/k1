@@ -238,7 +238,7 @@ impl to-string for bool { fn to-string(self: bool): string { if self "true" else
 
 impl print for char { fn print-to[w: writer](self: char, w) { w.write-char(self) } }
 // Direct specialized 'to-string' impl to avoid going through a buffer
-impl to-string for char { fn to-string(self: char): string { string/wrap-list([self]) } }
+impl to-string for char { fn to-string(self: char): string { string/wrap-span([self]) } }
 
 let DECIMAL_PAIRS: array[u16, 100] = {
   let pairs: array[u16, 100] = uninit
@@ -386,6 +386,7 @@ impl[t: scalar-cmp] comparable for t {
     bitcast[i8, ordering](gt - lt)
   }
 }
+impl neg for ordering { fn(inline) negated(self): self { bitcast(self.value.negated()) } }
 
 ns for u8 {
   fn(builtin) trailing-zeros(x: u8): u8
