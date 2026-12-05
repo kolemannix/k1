@@ -20,8 +20,6 @@
 /// Have enhanced with inline types, a pushable list, everything but linked and chained
 /// lists, really, and its great. We only put Copy types in here, and avoid drop glue with
 /// a passion in general so this POD approach can actually cook
-use smallvec::SmallVec;
-
 use crate::{rawref::RawRef, static_assert_size, typer::dump::DepDisplay};
 macro_rules! fuckit {
     ($($t:tt)*) => {
@@ -36,7 +34,6 @@ use core::{
 };
 use std::{
     marker::PhantomData,
-    mem::ManuallyDrop,
     num::NonZeroU32,
     ops::{Deref, DerefMut},
 };
@@ -765,6 +762,9 @@ impl<Tag> Mem<Tag> {
     /// We know we can't address more than 4GB (to keep handles small), so we accept a u32 len, not a usize
     #[inline]
     pub fn new_list<T>(&mut self, cap: u32) -> List<T, Tag> {
+        if cap == 0 {
+            return List::empty();
+        }
         let dst = self.push_slice_uninit_raw(cap as usize);
         let offset = self.ptr_to_offset(dst).get();
         List { ptr: dst, offset, cap, len: 0, _tag: PhantomData }
@@ -920,19 +920,6 @@ impl<Tag> Mem<Tag> {
             let is_last = index + 1 == handle.len() as usize;
             (is_last, i)
         })
-    }
-
-    pub fn getn_sv<T: Copy, const N: usize>(&self, handle: MSlice<T, Tag>) -> SmallVec<[T; N]>
-    where
-        [T; N]: smallvec::Array<Item = T>,
-    {
-        let (ptr, count) = self.get_slice_raw(handle);
-        let slice = unsafe { slice::from_raw_parts(ptr, count) };
-        SmallVec::from_slice(slice)
-    }
-
-    pub fn getn_sv8<T: Copy>(&self, handle: MSlice<T, Tag>) -> SmallVec<[T; 8]> {
-        self.getn_sv(handle)
     }
 
     pub fn getn_mut<T>(&mut self, handle: MSlice<T, Tag>) -> &'static mut [T] {
@@ -1958,191 +1945,11 @@ impl<T, Tag> DerefMut for List<T, Tag> {
     }
 }
 
-////////////////////////////// MSpillList //////////////////////////////
+////////////////////////////// MSpillSlice //////////////////////////////
 /// Top bit of `len_flags` indicates whether we've spilled to the arena.
 /// Low 31 bits are the logical length.
 const SPILLED_BIT: u32 = 0x8000_0000;
 const LEN_MASK: u32 = 0x7fff_ffff;
-
-/// A SmallVec-like pushable list that stores up to `N` items inline,
-/// then spills into `Mem<Tag>` as an `MList<T, Tag>` on overflow.
-///
-/// - `len_flags`: low 31 bits = len, top bit = spilled
-/// - MSpillListStorage is a union of inline buffer vs spilled `MList`.
-/// - No Drop glue; `T: Copy` and `MList` doesn't own heap memory.
-///
-/// *Clanker helped with this one, hence the SAFETY annotations
-pub struct MSpillList<T: Copy, const N: usize, Tag> {
-    len_flags: u32,
-    storage: MSpillListStorage<T, Tag, N>,
-}
-pub type MSL2<T, Tag = ()> = MSpillList<T, 2, Tag>;
-#[allow(unused)]
-pub type MSL4<T, Tag = ()> = MSpillList<T, 4, Tag>;
-pub type MSL8<T, Tag = ()> = MSpillList<T, 8, Tag>;
-
-static_assert_size!(MSL8<i32>, 4 + 4 + (8 * 4));
-
-union MSpillListStorage<T: Copy, Tag, const N: usize> {
-    inline: [MaybeUninit<T>; N],
-    spill: ManuallyDrop<List<T, Tag>>,
-}
-
-impl<T: Copy + 'static, Tag, const N: usize> MSpillList<T, N, Tag> {
-    #[inline]
-    pub fn new() -> Self {
-        assert!(N > 0);
-
-        // SAFETY: MaybeUninit<T> array does not require initialization.
-        let inline = unsafe { MaybeUninit::<[MaybeUninit<T>; N]>::uninit().assume_init() };
-        Self { len_flags: 0, storage: MSpillListStorage { inline } }
-    }
-
-    #[inline]
-    pub fn is_spilled(&self) -> bool {
-        (self.len_flags & SPILLED_BIT) != 0
-    }
-
-    #[inline]
-    pub fn len(&self) -> u32 {
-        self.len_flags & LEN_MASK
-    }
-
-    #[inline]
-    #[allow(unused)]
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    #[inline]
-    fn set_len(&mut self, new_len: u32) {
-        debug_assert_eq!(new_len & SPILLED_BIT, 0);
-        self.len_flags = (self.len_flags & SPILLED_BIT) | new_len;
-    }
-
-    #[inline]
-    fn mark_spilled(&mut self) {
-        self.len_flags |= SPILLED_BIT;
-    }
-
-    /// Pushes into inline storage if possible, spills into `mem` otherwise.
-    #[inline]
-    pub fn push(&mut self, mem: &mut Mem<Tag>, val: T) {
-        let len = self.len() as usize;
-        debug_assert!((len as u32) < LEN_MASK, "MSpillList length exceeds 31-bit limit");
-
-        if !self.is_spilled() {
-            if len < N {
-                // SAFETY: inline variant is active when not spilled.
-                unsafe { self.storage.inline[len].write(val) };
-                self.set_len((len as u32) + 1);
-                return;
-            }
-            self.spill(mem);
-        }
-
-        debug_assert!(self.is_spilled());
-
-        unsafe {
-            let list: &mut List<T, Tag> = &mut self.storage.spill;
-            list.push_grow(mem, val);
-        }
-        self.set_len((len as u32) + 1);
-    }
-
-    #[inline]
-    #[allow(unused)]
-    pub fn as_slice<'a>(&'a self, _mem: &'a Mem<Tag>) -> &'a [T] {
-        let len = self.len() as usize;
-
-        if self.is_spilled() {
-            // SAFETY: spilled variant is active when spilled bit is set.
-            unsafe {
-                let list: &List<T, Tag> = &self.storage.spill;
-                list.as_slice()
-            }
-        } else {
-            // SAFETY: inline variant active; first `len` elements were written.
-            unsafe {
-                let ptr = self.storage.inline.as_ptr() as *const T;
-                slice::from_raw_parts(ptr, len)
-            }
-        }
-    }
-
-    #[inline]
-    #[allow(unused)]
-    pub fn iter<'a>(&'a self, mem: &'a Mem<Tag>) -> slice::Iter<'a, T> {
-        self.as_slice(mem).iter()
-    }
-
-    #[inline]
-    fn spill(&mut self, mem: &mut Mem<Tag>) {
-        debug_assert!(!self.is_spilled());
-        let len = self.len() as usize;
-
-        let cap = {
-            let size = core::mem::size_of::<T>();
-            if size >= 1024 { len.max(1) } else { len.max(8) }
-        };
-
-        let mut list = mem.new_list::<T>(cap as u32);
-
-        // Move/copy inline data into list.
-        for i in 0..len {
-            // SAFETY: inline active; 0..len initialized.
-            let v = unsafe { self.storage.inline[i].assume_init() };
-            list.push(v);
-        }
-
-        // Overwrite union with spilled list and set flag.
-        self.storage = MSpillListStorage { spill: ManuallyDrop::new(list) };
-        self.mark_spilled();
-    }
-
-    /// Convert to an arena-backed immutable handle.
-    ///
-    /// - If spilled: reuses spilled buffer (no copy).
-    /// - If inline: allocates exactly `len` elements in the arena and copies.
-    #[inline]
-    #[allow(unused)]
-    pub fn into_slice(self, mem: &mut Mem<Tag>) -> MSlice<T, Tag> {
-        let len = self.len() as usize;
-
-        if self.is_spilled() {
-            // SAFETY: spilled variant active. We consume self, so we can move the list out.
-            let list: List<T, Tag> = unsafe { ManuallyDrop::into_inner(self.storage.spill) };
-            list.to_slice()
-        } else {
-            if len == 0 {
-                return MSlice::empty();
-            }
-            // SAFETY: inline active; first `len` initialized.
-            let slice: &[T] = unsafe {
-                let ptr = self.storage.inline.as_ptr() as *const T;
-                slice::from_raw_parts(ptr, len)
-            };
-            mem.pushn(slice)
-        }
-    }
-
-    pub fn into_spill_slice(self) -> MSpillSlice<T, N, Tag> {
-        let len = self.len();
-        if self.is_spilled() {
-            let mslice = unsafe { ManuallyDrop::into_inner(self.storage.spill) }.to_slice();
-            MSpillSlice::spilled(len, mslice)
-        } else {
-            let array = unsafe { self.storage.inline };
-            MSpillSlice::inline(len, array)
-        }
-    }
-}
-
-impl<T: Copy + 'static, Tag, const N: usize> Default for MSpillList<T, N, Tag> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 pub struct MSpillSlice<T: Copy, const N: usize, Tag> {
     len_flags: u32,

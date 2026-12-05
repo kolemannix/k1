@@ -99,7 +99,7 @@ impl TypedProgram {
         if params.len() != context_param_count + args.len() {
             self.ice_span(span, "synthesized ability call has the wrong number of arguments")
         }
-        let mut checked_args: SV4<TypedExprId> = smallvec![];
+        let mut checked_args: TmpList<TypedExprId> = self.tmp.new_list(params.len() as u32);
         for (index, param) in params[..context_param_count].iter().enumerate() {
             let Some(MaybeTypedExpr::Typed(arg)) = self.resolve_context_arg(
                 param,

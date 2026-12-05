@@ -41,7 +41,7 @@ use synth::synth_static_option;
 pub use typed_int_value::TypedIntValue;
 
 use crate::kmem::{Handle, List, MList, MSlice, MSpillSlice, MStr, Mem};
-use crate::{DepEq, DepHash, SV2, kmem};
+use crate::{DepEq, DepHash, kmem};
 use ahash::HashMapExt;
 use colored::Colorize;
 use fxhash::FxHashMap;
@@ -724,18 +724,20 @@ impl TypedPatternPool {
 
     pub fn get_pattern_bindings(
         &self,
+        tmp: &mut Mem<MemTmp>,
         pattern_id: TypedPatternId,
-    ) -> SmallVec<[VariablePattern; 8]> {
-        let mut v = smallvec![];
-        self.get_pattern_bindings_rec(pattern_id, &mut v);
+    ) -> TmpList<VariablePattern> {
+        let mut v = tmp.new_list(0);
+        self.get_pattern_bindings_rec(tmp, pattern_id, &mut v);
         // This sorts by the Identifier id, not the name itself, but that's absolutely fine
         v.sort_by_key(|vp| vp.name);
         v
     }
     fn get_pattern_bindings_rec(
         &self,
+        tmp: &mut Mem<MemTmp>,
         pattern_id: TypedPatternId,
-        bindings: &mut SmallVec<[VariablePattern; 8]>,
+        bindings: &mut TmpList<VariablePattern>,
     ) {
         match self.mem.get(pattern_id) {
             TypedPattern::LiteralChar(_, _) => (),
@@ -744,23 +746,23 @@ impl TypedPatternPool {
             TypedPattern::LiteralBool(_, _) => (),
             TypedPattern::LiteralString(_, _) => (),
             TypedPattern::Enum(_) => (),
-            TypedPattern::Variable(variable_pattern) => bindings.push(*variable_pattern),
+            TypedPattern::Variable(variable_pattern) => bindings.push_grow(tmp, *variable_pattern),
             TypedPattern::Sum(sum_pattern) => {
                 if let Some(payload_pattern_id) = sum_pattern.payload.as_ref() {
-                    self.get_pattern_bindings_rec(*payload_pattern_id, bindings)
+                    self.get_pattern_bindings_rec(tmp, *payload_pattern_id, bindings)
                 }
             }
             TypedPattern::Struct(struct_pattern) => {
                 for field_pattern in self.mem.getn(struct_pattern.fields).iter() {
-                    self.get_pattern_bindings_rec(field_pattern.pattern, bindings)
+                    self.get_pattern_bindings_rec(tmp, field_pattern.pattern, bindings)
                 }
             }
             TypedPattern::Wildcard(_) => (),
             TypedPattern::Reference(refer) => {
-                self.get_pattern_bindings_rec(refer.inner_pattern, bindings)
+                self.get_pattern_bindings_rec(tmp, refer.inner_pattern, bindings)
             }
             TypedPattern::PointerNull(_) => (),
-            TypedPattern::Type(t) => self.get_pattern_bindings_rec(t.inner_pattern, bindings),
+            TypedPattern::Type(t) => self.get_pattern_bindings_rec(tmp, t.inner_pattern, bindings),
         }
     }
     pub fn pattern_never_useless(&self, pattern_id: TypedPatternId) -> bool {
@@ -4193,7 +4195,7 @@ impl TypedProgram {
         let base_ability_id = ability.base_ability_id;
         let subst_pairs =
             self.get_ability_impl_subst_pairs(impl_signature, implementor_self_type_id);
-        for pair in &subst_pairs {
+        for pair in subst_pairs.iter() {
             self.scopes.add_type_substitution(scope_id, pair.from, pair.to);
         }
 
@@ -4266,21 +4268,20 @@ impl TypedProgram {
     }
 
     pub fn get_constrained_ability_impls_for_type(
-        &self,
+        &mut self,
         type_id: TypeId,
-    ) -> SV4<AbilityImplHandle> {
-        match self.ability_impl_table.get(&type_id) {
-            None => smallvec![],
-            Some(v) => {
-                let mut handles: SV4<AbilityImplHandle> = smallvec![];
-                for handle in v.as_slice(&self.mem) {
-                    if self.ability_impls.get(handle.full_impl_id).kind.is_type_param_constraint() {
-                        handles.push(*handle);
-                    }
-                }
-                handles
+    ) -> TmpList<AbilityImplHandle> {
+        let impls = match self.ability_impl_table.get(&type_id) {
+            None => &[],
+            Some(v) => v.as_slice(&self.mem),
+        };
+        let mut handles = self.tmp.new_list(impls.len() as u32);
+        for handle in impls {
+            if self.ability_impls.get(handle.full_impl_id).kind.is_type_param_constraint() {
+                handles.push(*handle);
             }
         }
+        handles
     }
 
     /// resolution works on the base ability
@@ -4359,13 +4360,9 @@ impl TypedProgram {
             let ability_self = ability.self_type_id;
             let fns = ability.functions;
             let has_impl_params = self.mem.getn(ability.parameters).iter().any(|p| p.is_impl_param);
-            let mut fn_ids: SV8<FunctionId> = smallvec![];
-            for f in self.mem.getn(fns) {
-                fn_ids.push(f.function_id);
-            }
             let mut all_consume_self = true;
-            for fn_id in fn_ids {
-                let fn_type_id = self.get_function(fn_id).type_id;
+            for f in self.mem.getn(fns) {
+                let fn_type_id = self.get_function(f.function_id).type_id;
                 let params = self.types.get(fn_type_id).as_function().unwrap().logical_params();
                 let mut consumes = false;
                 for p in self.mem.getn(params) {
@@ -4503,7 +4500,9 @@ impl TypedProgram {
                 .collect::<Vec<_>>()
                 .join(", "),
         );
-        let mut valid_impls: SV4<AbilityImplHandle> = smallvec![];
+        let tmp_mark = self.tmp.mark();
+        let mut valid_impls: TmpList<AbilityImplHandle> =
+            self.tmp.new_list(impl_handles.len() as u32);
         for impl_handle in impl_handles {
             let impl_args =
                 self.abilities.get(impl_handle.specialized_ability_id).kind.arguments(self);
@@ -4522,20 +4521,20 @@ impl TypedProgram {
                 args_pinned = false;
             }
         }
-        if args_pinned && let Some(impl_handle) = valid_impls.first() {
-            return Ok(Some(*impl_handle));
+        if args_pinned && let Some(impl_handle) = valid_impls.first().copied() {
+            self.tmp.reset_to(tmp_mark);
+            return Ok(Some(impl_handle));
         }
-        let mut fit_args: SV4<SV4<TypeId>> = smallvec![];
+        let mut fit_args: TmpList<&[TypeId]> = self.tmp.new_list(0);
         if !args_pinned {
-            for impl_handle in &valid_impls {
+            for impl_handle in valid_impls.as_slice() {
                 let args =
                     self.abilities.get(impl_handle.specialized_ability_id).kind.arguments(self);
-                fit_args.push(SmallVec::from_slice(args));
+                fit_args.push_grow(&mut self.tmp, args);
             }
         }
 
-        let tmp_mark = self.tmp.mark();
-        let mut blanket_fits: SV4<(AbilityImplId, TmpSlice<TypeId>)> = smallvec![];
+        let mut blanket_fits: TmpList<(AbilityImplId, TmpSlice<TypeId>)> = self.tmp.new_list(0);
         let mut near_miss: Option<K1Message> = None;
         let blanket_impl_ids = match self.blanket_impls.get(&target_base_ability_id) {
             Some(ids) => ids.as_slice(&self.mem),
@@ -4564,8 +4563,8 @@ impl TypedProgram {
             );
 
             // Solve [Self, ...Params] from Self and each given ability arg
-            let mut args_and_params: SV8<InferenceInputPair> =
-                SmallVec::with_capacity(blanket_arguments.len() + 1);
+            let mut args_and_params: TmpList<InferenceInputPair> =
+                self.tmp.new_list(blanket_arguments.len() as u32 + 1);
             args_and_params.push(InferenceInputPair {
                 arg: TypeOrParsedExpr::Type(self_type_id),
                 param_type: blanket_impl_self_type_id,
@@ -4603,7 +4602,7 @@ impl TypedProgram {
             };
 
             // Check the impl the solved params would produce against Self and the args
-            let solutions_as_pairs: SV4<TypeSubstitutionPair> = self.zip_types_to_subst_pairs(
+            let solutions_as_pairs = self.zip_types_to_subst_pairs(
                 blanket_impl_type_params,
                 self.tmp.getn(solutions_handle),
             );
@@ -4613,7 +4612,8 @@ impl TypedProgram {
                 debug!("blanket impl self type does not accept candidate: {msg}");
                 continue;
             }
-            let mut blanket_fit_args: SV4<TypeId> = smallvec![];
+            let mut blanket_fit_args: TmpList<TypeId> =
+                self.tmp.new_list(blanket_arguments.len() as u32);
             let mut args_fit = true;
             for (blanket_arg, required_arg) in blanket_arguments.iter().zip(parameter_constraints) {
                 let actual_value = self.substitute_in_type(*blanket_arg, &solutions_as_pairs);
@@ -4641,11 +4641,11 @@ impl TypedProgram {
                 }
                 continue;
             }
-            blanket_fits.push((blanket_impl_id, solutions_handle));
+            blanket_fits.push_grow(&mut self.tmp, (blanket_impl_id, solutions_handle));
             if args_pinned {
                 break;
             }
-            fit_args.push(blanket_fit_args);
+            fit_args.push_grow(&mut self.tmp, blanket_fit_args.as_slice());
         }
 
         if fit_args.iter().any(|args| *args != fit_args[0]) {
@@ -6436,7 +6436,7 @@ impl TypedProgram {
                 });
             }
         }
-        let mut stashed: SV8<(ParsedExprId, TypedExprId)> = smallvec![];
+        let mut stashed: TmpList<(ParsedExprId, TypedExprId)> = self.tmp.new_list(0);
         let instance = self.infer_generic_instance(
             generic,
             ctx.expected_type_id,
@@ -6475,9 +6475,10 @@ impl TypedProgram {
 
         let field_count_exp = expected_struct.fields.len();
 
-        let mut passed_fields_aligned: SV8<(Option<&parse::StructValueField>, Span)> = smallvec![];
+        let mut passed_fields_aligned: TmpList<(Option<&parse::StructValueField>, Span)> =
+            self.tmp.new_list(field_count_exp);
 
-        let mut missing_fields: SV4<StringId> = smallvec![];
+        let mut missing_fields: TmpList<StringId> = self.tmp.new_list(0);
         for (index, expected_field) in self.mem.getn(expected_struct.fields).iter().enumerate() {
             let Some(passed_field) = self
                 .ast
@@ -6489,7 +6490,7 @@ impl TypedProgram {
                 if is_union || patch_base.is_some() {
                     passed_fields_aligned.push((None, expected_field.span));
                 } else {
-                    missing_fields.push(expected_field.name);
+                    missing_fields.push_grow(&mut self.tmp, expected_field.name);
                 }
                 continue;
             };
@@ -6702,8 +6703,8 @@ impl TypedProgram {
             environment_struct: TypedExprId,
             environment_struct_type: TypeId,
             environment_param_variable_id: VariableId,
-            prologue_stmts: SV8<TypedStmtId>,
-            capture_bindings: SV4<(VariableId, Span)>,
+            prologue_stmts: TmpList<TypedStmtId>,
+            capture_bindings: TmpList<(VariableId, Span)>,
         }
 
         let lambda = self.ast.exprs.get(expr_id).expect_lambda();
@@ -6884,9 +6885,11 @@ impl TypedProgram {
                 None,
             );
 
-            let mut prologue_stmts: SV8<TypedStmtId> = smallvec![];
+            let mut prologue_stmts: TmpList<TypedStmtId> =
+                self.tmp.new_list(captures.len() as u32 + 1);
             prologue_stmts.push(environment_casted_variable.defn_stmt);
-            let mut capture_bindings: SV4<(VariableId, Span)> = smallvec![];
+            let mut capture_bindings: TmpList<(VariableId, Span)> =
+                self.tmp.new_list(captures.len() as u32);
             for (field_index, capture) in captures.iter().enumerate() {
                 let field_type = env_field_types[field_index].type_id;
                 let env_variable_expr =
@@ -7895,9 +7898,9 @@ impl TypedProgram {
         ctx: EvalExprContext,
     ) -> K1Result<MatchingConditionResult> {
         debug!("matching condition: {}", self.ast.expr_id_to_string(condition));
-        let mut all_patterns: SV4<(TypedPatternId, TypedExprId)> = smallvec![];
+        let mut all_patterns: TmpList<(TypedPatternId, TypedExprId)> = self.tmp.new_list(0);
         let mut allow_bindings: bool = true;
-        let mut instrs: SV8<MatchingConditionInstr> = smallvec![];
+        let mut instrs: TmpList<MatchingConditionInstr> = self.tmp.new_list(8);
         let condition_span = self.ast.exprs.get_span(condition);
         // If there are no boolean conditions, we can check for infallibility
         let mut is_single_pattern_only = true;
@@ -7910,9 +7913,9 @@ impl TypedProgram {
             ctx,
         )?;
 
-        let mut all_bindings: SmallVec<[VariablePattern; 8]> = smallvec![];
+        let mut all_bindings: TmpList<VariablePattern> = self.tmp.new_list(0);
         for (pattern, _) in all_patterns.iter() {
-            self.patterns.get_pattern_bindings_rec(*pattern, &mut all_bindings);
+            self.patterns.get_pattern_bindings_rec(&mut self.tmp, *pattern, &mut all_bindings);
         }
         if allow_bindings {
             all_bindings.sort_by_key(|p| p.name);
@@ -8017,8 +8020,8 @@ impl TypedProgram {
         &mut self,
         parsed_expr_id: ParsedExprId,
         allow_bindings: &mut bool,
-        all_patterns: &mut SV4<(TypedPatternId, TypedExprId)>,
-        instrs: &mut SV8<MatchingConditionInstr>,
+        all_patterns: &mut TmpList<(TypedPatternId, TypedExprId)>,
+        instrs: &mut TmpList<MatchingConditionInstr>,
         is_single_pattern_only: &mut bool,
         ctx: EvalExprContext,
     ) -> K1Result<()> {
@@ -8040,7 +8043,10 @@ impl TypedProgram {
                     ctx.scope_id,
                     *allow_bindings,
                 )?;
-                instrs.push(MatchingConditionInstr::Binding { let_stmt: subject_var.defn_stmt });
+                instrs.push_grow(
+                    &mut self.tmp,
+                    MatchingConditionInstr::Binding { let_stmt: subject_var.defn_stmt },
+                );
                 self.compile_pattern_into_values(
                     pattern,
                     pattern_match::PatternTarget::Variable(subject_var.variable_id),
@@ -8049,7 +8055,7 @@ impl TypedProgram {
                     false,
                     ctx,
                 )?;
-                all_patterns.push((pattern, subject));
+                all_patterns.push_grow(&mut self.tmp, (pattern, subject));
 
                 Ok(())
             }
@@ -8093,7 +8099,7 @@ impl TypedProgram {
                 if let Err(msg) = self.check_types(BOOL_TYPE_ID, condition_type, ctx.scope_id) {
                     kbail!(self, span, "Expected boolean condition: {msg}");
                 };
-                instrs.push(MatchingConditionInstr::cond(condition));
+                instrs.push_grow(&mut self.tmp, MatchingConditionInstr::cond(condition));
                 Ok(())
             }
         }
@@ -8455,7 +8461,7 @@ impl TypedProgram {
         call_span: Span,
         known_args: Option<&(&[TypeId], &[TypedExprId])>,
         ctx: EvalExprContext,
-        stashed_args: &mut SV8<(ParsedExprId, TypedExprId)>,
+        stashed_args: &mut TmpList<(ParsedExprId, TypedExprId)>,
     ) -> K1Result<CallResolution> {
         if let Some(builtin_result) =
             self.handle_builtin_function_call_lookalikes(fn_call, call_span, ctx)?
@@ -8722,15 +8728,15 @@ impl TypedProgram {
     }
 
     fn gather_defers(
-        &self,
+        &mut self,
         from_scope: ScopeId,
         span: Span,
         extent: DeferExtent,
-    ) -> K1Result<SV4<PendingDefer>> {
-        let mut exited_scopes: SV8<ScopeId> = smallvec![];
+    ) -> K1Result<TmpList<PendingDefer>> {
+        let mut exited_scopes: TmpList<ScopeId> = self.tmp.new_list(8);
         let mut scope_id = from_scope;
         loop {
-            exited_scopes.push(scope_id);
+            exited_scopes.push_grow(&mut self.tmp, scope_id);
             let scope = self.scopes.get_scope(scope_id);
             let at_boundary = match extent {
                 DeferExtent::FunctionTop => scope.scope_type.is_top_of_function(),
@@ -8749,7 +8755,8 @@ impl TypedProgram {
                 _ => self.ice_span(span, "Defer gathering walked past its boundary scope"),
             }
         }
-        let mut gathered: SV4<PendingDefer> = smallvec![];
+        let mut gathered: TmpList<PendingDefer> =
+            self.tmp.new_list(self.pending_defers.len() as u32);
         for pending in self.pending_defers.iter().rev() {
             if !exited_scopes.contains(&pending.scope) {
                 break;
@@ -8980,7 +8987,7 @@ impl TypedProgram {
         call_span: Span,
         known_args: Option<&(&[TypeId], &[TypedExprId])>,
         ctx: EvalExprContext,
-        stashed_args: &mut SV8<(ParsedExprId, TypedExprId)>,
+        stashed_args: &mut TmpList<(ParsedExprId, TypedExprId)>,
     ) -> K1Result<CallResolution> {
         debug_assert!(!call.name.has_path());
         let fn_name = call.name.name;
@@ -9446,26 +9453,29 @@ impl TypedProgram {
                 &mut ability_ids,
                 &mut self.tmp,
             );
-            let mut constrained_types: SV8<TypeId> = smallvec![base_expr_type];
+            let mut constrained_types: [&[TypeId]; 3] =
+                [std::slice::from_ref(&base_expr_type), &[], &[]];
             if let Some(fn_id) = self.scopes.nearest_parent_function(ctx.scope_id) {
                 let generic_function = self.get_function(self.get_generic_root_function_id(fn_id));
-                constrained_types.extend_from_slice(self.mem.getn(generic_function.type_params));
+                constrained_types[1] = self.mem.getn(generic_function.type_params);
                 // A blanket impl's own params constrain its functions too
                 if let TypedFunctionKind::AbilityImpl(ability_id, impl_self_type) =
                     generic_function.kind
                     && let Some(impl_id) =
                         self.find_declared_ability_impl(impl_self_type, ability_id)
                 {
-                    let blanket_type_params = self.ability_impls.get(impl_id).blanket_type_params;
-                    constrained_types.extend_from_slice(self.mem.getn(blanket_type_params));
+                    constrained_types[2] =
+                        self.mem.getn(self.ability_impls.get(impl_id).blanket_type_params);
                 }
             }
-            for type_id in constrained_types {
-                for handle in self.get_constrained_ability_impls_for_type(type_id) {
-                    let base_ability_id =
-                        self.ability_impls.get(handle.full_impl_id).base_ability_id;
-                    if !ability_ids.as_slice().contains(&base_ability_id) {
-                        ability_ids.push_grow(&mut self.tmp, base_ability_id);
+            for type_ids in constrained_types {
+                for type_id in type_ids {
+                    for handle in self.get_constrained_ability_impls_for_type(*type_id).as_slice() {
+                        let base_ability_id =
+                            self.ability_impls.get(handle.full_impl_id).base_ability_id;
+                        if !ability_ids.as_slice().contains(&base_ability_id) {
+                            ability_ids.push_grow(&mut self.tmp, base_ability_id);
+                        }
                     }
                 }
             }
@@ -9896,7 +9906,7 @@ impl TypedProgram {
         receiver_if_method: Option<TypedExprId>,
         known_args: Option<&(&[TypeId], &[TypedExprId])>,
         ctx: EvalExprContext,
-        stashed_args: &mut SV8<(ParsedExprId, TypedExprId)>,
+        stashed_args: &mut TmpList<(ParsedExprId, TypedExprId)>,
     ) -> K1Result<CallResolution> {
         let ability_fn_sig = self.get_function(ability_function_ref.function_id).signature();
         let base_ability_id = ability_function_ref.ability_id;
@@ -10174,7 +10184,8 @@ impl TypedProgram {
                     }
                 };
 
-                let mut stashed_payload: SV8<(ParsedExprId, TypedExprId)> = smallvec![];
+                let mut stashed_payload: TmpList<(ParsedExprId, TypedExprId)> =
+                    self.tmp.new_list(0);
                 let concrete_type = match payload_if_needed {
                     None => {
                         match ctx.expected_type_id.map(|t| (t, self.get_instance_info(t))) {
@@ -10707,8 +10718,9 @@ impl TypedProgram {
             "cannot pass both typed value args and parsed value args to eval_function_call"
         );
         // Arguments already evaluated during resolution/inference; avoids double-compiles where possible
-        let mut stashed_args: SV8<(ParsedExprId, TypedExprId)> = smallvec![];
-        stashed_args.extend_from_slice(pre_typed_args);
+        let mut stashed_args: TmpList<(ParsedExprId, TypedExprId)> =
+            self.tmp.new_list(pre_typed_args.len() as u32 + fn_call.args.len());
+        stashed_args.extend(pre_typed_args);
         let marker_arg_index = self.find_completion_cursor_arg(fn_call);
         let ctx = if marker_arg_index.is_some() { ctx.with_ccursor_owned_by_call() } else { ctx };
         let is_resolution_known = known_resolution.is_some();
@@ -11060,7 +11072,7 @@ impl TypedProgram {
                             .iter()
                             .position(|ftp| ftp.value_param_index as usize == param_index);
                         let expr = match matching_ftp_index {
-                            Some(ftp_index) => fnlike_type_arg_values[ftp_index],
+                            Some(ftp_index) => *self.tmp.get_nth(fnlike_type_arg_values, ftp_index),
                             None => match *maybe_typed_expr {
                                 None => self.ice_span(span, "Unresolved context argument"),
                                 Some(MaybeTypedExpr::Typed(typed)) => self.check_and_coerce_expr(
@@ -11478,14 +11490,16 @@ impl TypedProgram {
         let ability = self.abilities.get(signature.specialized_ability_id);
         let base_ability_id = ability.base_ability_id;
         let mut changed = false;
-        let mut ability_args: SV4<TypeId> = smallvec![];
-        for arg in ability.kind.arguments(self) {
+        let old_ability_args = ability.kind.arguments(self);
+        let mut ability_args: TmpList<TypeId> = self.tmp.new_list(old_ability_args.len() as u32);
+        for arg in old_ability_args {
             let new_arg = self.substitute_in_type(*arg, set);
             changed |= new_arg != *arg;
             ability_args.push(new_arg);
         }
-        let mut impl_args: SV4<TypeId> = smallvec![];
-        for arg in self.get_type_slice(signature.impl_arguments) {
+        let old_impl_args = self.get_type_slice(signature.impl_arguments);
+        let mut impl_args: TmpList<TypeId> = self.tmp.new_list(old_impl_args.len() as u32);
+        for arg in old_impl_args {
             let new_arg = self.substitute_in_type(*arg, set);
             changed |= new_arg != *arg;
             impl_args.push(new_arg);
@@ -12495,7 +12509,8 @@ impl TypedProgram {
         }
 
         if !last_stmt_is_divergent {
-            let mut defers: SV4<PendingDefer> = smallvec![];
+            let mut defers: TmpList<PendingDefer> =
+                self.tmp.new_list((self.pending_defers.len() - defers_base) as u32);
             for pending in self.pending_defers[defers_base..].iter().rev() {
                 defers.push(*pending);
             }
@@ -13020,14 +13035,15 @@ impl TypedProgram {
     }
 
     fn get_ability_impl_subst_pairs(
-        &self,
+        &mut self,
         signature: TypedAbilitySignature,
         self_type: TypeId,
-    ) -> SV8<TypeSubstitutionPair> {
+    ) -> TmpList<TypeSubstitutionPair> {
         let ability = self.abilities.get(signature.specialized_ability_id);
-        let mut pairs: SV8<TypeSubstitutionPair> =
-            smallvec![spair! { ability.self_type_id => self_type }];
         let base_params = self.abilities.get(ability.base_ability_id).parameters;
+        let mut pairs: TmpList<TypeSubstitutionPair> =
+            self.tmp.new_list(1 + base_params.len() + ability.parameters.len());
+        pairs.push(spair! { ability.self_type_id => self_type });
         for (base_param, ability_arg) in self
             .mem
             .getn(base_params)
@@ -13231,7 +13247,7 @@ impl TypedProgram {
             }
         }
         let ability_constraints = self.get_constrained_ability_impls_for_type(param_type);
-        for constraint in &ability_constraints {
+        for constraint in ability_constraints.as_slice() {
             let original_signature = TypedAbilitySignature {
                 specialized_ability_id: constraint.specialized_ability_id,
                 impl_arguments: self.ability_impls.get(constraint.full_impl_id).impl_arguments,
@@ -13398,7 +13414,8 @@ impl TypedProgram {
 
         let mut ability_arguments: TmpList<TypeId> = self.tmp.new_list(ability_parameters.len());
         let mut impl_arguments: TmpList<TypeId> = self.tmp.new_list(ability_parameters.len());
-        let mut subst_pairs: SV8<TypeSubstitutionPair> = smallvec![];
+        let mut subst_pairs: TmpList<TypeSubstitutionPair> =
+            self.tmp.new_list(ability_parameters.len() + 1);
         let is_lookup = match role {
             AbilityExprRole::Constraint => false,
             AbilityExprRole::Lookup => true,
@@ -13454,7 +13471,7 @@ impl TypedProgram {
         if self.types.get(param_type_id).as_type_parameter().is_none() {
             return;
         }
-        for handle in self.get_constrained_ability_impls_for_type(param_type_id) {
+        for handle in self.get_constrained_ability_impls_for_type(param_type_id).as_slice() {
             let ability_id = handle.specialized_ability_id;
             if !self.ability_arguments_all_concrete(ability_id) {
                 continue;
@@ -13470,7 +13487,7 @@ impl TypedProgram {
     /// distinct candidate variables, the one hit by the most keys wins; a tie is an
     /// ambiguity error, as is landing on a poisoned key.
     fn find_context_variable_by_ability_constraints(
-        &self,
+        &mut self,
         scope_id: ScopeId,
         param_type_id: TypeId,
         span: Span,
@@ -13478,9 +13495,10 @@ impl TypedProgram {
         if self.types.get(param_type_id).as_type_parameter().is_none() {
             return Ok(None);
         }
+        let tmp_mark = self.tmp.mark();
         let handles = self.get_constrained_ability_impls_for_type(param_type_id);
-        let mut hits: SV4<(AbilityId, VariableId)> = smallvec![];
-        for handle in &handles {
+        let mut hits: TmpList<(AbilityId, VariableId)> = self.tmp.new_list(handles.len() as u32);
+        for handle in handles.as_slice() {
             let ability_id = handle.specialized_ability_id;
             if !self.ability_arguments_all_concrete(ability_id) {
                 continue;
@@ -13498,20 +13516,23 @@ impl TypedProgram {
                 Some(ContextAbilityEntry::Unique(v)) => hits.push((ability_id, v)),
             }
         }
-        let mut candidates: SV4<(VariableId, usize)> = smallvec![];
-        for &(_, v) in &hits {
-            match candidates.iter_mut().find(|(c, _)| *c == v) {
+        let mut candidates: TmpList<(VariableId, usize)> = self.tmp.new_list(hits.len() as u32);
+        for &(_, v) in hits.as_slice() {
+            match candidates.as_slice_mut().iter_mut().find(|(c, _)| *c == v) {
                 Some((_, n)) => *n += 1,
                 None => candidates.push((v, 1)),
             }
         }
         if candidates.len() <= 1 {
-            return Ok(candidates.first().map(|(v, _)| *v));
+            let found = candidates.first().map(|(v, _)| *v);
+            self.tmp.reset_to(tmp_mark);
+            return Ok(found);
         }
         let max_keys_hit = candidates.iter().map(|(_, n)| *n).max().unwrap();
         let mut maximal = candidates.iter().filter(|(_, n)| *n == max_keys_hit);
         let first = maximal.next().unwrap().0;
         if maximal.next().is_none() {
+            self.tmp.reset_to(tmp_mark);
             return Ok(Some(first));
         }
         let names = hits
@@ -13534,11 +13555,11 @@ impl TypedProgram {
     }
 
     fn dyn_ability_subst_pairs(
-        &self,
+        &mut self,
         signature: TypedAbilitySignature,
-    ) -> SV8<TypeSubstitutionPair> {
+    ) -> TmpList<TypeSubstitutionPair> {
         let ability = self.abilities.get(signature.specialized_ability_id);
-        let mut pairs: SV8<TypeSubstitutionPair> = smallvec![];
+        let mut pairs: TmpList<TypeSubstitutionPair> = self.tmp.new_list(ability.parameters.len());
         for (param, arg) in self
             .mem
             .getn(ability.parameters)
@@ -13841,7 +13862,8 @@ impl TypedProgram {
             if ability_info.is_none() { Some(namespace_id) } else { None },
         )?;
 
-        let mut ability_where_constraints: SV4<AbilityFnWhereConstraint> = smallvec![];
+        let mut ability_where_constraints: TmpList<AbilityFnWhereConstraint> =
+            self.tmp.new_list(ast_fn.additional_where_constraints.len());
         for c in self.ast.mem.getn(ast_fn.additional_where_constraints) {
             let names_own_param =
                 self.ast.mem.getn(ast_fn.type_params).iter().any(|tp| tp.name == c.name);
@@ -14276,10 +14298,11 @@ impl TypedProgram {
             let self_type_id = self.abilities.get(ability_id).self_type_id;
             type_params.push(self_type_id)
         }
-        let mut pending_constraints: SV4<(TypeId, TypeApplication)> = smallvec![];
+        let mut pending_constraints: TmpList<(TypeId, TypeApplication)> = self.tmp.new_list(0);
         for type_parameter in self.ast.mem.getn(ast_type_params) {
-            let mut ability_exprs: SV4<TypeApplication> = smallvec![];
-            let mut predicate_functions: SV4<QIdent> = smallvec![];
+            let constraint_count = type_parameter.constraints.len() + where_constraints.len();
+            let mut ability_exprs: TmpList<TypeApplication> = self.tmp.new_list(constraint_count);
+            let mut predicate_functions: TmpList<QIdent> = self.tmp.new_list(constraint_count);
             let mut static_constraint: Option<TypeId> = None;
 
             for parsed_constraint in self.ast.mem.getn(type_parameter.constraints).iter().chain(
@@ -14347,8 +14370,8 @@ impl TypedProgram {
                     type_parameter.name
                 );
             }
-            for ability_expr in ability_exprs {
-                pending_constraints.push((type_variable_id, ability_expr));
+            for ability_expr in ability_exprs.as_slice() {
+                pending_constraints.push_grow(&mut self.tmp, (type_variable_id, *ability_expr));
             }
         }
         self.add_type_parameter_ability_constraints(&pending_constraints, fn_scope_id)?;
@@ -15054,9 +15077,10 @@ impl TypedProgram {
             span: parsed_ability.span,
         }));
         let _ = self.scopes.add_type(ability_scope_id, self_ident_id, self_type_id);
-        let mut pending_constraints: SV4<(TypeId, TypeApplication)> = smallvec![];
+        let mut pending_constraints: TmpList<(TypeId, TypeApplication)> = self.tmp.new_list(0);
         for ability_param in self.ast.mem.getn(parsed_ability.params) {
-            let mut predicate_functions: SV4<QIdent> = smallvec![];
+            let mut predicate_functions: TmpList<QIdent> =
+                self.tmp.new_list(ability_param.constraints.len());
             for constraint in self.ast.mem.getn(ability_param.constraints) {
                 match constraint {
                     ParsedTypeConstraintExpr::Ability(_) => {}
@@ -15092,7 +15116,7 @@ impl TypedProgram {
             };
             for constraint in self.ast.mem.getn(ability_param.constraints) {
                 if let ParsedTypeConstraintExpr::Ability(ability_expr) = constraint {
-                    pending_constraints.push((param_type_id, *ability_expr));
+                    pending_constraints.push_grow(&mut self.tmp, (param_type_id, *ability_expr));
                 }
             }
             ability_params.push(TypedAbilityParam {
@@ -15241,7 +15265,7 @@ impl TypedProgram {
 
         let mut blanket_type_params: List<TypeId, _> =
             self.mem.new_list(parsed_ability_impl.generic_impl_params.len());
-        let mut pending_constraints: SV4<(TypeId, TypeApplication)> = smallvec![];
+        let mut pending_constraints: TmpList<(TypeId, TypeApplication)> = self.tmp.new_list(0);
         for blanket_impl_param in self.ast.mem.getn(parsed_ability_impl.generic_impl_params) {
             let maybe_static_constraint =
                 match ParsedTypeConstraintExpr::single_static_constraint_or_fail(
@@ -15272,7 +15296,8 @@ impl TypedProgram {
             for constraint in self.ast.mem.getn(blanket_impl_param.constraints) {
                 match constraint {
                     ParsedTypeConstraintExpr::Ability(ability_expr) => {
-                        pending_constraints.push((type_variable_id, *ability_expr));
+                        pending_constraints
+                            .push_grow(&mut self.tmp, (type_variable_id, *ability_expr));
                     }
                     ParsedTypeConstraintExpr::Predicate(qident) => {
                         kbail!(
@@ -15442,8 +15467,9 @@ impl TypedProgram {
                     impl_fn_type_params.len()
                 );
             }
-            let mut sig_subst: SV4<TypeSubstitutionPair> =
-                smallvec![spair! {ability_self_type => impl_self_type}];
+            let mut sig_subst: TmpList<TypeSubstitutionPair> =
+                self.tmp.new_list(generic_own_type_params.len() as u32 + 1);
+            sig_subst.push(spair! {ability_self_type => impl_self_type});
             for (gen_tp, impl_tp) in
                 generic_own_type_params.iter().zip(self.mem.getn(impl_fn_type_params))
             {
@@ -16561,14 +16587,10 @@ impl TypedProgram {
             //     self.get_layout(BUFFER_TYPE_ID),
             //     Layout::from_rust_type::<vm::k1_types::K1BufferLike>()
             // );
-            debug_assert!(buffer_struct.fields.len() == 2);
+            let fields = self.mem.getn(buffer_struct.fields);
+            debug_assert!(fields.len() == 2);
             debug_assert!(
-                self.mem
-                    .getn(buffer_struct.fields)
-                    .iter()
-                    .map(|f| self.ident_str(f.name))
-                    .collect::<SV2<_>>()[..]
-                    == ["data", "len"]
+                fields.iter().zip(["data", "len"]).all(|(f, name)| self.ident_str(f.name) == name)
             );
         }
 
@@ -16577,13 +16599,13 @@ impl TypedProgram {
             let info = self.get_defn_info(self.builtin_types.list()).unwrap();
             let list_struct = self.types.get(list_generic.inner).expect_struct();
             debug_assert!(info.name == self.ast.idents.b.list);
+            let fields = self.mem.getn(list_struct.fields);
+            debug_assert!(fields.len() == 2);
             debug_assert!(
-                self.mem
-                    .getn(list_struct.fields)
+                fields
                     .iter()
-                    .map(|f| self.ident_str(f.name))
-                    .collect::<SV2<_>>()[..]
-                    == ["buffer", "len"]
+                    .zip(["buffer", "len"])
+                    .all(|(f, name)| self.ident_str(f.name) == name)
             );
         }
 

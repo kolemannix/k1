@@ -620,15 +620,16 @@ impl Span {
     }
 }
 
+#[derive(Clone, Copy)]
 pub enum StringPiece<'a, H> {
     Literal { token: Token, text: &'a str, starts_fresh: bool },
     Hole(H),
 }
 
-pub fn cook_string<H>(
+pub fn cook_string<H, Tag>(
     pieces: &[StringPiece<H>],
     out: &mut String,
-    ends: &mut crate::SV8<u32>,
+    ends: &mut crate::kmem::List<u32, Tag>,
 ) -> Result<(), &'static str> {
     // A literal whose content starts with a newline is a block (only
     // backticks can contain raw newlines): the leading newline is dropped,

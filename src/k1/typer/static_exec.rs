@@ -362,13 +362,13 @@ impl TypedProgram {
         let cases_type = self.mem.getn(suite_fields)[1].type_id;
         let case_type = self.get_instance_arg(cases_type, self.builtin_types.span()).unwrap();
         let case_fields = self.types.get(case_type).expect_struct().fields;
-        let mut cases: Vec<StaticValueId> = Vec::with_capacity(tests.len());
+        let mut cases: TmpList<StaticValueId> = self.tmp.new_list(tests.len() as u32);
         for test in tests {
             if !self.get_function(test.function_id).test_runs_runtime() {
                 continue;
             }
-            let mut fields: SV4<StaticValueId> = smallvec![];
-            for field in self.mem.getn(case_fields).to_vec() {
+            let mut fields: TmpList<StaticValueId> = self.tmp.new_list(case_fields.len());
+            for field in self.mem.getn(case_fields) {
                 let value = match self.ident_str(field.name) {
                     "name" => self.static_values.add_string(test.name),
                     "location" => self.static_source_location(test.span, Some(test.function_id)),
@@ -991,7 +991,8 @@ impl TypedProgram {
                             starts_fresh: index == first_index,
                         }
                     };
-                    let mut pieces: SV8<StringPiece<(usize, usize)>> = smallvec![literal(i)];
+                    let mut pieces: TmpList<StringPiece<(usize, usize)>> = self.tmp.new_list(8);
+                    pieces.push(literal(i));
                     let mut done = k.as_string().unwrap().done;
                     while !done {
                         i += 1;
@@ -1008,18 +1009,18 @@ impl TypedProgram {
                                     }
                                     close += 1;
                                 }
-                                pieces.push(StringPiece::Hole((i + 1, close)));
+                                pieces.push_grow(&mut self.tmp, StringPiece::Hole((i + 1, close)));
                                 i = close;
                             }
                             k if k.is_string() => {
-                                pieces.push(literal(i));
+                                pieces.push_grow(&mut self.tmp, literal(i));
                                 done = k.as_string().unwrap().done;
                             }
-                            _ => pieces.push(StringPiece::Hole((i, i + 1))),
+                            _ => pieces.push_grow(&mut self.tmp, StringPiece::Hole((i, i + 1))),
                         }
                     }
                     let mut cooked = String::new();
-                    let mut ends: SV8<u32> = smallvec![];
+                    let mut ends: TmpList<u32> = self.tmp.new_list(pieces.len() as u32);
                     if let Err(message) = crate::lex::cook_string(&pieces, &mut cooked, &mut ends) {
                         kbail!(self, token_span(first), "{message}");
                     }
@@ -1033,7 +1034,7 @@ impl TypedProgram {
                     let mut part_values = self.tmp.new_list(pieces.len() as u32);
                     let mut cooked_ends = ends.iter();
                     let mut cooked_start = 0;
-                    for piece in &pieces {
+                    for piece in pieces.iter() {
                         let (variant_index, payload) = match *piece {
                             StringPiece::Literal { token, .. } => {
                                 let cooked_end = *cooked_ends.next().unwrap() as usize;
@@ -1778,7 +1779,7 @@ impl TypedProgram {
             .unwrap()
             .logical_params();
 
-        let mut static_args: SV8<StaticValueId> = smallvec![];
+        let mut static_args: TmpList<StaticValueId> = self.tmp.new_list(fn_param_types.len());
         for (index, (param, arg)) in
             self.mem.getn(fn_param_types).iter().zip(placed_args.as_slice()).enumerate()
         {

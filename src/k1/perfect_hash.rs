@@ -46,9 +46,10 @@ impl PerfectHash {
             let mut bucket_seeds = vec![0u16; bucket_count];
             let mut slot_entries: Vec<Option<usize>> = vec![None; 1 << slot_bits];
             let mut placed_all = true;
+            let mut slots: SV8<usize> = SV8::new();
             'bucket: for bucket in order {
                 for seed in 0..=u16::MAX {
-                    let mut slots: SV8<usize> = SV8::new();
+                    slots.clear();
                     for index in &buckets[bucket] {
                         let slot = slot_of(keys[*index], seed, slot_bits);
                         if slot_entries[slot].is_some() || slots.contains(&slot) {

@@ -1,8 +1,6 @@
 use std::hash::{Hash, Hasher};
 use std::{num::NonZeroU32, ops::Add};
 
-use smallvec::SmallVec;
-
 use crate::rawref::RawRef;
 
 pub trait PoolIndex:
@@ -471,27 +469,6 @@ impl<T, Index: PoolIndex> Drop for VPool<T, Index> {
 
 /// WHEN T IS COPY IMPL
 impl<T: Copy, Index: PoolIndex> VPool<T, Index> {
-    pub fn copy_slice_sv<const N: usize>(&self, handle: SliceHandle<Index>) -> SmallVec<[T; N]>
-    where
-        [T; N]: smallvec::Array<Item = T>,
-    {
-        SmallVec::from_slice(self.get_slice(handle))
-    }
-
-    pub fn copy_slice_sv4(&self, handle: SliceHandle<Index>) -> SmallVec<[T; 4]>
-    where
-        [T; 4]: smallvec::Array<Item = T>,
-    {
-        SmallVec::from_slice(self.get_slice(handle))
-    }
-
-    pub fn copy_slice_sv8(&self, handle: SliceHandle<Index>) -> SmallVec<[T; 8]>
-    where
-        [T; 8]: smallvec::Array<Item = T>,
-    {
-        SmallVec::from_slice(self.get_slice(handle))
-    }
-
     pub fn add_slice_copy(&mut self, items: &[T]) -> SliceHandle<Index> {
         let items_len = items.len();
         let id = self.next_id();

@@ -1,16 +1,15 @@
 use std::fmt::{Display, Formatter, Write};
 use std::io::IsTerminal;
 
-use crate::kmem::{self, Handle, List, MSL2, MSS2, MSlice, MSpillList};
+use crate::kmem::{self, Handle, List, MSS2, MSlice};
 use crate::rawref::RawRef;
 use crate::typer;
 use crate::typer::types::IntegerType;
 use crate::typer::{Linkage, MessageLevel, ModuleId};
 use crate::vpool::VPool;
-use crate::{SV4, SV8, impl_copy_if_small, kpath, lex::*, nz_u32_id, static_assert_size};
+use crate::{impl_copy_if_small, kpath, lex::*, nz_u32_id, static_assert_size};
 use TokenKind as K;
 pub use idents::{IdentPool, IdentSlice, IdentSpanned, Interner, QIdent, StringId};
-use smallvec::smallvec;
 
 nz_u32_id!(ParsedTypeDefnId);
 nz_u32_id!(ParsedFunctionId);
@@ -3009,7 +3008,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_string(&mut self) -> ParseResult<ParsedExprId> {
         let first = self.tokens.peek();
 
-        let mut pending: SV8<StringPiece<InterpolatedStringPart>> = smallvec![];
+        let tmp_mark = self.ast.tmp.mark();
+        let mut pending: List<StringPiece<InterpolatedStringPart>, ParsedTmp> =
+            self.ast.tmp.new_list(8);
         let mut first_segment = true;
 
         // First we collect the token sequence: string segments stay raw for now
@@ -3033,7 +3034,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                             InterpolatedStringPart::Hole { spec, span }
                         }
                     };
-                    pending.push(StringPiece::Hole(part));
+                    pending.push_grow(&mut self.ast.tmp, StringPiece::Hole(part));
                 }
                 // Bare $ident interpolation case
                 K::Ident => {
@@ -3045,15 +3046,22 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                         ParsedExpr::Variable(ParsedVariable { name: QIdent::naked(string_id, sp) }),
                         sp,
                     );
-                    pending.push(StringPiece::Hole(InterpolatedStringPart::Expr(expr_id, None)));
+                    pending.push_grow(
+                        &mut self.ast.tmp,
+                        StringPiece::Hole(InterpolatedStringPart::Expr(expr_id, None)),
+                    );
                 }
                 k if k.is_string() => {
                     let StringTokenInfo { delim: _, done } = k.as_string().unwrap();
-                    pending.push(StringPiece::Literal {
-                        token: current_token,
-                        text: self.token_chars(current_token),
-                        starts_fresh: first_segment,
-                    });
+                    let text = self.token_chars(current_token);
+                    pending.push_grow(
+                        &mut self.ast.tmp,
+                        StringPiece::Literal {
+                            token: current_token,
+                            text,
+                            starts_fresh: first_segment,
+                        },
+                    );
                     first_segment = false;
                     self.emit_semantic_token(current_token, SemanticTokenKind::String);
 
@@ -3079,7 +3087,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         }
 
         let mut buf = std::mem::take(&mut self.string_buffer);
-        let mut ends: SV8<u32> = smallvec![];
+        let mut ends: List<u32, ParsedTmp> = self.ast.tmp.new_list(pending.len() as u32);
         if let Err(message) = cook_string(&pending, &mut buf, &mut ends) {
             self.string_buffer = buf;
             return Err(self.error(message, first));
@@ -3118,6 +3126,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             Ok(self.add_expression(ParsedExpr::InterpolatedString(string_interp), span))
         };
         self.string_buffer = buf;
+        self.ast.tmp.reset_to(tmp_mark);
         result
     }
 
@@ -4152,14 +4161,17 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         self.expect_kind(K::OpenBrace)?;
         let mut cases = self.ast.mem.new_list(8);
         while self.peek_kind() != K::CloseBrace {
-            let mut arm_pattern_ids: MSL2<ParsedPatternId, ParsedProgram> = MSpillList::new();
+            let tmp_mark = self.ast.tmp.mark();
+            let mut arm_pattern_ids: List<ParsedPatternId, ParsedTmp> = self.ast.tmp.new_list(1);
             loop {
                 let arm_pattern_id = self.expect_parse_pattern()?;
-                arm_pattern_ids.push(&mut self.ast.mem, arm_pattern_id);
+                arm_pattern_ids.push_grow(&mut self.ast.tmp, arm_pattern_id);
                 if self.maybe_consume(K::KeywordOr).is_none() {
                     break;
                 }
             }
+            let patterns = MSS2::from_slice_in(arm_pattern_ids.as_slice(), &mut self.ast.mem);
+            self.ast.tmp.reset_to(tmp_mark);
 
             let guard_condition_expr = if self.maybe_consume(K::KeywordIf).is_some() {
                 Some(self.expect_expression()?)
@@ -4170,11 +4182,8 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             self.expect_kind(K::RThinArrow)?;
 
             let arm_expr_id = self.expect_expression()?;
-            let parsed_case = ParsedMatchCase {
-                patterns: arm_pattern_ids.into_spill_slice(),
-                guard_condition_expr,
-                expression: arm_expr_id,
-            };
+            let parsed_case =
+                ParsedMatchCase { patterns, guard_condition_expr, expression: arm_expr_id };
             cases.push_grow(&mut self.ast.mem, parsed_case);
 
             let next = self.peek();
@@ -4523,16 +4532,17 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         lhs_tokens_start: usize,
     ) -> ParseResult<AssignStmt> {
         if self.ast.collect_semantic_tokens {
-            let mut place_spans: SV4<Span> = smallvec![];
+            let tmp_mark = self.ast.tmp.mark();
+            let mut place_spans: List<Span, ParsedTmp> = self.ast.tmp.new_list(4);
             let mut place = lhs;
             loop {
                 match self.ast.exprs.get(place) {
                     ParsedExpr::Variable(v) => {
-                        place_spans.push(v.name.name_span);
+                        place_spans.push_grow(&mut self.ast.tmp, v.name.name_span);
                         break;
                     }
                     ParsedExpr::FieldAccess(f) => {
-                        place_spans.push(f.field_name_span);
+                        place_spans.push_grow(&mut self.ast.tmp, f.field_name_span);
                         place = f.base;
                     }
                     ParsedExpr::Index(i) => place = i.base,
@@ -4545,6 +4555,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                     token.mods |= SemanticToken::MODIFICATION;
                 }
             }
+            self.ast.tmp.reset_to(tmp_mark);
         }
         self.expect_kind(K::Equals)?;
         let rhs = self.expect_expression()?;
@@ -5462,7 +5473,8 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         };
 
         let (name_token, name) = self.expect_ident()?;
-        let mut enclosing: SV4<(Token, StringId)> = smallvec![];
+        let tmp_mark = self.ast.tmp.mark();
+        let mut enclosing: List<(Token, StringId), ParsedTmp> = self.ast.tmp.new_list(4);
         let mut name_token = name_token;
         let mut name = name;
 
@@ -5476,7 +5488,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             );
             while self.peek_kind() == K::Slash && !self.peek().is_whitespace_preceded() {
                 self.advance();
-                enclosing.push((name_token, name));
+                enclosing.push_grow(&mut self.ast.tmp, (name_token, name));
                 (name_token, name) = self.expect_ident()?;
                 self.emit_semantic_token_mods(
                     name_token,
@@ -5514,7 +5526,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             compile_condition: if enclosing.is_empty() { condition } else { None },
             typer_state: typer::DeclareOutcome::Parsed,
         });
-        for (index, (token, name)) in enclosing.iter().enumerate().rev() {
+        for (index, (token, name)) in enclosing.as_slice().iter().enumerate().rev() {
             let mut definitions = self.ast.mem.new_list(1);
             definitions.push(ParsedId::Namespace(namespace_id));
             namespace_id = self.ast.add_namespace(ParsedNamespace {
@@ -5530,6 +5542,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 typer_state: typer::DeclareOutcome::Parsed,
             });
         }
+        self.ast.tmp.reset_to(tmp_mark);
         Ok(namespace_id)
     }
 

@@ -8,8 +8,8 @@ use inkwell::basic_block::BasicBlock;
 use inkwell::builder::Builder;
 use inkwell::context::{AsContextRef, Context};
 use inkwell::debug_info::{
-    AsDIScope, DICompileUnit, DIEnumerator, DIExpression, DIFile, DILocalVariable, DILocation,
-    DIScope, DISubprogram, DIType, DWARFEmissionKind, DWARFSourceLanguage, DebugInfoBuilder,
+    AsDIScope, DICompileUnit, DIExpression, DIFile, DILocalVariable, DILocation, DIScope,
+    DISubprogram, DIType, DWARFEmissionKind, DWARFSourceLanguage, DebugInfoBuilder,
 };
 use inkwell::intrinsics::Intrinsic;
 use inkwell::module::{Linkage as LlvmLinkage, Module as LlvmModule};
@@ -2279,9 +2279,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             let range = if runs.is_empty() {
                 None
             } else {
-                Some((self.ctx.get_kind_id("range"), self.make_range_metadata(st.width(), &runs)))
+                Some((self.ctx.get_kind_id("range"), self.make_range_metadata(st.width(), runs)))
             };
-            let range_attribute = match runs.as_slice() {
+            let range_attribute = match runs {
                 [(lo, hi)] => Some(self.make_range_attribute(st.width(), *lo, *hi)),
                 _ => None,
             };
@@ -2320,13 +2320,13 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 if int_type.is_signed() { Self::DW_ATE_SIGNED } else { Self::DW_ATE_UNSIGNED };
             make_basic(cg, &int_type.to_string(), encoding)
         };
-        let mut enumerators: SV8<DIEnumerator<'ctx>> = smallvec::smallvec![];
-        let (name, int_type) = match *self.k1.types.get(origin) {
+        let (name, int_type, enumerators) = match *self.k1.types.get(origin) {
             Type::Bool => return make_basic(self, "bool", Self::DW_ATE_BOOLEAN).as_type(),
             Type::Char => return make_basic(self, "char", Self::DW_ATE_UNSIGNED_CHAR).as_type(),
             Type::Integer(int_type) => return make_int_basic(self, int_type).as_type(),
             Type::Reference(_) => return self.builtin_types.scalar(st).di_type.unwrap(),
             Type::Enum(e) => {
+                let mut enumerators = self.tmp.new_list(e.member_values.len());
                 for member in self.k1.mem.getn(e.member_values) {
                     enumerators.push(self.debug.debug_builder.create_enumerator(
                         self.k1.ident_str(member.name),
@@ -2334,9 +2334,10 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         !e.int_type.is_signed(),
                     ));
                 }
-                (self.codegen_type_name(origin), e.int_type)
+                (self.codegen_type_name(origin), e.int_type, enumerators)
             }
             Type::Sum(sum) => {
+                let mut enumerators = self.tmp.new_list(sum.variants.len());
                 for variant in self.k1.mem.getn(sum.variants) {
                     enumerators.push(self.debug.debug_builder.create_enumerator(
                         self.k1.ident_str(variant.name),
@@ -2344,7 +2345,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         !sum.tag_type.is_signed(),
                     ));
                 }
-                (format!("{}.tag", self.codegen_type_name(origin)), sum.tag_type)
+                (format!("{}.tag", self.codegen_type_name(origin)), sum.tag_type, enumerators)
             }
             _ => self.k1.ice_span(Span::NONE, "named scalar origin is not a scalar type"),
         };
@@ -2365,14 +2366,20 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             .as_type()
     }
 
-    fn get_type_range_runs(&self, type_id: TypeId, width: NumericWidth) -> SV4<(u64, u64)> {
-        let mut values: SV8<u64> = smallvec::smallvec![];
+    fn get_type_range_runs(
+        &mut self,
+        type_id: TypeId,
+        width: NumericWidth,
+    ) -> &'static [(u64, u64)] {
+        let mut values: kmem::List<u64, CgTmp>;
         match self.k1.types.get(type_id) {
             Type::Bool => {
+                values = self.tmp.new_list(2);
                 values.push(0);
                 values.push(1);
             }
             Type::Enum(e) if !e.partial => {
+                values = self.tmp.new_list(e.member_values.len());
                 for member in self.k1.mem.getn(e.member_values) {
                     values.push(member.int_value.to_zext_bits());
                 }
@@ -2380,18 +2387,25 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             Type::Sum(_) => {
                 let agg_id = self.k1.get_physical_type_computed(type_id).unwrap().expect_agg();
                 let sum = self.k1.agg_types.get(agg_id).agg_type.expect_sum();
+                values = self.tmp.new_list(sum.variants.len());
                 for variant in self.k1.mem.getn(sum.variants) {
                     values.push(variant.tag.to_zext_bits());
                 }
             }
-            _ => return smallvec::smallvec![],
+            _ => return &[],
         }
-        collect_ranges_from_values(width.bits() as u32, &mut values)
+        let runs = self.tmp.push_slice_uninit(values.len());
+        collect_ranges_from_values(width.bits() as u32, &mut values, runs)
     }
 
-    fn make_range_metadata(&self, width: NumericWidth, runs: &[(u64, u64)]) -> MetadataValue<'ctx> {
+    fn make_range_metadata(
+        &mut self,
+        width: NumericWidth,
+        runs: &[(u64, u64)],
+    ) -> MetadataValue<'ctx> {
         let int_type = llvm_int_type(self.ctx, width.bits() as u32);
-        let mut bounds: SV8<BasicMetadataValueEnum<'ctx>> = smallvec::smallvec![];
+        let mut bounds: kmem::List<BasicMetadataValueEnum<'ctx>, CgTmp> =
+            self.tmp.new_list(runs.len() as u32 * 2);
         for (lo, hi) in runs {
             bounds.push(int_type.const_int(*lo, false).into());
             bounds.push(int_type.const_int(*hi, false).into());
@@ -4783,7 +4797,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             llvm_function_type.is_sret, llvm_function_type.llvm_function_type
         );
 
-        let mut di_types: SV8<_> = smallvec::smallvec![];
+        let mut di_types = self.tmp.new_list(llvm_function_type.param_k1_types.len());
         for t in self.mem.getn_lt(llvm_function_type.param_k1_types).iter() {
             if let Some(di_type) = t.debug_type() {
                 di_types.push(di_type);
@@ -5898,21 +5912,29 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
     }
 }
 
-fn collect_ranges_from_values(width: u32, values: &mut [u64]) -> SV4<(u64, u64)> {
+fn collect_ranges_from_values<'a>(
+    width: u32,
+    values: &mut [u64],
+    runs: &'a mut [(u64, u64)],
+) -> &'a [(u64, u64)] {
     let mask = u64::MAX >> (64 - width);
     values.sort_unstable();
-    let mut runs: SV4<(u64, u64)> = smallvec::smallvec![];
+    let mut run_count = 0;
     for v in values.iter() {
-        match runs.last_mut() {
-            Some((_, last)) if *v - *last <= 1 => *last = *v,
-            _ => runs.push((*v, *v)),
+        if run_count > 0 && *v - runs[run_count - 1].1 <= 1 {
+            runs[run_count - 1].1 = *v;
+        } else {
+            runs[run_count] = (*v, *v);
+            run_count += 1;
         }
     }
+    let mut runs = &mut runs[..run_count];
     if runs.len() == 1 && runs[0] == (0, mask) {
-        return smallvec::smallvec![];
+        return &[];
     }
     if runs.len() > 1 && runs[0].0 == 0 && runs[runs.len() - 1].1 == mask {
-        let first = runs.remove(0);
+        let first = runs[0];
+        runs = &mut runs[1..];
         runs.last_mut().unwrap().1 = first.1;
     }
     for run in runs.iter_mut() {
@@ -5929,28 +5951,29 @@ mod tests {
 
     #[test]
     fn collect_ranges_from_values_merge_and_order() {
-        assert_eq!(collect_ranges_from_values(8, &mut [1, 0]).as_slice(), &[(0, 2)]);
-        assert_eq!(collect_ranges_from_values(8, &mut [10, 11, 12]).as_slice(), &[(10, 13)]);
-        assert_eq!(collect_ranges_from_values(8, &mut [3, 2, 1, 0]).as_slice(), &[(0, 4)]);
+        let mut runs = [(0, 0); 256];
+        assert_eq!(collect_ranges_from_values(8, &mut [1, 0], &mut runs), &[(0, 2)]);
+        assert_eq!(collect_ranges_from_values(8, &mut [10, 11, 12], &mut runs), &[(10, 13)]);
+        assert_eq!(collect_ranges_from_values(8, &mut [3, 2, 1, 0], &mut runs), &[(0, 4)]);
         assert_eq!(
-            collect_ranges_from_values(8, &mut [0b11, 0b01, 0b00]).as_slice(),
+            collect_ranges_from_values(8, &mut [0b11, 0b01, 0b00], &mut runs),
             &[(0, 2), (3, 4)]
         );
-        assert_eq!(collect_ranges_from_values(8, &mut [255, 0]).as_slice(), &[(255, 1)]);
-        assert_eq!(collect_ranges_from_values(8, &mut [127, 128]).as_slice(), &[(127, 129)]);
-        assert_eq!(collect_ranges_from_values(8, &mut [200, 5]).as_slice(), &[(200, 201), (5, 6)]);
+        assert_eq!(collect_ranges_from_values(8, &mut [255, 0], &mut runs), &[(255, 1)]);
+        assert_eq!(collect_ranges_from_values(8, &mut [127, 128], &mut runs), &[(127, 129)]);
+        assert_eq!(collect_ranges_from_values(8, &mut [200, 5], &mut runs), &[(200, 201), (5, 6)]);
         let mut all: Vec<u64> = Vec::new();
         for v in 0..256 {
             all.push(v);
         }
-        assert!(collect_ranges_from_values(8, &mut all).is_empty());
-        assert_eq!(collect_ranges_from_values(64, &mut [u64::MAX, 0]).as_slice(), &[(u64::MAX, 1)]);
+        assert!(collect_ranges_from_values(8, &mut all, &mut runs).is_empty());
+        assert_eq!(collect_ranges_from_values(64, &mut [u64::MAX, 0], &mut runs), &[(u64::MAX, 1)]);
         assert_eq!(
-            collect_ranges_from_values(64, &mut [5, u64::MAX]).as_slice(),
+            collect_ranges_from_values(64, &mut [5, u64::MAX], &mut runs),
             &[(u64::MAX, 0), (5, 6)]
         );
         assert_eq!(
-            collect_ranges_from_values(32, &mut [256, 768, 769]).as_slice(),
+            collect_ranges_from_values(32, &mut [256, 768, 769], &mut runs),
             &[(256, 257), (768, 770)]
         );
     }

@@ -43,7 +43,6 @@ pub fn get_thread_limit() -> usize {
 // I have spoken
 pub const WORD_SIZE_BITS: usize = 64;
 
-pub type SV2<T> = SmallVec<[T; 2]>;
 pub type SV4<T> = SmallVec<[T; 4]>;
 pub type SV8<T> = SmallVec<[T; 8]>;
 

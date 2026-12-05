@@ -63,7 +63,7 @@ impl TypedProgram {
 
         let mut type_params: List<TypeId, _> =
             self.mem.new_list(parsed_type_defn.type_params.len());
-        let mut pending_constraints: SV4<(TypeId, TypeApplication)> = smallvec![];
+        let mut pending_constraints: TmpList<(TypeId, TypeApplication)> = self.tmp.new_list(0);
         for type_param in self.ast.mem.getn(parsed_type_defn.type_params).iter() {
             let maybe_static_constraint =
                 match ParsedTypeConstraintExpr::single_static_constraint_or_fail(
@@ -76,7 +76,8 @@ impl TypedProgram {
                     Ok(None) => None,
                     Err(msg) => kbail!(self, type_param.span, "{}", msg),
                 };
-            let mut predicate_functions: SV4<QIdent> = smallvec![];
+            let mut predicate_functions: TmpList<QIdent> =
+                self.tmp.new_list(type_param.constraints.len());
             for parsed_constraint in self.ast.mem.getn(type_param.constraints) {
                 if let ParsedTypeConstraintExpr::Predicate(qident) = parsed_constraint {
                     predicate_functions.push(*qident);
@@ -102,7 +103,7 @@ impl TypedProgram {
             }
             for parsed_constraint in self.ast.mem.getn(type_param.constraints) {
                 if let ParsedTypeConstraintExpr::Ability(ability_expr) = parsed_constraint {
-                    pending_constraints.push((type_variable_id, *ability_expr));
+                    pending_constraints.push_grow(&mut self.tmp, (type_variable_id, *ability_expr));
                 }
             }
         }
@@ -886,7 +887,8 @@ impl TypedProgram {
                             // A recursive application like the `node[t]` inside node's own
                             // definition: the generic doesn't exist yet, so reserve the
                             // instance's id now; it is filled once the defn cluster completes
-                            let mut type_arguments: SV4<TypeId> = smallvec![];
+                            let mut type_arguments: TmpList<TypeId> =
+                                self.tmp.new_list(ordered_args.len());
                             for parsed_arg in self.tmp.getn(ordered_args) {
                                 let arg_type_id =
                                     self.eval_type_expr(parsed_arg.type_expr, scope_id)?;
@@ -973,10 +975,10 @@ impl TypedProgram {
         type_arguments: TypeSliceId,
         reserved: TypeId,
     ) {
-        let gen_type = self.types.get(generic_type).expect_generic();
+        let gen_type = *self.types.get(generic_type).expect_generic();
         debug_assert!(gen_type.params.len() as usize == self.get_type_slice(type_arguments).len());
         let defn_info = self.get_defn_info(generic_type).unwrap();
-        let substitution_pairs: SV8<TypeSubstitutionPair> = self.zip_types_to_subst_pairs(
+        let substitution_pairs = self.zip_types_to_subst_pairs(
             self.mem.getn(gen_type.params),
             self.get_type_slice(type_arguments),
         );
@@ -1076,7 +1078,7 @@ impl TypedProgram {
         for p in &pending {
             let Some((span, scope_id)) = p.written_at else { continue };
             let gen_params = self.types.get(p.generic_parent).expect_generic().params;
-            let subst_pairs: SV8<TypeSubstitutionPair> = self.zip_types_to_subst_pairs(
+            let subst_pairs = self.zip_types_to_subst_pairs(
                 self.mem.getn(gen_params),
                 self.get_type_slice(p.type_args),
             );
@@ -1228,8 +1230,7 @@ impl TypedProgram {
             type_arguments.push(arg_type_id);
         }
         let type_arguments = type_arguments.to_slice();
-        let subst_pairs: SV4<TypeSubstitutionPair> =
-            self.zip_types_to_subst_pairs(type_params, self.tmp.getn(type_arguments));
+        let subst_pairs = self.zip_types_to_subst_pairs(type_params, self.tmp.getn(type_arguments));
         for (pair, parsed_arg) in subst_pairs.iter().zip(ordered_args) {
             self.check_type_constraints(
                 pair.from,

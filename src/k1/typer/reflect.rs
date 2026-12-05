@@ -142,12 +142,11 @@ impl TypedProgram {
                 raw_args.len()
             );
         }
-        let mut args: SV4<TypeId> = smallvec![];
+        let mut args: TmpList<TypeId> = self.tmp.new_list(raw_args.len() as u32);
         for raw in raw_args {
             args.push(self.type_id_from_raw(*raw, span)?);
         }
-        let subst_pairs: SV4<TypeSubstitutionPair> =
-            self.zip_types_to_subst_pairs(self.mem.getn(params), &args);
+        let subst_pairs = self.zip_types_to_subst_pairs(self.mem.getn(params), &args);
         let defn_scope =
             self.namespaces.get(self.get_defn_info(parent).unwrap().namespace_id).scope_id;
         self.check_type_args_constraints(&subst_pairs, span, defn_scope)?;
@@ -301,13 +300,10 @@ impl TypedProgram {
 
         let parent_value_id = self.add_type_id_value(info.generic_parent);
 
-        let mut type_args: SV4<TypeId> = smallvec![];
-        for arg in self.get_type_slice(info.type_args) {
-            type_args.push(*arg);
-        }
+        let type_args = self.get_type_slice(info.type_args);
         let mut arg_value_ids = self.tmp.new_list(type_args.len() as u32);
         for arg in type_args {
-            arg_value_ids.push(self.add_type_id_value(arg));
+            arg_value_ids.push(self.add_type_id_value(*arg));
         }
         let args_span_value_id = self.add_static_container_from_ids(
             ContainerKind::Span,

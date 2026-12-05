@@ -68,6 +68,7 @@ fn optimize_unit_body(k1: &mut TypedProgram, root: IrUnitId, unit: IrUnit) -> K1
                 }
                 unit.is_optimized = true;
                 if !skip_inline && has_inline_target(k1, &unit.view(&k1.ir.mem)) {
+                    let tmp_mark = k1.tmp.mark();
                     let mut u = k1.ir.take_unit_buf();
                     u.load(&k1.ir.mem, &unit);
                     let loaded_insts = u.inst_count();
@@ -89,6 +90,7 @@ fn optimize_unit_body(k1: &mut TypedProgram, root: IrUnitId, unit: IrUnit) -> K1
                     insts_created += (u.inst_count() - loaded_insts) as u64;
                     commit_unit(&mut k1.ir, &mut u, &mut unit);
                     k1.ir.release_unit_buf(u);
+                    k1.tmp.reset_to(tmp_mark);
                 }
                 *get_compiled_unit_mut(&mut k1.ir, unit_id).unwrap() = unit;
                 if cfg!(debug_assertions)
@@ -388,13 +390,15 @@ fn inline_body(
         },
     };
 
-    let mut returned_allocas: crate::SV4<InstId> = smallvec::smallvec![];
-    let mut ret_values: crate::SV4<Value> = smallvec::smallvec![];
+    let mut returned_allocas = b.k1.tmp.new_list(4);
+    let mut ret_values = b.k1.tmp.new_list(4);
     for callee_block_id in callee.block_ids() {
         for callee_inst in callee.block_insts(callee_block_id) {
             match *callee.inst(callee_inst) {
-                Inst::Ret { v, .. } => ret_values.push(v),
-                Inst::Alloca { returned: true, .. } => returned_allocas.push(callee_inst),
+                Inst::Ret { v, .. } => ret_values.push_grow(&mut b.k1.tmp, v),
+                Inst::Alloca { returned: true, .. } => {
+                    returned_allocas.push_grow(&mut b.k1.tmp, callee_inst)
+                }
                 _ => {}
             }
         }

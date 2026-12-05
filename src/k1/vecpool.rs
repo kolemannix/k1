@@ -1,8 +1,6 @@
 use std::hash::{Hash, Hasher};
 use std::{num::NonZeroU32, ops::Add};
 
-use smallvec::SmallVec;
-
 pub trait PoolIndex:
     Copy
     + Into<NonZeroU32>
@@ -266,16 +264,6 @@ impl<T, Index: PoolIndex> VecPool<T, Index> {
 /// WHEN T IS CLONE IMPL
 #[allow(unused)]
 impl<T: Clone, Index: PoolIndex> VecPool<T, Index> {
-    pub fn get_slice_to_smallvec<const N: usize>(
-        &self,
-        handle: SliceHandle<Index>,
-    ) -> SmallVec<[T; N]>
-    where
-        [T; N]: smallvec::Array<Item = T>,
-    {
-        smallvec::SmallVec::from(self.get_slice(handle))
-    }
-
     pub fn add_slice_from_slice(&mut self, items: &[T]) -> SliceHandle<Index> {
         // This implementation is specialized for slice iterators, where it uses [`copy_from_slice`] to
         // append the entire slice at once.
@@ -288,27 +276,6 @@ impl<T: Clone, Index: PoolIndex> VecPool<T, Index> {
 /// WHEN T IS COPY IMPL
 #[allow(unused)]
 impl<T: Copy, Index: PoolIndex> VecPool<T, Index> {
-    pub fn copy_slice_sv<const N: usize>(&self, handle: SliceHandle<Index>) -> SmallVec<[T; N]>
-    where
-        [T; N]: smallvec::Array<Item = T>,
-    {
-        SmallVec::from_slice(self.get_slice(handle))
-    }
-
-    pub fn copy_slice_sv4(&self, handle: SliceHandle<Index>) -> SmallVec<[T; 4]>
-    where
-        [T; 4]: smallvec::Array<Item = T>,
-    {
-        SmallVec::from_slice(self.get_slice(handle))
-    }
-
-    pub fn copy_slice_sv8(&self, handle: SliceHandle<Index>) -> SmallVec<[T; 8]>
-    where
-        [T; 8]: smallvec::Array<Item = T>,
-    {
-        SmallVec::from_slice(self.get_slice(handle))
-    }
-
     pub fn add_slice_from_copy_slice(&mut self, items: &[T]) -> SliceHandle<Index> {
         let index = self.next_id();
         // This implementation is specialized for slice iterators, where it uses [`copy_from_slice`] to

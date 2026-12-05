@@ -1,14 +1,14 @@
 use crate::arith::{
     self, Cmp3Op, FloatCmpPred, FloatOp, FloatUnop, IntCmpPred, IntOp, IntUnop, OverflowOp,
 };
-use crate::kmem::List;
+use crate::debug;
+use crate::kmem::{List, MList};
 use crate::parse::{self, StringId};
 use crate::typer::scopes::ScopeId;
 use crate::typer::static_value::StaticValueId;
 use crate::typer::trace::{FrameId, TraceKind};
 use crate::unique_stack::UniqueStack;
 use crate::vpool::VPool;
-use crate::{SV4, debug};
 use crate::{kbail, kerr, static_assert_size};
 use crate::{
     kmem::{self, MSlice},
@@ -1240,9 +1240,11 @@ pub fn compile_function(
 }
 
 fn compile_function_body(k1: &mut TypedProgram, function_id: FunctionId) -> K1Result<()> {
+    let tmp_mark = k1.tmp.mark();
     let mut u = k1.ir.take_unit_buf();
     let result = compile_function_body_into(k1, &mut u, function_id);
     k1.ir.release_unit_buf(u);
+    k1.tmp.reset_to(tmp_mark);
     result
 }
 
@@ -1323,9 +1325,11 @@ fn compile_top_level_expr_body(
     expr: TypedExprId,
     is_debug: bool,
 ) -> K1Result<()> {
+    let tmp_mark = k1.tmp.mark();
     let mut u = k1.ir.take_unit_buf();
     let result = compile_top_level_expr_into(k1, &mut u, expr, is_debug);
     k1.ir.release_unit_buf(u);
+    k1.tmp.reset_to(tmp_mark);
     result
 }
 
@@ -1410,7 +1414,7 @@ struct LoopInfo {
 enum LoopBreak {
     None,
     Slot(Value),
-    Phi(SV4<PhiCase>),
+    Phi(MList<PhiCase, MemTmp>),
 }
 
 pub struct Builder<'k1> {
@@ -2569,7 +2573,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                     Some(dst) => dst,
                     None => b.push_alloca(pt, IrComment::LoopBreakValue).as_value(),
                 }),
-                Some(_) => LoopBreak::Phi(smallvec::smallvec![]),
+                Some(_) => LoopBreak::Phi(MList::empty()),
             };
             let TypedExpr::Block(body_block) = b.k1.exprs.get(loop_expr.body_block) else {
                 unreachable!()
@@ -2595,8 +2599,9 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 LoopBreak::None => Ok(Value::Empty),
                 LoopBreak::Slot(slot) => Ok(slot),
                 LoopBreak::Phi(incomings) => {
+                    let incomings = incomings.as_slice(&b.k1.tmp);
                     let value =
-                        build_value_join(b, break_pt.unwrap(), &incomings, IrComment::LoopPhi);
+                        build_value_join(b, break_pt.unwrap(), incomings, IrComment::LoopPhi);
                     Ok(store_scalar_if_dst(b, dst, value))
                 }
             }
@@ -2613,10 +2618,11 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 return Ok(value);
             }
             let from = b.cur_block;
+            let k1 = &mut *b.k1;
             if let LoopBreak::Phi(incomings) =
-                &mut b.k1.ir.b_loops.get_mut(&brk.loop_scope).unwrap().break_join
+                &mut k1.ir.b_loops.get_mut(&brk.loop_scope).unwrap().break_join
             {
-                incomings.push(PhiCase { from, value });
+                incomings.push_grow(&mut k1.tmp, PhiCase { from, value });
             }
             let jmp = b.push_jump(end_block, IrComment::BreakLoop);
             Ok(jmp.as_value())
@@ -3569,10 +3575,10 @@ fn compile_cast(
 }
 
 fn compile_scalar_op(b: &mut Builder, scalar_op: ScalarOp, dst: Option<Value>) -> K1Result<Value> {
-    let mut operands: SV4<Value> = smallvec::smallvec![];
+    let mut operands = [Value::Empty; 3];
     for index in 0..scalar_op.operands.len() as usize {
         let operand = *b.k1.mem.get_nth(scalar_op.operands, index);
-        operands.push(compile_expr(b, None, operand)?);
+        operands[index] = compile_expr(b, None, operand)?;
     }
     let lhs_type = b.k1.exprs.get_type(*b.k1.mem.get_nth(scalar_op.operands, 0));
     let t = b.get_physical_type(lhs_type)?.expect_scalar();

@@ -26,7 +26,7 @@ pub(crate) struct InferArgStash<'a> {
     pub excluded_args: &'a [ParsedExprId],
     /// Output: each stashed argument keyed by its parsed expr, so consumers splice by
     /// identity rather than depending on argument alignment order
-    pub stashed: &'a mut SV8<(ParsedExprId, TypedExprId)>,
+    pub stashed: &'a mut TmpList<(ParsedExprId, TypedExprId)>,
 }
 
 pub(crate) enum InferenceFailure {
@@ -100,13 +100,14 @@ impl TypedProgram {
         generic_type: TypeId,
         expected: Option<TypeId>,
         value_pairs: &[InferenceInputPair],
-        stash: Option<(EvalExprContext, &mut SV8<(ParsedExprId, TypedExprId)>)>,
+        stash: Option<(EvalExprContext, &mut TmpList<(ParsedExprId, TypedExprId)>)>,
         span: Span,
         scope_id: ScopeId,
     ) -> K1Result<TypeId> {
         let params = self.types.get(generic_type).expect_generic().params;
         let params_slice = self.mem.getn(params);
-        let mut pairs: SV8<InferenceInputPair> = smallvec![];
+        let mut pairs: TmpList<InferenceInputPair> =
+            self.tmp.new_list(value_pairs.len() as u32 + 1);
         if let Some(expected) = expected {
             let self_instance = self.instantiate_generic_type(generic_type, params_slice);
             pairs.push(InferenceInputPair {
@@ -115,7 +116,7 @@ impl TypedProgram {
                 allow_mismatch: true,
             });
         }
-        pairs.extend_from_slice(value_pairs);
+        pairs.extend(value_pairs);
         let stash = match stash {
             Some((ctx, stashed)) => Some(InferArgStash { ctx, excluded_args: &[], stashed }),
             None => None,
@@ -123,8 +124,7 @@ impl TypedProgram {
         let (solutions, _all_solutions) = self
             .infer_types(params_slice, params_slice, &pairs, span, scope_id, stash)
             .map_err(|f| self.render_inference_failure(f))?;
-        let solution_pairs: SV4<TypeSubstitutionPair> =
-            self.zip_types_to_subst_pairs(params_slice, self.tmp.getn(solutions));
+        let solution_pairs = self.zip_types_to_subst_pairs(params_slice, self.tmp.getn(solutions));
         self.check_type_args_constraints(&solution_pairs, span, scope_id)?;
         Ok(self.instantiate_generic_type(generic_type, self.tmp.getn(solutions)))
     }
@@ -145,8 +145,10 @@ impl TypedProgram {
             Some(slot) => slot.solution.unwrap_or(slot.hole_type),
             None if self.type_variable_counts.get(gen_param).type_parameter_count == 0 => gen_param,
             None => {
-                let mut frame_subst: SV8<TypeSubstitutionPair> = smallvec![];
-                for s in frame_slots {
+                let frame_slot_count = self.ictx().slots.len() as u32 - frame_start;
+                let mut frame_subst: TmpList<TypeSubstitutionPair> =
+                    self.tmp.new_list(frame_slot_count);
+                for s in &self.ictx().slots[frame_start as usize..] {
                     frame_subst.push(spair! { s.param_type => s.solution.unwrap_or(s.hole_type) });
                 }
                 self.substitute_in_type(gen_param, &frame_subst)
@@ -183,8 +185,9 @@ impl TypedProgram {
         let slots_are_final = must_solve_params.len() == all_type_params.len();
 
         // Used for the error message, mainly
-        let mut arguments: SV8<(TypeId, TypeId)> = smallvec![];
-        let mut deferred_errors: SV4<(K1Message, TypeId)> = smallvec![];
+        let mut arguments: TmpList<(TypeId, TypeId)> =
+            self.tmp.new_list(inference_pairs.len() as u32);
+        let mut deferred_errors: TmpList<(K1Message, TypeId)> = self.tmp.new_list(0);
         let mut first_mismatch: Option<InferenceFailure> = None;
         // The heart of the inference process:
         // - For each pair of (<actual type> <expected type>), we 'pattern match' on the types
@@ -262,7 +265,7 @@ impl TypedProgram {
                                     if !expected_is_concrete =>
                                 {
                                     if is_retry {
-                                        deferred_errors.push((e, *gen_param));
+                                        deferred_errors.push_grow(&mut self.tmp, (e, *gen_param));
                                     } else {
                                         retry_pairs.push_grow(&mut self.tmp, index as u32);
                                     }
@@ -319,7 +322,11 @@ impl TypedProgram {
                     if let Ok(coerced) =
                         self.check_and_coerce_expr(final_type, expr_id, arg_scope_id, false)
                     {
-                        stash.as_mut().unwrap().stashed.push((parsed_expr, coerced));
+                        stash
+                            .as_mut()
+                            .unwrap()
+                            .stashed
+                            .push_grow(&mut self.tmp, (parsed_expr, coerced));
                     }
                 }
             }
@@ -352,7 +359,7 @@ impl TypedProgram {
             if let Some(mismatch) = first_mismatch {
                 return Err(mismatch);
             }
-            for (error, gen_param) in deferred_errors {
+            for (error, gen_param) in deferred_errors.as_slice().iter().copied() {
                 let expected_type = self.get_expected_type_so_far(gen_param, frame_start);
                 if !self.is_type_free_of_holes(expected_type) {
                     return Err(InferenceFailure::Error(error));
@@ -367,7 +374,7 @@ impl TypedProgram {
             }
             return Err(InferenceFailure::Unsolved {
                 params: unsolved_params.to_slice(),
-                arguments: self.tmp.pushn(&arguments),
+                arguments: arguments.to_slice(),
                 solutions: solved_pairs.to_slice(),
                 span,
             });
@@ -470,7 +477,7 @@ impl TypedProgram {
         );
         let subst_set = self.make_inference_substitution_set();
 
-        for constraint in &constraint_impls {
+        for constraint in constraint_impls.as_slice() {
             let constraint_signature = self.ability_impls.get(constraint.full_impl_id).signature();
 
             let sig = self.substitute_in_ability_signature(&subst_set, constraint_signature, span);
@@ -554,7 +561,7 @@ impl TypedProgram {
         generic_function_sig: FunctionSignature,
         ctx: EvalExprContext,
         args_and_params: &ArgsAndParams,
-        stashed_args: &mut SV8<(ParsedExprId, TypedExprId)>,
+        stashed_args: &mut TmpList<(ParsedExprId, TypedExprId)>,
     ) -> K1Result<TmpSlice<TypeId>> {
         debug!("infer_and_constrain_call_type_args");
         debug_assert!(generic_function_sig.has_type_params());
@@ -602,7 +609,7 @@ impl TypedProgram {
             solutions
         };
 
-        let params_to_solutions_pairs: SV4<TypeSubstitutionPair> = self.zip_types_to_subst_pairs(
+        let params_to_solutions_pairs = self.zip_types_to_subst_pairs(
             self.mem.getn(type_params),
             self.tmp.getn(solved_type_params),
         );
@@ -683,15 +690,17 @@ impl TypedProgram {
         type_args: &[TypeId],
         args_and_params: &ArgsAndParams,
         ctx: EvalExprContext,
-    ) -> K1Result<(TmpSlice<TypeId>, SV8<TypedExprId>)> {
+    ) -> K1Result<(TmpSlice<TypeId>, TmpSlice<TypedExprId>)> {
         if original_function_sig.fnlike_type_params.is_empty() {
-            return Ok((MSlice::empty(), smallvec![]));
+            return Ok((MSlice::empty(), MSlice::empty()));
         }
 
         let mut fnlike_type_args: List<TypeId, MemTmp> =
             self.tmp.new_list(original_function_sig.fnlike_type_params.len());
-        let mut fnlike_type_arg_values: SV8<TypedExprId> = smallvec![];
-        let mut subst_pairs: SV8<TypeSubstitutionPair> = smallvec![];
+        let mut fnlike_type_arg_values: TmpList<TypedExprId> =
+            self.tmp.new_list(original_function_sig.fnlike_type_params.len());
+        let mut subst_pairs: TmpList<TypeSubstitutionPair> =
+            self.tmp.new_list(original_function_sig.type_params.len());
         for (param, arg) in self.mem.getn(original_function_sig.type_params).iter().zip(type_args) {
             subst_pairs.push(TypeSubstitutionPair { from: *param, to: *arg });
         }
@@ -721,7 +730,7 @@ impl TypedProgram {
                 self.pretty_print_types(fnlike_type_args.as_slice(), ", ")
             );
         }
-        Ok((fnlike_type_args.to_slice(), fnlike_type_arg_values))
+        Ok((fnlike_type_args.to_slice(), fnlike_type_arg_values.to_slice()))
     }
 
     /// Record that inference hole `hole_type` must be `to`.
@@ -768,7 +777,8 @@ impl TypedProgram {
         // Normalize the incoming solution against everything solved so far, so that
         // solutions stay maximally resolved regardless of learning order
         let to = if self.get_type_variable_counts(to).inference_hole_count > 0 {
-            let mut known: SV8<TypeSubstitutionPair> = smallvec![];
+            let slot_count = self.ictx().slots.len() as u32;
+            let mut known: TmpList<TypeSubstitutionPair> = self.tmp.new_list(slot_count);
             for s in &self.ictx().slots {
                 if let Some(sol) = s.solution {
                     known.push(spair! { s.hole_type => sol });
@@ -820,14 +830,15 @@ impl TypedProgram {
     /// Used for fixing up the constraint signatures:
     /// For each param they mention, if its solved, use the solution, otherwise use the
     /// inference hole so we can learn more about it
-    fn make_inference_substitution_set(&self) -> SV8<TypeSubstitutionPair> {
+    fn make_inference_substitution_set(&mut self) -> TmpList<TypeSubstitutionPair> {
         // Innermost frame first: every call to a generic fn shares that fn's param
         // TypeIds, so a call nested in its own argument list overlaps two frames with
         // identical param_types. Substitution takes the first matching pair, and the
         // signatures being fixed up belong to the innermost (current) call; without the
         // rev, an outer frame's solved slot makes the signature concrete and the inner
         // call learns nothing (inference.k1 covers this)
-        let mut pairs: SV8<TypeSubstitutionPair> = smallvec![];
+        let slot_count = self.ictx().slots.len() as u32;
+        let mut pairs: TmpList<TypeSubstitutionPair> = self.tmp.new_list(slot_count);
         for slot in self.ictx().slots.iter().rev() {
             let solved = if slot.fully_solved { slot.solution } else { None };
             pairs.push(spair! { slot.param_type => solved.unwrap_or(slot.hole_type) });
@@ -1085,15 +1096,12 @@ impl TypedProgram {
         }
     }
 
-    pub(super) fn zip_types_to_subst_pairs<const N: usize>(
-        &self,
+    pub(super) fn zip_types_to_subst_pairs(
+        &mut self,
         from: &[TypeId],
         to: &[TypeId],
-    ) -> SmallVec<[TypeSubstitutionPair; N]>
-    where
-        [TypeSubstitutionPair; N]: smallvec::Array<Item = TypeSubstitutionPair>,
-    {
-        let mut pairs = smallvec![];
+    ) -> TmpList<TypeSubstitutionPair> {
+        let mut pairs = self.tmp.new_list(from.len().min(to.len()) as u32);
         for (from, to) in from.iter().zip(to) {
             pairs.push(spair! { *from => *to });
         }
