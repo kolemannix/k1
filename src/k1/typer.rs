@@ -4468,6 +4468,9 @@ impl TypedProgram {
         scope_id: ScopeId,
         span: Span,
     ) -> Result<Option<AbilityImplHandle>, MStr<MemTmp>> {
+        if self.get_type_variable_counts(self_type_id).inference_hole_count > 0 {
+            return Err("the type is not inferred yet".into());
+        }
         self.drain_declare_pending_impls_of_ability(target_base_ability_id);
         let impl_handles = match self
             .ability_impl_table_by_ability
@@ -7912,18 +7915,8 @@ impl TypedProgram {
             self.patterns.get_pattern_bindings_rec(*pattern, &mut all_bindings);
         }
         if allow_bindings {
-            // Bindings are allowed, fail if there are any duplicates
             all_bindings.sort_by_key(|p| p.name);
-            let dupe_binding =
-                all_bindings.windows(2).find(|window| window[0].name == window[1].name);
-            if let Some(dupe_binding) = dupe_binding {
-                kbail!(
-                    self,
-                    dupe_binding[1].span,
-                    "Duplicate binding of name '{}' within same matching if; normally we like shadowing but this is probably never good.",
-                    dupe_binding[1].name
-                );
-            }
+            self.check_unique_bindings(&all_bindings)?;
         } else {
             // Bindings are disallowed due to the structure of the expressions
             // but there is at least one binding

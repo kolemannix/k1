@@ -740,12 +740,7 @@ impl TypedProgram {
             unreachable!("set_hole_solution called on a non-hole")
         };
         let index = hole.index as usize;
-        let Some(slot) = self.ictx().slots.get(index).copied() else {
-            // A stale hole leaked from a sibling (already-popped) inference context whose
-            // numbering exceeded ours; there is nothing meaningful to bind it to
-            debug_assert!(false, "set_hole_solution index out of range");
-            return;
-        };
+        let slot = self.ictx().slots[index];
 
         match slot.solution {
             Some(existing) if existing == to => {}

@@ -896,6 +896,23 @@ impl TypedProgram {
         }
     }
 
+    pub(super) fn check_unique_bindings(
+        &self,
+        sorted_bindings: &[VariablePattern],
+    ) -> K1Result<()> {
+        for window in sorted_bindings.windows(2) {
+            if window[0].name == window[1].name {
+                kbail!(
+                    self,
+                    window[1].span,
+                    "Duplicate binding of name '{}'; normally we like shadowing but this is probably never good.",
+                    window[1].name
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn check_arm_bindings(
         &self,
         first_pattern: TypedPatternId,
@@ -993,11 +1010,14 @@ impl TypedProgram {
                     ctx.scope_id,
                     allow_bindings,
                 )?;
+                let pattern_bindings = self.patterns.get_pattern_bindings(pattern);
                 match first_pattern {
-                    None => first_pattern = Some(pattern),
+                    None => {
+                        self.check_unique_bindings(&pattern_bindings)?;
+                        first_pattern = Some(pattern)
+                    }
                     Some(first_pattern) => self.check_arm_bindings(first_pattern, pattern)?,
                 }
-                let pattern_bindings = self.patterns.get_pattern_bindings(pattern);
 
                 if parsed_case.guard_condition_expr.is_none() {
                     all_unguarded_patterns.push(pattern);
@@ -1192,7 +1212,11 @@ impl TypedProgram {
                 let compiled =
                     self.compile_pattern_to_type(*pattern_id, subject_type, ctx.scope_id, true)?;
                 match first_pattern {
-                    None => first_pattern = Some(compiled),
+                    None => {
+                        let bindings = self.patterns.get_pattern_bindings(compiled);
+                        self.check_unique_bindings(&bindings)?;
+                        first_pattern = Some(compiled)
+                    }
                     Some(first_pattern) => self.check_arm_bindings(first_pattern, compiled)?,
                 }
                 patterns.push_grow(&mut self.tmp, compiled);
