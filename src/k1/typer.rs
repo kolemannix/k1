@@ -2650,7 +2650,8 @@ pub struct TestCase {
 pub struct StaticTestResult {
     pub name: StringId,
     pub span: Span,
-    pub failure: Option<StringId>,
+    pub failed: bool,
+    pub output: StringId,
     pub elapsed: std::time::Duration,
 }
 

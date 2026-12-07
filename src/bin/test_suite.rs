@@ -157,10 +157,10 @@ fn test_file<P: AsRef<Path>>(ctx: &Context, k1_home: &str, path: P) -> Result<()
     };
     let mut static_failures = String::new();
     for result in &test_program.test_results {
-        if let Some(failure) = result.failure {
+        if result.failed {
             let name = test_program.ident_str(result.name);
             static_failures
-                .push_str(&format!("FAIL {name}\n{}\n", test_program.ident_str(failure)));
+                .push_str(&format!("FAIL {name}\n{}\n", test_program.ident_str(result.output)));
         }
     }
     if !static_failures.is_empty() {

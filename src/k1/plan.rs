@@ -89,6 +89,7 @@ pub struct BuildPlan {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EditorSettings {
     pub test_on_check: bool,
+    pub show_test_output: bool,
     pub check_on_save: bool,
     pub check_debounce_ms: u64,
 }

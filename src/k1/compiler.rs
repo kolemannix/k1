@@ -450,6 +450,7 @@ pub struct CompileRequest {
 pub struct TestRequest {
     pub static_tests: bool,
     pub filter: Vec<String>,
+    pub show_output: bool,
 }
 
 impl CompileRequest {
@@ -471,7 +472,7 @@ impl CompileRequest {
             tools: ToolFlags::default(),
             k1_home: None,
             lsp: LspCompileOptions::default(),
-            tests: TestRequest { static_tests: command.is_test(), filter: Vec::new() },
+            tests: TestRequest { static_tests: command.is_test(), ..TestRequest::default() },
         })
     }
 }
@@ -1603,9 +1604,13 @@ pub fn compile_program(
     if config.command.is_test() || tests.static_tests {
         let tested = k1.collect_selected_tests(&tests.filter).and_then(|cases| {
             if tests.static_tests {
-                k1.run_static_tests(&cases);
+                k1.run_static_tests(&cases, tests.show_output);
             }
-            if config.command.is_test() { k1.build_test_suite(&cases) } else { Ok(()) }
+            if config.command.is_test() {
+                k1.build_test_suite(&cases, tests.show_output)
+            } else {
+                Ok(())
+            }
         });
         if let Err(e) = tested {
             k1.report(e);
@@ -2243,18 +2248,20 @@ pub fn report_static_tests(k1: &TypedProgram) -> bool {
         total += result.elapsed;
         let millis = result.elapsed.as_secs_f64() * 1000.0;
         let name = k1.ident_str(result.name);
-        match result.failure {
-            None => println!("ok   {name} ({millis:.1}ms)"),
-            Some(failure) => {
-                failed += 1;
-                let (source, line) = k1.get_span_location(result.span);
-                println!(
-                    "FAIL {name} at {}:{} ({millis:.1}ms)\n{}",
-                    source.filename_str(&k1.ast.idents),
-                    line.line_number(),
-                    k1.ident_str(failure)
-                );
-            }
+        if result.failed {
+            failed += 1;
+            let (source, line) = k1.get_span_location(result.span);
+            println!(
+                "FAIL {name} at {}:{} ({millis:.1}ms)",
+                source.filename_str(&k1.ast.idents),
+                line.line_number(),
+            );
+        } else {
+            println!("ok   {name} ({millis:.1}ms)");
+        }
+        let output = k1.ident_str(result.output).trim_end();
+        if !output.is_empty() {
+            println!("{output}");
         }
     }
     println!(

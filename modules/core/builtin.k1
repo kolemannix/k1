@@ -640,6 +640,16 @@ ability iterable[impl item, impl i: iterator[item = item]] {
     out
   }
 
+  fn filter(self, pred: some fn item -> bool): span[item] {
+    let iter = self.iterator()
+    let max = iter.size-hint().at-most ? 0
+    let out = list/with-capacity[item](max)
+    for iter {
+      if pred(it) out.push(it)
+    }
+    out.as-span()
+  }
+
   fn sum(self): item where item: add and zero {
     self.fold(zero@(item)/zero(), add@(item)/add)
   }
@@ -1005,6 +1015,7 @@ ns k1 {
 
   type editor-settings = {
     test-on-check: bool,
+    show-test-output: bool,
     check-on-save: bool,
     check-debounce-ms: i64,
   }

@@ -278,13 +278,13 @@ impl TypedProgram {
         })
     }
 
-    pub fn run_static_tests(&mut self, tests: &[TestCase]) {
+    pub fn run_static_tests(&mut self, tests: &[TestCase], show_output: bool) {
         for test in tests {
             if !self.get_function(test.function_id).test_runs_static() {
                 continue;
             }
             let start = std::time::Instant::now();
-            let (result, output) = self.do_with_vm(test.span, 0, |k1, vm| {
+            let (result, mut output) = self.do_with_vm(test.span, 0, |k1, vm| {
                 vm.quiet_messages = true;
                 let result = Self::static_exec_prepare_function(k1, test.thunk_id, test.span)
                     .and_then(|()| {
@@ -315,88 +315,86 @@ impl TypedProgram {
                     }
                 }
             };
-            let mut haystack = output;
-            if !haystack.is_empty() && !haystack.ends_with('\n') {
-                haystack.push('\n');
+            if !output.is_empty() && !output.ends_with('\n') {
+                output.push('\n');
             }
-            let failure = match (test.expected_failure, ending) {
-                (None, None) => None,
-                (None, Some(ending)) => Some(format!("{haystack}{ending}")),
-                (Some(needle), None) => Some(format!(
-                    "expected a failure containing \"{}\", but the test passed",
-                    self.ident_str(needle)
-                )),
+            let failed = match (test.expected_failure, ending) {
+                (None, None) => false,
+                (None, Some(ending)) => {
+                    output.push_str(&ending);
+                    true
+                }
+                (Some(needle), None) => {
+                    output.push_str(&format!(
+                        "expected a failure containing \"{}\", but the test passed",
+                        self.ident_str(needle)
+                    ));
+                    true
+                }
                 (Some(needle), Some(ending)) => {
                     let needle = self.ident_str(needle);
-                    haystack.push_str(&ending);
+                    let haystack = format!("{output}{ending}");
                     if haystack.contains(needle) {
-                        None
+                        false
                     } else {
-                        Some(format!(
-                            "expected a failure containing \"{needle}\"; got:\n{haystack}"
-                        ))
+                        output =
+                            format!("expected a failure containing \"{needle}\"; got:\n{haystack}");
+                        true
                     }
                 }
             };
-            let failure = match failure {
-                None => None,
-                Some(failure) => Some(self.ast.idents.intern(failure)),
-            };
+            if !(failed || show_output) {
+                output.clear();
+            }
+            let output = self.ast.idents.intern(output);
             self.test_results.push(StaticTestResult {
                 name: test.name,
                 span: test.span,
-                failure,
+                failed,
+                output,
                 elapsed: start.elapsed(),
             });
         }
     }
 
-    pub fn build_test_suite(&mut self, tests: &[TestCase]) -> K1Result<()> {
+    pub fn build_test_suite(&mut self, tests: &[TestCase], show_output: bool) -> K1Result<()> {
         let Some(suite_fn) = self
             .find_function_namespaced(self.scopes.core_scope_id, &self.ast.idents.f.test_suite)?
         else {
             self.ice("core is missing k1/test/suite", None)
         };
         let suite_type = self.get_function_type(suite_fn).return_type;
-        let suite_fields = self.types.get(suite_type).expect_struct().fields;
-        let cases_type = self.mem.getn(suite_fields)[1].type_id;
+        let cases_type = self.field_type(suite_type, "cases");
         let case_type = self.get_instance_arg(cases_type, self.builtin_types.span()).unwrap();
-        let case_fields = self.types.get(case_type).expect_struct().fields;
+        let run_fn_type = self.field_type(case_type, "run-fn");
+        let expected_failure_type = self.field_type(case_type, "expected-failure");
         let mut cases: TmpList<StaticValueId> = self.tmp.new_list(tests.len() as u32);
         for test in tests {
             if !self.get_function(test.function_id).test_runs_runtime() {
                 continue;
             }
-            let mut fields: TmpList<StaticValueId> = self.tmp.new_list(case_fields.len());
-            for field in self.mem.getn(case_fields) {
-                let value = match self.ident_str(field.name) {
-                    "name" => self.static_values.add_string(test.name),
-                    "location" => self.static_source_location(test.span, Some(test.function_id)),
-                    "run-fn" => self.add_static_function_pointer(field.type_id, test.thunk_id),
-                    "expected-failure" => {
-                        let (variant_index, payload) = match test.expected_failure {
-                            Some(needle) => (
-                                OPT_SOME_VARIANT_INDEX,
-                                Some(self.static_values.add_string(needle)),
-                            ),
-                            None => (OPT_NONE_VARIANT_INDEX, None),
-                        };
-                        self.static_values.add(StaticValue::Sum(StaticSum {
-                            sum_type_id: field.type_id,
-                            variant_index: variant_index as u32,
-                            payload,
-                        }))
-                    }
-                    _ => self.ice_span(field.span, "unexpected core/test/test-case field"),
-                };
-                fields.push(value);
-            }
-            cases.push(self.static_values.add_struct_from_slice(case_type, &fields));
+            let needle = match test.expected_failure {
+                Some(needle) => Some(self.static_values.add_string(needle)),
+                None => None,
+            };
+            let fields = [
+                ("name", self.static_values.add_string(test.name)),
+                ("location", self.static_source_location(test.span, Some(test.function_id))),
+                ("run-fn", self.add_static_function_pointer(run_fn_type, test.thunk_id)),
+                (
+                    "expected-failure",
+                    synth_static_option(&mut self.static_values, expected_failure_type, needle),
+                ),
+            ];
+            cases.push(self.encode_struct(case_type, &fields));
         }
         let cases = self.add_static_container_from_ids(ContainerKind::Span, cases_type, &cases);
-        let module_name = self.static_values.add_string(self.primary_module().name);
-        self.test_suite =
-            Some(self.static_values.add_struct_from_slice(suite_type, &[module_name, cases]));
+        let fields = [
+            ("module-name", self.static_values.add_string(self.primary_module().name)),
+            ("cases", cases),
+            ("show-output", StaticValuePool::get_bool_id(show_output)),
+        ];
+        self.test_suite = Some(self.encode_struct(suite_type, &fields));
         Ok(())
     }
 

@@ -360,6 +360,7 @@ impl TypedProgram {
             }
             planner.plan.editor = EditorSettings {
                 test_on_check: self.field_bool(settings, "test-on-check"),
+                show_test_output: self.field_bool(settings, "show-test-output"),
                 check_on_save: self.field_bool(settings, "check-on-save"),
                 check_debounce_ms,
             };
@@ -743,7 +744,7 @@ impl TypedProgram {
         }
     }
 
-    fn field_type(&self, struct_type: TypeId, name: &str) -> TypeId {
+    pub(super) fn field_type(&self, struct_type: TypeId, name: &str) -> TypeId {
         let name_id = self.ast.idents.intern(name);
         self.get_struct_field_by_name(struct_type, name_id).unwrap().1.type_id
     }
@@ -771,13 +772,14 @@ impl TypedProgram {
         self.static_values.add_string(id)
     }
 
-    fn encode_struct(
+    pub(super) fn encode_struct(
         &mut self,
         type_id: TypeId,
         fields: &[(&str, StaticValueId)],
     ) -> StaticValueId {
         let struct_type = *self.types.get(type_id).as_struct().unwrap();
-        let mut values: SV8<StaticValueId> = SV8::new();
+        let tmp_mark = self.tmp.mark();
+        let mut values: TmpList<StaticValueId> = self.tmp.new_list(struct_type.fields.len());
         for field in self.mem.getn(struct_type.fields) {
             let name = self.ast.idents.get_string(field.name);
             let Some((_, value)) = fields.iter().find(|(n, _)| *n == name) else {
@@ -785,7 +787,9 @@ impl TypedProgram {
             };
             values.push(*value);
         }
-        self.static_values.add_struct_from_slice(type_id, &values)
+        let value = self.static_values.add_struct_from_slice(type_id, &values);
+        self.tmp.reset_to(tmp_mark);
+        value
     }
 
     fn encode_build_config(&mut self, plan: &BuildPlan, config: &BuildConfig) -> StaticValueId {

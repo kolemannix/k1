@@ -16,11 +16,12 @@ ns test-runner {
         let count = suite.cases.len()
         let width = thread/cpu-count().min(count)
         let workers = list/with-capacity[worker](width)
-        for w in 0.until(width) { workers.push(start-worker(suite.cases, w, width)) }
+        for w in 0.until(width) { workers.push(start-worker(suite, w, width)) }
         for i in 0.until(count) {
           let outcome = receive-outcome(workers.[i % width].results)
           report(suite.cases.[i], tally.&, outcome.elapsed, outcome.failure)
-          if outcome.failure is :some _ print(outcome.captured)
+          print(outcome.captured)
+          if not (outcome.captured.is-empty() or outcome.captured.ends-with("\n")) println("")
         }
         for workers {
           fd/close(it.results)
@@ -68,13 +69,13 @@ ns test-runner {
 
   type outcome-header = { elapsed: u64, has-failure: bool, failure-len: size, captured-len: size }
 
-  fn start-worker(cases: span[test-case], first: size, stride: size): worker {
+  fn start-worker(suite: suite, first: size, stride: size): worker {
     let results = fd/pipe().!
     let pid = process/fork(
-      child-fn = fn[cases, first, stride, results]. {
+      child-fn = fn[suite, first, stride, results]. {
         let i = first
-        while i < cases.len() {
-          send-outcome(results.write, run-forked(cases.[i], results.write))
+        while i < suite.cases.len() {
+          send-outcome(results.write, run-forked(suite.cases.[i], results.write), suite.show-output)
           i = i + stride
         }
         0
@@ -88,9 +89,9 @@ ns test-runner {
     .{ pid, results = results.read }
   }
 
-  fn send-outcome(file: file-handle, outcome: outcome) {
+  fn send-outcome(file: file-handle, outcome: outcome, show-output: bool) {
     let failure = if outcome.failure is :some message message else ""
-    let captured = if outcome.failure.is-some() outcome.captured else ""
+    let captured = if show-output or outcome.failure.is-some() outcome.captured else ""
     let header: outcome-header = .{
       elapsed = outcome.elapsed,
       has-failure = outcome.failure.is-some(),

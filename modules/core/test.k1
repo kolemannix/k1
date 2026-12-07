@@ -22,5 +22,5 @@ ns test {
     expected-failure: ?string,
   }
 
-  type suite = { module-name: string, cases: span[test-case] }
+  type suite = { module-name: string, cases: span[test-case], show-output: bool }
 }

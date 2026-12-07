@@ -337,15 +337,6 @@ async fn send_progress_task(
     }
 }
 
-fn test_failure_diagnostic(
-    k1: &TypedProgram,
-    result: &k1::typer::StaticTestResult,
-) -> Option<(Url, Diagnostic)> {
-    let failure = result.failure?;
-    let message = format!("test {} failed: {}", k1.ident_str(result.name), k1.ident_str(failure));
-    error_to_diagnostic(k1, message, MessageLevel::Error, result.span)
-}
-
 fn files_and_errors_map(k1: &TypedProgram) -> (HashMap<Url, Vec<Diagnostic>>, Vec<String>) {
     let mut map: HashMap<Url, Vec<Diagnostic>> = HashMap::new();
     let mut spanless_errors = vec![];
@@ -380,7 +371,16 @@ fn collect_program_files_and_errors(
         }
     }
     for result in &k1.test_results {
-        if let Some((url, diagnostic)) = test_failure_diagnostic(k1, result) {
+        let name = k1.ident_str(result.name);
+        let output = k1.ident_str(result.output).trim_end();
+        let (message, level) = if result.failed {
+            (format!("test {name} failed: {output}"), MessageLevel::Error)
+        } else if !output.is_empty() {
+            (format!("test {name} passed: {output}"), MessageLevel::Info)
+        } else {
+            continue;
+        };
+        if let Some((url, diagnostic)) = error_to_diagnostic(k1, message, level, result.span) {
             map.entry(url).or_default().push(diagnostic);
         }
     }
@@ -633,7 +633,10 @@ impl State {
         {
             let tested = tokio::task::spawn_blocking(move || {
                 match compiled_module.collect_selected_tests(&[]) {
-                    Ok(tests) => compiled_module.run_static_tests(&tests),
+                    Ok(tests) => {
+                        let show_output = compiled_module.plan.editor.show_test_output;
+                        compiled_module.run_static_tests(&tests, show_output)
+                    }
                     Err(e) => compiled_module.report(e),
                 }
                 compiled_module

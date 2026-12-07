@@ -178,6 +178,7 @@ Build options:
 Test options:
   --skip-static        Skip running the tests in the VM
   --skip-runtime       Skip the test executable: check plus the VM run
+  --show-output        Print what passing tests printed, too
 
 Tool options:
   --no-cache           Skip the disk cache
@@ -219,7 +220,7 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
     use lexopt::prelude::*;
     let mut parser = lexopt::Parser::from_env();
     let mut command = None;
-    let (mut skip_static, mut skip_runtime) = (false, false);
+    let (mut skip_static, mut skip_runtime, mut show_output) = (false, false, false);
     let mut parse_only = false;
     let mut path = None;
     let mut trailing = Vec::new();
@@ -264,6 +265,7 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
             Long("force") => force = true,
             Long("skip-static") => skip_static = true,
             Long("skip-runtime") => skip_runtime = true,
+            Long("show-output") => show_output = true,
             Short('h') | Long("help") => {
                 print!("{}", usage());
                 std::process::exit(0);
@@ -313,9 +315,13 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
         }
         (command, ..) => (command, false, Vec::new(), Vec::new()),
     };
+    if show_output && !(static_tests || command.is_test()) {
+        return Err("--show-output only applies to test".into());
+    }
     let path = path.unwrap_or_else(|| PathBuf::from("."));
     let mut request = CompileRequest::new(path, command, target)?;
     request.tests.static_tests = static_tests;
+    request.tests.show_output = show_output;
     request.tests.filter = filter;
     let build = &mut request.build.default;
     build.optimize = optimize;
