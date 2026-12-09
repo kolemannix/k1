@@ -1354,9 +1354,7 @@ impl TypedProgram {
         match origin {
             EmissionOrigin::Macro(function_id) => {
                 content.push_str("macro ");
-                dump::write_bounded_line(content, HEADER_VALUE_MAX_CHARS, |w| {
-                    self.display_specialization_label(w, function_id)
-                });
+                content.push_str(&self.make_function_instance_name(function_id));
             }
             EmissionOrigin::Label(label) => content.push_str(label),
         }
@@ -1372,9 +1370,7 @@ impl TypedProgram {
             && let Some(function_id) = self.scopes.nearest_parent_function(scope_id)
         {
             content.push_str("// in ");
-            dump::write_bounded_line(content, HEADER_VALUE_MAX_CHARS, |w| {
-                self.display_specialization_label(w, function_id)
-            });
+            content.push_str(&self.make_function_instance_name(function_id));
             content.push('\n');
         }
     }

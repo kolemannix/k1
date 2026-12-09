@@ -297,6 +297,8 @@ pub struct LsEntity {
 /// The completion marker is a sentinel text run that is spliced into the source buffer at the cursor by the LSP
 pub const COMPLETION_MARKER: &str = "__k1_completion__";
 
+pub const SUM_ACCESSOR_PREFIX: &str = "as-";
+
 pub struct CompletionState {
     pub marker: StringId,
     pub site: Option<CompletionSite>,
@@ -307,14 +309,23 @@ pub struct CompletionState {
 pub enum CompletionSite {
     /// value.<cursor>
     Member {
-        raw_base_type_id: TypeId,
-        base_type_id: TypeId,
+        receiver_type_id: TypeId,
         scope_id: ScopeId,
     },
     /// ns/path/<cursor>
     Path {
         path_scope_id: ScopeId,
         is_absolute: bool,
+    },
+    /// ability@(type)/<cursor>
+    AbilityImplFn {
+        impl_id: AbilityImplId,
+        scope_id: ScopeId,
+    },
+    /// type.<cursor>, type:<cursor>
+    TypeMember {
+        type_id: TypeId,
+        access: parse::TypeMemberAccessKind,
     },
     /// bare <cursor>
     Scope {
@@ -936,6 +947,7 @@ bitflags! {
         const TestRuntime = 1 << 11;
         const AddressBaked = 1 << 12;
         const Method = 1 << 13;
+        const Synthesized = 1 << 14;
     }
 }
 
@@ -989,6 +1001,9 @@ impl TypedFunction {
 
     pub fn is_method(&self) -> bool {
         self.flags.contains(TypedFunctionFlags::Method)
+    }
+    pub fn is_synthesized(&self) -> bool {
+        self.flags.contains(TypedFunctionFlags::Synthesized)
     }
 
     pub fn is_reloadable(&self) -> bool {
@@ -1752,7 +1767,7 @@ impl TypedFunction {
             parsed_id,
             type_id,
             kind,
-            flags: TypedFunctionFlags::empty(),
+            flags: TypedFunctionFlags::Synthesized,
             returned_variable: None,
             body_failure: None,
         }
@@ -2097,12 +2112,6 @@ macro_rules! get_ident {
     };
 }
 
-fn make_fail_ast_id<A>(ast: &ParsedProgram, message: &str, parsed_id: ParsedId) -> K1Result<A> {
-    let span = ast.get_span_for_id(parsed_id);
-    let message = ast.idents.intern(message);
-    Err(make_message(message, span, MessageLevel::Error))
-}
-
 pub fn write_error(
     w: &mut impl std::io::Write,
     ast: &ParsedProgram,
@@ -2298,7 +2307,7 @@ impl Module {
 }
 
 pub struct MemTmp;
-type TmpList<T> = List<T, MemTmp>;
+pub(crate) type TmpList<T> = List<T, MemTmp>;
 type TmpSlice<T> = MSlice<T, MemTmp>;
 type PermSlice<T> = MSlice<T, TypedProgram>;
 type PermList<T> = MList<T, TypedProgram>;
@@ -3329,14 +3338,6 @@ impl TypedProgram {
         self.ast.idents.get_string(id)
     }
 
-    pub fn build_ident_with(
-        &self,
-        f: impl FnOnce(&TypedProgram, &mut dyn std::fmt::Write) -> std::fmt::Result,
-    ) -> StringId {
-        let name = self.get_tmp_unsafe().format_with(self, &(), |w, k1, _| f(k1, w));
-        self.ast.idents.intern(name)
-    }
-
     pub fn primary_module(&self) -> &Module {
         if let Some(id) = self.module_in_progress {
             return self.modules.get(id);
@@ -4285,6 +4286,55 @@ impl TypedProgram {
         handles
     }
 
+    pub fn get_builtin_method_scope(&self, type_id: TypeId) -> Option<ScopeId> {
+        match self.types.get(type_id) {
+            Type::Array(_) => Some(self.scopes.array_scope_id),
+            Type::Vector(_) => Some(self.scopes.vector_scope_id),
+            _ => None,
+        }
+    }
+
+    pub fn collect_method_ability_ids(
+        &mut self,
+        scope_id: ScopeId,
+        receiver_type: TypeId,
+        ability_names: &[StringId],
+    ) -> TmpList<AbilityId> {
+        let mut ability_ids = self.tmp.new_list(0);
+        self.scopes.collect_ability_ids_bound_to_names(
+            scope_id,
+            ability_names,
+            &mut ability_ids,
+            &mut self.tmp,
+        );
+        let mut constrained_types: [&[TypeId]; 3] =
+            [std::slice::from_ref(&receiver_type), &[], &[]];
+        if let Some(fn_id) = self.scopes.nearest_parent_function(scope_id) {
+            let generic_function = self.get_function(self.get_generic_root_function_id(fn_id));
+            constrained_types[1] = self.mem.getn(generic_function.type_params);
+            // A blanket impl's own params constrain its functions too
+            if let TypedFunctionKind::AbilityImpl(ability_id, impl_self_type) =
+                generic_function.kind
+                && let Some(impl_id) = self.find_declared_ability_impl(impl_self_type, ability_id)
+            {
+                constrained_types[2] =
+                    self.mem.getn(self.ability_impls.get(impl_id).blanket_type_params);
+            }
+        }
+        for type_ids in constrained_types {
+            for type_id in type_ids {
+                for handle in self.get_constrained_ability_impls_for_type(*type_id).as_slice() {
+                    let base_ability_id =
+                        self.ability_impls.get(handle.full_impl_id).base_ability_id;
+                    if !ability_ids.as_slice().contains(&base_ability_id) {
+                        ability_ids.push_grow(&mut self.tmp, base_ability_id);
+                    }
+                }
+            }
+        }
+        ability_ids
+    }
+
     /// resolution works on the base ability
     pub fn find_or_generate_ability_impl_for_type(
         &mut self,
@@ -5122,6 +5172,19 @@ impl TypedProgram {
         self.completion.as_mut().unwrap().site = Some(site);
     }
 
+    fn record_member_completion_site(
+        &mut self,
+        member_name: StringId,
+        receiver_type_id: TypeId,
+        scope_id: ScopeId,
+    ) {
+        if self.string_is_completion_marker(member_name, true)
+            && self.is_type_free_of_holes(receiver_type_id)
+        {
+            self.set_completion_site(CompletionSite::Member { receiver_type_id, scope_id });
+        }
+    }
+
     fn record_qident_completion_site(&mut self, scope_id: ScopeId, name: &QIdent) {
         if !self.string_is_completion_marker(name.name, true) {
             return;
@@ -5350,26 +5413,22 @@ impl TypedProgram {
         let base_agg_expr =
             self.synth_dereference_when(raw_base_expr, base_type_id != raw_base_expr_type);
 
-        if self.string_is_completion_marker(field_access.field_name, true) {
-            self.set_completion_site(CompletionSite::Member {
-                raw_base_type_id: raw_base_expr_type,
-                base_type_id,
-                scope_id: ctx.scope_id,
+        self.record_member_completion_site(
+            field_access.field_name,
+            raw_base_expr_type,
+            ctx.scope_id,
+        );
+
+        // Builtin fields: sum.tag, enum.value
+        let is_tag = field_access.field_name == self.ast.idents.b.tag;
+        if (is_tag || field_access.field_name == self.ast.idents.b.value)
+            && self.is_builtin_member_of(field_access.field_name, raw_base_expr_type)
+        {
+            return Ok(if is_tag {
+                self.synth_sum_get_tag(base_agg_expr, span)
+            } else {
+                self.synth_enum_get_value(base_agg_expr, span)
             });
-        }
-
-        // Optional fork case: sum.tag
-        if field_access.field_name == self.ast.idents.b.tag {
-            if let Type::Sum(_) = self.get_expr_type(base_agg_expr) {
-                return Ok(self.synth_sum_get_tag(base_agg_expr, span));
-            }
-        }
-
-        // Optional fork case: enum.value
-        if field_access.field_name == self.ast.idents.b.value {
-            if let Type::Enum(_) = self.get_expr_type(base_agg_expr) {
-                return Ok(self.synth_enum_get_value(base_agg_expr, span));
-            }
         }
 
         match self.types.get(base_type_id) {
@@ -5800,7 +5859,36 @@ impl TypedProgram {
 
     fn eval_expr(&mut self, expr_id: ParsedExprId, ctx: EvalExprContext) -> K1Result<TypedExprId> {
         if !self.ast.exprs.is_debug(expr_id) {
-            return self.eval_expr_inner(expr_id, ctx);
+            let result = self.eval_expr_inner(expr_id, ctx);
+            // Completion in a failed call or literal: its parts are evaluated on their own
+            if result.is_err()
+                && self.completion.as_ref().is_some_and(|cs| cs.site.is_none())
+                && self
+                    .ast
+                    .get_span_content(self.ast.exprs.get_span(expr_id))
+                    .contains(COMPLETION_MARKER)
+            {
+                let part_ctx = ctx.with_no_expected_type();
+                match *self.ast.exprs.get(expr_id) {
+                    ParsedExpr::Call(call) => {
+                        for arg in self.ast.mem.getn(call.args) {
+                            let _ = self.eval_expr(arg.value, part_ctx);
+                        }
+                    }
+                    ParsedExpr::Struct(parsed_struct) => {
+                        for field in self.ast.mem.getn(parsed_struct.fields) {
+                            if let StructValueFieldKind::Expr(value) = field.value {
+                                let _ = self.eval_expr(value, part_ctx);
+                            }
+                        }
+                    }
+                    ParsedExpr::Variant(ParsedVariant { payload: Some(payload), .. }) => {
+                        let _ = self.eval_expr(payload, part_ctx);
+                    }
+                    _ => {}
+                }
+            }
+            return result;
         }
         let (result, emissions) =
             self.collect_debug_emissions(|k1| k1.eval_expr_inner(expr_id, ctx));
@@ -6090,6 +6178,12 @@ impl TypedProgram {
                     ParsedExpr::Variable(variable) => (variable.name, None),
                     _ => unreachable!("qualified ability fn is a call or a name"),
                 };
+                if self.string_is_completion_marker(fn_name.name, true) {
+                    self.set_completion_site(CompletionSite::AbilityImplFn {
+                        impl_id: impl_handle.full_impl_id,
+                        scope_id: ctx.scope_id,
+                    });
+                }
                 let Some(tafr) = self
                     .abilities
                     .get(signature.specialized_ability_id)
@@ -6603,10 +6697,6 @@ impl TypedProgram {
         span: Span,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
-        let ParsedExpr::Block(parsed_block) = *self.ast.exprs.get(while_expr.body) else {
-            kbail!(self, span, "'while' body must be a block");
-        };
-
         if let ParsedExpr::Literal(ParsedLiteral::Bool(true)) = self.ast.exprs.get(while_expr.cond)
         {
             kbail!(
@@ -6649,7 +6739,7 @@ impl TypedProgram {
         );
 
         let body_block = self.eval_block(
-            &parsed_block,
+            &while_expr.body,
             ctx.with_scope(body_block_scope_id).with_discarded(),
             false,
         )?;
@@ -6983,15 +7073,13 @@ impl TypedProgram {
             _ => body_type,
         };
 
-        let enclosing_fn_name =
-            self.scopes.nearest_parent_function(ctx.scope_id).map(|id| self.get_function(id).name);
-
-        let name = self.build_ident_with(|k1, w| {
-            if let Some(fn_name) = enclosing_fn_name {
-                w.write_str(k1.ident_str(fn_name))?;
-            };
-            write!(w, "_lam_{}", lambda_scope_id.as_u32())
-        });
+        let name = match self.scopes.nearest_parent_function(ctx.scope_id) {
+            Some(enclosing_id) => {
+                let enclosing_name = self.get_function(enclosing_id).name;
+                self.ast.idents.intern(k1_format_user!(self, "{}/lambda", enclosing_name))
+            }
+            None => self.ast.idents.intern("lambda"),
+        };
 
         // No captures: this is just a regular function
         if !is_closure {
@@ -8508,6 +8596,7 @@ impl TypedProgram {
                 };
                 match binding {
                     None => {
+                        self.record_qident_completion_site(ctx.scope_id, &fn_call.name);
                         Err(kerr!(self, call_span, "Function not found: '{}'", fn_call.name.name))
                     }
                     Some(CallBinding::Value) => {
@@ -9162,36 +9251,6 @@ impl TypedProgram {
                 let dest_type = self.get_conversion_target(call, call_span, ctx)?;
                 let result = self.eval_cast_narrow(base_arg.value, dest_type, call_span, ctx)?;
                 return Ok(CallResolution::OtherExpr(result));
-            } else if fn_name == self.ast.idents.b.to_static {
-                if call.args.len() != 1 {
-                    kbail!(self, call_span, ".toStatic() takes no additional arguments");
-                }
-                self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
-                let base_value = self.eval_expr(base_arg.value, ctx.with_no_expected_type())?;
-                return match self.attempt_static_lift(base_value) {
-                    Err(msg) => {
-                        kbail!(self, call_span, "Failed to lift value to static: {}", msg.message);
-                    }
-                    Ok(static_expr_id) => Ok(CallResolution::OtherExpr(static_expr_id)),
-                };
-            } else if fn_name == self.ast.idents.b.from_static {
-                self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
-                let base_value = self.eval_expr(base_arg.value, ctx.with_no_expected_type())?;
-                let base_type_id = self.exprs.get_type(base_value);
-                let Some(static_type) = self.get_static_type_of_type(base_type_id) else {
-                    kbail!(
-                        self,
-                        call_span,
-                        "Cannot use .from-static() on non-static type: {}",
-                        base_type_id
-                    );
-                };
-                let materialized = self.materialize_static_value(
-                    static_type.family_type_id,
-                    static_type.value_id,
-                    call_span,
-                );
-                return Ok(CallResolution::OtherExpr(materialized));
             }
         }
 
@@ -9209,13 +9268,39 @@ impl TypedProgram {
         let base_for_method = self.get_type_id_dereferenced(base_expr_type);
         let is_reference = base_for_method != base_expr_type;
 
+        self.record_member_completion_site(fn_name, base_expr_type, ctx.scope_id);
+
+        // Static lifting and lowering: to-static, from-static
+        if fn_name == self.ast.idents.b.to_static {
+            if call.args.len() != 1 {
+                kbail!(self, call_span, ".toStatic() takes no additional arguments");
+            }
+            self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
+            return match self.attempt_static_lift(base_expr) {
+                Err(msg) => {
+                    kbail!(self, call_span, "Failed to lift value to static: {}", msg.message);
+                }
+                Ok(static_expr_id) => Ok(CallResolution::OtherExpr(static_expr_id)),
+            };
+        }
+        if fn_name == self.ast.idents.b.from_static
+            && let Some(static_type) = self.get_static_type_of_type(base_expr_type)
+        {
+            self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
+            let materialized = self.materialize_static_value(
+                static_type.family_type_id,
+                static_type.value_id,
+                call_span,
+            );
+            return Ok(CallResolution::OtherExpr(materialized));
+        }
+
         // Numeric conversions: low, trunc, to-f32, to-f64
         let is_low = fn_name == self.ast.idents.b.low;
         let is_trunc = fn_name == self.ast.idents.b.trunc;
         let is_to_f32 = fn_name == self.ast.idents.b.to_f32;
         let is_to_float = is_to_f32 || fn_name == self.ast.idents.b.to_f64;
-        if (is_low || is_trunc || is_to_float)
-            && matches!(self.types.get(base_expr_type), Type::Integer(_) | Type::Float(_))
+        if (is_low || is_trunc || is_to_float) && self.is_builtin_member_of(fn_name, base_expr_type)
         {
             let target_type = if is_to_float {
                 self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
@@ -9278,12 +9363,7 @@ impl TypedProgram {
             };
             return Ok(CallResolution::OtherExpr(array_length));
         }
-        let builtin_method_scope = match self.types.get(base_for_method) {
-            Type::Array(_) => Some(self.scopes.array_scope_id),
-            Type::Vector(_) => Some(self.scopes.vector_scope_id),
-            _ => None,
-        };
-        if let Some(scope_id) = builtin_method_scope
+        if let Some(scope_id) = self.get_builtin_method_scope(base_for_method)
             && let Some(method_id) = self.scopes.find_function_local(scope_id, fn_name)
         {
             return Ok(CallResolution::MethodCall {
@@ -9300,9 +9380,7 @@ impl TypedProgram {
             let ability_self_type = ability.self_type_id;
             if let Some(fn_ref) = ability.find_function_by_name(&self.mem, fn_name) {
                 let object_expr = self.synth_dereference_when(base_expr, is_reference);
-                let table = self
-                    .get_struct_field(ao.struct_representation, Self::ABILITY_OBJECT_TABLE_INDEX)
-                    .type_id;
+                let table = self.get_ability_object_table_type(&ao);
                 match self.get_struct_field_by_name(table, fn_name) {
                     Some((slot_index, slot)) => {
                         let slot_function_type = self
@@ -9447,39 +9525,8 @@ impl TypedProgram {
                 "ability names with function name: {}",
                 ability_names.iter().map(|n| self.ident_str(*n)).join(", ")
             );
-            let mut ability_ids = self.tmp.new_list(0);
-            self.scopes.collect_ability_ids_bound_to_names(
-                ctx.scope_id,
-                ability_names,
-                &mut ability_ids,
-                &mut self.tmp,
-            );
-            let mut constrained_types: [&[TypeId]; 3] =
-                [std::slice::from_ref(&base_expr_type), &[], &[]];
-            if let Some(fn_id) = self.scopes.nearest_parent_function(ctx.scope_id) {
-                let generic_function = self.get_function(self.get_generic_root_function_id(fn_id));
-                constrained_types[1] = self.mem.getn(generic_function.type_params);
-                // A blanket impl's own params constrain its functions too
-                if let TypedFunctionKind::AbilityImpl(ability_id, impl_self_type) =
-                    generic_function.kind
-                    && let Some(impl_id) =
-                        self.find_declared_ability_impl(impl_self_type, ability_id)
-                {
-                    constrained_types[2] =
-                        self.mem.getn(self.ability_impls.get(impl_id).blanket_type_params);
-                }
-            }
-            for type_ids in constrained_types {
-                for type_id in type_ids {
-                    for handle in self.get_constrained_ability_impls_for_type(*type_id).as_slice() {
-                        let base_ability_id =
-                            self.ability_impls.get(handle.full_impl_id).base_ability_id;
-                        if !ability_ids.as_slice().contains(&base_ability_id) {
-                            ability_ids.push_grow(&mut self.tmp, base_ability_id);
-                        }
-                    }
-                }
-            }
+            let ability_ids =
+                self.collect_method_ability_ids(ctx.scope_id, base_expr_type, ability_names);
             for ability_id in ability_ids.as_slice() {
                 let Some(ability_function_ref) =
                     self.abilities.get(*ability_id).find_function_by_name(&self.mem, fn_name)
@@ -9511,7 +9558,7 @@ impl TypedProgram {
         if call.args.len() == 1
             && call.type_args(&self.ast.mem).is_empty()
             && let Type::Sum(sum) = self.types.get(base_for_method)
-            && let Some(variant_name) = self.ident_str(fn_name).strip_prefix("as-")
+            && let Some(variant_name) = self.ident_str(fn_name).strip_prefix(SUM_ACCESSOR_PREFIX)
             && let Some(variant_name) = self.ast.idents.lookup(variant_name)
             && let Some(variant) = self.sum_variant_by_name(sum.variants, variant_name)
         {
@@ -9786,12 +9833,11 @@ impl TypedProgram {
             | ThunkCallee::EnvReceiver(function_id, _)
             | ThunkCallee::Builtin(function_id) => {
                 let function_name = self.get_function(function_id).name;
-                let name =
-                    self.ast.idents.intern(k1_format_user!(self, "{}__thunk", function_name));
+                let name = self.ast.idents.intern(k1_format_user!(self, "{}/thunk", function_name));
                 (name, self.get_function_scope(function_id))
             }
             ThunkCallee::EnvPointer(_) => {
-                (self.ast.idents.intern("fn_pointer__thunk"), self.scopes.core_scope_id)
+                (self.ast.idents.intern("fn-pointer/thunk"), self.scopes.core_scope_id)
             }
         };
         let function_type = *self.types.get(thunk_type).as_function().unwrap();
@@ -10502,7 +10548,7 @@ impl TypedProgram {
         FunctionSignature::make_no_generics(name, self.get_callee_function_type(callee))
     }
 
-    fn resolve_ability_impl_fn_callee(
+    pub fn resolve_ability_impl_fn_callee(
         &mut self,
         impl_id: AbilityImplId,
         fn_index: u32,
@@ -12947,11 +12993,9 @@ impl TypedProgram {
         match result {
             Some(result) => Ok(result),
             None => {
-                let mut path = String::new();
-                self.write_namespace_path(&mut path, namespace_id, "/", false);
                 Err(format!(
                     "Could not resolve builtin function type for function {}/{} (ability: {})",
-                    path,
+                    self.namespace_id_to_string(namespace_id),
                     fn_name_str,
                     ability_id.is_some()
                 ))
@@ -13392,6 +13436,7 @@ impl TypedProgram {
         scope_id: ScopeId,
     ) -> K1Result<TypedAbilitySignature> {
         let span = ability_expr.span;
+        self.record_qident_completion_site(scope_id, &ability_expr.name);
         let ability_id = self.find_ability_or_declare(&ability_expr.name, scope_id)?;
         self.emit_ls_entity(ability_expr.name.name_span, LsEntityKind::Ability(ability_id));
         let ability = self.abilities.get(ability_id);
@@ -13723,9 +13768,7 @@ impl TypedProgram {
             span,
         )?;
 
-        let table_type = self
-            .get_struct_field(ao.struct_representation, Self::ABILITY_OBJECT_TABLE_INDEX)
-            .type_id;
+        let table_type = self.get_ability_object_table_type(&ao);
         let table_fields = self.mem.getn(self.types.get(table_type).expect_struct().fields);
         let mut slot_fields: TmpList<StructLiteralField> =
             self.tmp.new_list(table_fields.len() as u32);
@@ -15778,7 +15821,7 @@ impl TypedProgram {
                     return;
                 }
                 if !self.scopes.add_pending_global(namespace_scope_id, name, global_id) {
-                    self.report(kerr!(self, span, "Global {} exists", name));
+                    self.report(kerr!(self, span, "Global name {} is taken", name));
                 }
             }
             ParsedId::TypeDefn(type_defn_id) => {
@@ -15991,10 +16034,7 @@ impl TypedProgram {
         if self.scopes.find_function_local(ns_scope, load_ident).is_some() {
             return Ok(());
         }
-        let ns_path_ident = self.build_ident_with(|k1, w| {
-            k1.write_namespace_path(w, namespace_id, "/", true);
-            Ok(())
-        });
+        let ns_path_ident = self.ast.idents.intern(self.namespace_id_to_string(namespace_id));
         let b = self.ast.idents.b;
         self.declare_ns_reload_fn(namespace_id, load_ident, b.load_ns, ns_path_ident)?;
         self.declare_ns_reload_fn(namespace_id, b.load_async, b.load_ns_async, ns_path_ident)?;

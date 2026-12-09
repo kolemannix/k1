@@ -1,8 +1,8 @@
-use crate::lex::{Span, is_ident_char};
+use crate::lex::{Lexed, Span, TokenKind, is_ident_char, lex};
 use crate::parse::{FileId, ParsedExpr, ParsedId, ParsedProgram, StringId};
 use crate::typer::dump::TypeDisplayMode;
 use crate::typer::scopes::{Provenance, ScopeId, ScopeMember};
-use crate::typer::types::{FnParamKind, Type};
+use crate::typer::types::{BuiltinMemberKind, FnParamKind, Type, TypeMemberKind};
 use crate::{SV8, typer::*};
 use fxhash::FxHashSet;
 use smallvec::smallvec;
@@ -67,12 +67,7 @@ pub fn get_hover_message_for_entity(k1: &mut TypedProgram, entity: LsEntity) -> 
         LsEntityKind::Ability(ability_id) => {
             let ability = k1.abilities.get(ability_id);
             let mut msg = "ability ".to_string();
-            k1.write_namespace_path(
-                &mut msg,
-                k1.scopes.nearest_parent_namespace(ability.scope_id),
-                "/",
-                true,
-            );
+            k1.write_namespace_path(&mut msg, k1.scopes.nearest_parent_namespace(ability.scope_id));
             for function_ref in k1.mem.getn(ability.functions) {
                 msg.push('\n');
                 msg.push_str(&k1.function_id_to_string(function_ref.function_id, false));
@@ -168,9 +163,6 @@ pub fn get_entity_definition_span(k1: &TypedProgram, entity_kind: LsEntityKind) 
     k1.remap_call_arg_span(span)
 }
 
-/// Replace the identifier word containing `offset` with the completion marker
-/// (pure insertion when there is no word), so the compile records the
-/// CompletionSite at the cursor
 pub fn splice_completion_marker(content: &str, mut offset: usize) -> String {
     offset = offset.min(content.len());
     while offset > 0 && !content.is_char_boundary(offset) {
@@ -185,25 +177,75 @@ pub fn splice_completion_marker(content: &str, mut offset: usize) -> String {
     while wend < bytes.len() && is_ident_char(bytes[wend] as char) {
         wend += 1;
     }
-    format!("{}{}{}", &content[..wstart], COMPLETION_MARKER, &content[wend..])
-}
+    let mut spliced = format!("{}{}", &content[..wstart], COMPLETION_MARKER);
+    let mut cursor_end = spliced.len();
+    spliced.push_str(&content[wend..]);
 
-/// Innermost typed block containing the point; the completion fallback when no
-/// CompletionSite was recorded
-pub fn scope_at_point(k1: &TypedProgram, file_id: FileId, line: u32, col: u32) -> Option<ScopeId> {
-    let mut best: Option<(ScopeId, u32)> = None;
-    for (expr_id, expr_span) in k1.exprs.spans.iter_with_ids() {
-        let span = k1.remap_call_arg_span(*expr_span);
-        if !is_point_in_span(&k1.ast, file_id, line, col, span) {
+    loop {
+        // Delimiters open at the cursor, and how many the text leaves unclosed
+        let lexed = lex(&spliced, Lexed::default());
+        let mut is_marker_code = false;
+        let mut open: Vec<(char, Option<char>)> = Vec::new();
+        let mut unclosed = 0isize;
+        let mut open_string_quote = None;
+        for token in &lexed.tokens {
+            let token_start = lexed.get_token_start_len(*token).0 as usize;
+            let interpolated_quote = open_string_quote;
+            open_string_quote = match token.kind.as_string() {
+                Some(string) if !string.done => Some(string.delim.char()),
+                _ => None,
+            };
+            let closer = match token.kind {
+                TokenKind::OpenParen => ')',
+                TokenKind::OpenBracket => ']',
+                TokenKind::OpenBrace => '}',
+                TokenKind::CloseParen | TokenKind::CloseBracket | TokenKind::CloseBrace => {
+                    unclosed -= 1;
+                    if token_start < cursor_end {
+                        open.pop();
+                    }
+                    continue;
+                }
+                TokenKind::Ident => {
+                    is_marker_code |= token_start == wstart;
+                    continue;
+                }
+                _ => continue,
+            };
+            unclosed += 1;
+            if token_start < cursor_end {
+                open.push((closer, interpolated_quote));
+            }
+        }
+        if !is_marker_code {
+            return spliced;
+        }
+
+        // An interpolation its line leaves open: close it and its string, then lex again
+        let line_rest = spliced[cursor_end..].lines().next().unwrap_or("");
+        if let Some(depth) = open.iter().rposition(|(_, quote)| quote.is_some())
+            && !line_rest.contains('}')
+        {
+            let mut closing = String::new();
+            for (closer, _) in open[depth..].iter().rev() {
+                closing.push(*closer);
+            }
+            if open[depth].1 == Some('"') && !line_rest.contains('"') {
+                closing.push('"');
+            }
+            spliced.insert_str(cursor_end, &closing);
+            cursor_end += closing.len();
             continue;
         }
-        if let TypedExpr::Block(block) = k1.exprs.get(expr_id)
-            && best.is_none_or(|(_, len)| span.len < len)
-        {
-            best = Some((block.scope_id, span.len));
+
+        // The rest close behind the cursor
+        let mut closers = String::new();
+        for (closer, _) in open.iter().rev().take(unclosed.max(0) as usize) {
+            closers.push(*closer);
         }
+        spliced.insert_str(cursor_end, &closers);
+        return spliced;
     }
-    best.map(|(scope_id, _)| scope_id)
 }
 
 pub struct CompletionCandidate {
@@ -213,6 +255,12 @@ pub struct CompletionCandidate {
     pub sort_group: u8,
     /// LSP snippet text inserted instead of the label
     pub snippet: Option<String>,
+}
+
+impl CompletionCandidate {
+    fn new(label: &str, kind: NameKind, detail: String, sort_group: u8) -> Self {
+        CompletionCandidate { label: label.to_string(), kind, detail, sort_group, snippet: None }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -241,60 +289,106 @@ pub fn collect_completions(
     let mut items: Vec<CompletionCandidate> = vec![];
     let mut keywords: &[&str] = &[];
     match site {
-        CompletionSite::Member { raw_base_type_id, base_type_id, .. } => {
-            if let Type::Struct(st) = k1.types.get(base_type_id) {
+        CompletionSite::Member { receiver_type_id, scope_id } => {
+            let base_type_id = k1.get_type_id_dereferenced(receiver_type_id);
+
+            // Struct fields
+            if let Type::Struct(st) = k1.types.get(k1.get_type_family_type(base_type_id)) {
                 for field in k1.mem.getn(st.fields) {
-                    items.push(CompletionCandidate {
-                        label: k1.ident_str(field.name).to_string(),
-                        kind: NameKind::Field,
-                        detail: k1.type_id_to_string(field.type_id),
-                        sort_group: 0,
-                        snippet: None,
-                    });
+                    items.push(CompletionCandidate::new(
+                        k1.ident_str(field.name),
+                        NameKind::Field,
+                        k1.type_id_to_string(field.type_id),
+                        0,
+                    ));
                 }
             }
+
+            // Builtin members
             let mut seen_methods = FxHashSet::default();
-            if let Some(companion_ns) = k1.get_companion_namespace(base_type_id) {
-                let companion_scope = k1.namespaces.get(companion_ns).scope_id;
-                for (name, function_id, _) in k1.scopes.iter_scope_functions(companion_scope) {
-                    if k1.get_function(function_id).is_method() {
-                        seen_methods.insert(name);
-                        items.push(CompletionCandidate {
-                            label: k1.ident_str(name).to_string(),
-                            kind: NameKind::Method,
-                            detail: k1.function_id_to_string(function_id, false),
-                            sort_group: 1,
-                            snippet: None,
-                        });
+            k1.visit_builtin_members(receiver_type_id, |name, kind| {
+                let (kind, sort_group) = match kind {
+                    BuiltinMemberKind::Field => (NameKind::Field, 0),
+                    BuiltinMemberKind::Method => (NameKind::Method, 1),
+                    BuiltinMemberKind::AnyValueMethod => (NameKind::Method, 2),
+                };
+                if kind == NameKind::Method {
+                    seen_methods.insert(name);
+                }
+                let label = k1.ident_str(name);
+                items.push(CompletionCandidate::new(label, kind, String::new(), sort_group));
+            });
+
+            // Dynamic dispatch: the slots of an ability object
+            if let Type::AbilityObject(ao) = k1.types.get(base_type_id) {
+                let table = k1.get_ability_object_table_type(ao);
+                for slot in k1.mem.getn(k1.types.get(table).expect_struct().fields) {
+                    if seen_methods.insert(slot.name) {
+                        let (label, detail) =
+                            (k1.ident_str(slot.name), k1.type_id_to_string(slot.type_id));
+                        items.push(CompletionCandidate::new(label, NameKind::Method, detail, 1));
                     }
                 }
             }
-            // Ability methods: impls are keyed by self type, and the site's
-            // base_type_id is already dereferenced; raw covers impls declared
-            // on the reference type itself
-            for type_id in [base_type_id, raw_base_type_id] {
-                let Some(handles) = k1.ability_impl_table.get(&type_id) else { continue };
-                let handles = handles.as_slice(&k1.mem);
-                for handle in handles {
-                    let ability_functions =
-                        k1.abilities.get(handle.specialized_ability_id).functions;
-                    for fn_ref in k1.mem.getn(ability_functions) {
-                        let AbilityImplFunction::FunctionId(function_id) =
-                            k1.get_ability_impl_function(handle.full_impl_id, fn_ref.index)
-                        else {
-                            continue;
-                        };
-                        if k1.get_function(fn_ref.function_id).is_method()
-                            && seen_methods.insert(fn_ref.function_name)
-                        {
-                            items.push(CompletionCandidate {
-                                label: k1.ident_str(fn_ref.function_name).to_string(),
-                                kind: NameKind::Method,
-                                detail: k1.function_id_to_string(function_id, false),
-                                sort_group: 1,
-                                snippet: None,
-                            });
-                        }
+
+            // Method scopes: the array and vector builtins, then the type's companion
+            let builtin_scope = k1.get_builtin_method_scope(base_type_id);
+            let companion_scope =
+                k1.get_companion_namespace(base_type_id).map(|ns| k1.namespaces.get(ns).scope_id);
+            for (method_scope, methods_only) in [(builtin_scope, false), (companion_scope, true)] {
+                let Some(method_scope) = method_scope else { continue };
+                for (name, function_id, _) in k1.scopes.iter_scope_functions(method_scope) {
+                    if (!methods_only || k1.get_function(function_id).is_method())
+                        && seen_methods.insert(name)
+                    {
+                        let (label, detail) =
+                            (k1.ident_str(name), k1.function_id_to_string(function_id, false));
+                        items.push(CompletionCandidate::new(label, NameKind::Method, detail, 1));
+                    }
+                }
+            }
+
+            // Ability methods: the impl the compiler's search finds for each ability
+            let tmp_mark = k1.tmp.mark();
+            let mut ability_names = k1.tmp.new_list(0);
+            for (ability_id, ability) in k1.abilities.iter_with_ids() {
+                if ability.base_ability_id == ability_id {
+                    ability_names.push_grow(&mut k1.tmp, ability.name);
+                }
+            }
+            let ability_ids =
+                k1.collect_method_ability_ids(scope_id, receiver_type_id, ability_names.as_slice());
+            let self_type_id = k1.get_type_family_type(receiver_type_id);
+            for ability_id in ability_ids.as_slice() {
+                let Ok((impl_handle, _)) = k1.find_or_generate_ability_impl_for_type(
+                    self_type_id,
+                    *ability_id,
+                    &[],
+                    true,
+                    scope_id,
+                    Span::NONE,
+                ) else {
+                    continue;
+                };
+                collect_impl_functions(
+                    k1,
+                    impl_handle.full_impl_id,
+                    scope_id,
+                    true,
+                    &mut seen_methods,
+                    &mut items,
+                );
+            }
+            k1.tmp.reset_to(tmp_mark);
+
+            // Sum accessors: the fallback once nothing else has the name
+            if let Type::Sum(sum) = k1.types.get(base_type_id) {
+                for variant in k1.mem.getn(sum.variants) {
+                    let Some(payload) = variant.payload else { continue };
+                    let label = format!("{SUM_ACCESSOR_PREFIX}{}", k1.ident_str(variant.name));
+                    if seen_methods.insert(k1.ast.idents.intern(&label)) {
+                        let detail = format!("(): ?{}", k1.type_id_to_string(payload));
+                        items.push(CompletionCandidate::new(&label, NameKind::Method, detail, 1));
                     }
                 }
             }
@@ -314,15 +408,30 @@ pub fn collect_completions(
             );
             if is_absolute {
                 for name in k1.scopes.iter_module_names(path_scope_id) {
-                    items.push(CompletionCandidate {
-                        label: k1.ident_str(name).to_string(),
-                        kind: NameKind::Namespace,
-                        detail: "module".to_string(),
-                        sort_group: 5,
-                        snippet: None,
-                    });
+                    items.push(CompletionCandidate::new(
+                        k1.ident_str(name),
+                        NameKind::Namespace,
+                        "module".to_string(),
+                        5,
+                    ));
                 }
             }
+        }
+        CompletionSite::TypeMember { type_id, access } => {
+            k1.visit_type_members(type_id, access, |name, kind| {
+                let label = k1.ident_str(name);
+                let detail = match kind {
+                    TypeMemberKind::Type(member_type_id) => k1.type_id_to_string(member_type_id),
+                    TypeMemberKind::TagEnum => String::new(),
+                };
+                if items.iter().all(|item| item.label != label) {
+                    items.push(CompletionCandidate::new(label, NameKind::Type, detail, 0));
+                }
+            });
+        }
+        CompletionSite::AbilityImplFn { impl_id, scope_id } => {
+            let mut seen = FxHashSet::default();
+            collect_impl_functions(k1, impl_id, scope_id, false, &mut seen, &mut items);
         }
         CompletionSite::Variant { type_id } => {
             let type_id = match k1.types.get(type_id) {
@@ -332,27 +441,25 @@ pub fn collect_completions(
             match k1.types.get(type_id) {
                 Type::Sum(sum) => {
                     for v in k1.mem.getn(sum.variants) {
-                        items.push(CompletionCandidate {
-                            label: k1.ident_str(v.name).to_string(),
-                            kind: NameKind::Variant,
-                            detail: match v.payload {
+                        items.push(CompletionCandidate::new(
+                            k1.ident_str(v.name),
+                            NameKind::Variant,
+                            match v.payload {
                                 Some(payload) => k1.type_id_to_string(payload),
                                 None => String::new(),
                             },
-                            sort_group: 0,
-                            snippet: None,
-                        });
+                            0,
+                        ));
                     }
                 }
                 Type::Enum(e) => {
                     for v in k1.mem.getn(e.member_values) {
-                        items.push(CompletionCandidate {
-                            label: k1.ident_str(v.name).to_string(),
-                            kind: NameKind::Variant,
-                            detail: format!("= {}", v.int_value),
-                            sort_group: 0,
-                            snippet: None,
-                        });
+                        items.push(CompletionCandidate::new(
+                            k1.ident_str(v.name),
+                            NameKind::Variant,
+                            format!("= {}", v.int_value),
+                            0,
+                        ));
                     }
                 }
                 _ => {}
@@ -374,13 +481,12 @@ pub fn collect_completions(
                     all_fields.push_str(", ");
                 }
                 all_fields.push_str(&format!("{name} = ${{{}:{name}}}", items.len() + 1));
-                items.push(CompletionCandidate {
-                    label: name.to_string(),
-                    kind: NameKind::Field,
-                    detail: k1.type_id_to_string(field.type_id),
-                    sort_group: 1,
-                    snippet: None,
-                });
+                items.push(CompletionCandidate::new(
+                    name,
+                    NameKind::Field,
+                    k1.type_id_to_string(field.type_id),
+                    1,
+                ));
             }
             if items.len() > 1 {
                 items.push(CompletionCandidate {
@@ -394,16 +500,45 @@ pub fn collect_completions(
         }
     }
     for kw in keywords {
-        items.push(CompletionCandidate {
-            label: kw.to_string(),
-            kind: NameKind::Keyword,
-            detail: String::new(),
-            sort_group: 9,
-            snippet: None,
-        });
+        items.push(CompletionCandidate::new(kw, NameKind::Keyword, String::new(), 9));
     }
-    items.sort_by(|a, b| (a.sort_group, &a.label).cmp(&(b.sort_group, &b.label)));
+    items.sort_by(|a, b| {
+        (a.sort_group, a.label.starts_with('_'), &a.label).cmp(&(
+            b.sort_group,
+            b.label.starts_with('_'),
+            &b.label,
+        ))
+    });
     items
+}
+
+fn collect_impl_functions(
+    k1: &mut TypedProgram,
+    impl_id: AbilityImplId,
+    scope_id: ScopeId,
+    methods_only: bool,
+    seen: &mut FxHashSet<StringId>,
+    items: &mut Vec<CompletionCandidate>,
+) {
+    let (kind, sort_group) =
+        if methods_only { (NameKind::Method, 1) } else { (NameKind::Function, 3) };
+    let ability_id = k1.ability_impls.get(impl_id).ability_id;
+    for fn_ref in k1.mem.getn(k1.abilities.get(ability_id).functions) {
+        if (methods_only && !k1.get_function(fn_ref.function_id).is_method())
+            || seen.contains(&fn_ref.function_name)
+        {
+            continue;
+        }
+        let Ok((_, signature)) =
+            k1.resolve_ability_impl_fn_callee(impl_id, fn_ref.index, scope_id, Span::NONE)
+        else {
+            continue;
+        };
+        seen.insert(fn_ref.function_name);
+        let detail = k1.function_signature_to_string(&signature, Some(fn_ref.function_id));
+        let label = k1.ident_str(fn_ref.function_name);
+        items.push(CompletionCandidate::new(label, kind, format!("fn {detail}"), sort_group));
+    }
 }
 
 pub struct SignatureHelpInfo {
@@ -462,7 +597,13 @@ fn collect_completion_candidates_in_scope_immediate(
         let (kind, sort_group) = match member {
             ScopeMember::Variable(_) => (NameKind::Variable, 2),
             ScopeMember::Function(_) => (NameKind::Function, 3),
+            ScopeMember::Type(_) if exposed_only && name == k1.ast.idents.b.self_ => continue,
             ScopeMember::Type(_) => (NameKind::Type, 4),
+            ScopeMember::Namespace(ns_id)
+                if k1.namespaces.get(ns_id).namespace_type != NamespaceKind::User =>
+            {
+                continue;
+            }
             ScopeMember::Namespace(_) => (NameKind::Namespace, 5),
             ScopeMember::Ability(_) => (NameKind::Ability, 6),
         };
@@ -478,13 +619,7 @@ fn collect_completion_candidates_in_scope_immediate(
             ScopeMember::Namespace(_) => "ns".to_string(),
             ScopeMember::Ability(_) => "ability".to_string(),
         };
-        items.push(CompletionCandidate {
-            label: k1.ident_str(name).to_string(),
-            kind,
-            detail,
-            sort_group,
-            snippet: None,
-        });
+        items.push(CompletionCandidate::new(k1.ident_str(name), kind, detail, sort_group));
     }
 }
 
@@ -499,7 +634,7 @@ pub fn collect_workspace_symbols(k1: &TypedProgram, query: &str) -> Vec<Workspac
     let mut symbols = vec![];
     for (ns_id, ns) in k1.namespaces.iter() {
         let mut container = String::new();
-        k1.write_namespace_path(&mut container, ns_id, "/", true);
+        k1.write_namespace_path(&mut container, ns_id);
         let function_kind = match ns.namespace_type {
             NamespaceKind::TypeCompanion | NamespaceKind::Ability => NameKind::Method,
             NamespaceKind::User | NamespaceKind::Root => NameKind::Function,
@@ -598,6 +733,11 @@ mod completion_tests {
         assert_eq!(splice_completion_marker("ns/", 3), format!("ns/{M}"));
         // Kebab idents are one word
         assert_eq!(splice_completion_marker("a-long-name", 6), M.to_string());
+        // Open delimiters the text leaves unclosed close behind the cursor
+        assert_eq!(splice_completion_marker("{ f(a, [b.\n}", 10), format!("{{ f(a, [b.{M}])\n}}"));
+        assert_eq!(splice_completion_marker("f(\"${b.}\")", 7), format!("f(\"${{b.{M}}}\")"));
+        // An interpolation being typed closes with its string
+        assert_eq!(splice_completion_marker("f(\"${g(b.\n", 9), format!("f(\"${{g(b.{M})}}\")\n"));
     }
 
     /// Compiles `src` (cursor sigil `@@`) in completion mode: the file goes to
@@ -720,6 +860,40 @@ fn use-it(): int {
         assert!(labels.contains(&"describe".to_string()));
         // Impl self param is *point; the deref'd base still finds it
         assert!(labels.contains(&"bump".to_string()));
+        // Impls nothing has instantiated yet: derived, and core's blanket one
+        assert!(labels.contains(&"equals".to_string()));
+        assert!(labels.contains(&"to-string".to_string()));
+    }
+
+    #[test]
+    fn type_member_completion() {
+        let mut k1 = compile_with_cursor(
+            "type_member",
+            "ns completion-type-member\n\ntype shape = either { circle(int), dot }\n\nfn use-it(c: shape:@@): int { 0 }\n",
+        );
+        assert_eq!(labels(&mut k1), ["circle"]);
+    }
+
+    #[test]
+    fn member_completion_in_unfinished_code() {
+        let mut k1 = compile_with_cursor(
+            "unfinished",
+            r#"
+ns completion-unfinished
+
+ability describe {
+  fn describe(self: self): int
+}
+fn check(a: int, b: int): bool { a > b }
+
+fn use-it[t: describe](x: t): int {
+  if check(x.@@
+  let after = 3
+  0
+}
+"#,
+        );
+        assert_eq!(labels(&mut k1), ["describe", "as", "narrow", "to-dyn", "to-static"]);
     }
 
     #[test]
@@ -771,7 +945,6 @@ fn use-it(): int {
         let labels = labels(&mut k1);
         assert!(labels.contains(&"helper".to_string()));
         assert!(labels.contains(&"helper-two".to_string()));
-        // Path enumeration is local to the namespace: no keywords, no outer names
         assert!(!labels.contains(&"use-it".to_string()));
         assert!(!labels.contains(&"fn".to_string()));
     }

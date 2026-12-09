@@ -36,7 +36,14 @@ impl Node {
     }
 }
 
-fn leaf(k1: &TypedProgram, function_id: FunctionId, name: String, kind: &'static str) -> Node {
+fn function_node_name(k1: &TypedProgram, function_id: FunctionId) -> String {
+    let mut name = k1.ident_str(k1.get_function(function_id).name).to_string();
+    k1.display_function_type_args(&mut name, function_id).unwrap();
+    name
+}
+
+fn leaf(k1: &TypedProgram, function_id: FunctionId, kind: &'static str) -> Node {
+    let name = function_node_name(k1, function_id);
     let insts = k1.ir.function_unit(function_id).map_or(0, |unit| unit.inst_count());
     let location = k1.span_location(k1.get_function_span(function_id));
     Node { name, kind, insts, location, children: Vec::new() }
@@ -93,26 +100,24 @@ fn build_tree(k1: &mut TypedProgram) -> Result<Node, String> {
         let function = k1.get_function(function_id);
         if let Some(info) = &function.specialization_info {
             let parent = info.parent_function;
-            let label = k1.specialization_label(function_id);
             let entry = specializations.entry(parent).or_default();
             if entry.is_empty() {
                 generic_order.push(parent);
             }
-            entry.push(leaf(k1, function_id, label, "specialization"));
+            entry.push(leaf(k1, function_id, "specialization"));
         } else {
             let kind = match function.kind {
                 TypedFunctionKind::Lambda => "lambda",
                 _ => "fn",
             };
-            let label = k1.function_label(function_id);
-            place(k1, function_id, leaf(k1, function_id, label, kind));
+            place(k1, function_id, leaf(k1, function_id, kind));
         }
     }
     for parent in generic_order {
         let children = specializations.remove(&parent).unwrap();
         let location = k1.span_location(k1.get_function_span(parent));
-        let generic =
-            Node { name: k1.function_label(parent), kind: "generic", insts: 0, location, children };
+        let name = function_node_name(k1, parent);
+        let generic = Node { name, kind: "generic", insts: 0, location, children };
         place(k1, parent, generic);
     }
     for (ns_id, ability_id) in ability_order {

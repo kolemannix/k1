@@ -863,7 +863,7 @@ pub struct ParsedIfExpr {
 pub struct ParsedWhileExpr {
     pub label: Option<StringId>,
     pub cond: ParsedExprId,
-    pub body: ParsedExprId,
+    pub body: ParsedBlock,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -991,7 +991,7 @@ pub struct ParsedSumType {
     pub span: Span,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeMemberAccessKind {
     Dot,
     Colon,
@@ -2855,6 +2855,18 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         Some(tok)
     }
 
+    fn is_after_completion_marker(&self) -> bool {
+        let mut n = 1;
+        loop {
+            let back = self.tokens.peek_back_n(n);
+            match back.kind {
+                K::CloseParen | K::CloseBracket | K::CloseBrace => n += 1,
+                K::Ident => return self.token_chars(back) == typer::COMPLETION_MARKER,
+                _ => return false,
+            }
+        }
+    }
+
     fn expect_kind(&mut self, target_token: TokenKind) -> ParseResult<Token> {
         if self.peek_kind() != target_token {
             return Err(self.error_here(format!("Expected {}", target_token)));
@@ -3618,6 +3630,10 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     }
 
     pub fn expect_block(&mut self, kind: ParsedBlockKind) -> ParseResult<ParsedBlock> {
+        if self.peek_kind() != K::OpenBrace && self.is_after_completion_marker() {
+            let span = self.tok_span(self.peek_back());
+            return Ok(ParsedBlock { stmts: MSlice::empty(), kind, span });
+        }
         let res = self.parse_block(kind);
         self.expect("block", res)
     }
@@ -4189,7 +4205,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             let next = self.peek();
             if next.kind == K::Comma {
                 self.advance();
-            } else if next.kind != K::CloseBrace {
+            } else if next.kind != K::CloseBrace
+                && !(next.is_newline_preceded() && self.is_after_completion_marker())
+            {
                 return Err(self.error_expected("comma or close brace", next));
             }
         }
@@ -4422,13 +4440,18 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             None => Ok(None),
             Some(_) => self.parse_type_expression(),
         }?;
-        let equals = self.expect_kind(K::Equals)?;
-        self.emit_semantic_token(equals, SemanticTokenKind::Operator);
-        let initializer_expression = if self.maybe_consume_ident_chars("uninit").is_some() {
-            None
-        } else {
-            Some(self.expect_expression()?)
-        };
+        let initializer_expression =
+            if self.peek_kind() != K::Equals && self.is_after_completion_marker() {
+                None
+            } else {
+                let equals = self.expect_kind(K::Equals)?;
+                self.emit_semantic_token(equals, SemanticTokenKind::Operator);
+                if self.maybe_consume_ident_chars("uninit").is_some() {
+                    None
+                } else {
+                    Some(self.expect_expression()?)
+                }
+            };
         Ok(ParsedLet {
             name: self.make_ident(name_token),
             type_expr: typ,
@@ -4770,7 +4793,15 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             self.ast.exprs.set_span(match_id, span);
             return Ok(match_id);
         }
-        let consequent_expr = self.expect_expression()?;
+        let next = self.peek();
+        let is_body_untyped = next.is_newline_preceded()
+            || matches!(next.kind, K::CloseParen | K::CloseBracket | K::CloseBrace);
+        let consequent_expr = if is_body_untyped && self.is_after_completion_marker() {
+            let block = self.expect_block(ParsedBlockKind::LexicalBlock)?;
+            self.add_expression(ParsedExpr::Block(block), block.span)
+        } else {
+            self.expect_expression()?
+        };
 
         let alt = if let Some(_else_peek) = self.maybe_consume(K::KeywordElse) {
             let alt_result = self.expect_expression()?;
@@ -4791,7 +4822,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let while_token = self.expect_kind(K::KeywordWhile)?;
         let label = self.parse_loop_label()?;
         let cond = self.expect_expression()?;
-        let body = self.expect_expression()?;
+        let body = self.expect_block(ParsedBlockKind::LoopBody)?;
         let span = self.extend_tok_to_here(while_token);
         Ok(self.add_expression(ParsedExpr::While(ParsedWhileExpr { label, cond, body }), span))
     }
@@ -5783,7 +5814,7 @@ impl ParsedProgram {
                 w.write_str("while ")?;
                 self.display_loop_label(w, while_expr.label)?;
                 self.display_expr_id(w, while_expr.cond)?;
-                self.display_expr_id(w, while_expr.body)?;
+                write!(w, "{:?}", while_expr.body)?;
                 Ok(())
             }
             ParsedExpr::Loop(loop_expr) => {

@@ -176,29 +176,6 @@ fn get_host_program_inputs_hash(k1: &TypedProgram) -> Option<k1::snap::InputsHas
     if host.error_count() == 0 { Some(k1.plan.get_inputs_hash()) } else { None }
 }
 
-fn candidate_to_item(candidate: k1::lsp_support::CompletionCandidate) -> CompletionItem {
-    let kind = match candidate.kind {
-        NameKind::Field => CompletionItemKind::FIELD,
-        NameKind::Variant => CompletionItemKind::ENUM_MEMBER,
-        NameKind::Method => CompletionItemKind::METHOD,
-        NameKind::Variable => CompletionItemKind::VARIABLE,
-        NameKind::Function => CompletionItemKind::FUNCTION,
-        NameKind::Type => CompletionItemKind::STRUCT,
-        NameKind::Namespace => CompletionItemKind::MODULE,
-        NameKind::Ability => CompletionItemKind::INTERFACE,
-        NameKind::Keyword => CompletionItemKind::KEYWORD,
-    };
-    CompletionItem {
-        kind: Some(kind),
-        sort_text: Some(format!("{:02}_{}", candidate.sort_group, candidate.label)),
-        detail: if candidate.detail.is_empty() { None } else { Some(candidate.detail) },
-        insert_text_format: candidate.snippet.as_ref().map(|_| InsertTextFormat::SNIPPET),
-        insert_text: candidate.snippet,
-        label: candidate.label,
-        ..CompletionItem::default()
-    }
-}
-
 struct OpenSource {
     ast: ParsedProgram,
     version: i32,
@@ -911,28 +888,40 @@ impl LanguageServer for Backend {
         };
 
         let k1 = get_program_for_url(&mut program, &file_url);
-        let site = k1.completion.as_ref().and_then(|cs| cs.site);
-        let (candidates, is_incomplete) = match site {
-            Some(site) => (k1::lsp_support::collect_completions(k1, site), false),
+        let candidates = match k1.completion.as_ref().and_then(|cs| cs.site) {
+            Some(site) => k1::lsp_support::collect_completions(k1, site),
             None => {
-                info!("completion: no site recorded, falling back to enclosing scope");
-                // `k1` is the marker compile's program, which supersedes the
-                // shared one here
-                let fallback =
-                    uri_to_source(&k1.ast, &file_url).map(|s| s.file_id).and_then(|file_id| {
-                        let scope_id = k1::lsp_support::scope_at_point(k1, file_id, line, col)?;
-                        Some(k1::lsp_support::collect_completions(
-                            k1,
-                            CompletionSite::Scope { scope_id },
-                        ))
-                    });
-                (fallback.unwrap_or_default(), true)
+                info!("completion: no site recorded");
+                Vec::new()
             }
         };
 
-        let items: Vec<CompletionItem> = candidates.into_iter().map(candidate_to_item).collect();
+        // LSP items; sortText carries the server's order
+        let mut items: Vec<CompletionItem> = Vec::with_capacity(candidates.len());
+        for (rank, candidate) in candidates.into_iter().enumerate() {
+            let kind = match candidate.kind {
+                NameKind::Field => CompletionItemKind::FIELD,
+                NameKind::Variant => CompletionItemKind::ENUM_MEMBER,
+                NameKind::Method => CompletionItemKind::METHOD,
+                NameKind::Variable => CompletionItemKind::VARIABLE,
+                NameKind::Function => CompletionItemKind::FUNCTION,
+                NameKind::Type => CompletionItemKind::STRUCT,
+                NameKind::Namespace => CompletionItemKind::MODULE,
+                NameKind::Ability => CompletionItemKind::INTERFACE,
+                NameKind::Keyword => CompletionItemKind::KEYWORD,
+            };
+            items.push(CompletionItem {
+                kind: Some(kind),
+                sort_text: Some(format!("{rank:05}")),
+                detail: if candidate.detail.is_empty() { None } else { Some(candidate.detail) },
+                insert_text_format: candidate.snippet.as_ref().map(|_| InsertTextFormat::SNIPPET),
+                insert_text: candidate.snippet,
+                label: candidate.label,
+                ..CompletionItem::default()
+            });
+        }
         info!("completion: {} items in {}ms", items.len(), start.elapsed().as_millis());
-        Ok(Some(CompletionResponse::List(CompletionList { is_incomplete, items })))
+        Ok(Some(CompletionResponse::List(CompletionList { is_incomplete: false, items })))
     }
 
     async fn signature_help(&self, params: SignatureHelpParams) -> Result<Option<SignatureHelp>> {

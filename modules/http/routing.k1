@@ -175,7 +175,7 @@ fn struct-fields(id: types/type-id): span[{ name: string, type-id: types/type-id
 }
 
 fn from-string-line(context cb: *code-builder)(ty: types/type-id, src: string, name: string, out: string) {
-  if ty == types/id[string] {
+  if ty.is-string() {
     cb.line("let $out = $src")
   } else {
     cb.line(`require from-string@(${ty.spell()})/from-string($src) is :ok $out else { return :err :bad-param .{ pattern, name = ${str-lit(name)}, ty = ${str-lit(ty.name())}, got = $src } }`)

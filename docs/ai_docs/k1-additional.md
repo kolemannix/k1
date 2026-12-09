@@ -184,13 +184,14 @@ state pointer means a dyn can't cross `#static` into a runtime constant.
   member, `.{}` is fully uninit. `packed { tag: u8, v: u64 }`: align 1, no padding;
   `.&` of a field warns. `types/assert-layout[t](size, align, [offsets])`.
 - `let(returned) r: t = ...` names the return slot (RVO).
-- Settled: by-value aggregate params are not copied and may alias caller-reachable
-  storage (`f(p.*, bump(p))` sees the bump). Only the sret slot never aliases an
-  argument.
+- A by-value aggregate argument is a snapshot taken where it is evaluated:
+  `f(p.*, bump(p))` and `f(s, s.&)` see the value from before the write. The sret
+  slot never aliases an argument. Not yet true of vector builtins: a bare variable
+  operand is read when the op runs, so `v + bump(v.&)` sees the write.
 - A param is not a place: no assignment, no implicit address (`p.push(x)` and
-  passing `p` for a `*t` are errors). A written `p.&` is its address for the call,
-  for reading: it may be the caller's storage, a temporary or constant data, so a
-  write through it is undefined.
+  passing `p` for a `*t` are errors). A written `p.&` is its address for the call
+  only, for reading: it may be the caller's storage, a temporary or constant data,
+  so writing through it or keeping it past the call is undefined.
 
 ## Globals and fn modifiers
 - `let g = 1` immutable global; `let(mutable, tls, extern("sym")) ...`, at most one
@@ -220,8 +221,8 @@ state pointer means a dyn can't cross `#static` into a runtime constant.
     `req.default`, `req.host`, `req.editor`; reads the program's own params.
     `cpu`/`features` `""` = target default; `b.no-std = true` drops std.
   - `fn editor(req): k1/editor-settings`, primary, editor compiles
-    (`test-on-check`, `check-on-save`, `check-debounce-ms`, `0` = server
-    default).
+    (`test-on-check`, `show-test-output`, `check-on-save`,
+    `check-debounce-ms`, `0` = server default).
   - `fn module()` / `fn module(b: k1/build-config)` returns data (`k1/module` in
     builtin.k1): `.0 | .{ library = true, depend = ["sqlite", "./deps/dbx"],
     submodules = [.{ dir = "web", depend = ["store"] }], ignore = ["attic"],

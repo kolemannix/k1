@@ -402,153 +402,45 @@ impl TypedProgram {
                 self.add_either_type(tag_type, variants.as_slice(), sum.partial, sum.span)
             }
             ParsedTypeExpr::MemberAccess(acc) => {
-                let is_dot = matches!(acc.member_kind, parse::TypeMemberAccessKind::Dot);
                 let acc = *acc;
                 let base_type = self.eval_type_expr(acc.base, scope_id)?;
-                if let Some(spec_info) = self.get_instance_info(base_type) {
-                    let generic = self.types.get(spec_info.generic_parent).expect_generic();
-                    if let Some(matching_type_var_pos) = self
-                        .mem
-                        .getn(generic.params)
-                        .iter()
-                        .position(|tp| self.get_type_parameter(*tp).name == acc.member_name)
-                    {
-                        let type_arg_type_id =
-                            self.get_type_slice(spec_info.type_args)[matching_type_var_pos];
-                        return Ok(type_arg_type_id);
-                    }
+                if self.string_is_completion_marker(acc.member_name, true) {
+                    self.set_completion_site(CompletionSite::TypeMember {
+                        type_id: base_type,
+                        access: acc.member_kind,
+                    });
                 }
-                match self.types.get(base_type) {
-                    // You can do dot access on sums to get their variant payloads,
-                    // and .tag-enum for the scalar enum of just the tags
-                    Type::Sum(sum) => {
-                        let sum = *sum;
-                        match self.sum_variant_by_name(sum.variants, acc.member_name) {
-                            Some(matching_variant) => {
-                                let Some(payload) = matching_variant.payload else {
-                                    kbail!(
-                                        self,
-                                        acc.span,
-                                        "Variant '{}' has no payload type",
-                                        acc.member_name
-                                    );
-                                };
-                                if is_dot {
-                                    kbail!(
-                                        self,
-                                        acc.span,
-                                        "Use :, not ., to access this variant's data type"
-                                    );
-                                }
-                                Ok(payload)
-                            }
-                            None => {
-                                if is_dot && acc.member_name == self.ast.idents.b.tag_enum {
-                                    let mut members = self.tmp.new_list(sum.variants.len());
-                                    for variant in self.mem.getn(sum.variants) {
-                                        members.push(EitherVariantPart {
-                                            name: variant.name,
-                                            name_span: variant.name_span,
-                                            payload: None,
-                                            tag: Some(variant.tag_value),
-                                        })
-                                    }
-                                    self.add_either_type(
-                                        sum.tag_type,
-                                        members.as_slice(),
-                                        false,
-                                        acc.span,
-                                    )
-                                } else {
-                                    kbail!(
-                                        self,
-                                        acc.span,
-                                        "Variant '{}' does not exist on either '{}'",
-                                        acc.member_name,
-                                        base_type
-                                    );
-                                }
-                            }
-                        }
+                let mut member = None;
+                self.visit_type_members(base_type, acc.member_kind, |name, kind| {
+                    if member.is_none() && name == acc.member_name {
+                        member = Some(kind);
                     }
-                    // You can do dot access on structs to get their members!
-                    Type::Struct(s) => {
-                        let Some(field) = s.find_field(&self.mem, acc.member_name) else {
-                            kbail!(
-                                self,
-                                acc.span,
-                                "Field {} does not exist on struct {}",
-                                acc.member_name,
-                                base_type
-                            );
-                        };
-                        if !is_dot {
-                            kbail!(
-                                self,
-                                acc.span,
-                                "Use ., not :, to access this struct member's data type"
-                            );
+                });
+                match member {
+                    Some(TypeMemberKind::Type(type_id)) => Ok(type_id),
+                    Some(TypeMemberKind::TagEnum) => {
+                        let sum = *self.types.get(base_type).expect_sum();
+                        let mut members = self.tmp.new_list(sum.variants.len());
+                        for variant in self.mem.getn(sum.variants) {
+                            members.push(EitherVariantPart {
+                                name: variant.name,
+                                name_span: variant.name_span,
+                                payload: None,
+                                tag: Some(variant.tag_value),
+                            })
                         }
-                        Ok(field.1.type_id)
+                        self.add_either_type(sum.tag_type, members.as_slice(), false, acc.span)
                     }
-                    // You can do dot access on References to get out their 'value' types
-                    Type::Reference(r) => {
-                        if acc.member_name != self.ast.idents.b.value {
-                            return make_fail_ast_id(
-                                &self.ast,
-                                "Invalid member access on Optional type; try '.value'",
-                                type_expr_id.into(),
-                            );
-                        }
-                        Ok(r.inner_type)
-                    }
-                    Type::Function(_) | Type::FunctionIdReference(_) => {
-                        let (function_type_id, declaration) = match self.types.get(base_type) {
-                            Type::FunctionIdReference(fr) => {
-                                (fr.function_type, Some(fr.function_id))
-                            }
-                            _ => (base_type, None),
-                        };
-                        let fun = self.types.get(function_type_id).as_function().unwrap();
-                        if acc.member_name == self.ast.idents.b.return_ {
-                            return Ok(fun.return_type);
-                        }
-                        for (index, param) in self.mem.getn(fun.logical_params()).iter().enumerate()
-                        {
-                            if self.get_param_name(declaration, index) == acc.member_name {
-                                return Ok(param.type_id);
-                            }
-                        }
-                        make_fail_ast_id(
-                            &self.ast,
-                            &format!(
-                                "Function has no parameter named {}",
-                                self.ast.idents.get_string(acc.member_name)
-                            ),
-                            type_expr_id.into(),
-                        )
-                    }
-                    Type::Array(array_type) => {
-                        let member_name = self.ast.idents.get_string(acc.member_name);
-                        match member_name {
-                            "element" => Ok(array_type.element_type),
-                            _ => {
-                                kbail!(
-                                    self,
-                                    acc.span,
-                                    "Array type has no member named {}; try '.element'",
-                                    member_name
-                                );
-                            }
-                        }
-                    }
-                    _ => {
+                    None => {
                         kbail!(
                             self,
                             acc.span,
                             "Type '{}' has no {} member named {}",
                             base_type,
-                            if is_dot { "." } else { ":" },
+                            match acc.member_kind {
+                                parse::TypeMemberAccessKind::Dot => ".",
+                                parse::TypeMemberAccessKind::Colon => ":",
+                            },
                             self.ast.idents.get_string(acc.member_name)
                         );
                     }

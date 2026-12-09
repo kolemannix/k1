@@ -11,11 +11,15 @@
   <a href="https://k1lang.org">k1lang.org</a>
 </p>
 
-high performance, best-in-class compile times, unrivaled metaprogramming, one-line reflection, machine-optimal algebraic data types with pattern matching, automatic portable SIMD, ad-hoc polymorphism, extensible syntax, real generics, fully programmable builds, powerful control flow (`never` type, `defer`), precise and convenient memory management, C in, C out, and no runtime
+designed for *both* the programmer and the computer
 
-## Get k1
+I spent years building the language I wished existed, and I hope you like it.
 
-Run the following command; [read the script first](https://k1lang.org/install.sh) if that is your thing. This will put the compiler, language server, and module library under `~/.k1`.
+native performance, very fast compile times, limitless metaprogramming, one-line reflection, machine-optimal algebraic data types with pattern matching, automatic portable SIMD, ad-hoc polymorphism, extensible syntax, real generics, fully programmable builds, control flow with `never`, `defer` and `require`, precise and convenient memory management, C in, C out, and no runtime
+
+## Install
+
+To start using k1, you need to download the compiler and the core library. Run the following command; [read the script first](https://k1lang.org/install.sh) if that is your thing. This will put the compiler, language server, and module library under `~/.k1`.
 
 ```bash
 curl -fsSL https://k1lang.org/install.sh | sh
@@ -23,10 +27,13 @@ curl -fsSL https://k1lang.org/install.sh | sh
 
 ## Status
 
+Obviously this is a passion project. k1 is for me; for the sake of building, and learning. A place where I get to Care, and seek Quality, on my own terms.
+
+But, I believe it has reached a compelling place as an artifact as well, and wanted to share it with others.
+
 I'm building commercial applications in k1, and have prototyped native games, and desktop apps. It's highly usable, fast, and enjoyable.
 
-Some of the std code, and the included `modules`, are more AI-assisted than I'd like. It's an incredibly useful scaffolding technique, but ultimately
-in the long term, antithetical to the project. I'd love community support and help to build out the ecosystem with craft and care.
+Some of the std code, and the included `modules`, are more AI-assisted than I'd like. It's an incredibly useful scaffolding technique, but ultimately in the long term, antithetical to the project. I'd love community support and help to build out the ecosystem with craft and care.
 
 Consider joining me in making it even better and building software with it.
 
@@ -40,7 +47,10 @@ Consider joining me in making it even better and building software with it.
 6. data is just data
 7. No forced abstractions, no forced costs
 8. Abilities, not inheritance
-9. You can just do things
+9. zero is a valid value
+10. Small language
+11. Guaranteed layout
+12. You can just do things
 
 ## Contributing setup
 

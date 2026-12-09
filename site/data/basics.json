@@ -54,7 +54,7 @@
   },
   {
     "title": "either",
-    "blurb": "`either`s let us say 'or' at the typelevel. Together with structs, we can 'and' and 'or' our way to extremely powerful constructs. This combination is often called \"Algebraic Data Types\". `k1` will construct a bare integer enum at runtime, or a tagged union, depending on whether any of your variants have payloads. Core types like `result` and `opt` will be familiar to Rust users, and are defined as simply as this. `?u8` is shorthand for `opt[u8]` and is a 2 byte struct at runtime",
+    "blurb": "`either`s let us say 'or' at the typelevel. Together with structs, we can 'and' and 'or' our way to any shape of data. This combination is often called \"Algebraic Data Types\". `k1` will construct a bare integer enum at runtime, or a tagged union, depending on whether any of your variants have payloads. Core types like `result` and `opt` will be familiar to Rust users, and are defined as simply as this. `?u8` is shorthand for `opt[u8]` and is a 2 byte struct at runtime",
     "blocks": [
       {
         "label": "in core",
@@ -123,7 +123,7 @@
   },
   {
     "title": "Abilities",
-    "blurb": "k1 uses `ability` to model define and implement interfaces, and do all kinds of ad-hoc polymorphism, that leaves no runtime trace. `impl ours/greet for theirs/cat` is an independent 3rd party, neither the cat nor greet, teaching cat how to greet. This is an immensely powerful decoupling, contrast with inheritance-based implementation. An ability can have both ability-side and impl-side type parameters. `to[t]` is an ability-side parameter; a type can be `to` for as many `t`s as it can convert to; but `iterable[t]` is an impl-side parameter: a type can implement iterator _once_ and provide only one type that it iterates over. (similar to Rust traits' associated types)",
+    "blurb": "k1 uses `ability` to define and implement interfaces, and do all kinds of ad-hoc polymorphism, that leaves no runtime trace. `impl ours/greet for theirs/cat` is an independent 3rd party, neither the cat nor greet, teaching cat how to greet. This is an immensely powerful decoupling, contrast with inheritance-based implementation. An ability can have both ability-side and impl-side type parameters. `to[t]` is an ability-side parameter; a type can be `to` for as many `t`s as it can convert to; but `iterable[t]` is an impl-side parameter: a type can implement iterable _once_ and provide only one type that it iterates over. (similar to Rust traits' associated types)",
     "blocks": [
       {
         "label": "program",
@@ -132,7 +132,7 @@
         "alt": {
           "label": "llvm ir",
           "kind": "text",
-          "code": "$ content/showcase/ir.sh examples/basics_abilities.k1 'greet|@introduce' 'is-best-friend'\n$ grep -c 'is-best-friend' .k1-out/basics_abilities.ll\n0\ndefine internal [2 x i64] @impl_70greet.greet_for_t10153(ptr %self)\ndefine internal [2 x i64] @impl_70greet.greet_for_t10156(ptr %self)\ndefine internal void @introduce(ptr %x)\ndefine internal void @introduce(ptr %x)\ndefine internal void @main() {\n  ...\n  call void @introduce(ptr %1)\n  ...\n  call void @introduce(ptr %0)\n  ret void\n}"
+          "code": "$ content/showcase/ir.sh examples/basics_abilities.k1 'greet|@\"introduce' 'is-best-friend'\n$ grep -c 'is-best-friend' .k1-out/basics_abilities.ll\n0\ndefine internal [2 x i64] @\"ours/greet/greet[dog]\"(ptr %self)\ndefine internal [2 x i64] @\"ours/greet/greet[cat]\"(ptr %self)\ndefine internal void @\"introduce[dog]\"(ptr %x)\ndefine internal void @\"introduce[cat]\"(ptr %x)\ndefine internal void @main() {\n  ...\n  call void @\"introduce[dog]\"(ptr %1)\n  ...\n  call void @\"introduce[cat]\"(ptr %0)\n  ret void\n}"
         }
       },
       {
@@ -176,7 +176,7 @@
   },
   {
     "title": "Early execution",
-    "blurb": "`k1` can run any code at compile-time. It's really useful, really powerful, really fast, and really fun. Many more examples in Beyond",
+    "blurb": "`k1` can run any code at compile-time. It's really useful, really fast, and really fun. Many more examples in Beyond",
     "blocks": [
       {
         "label": "program",
@@ -185,7 +185,7 @@
         "alt": {
           "label": "llvm ir",
           "kind": "text",
-          "code": "$ content/showcase/ir.sh examples/basics_early.k1 'format-uint|memcpy|10 x i64]' fib\n[basics_early.k1:12 info] built 10 entries while compiling\n$ grep -c 'fib' .k1-out/basics_early.ll\n0\ndefine internal void @main() {\n  ...\n  call void @core.format-uint(i64 1, i64 5628750601, i64 10, i64 0)\n  ...\n  call void @llvm.memcpy(ptr %0, ptr @k1.static.2552, i64 24, i1 false)\n  ...\n  ret void\n}\n@k1.static.2552.elems = constant [10 x i64] [i64 0, i64 1, i64 1, i64 2, i64 3, i64 5, i64 8, i64 13, i64 21, i64 34], align 8"
+          "code": "$ content/showcase/ir.sh examples/basics_early.k1 'println|memcpy|10 x i64]' fib\n[basics_early.k1:12 info] built 10 entries while compiling\n$ grep -c 'fib' .k1-out/basics_early.ll\n0\ndefine internal void @main() {\n  ...\n  call void @\"core/println[i64]\"(ptr nonnull @k1.static.3784, i64 5628750601)\n  call void @llvm.memcpy(ptr %0, ptr @k1.static.3790, i64 24, i1 false)\n  call void @\"core/println[list[i64]]\"(ptr nonnull @k1.static.3792, ptr nonnull %0)\n  ret void\n}\n@k1.static.3790.elems = constant [10 x i64] [i64 0, i64 1, i64 1, i64 2, i64 3, i64 5, i64 8, i64 13, i64 21, i64 34], align 8"
         }
       },
       {

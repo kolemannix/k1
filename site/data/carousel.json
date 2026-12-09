@@ -87,26 +87,20 @@
       {
         "label": "match on a type's schema",
         "kind": "k1",
-        "code": "  fn to[t](self: int-value): t {\n    #if types/schema[t] is {\n      :int :u8  -> self.as-u8().!,\n      :int :u16 -> self.as-u16().!,\n      :int :u32 -> self.as-u32().!,\n      :int :u64 -> self.as-u64().!,\n      :int :i8  -> self.as-i8().!,\n      :int :i16 -> self.as-i16().!,\n      :int :i32 -> self.as-i32().!,\n      :int :i64 -> self.as-i64().!,\n      _ -> crash(\"int-value.to: ${types/name[t]} is not an integer type\"),\n    }\n  }",
-        "path": "modules/core/types.k1"
+        "code": "fn has-pointers(id: type-id): bool {\n  if id.schema() is {\n    :ptr or :reference _ or :function-pointer _ -> true,\n    :array .{ element-type-id } -> has-pointers(element-type-id),\n    :struct .{ fields } -> fields.exists(fn f. has-pointers(f.type-id)),\n    :either .{ variants } -> variants.exists(fn v. v.payload is :some p and has-pointers(p)),\n    _ -> false,\n  }\n}",
+        "path": "content/showcase/examples/reflect_pointers.k1"
       },
       {
-        "label": "std/json",
+        "label": "usage",
         "kind": "k1",
-        "code": "fn to-string[t: codec/encode](value: t): string { to-string-with[o = codec/opts/default](value) }\n\nfn to-string-with[t: codec/encode, o: static codec/opts](value: t): string {\n  let sb = string-builder/new()\n  let e = text-encoder/new[*string-builder, o](sb.&, 0)\n  value.encode[o = o](e.&)\n  sb.build()\n}",
-        "path": "modules/std/json.k1"
-      },
-      {
-        "label": "a json endpoint",
-        "kind": "k1",
-        "code": "fn respond-playground-tuition(): response {\n  let rows: list[list[i64]] = list/empty()\n  for grade in 0.until(playground-grade-count) {\n    let row: list[i64] = list/empty()\n    for year in 0.until(playground-year-count) { row.push(atomic/load(find-playground-tuition(grade, year).!, :relaxed)) }\n    rows.push(row)\n  }\n  response/json(json/to-string(rows))\n}",
-        "path": "content/showcase/helme2/tuition_json.k1"
+        "code": "type point = { x: f32, y: f32 }\ntype shape = either { dot, circle(f32), line({ from: point, to: point }) }\ntype player = { name: string, at: point }\n\nfn main() {\n  assert(not has-pointers(types/id[point]))\n  assert(not has-pointers(types/id[shape]))\n  assert(has-pointers(types/id[player]))\n  assert(has-pointers(types/id[?*point]))\n}",
+        "path": "content/showcase/examples/reflect_pointers.k1"
       }
     ]
   },
   {
     "title": "Specialty types via macros",
-    "blurb": "`std/deftype/flags` turns a list of names into a bit-set type with its own flag enum, set operations and printing in 84 lines. You could write your own variant in minutes to perfectly suit your style or conventions.",
+    "blurb": "`std/deftype/flags` turns a list of names into a bit-set type with its own flag enum, set operations and printing in 84 lines. You could write your own variant in minutes to perfectly suit your style or conventions. The emitted code is written to a file that you can jump to and read in your editor, updating on every save.",
     "blocks": [
       {
         "label": "declaration; this is just a macro call",
@@ -115,7 +109,7 @@
         "path": "content/showcase/helme2/view_options.k1"
       },
       {
-        "label": "std/deftype: what the macro emits",
+        "label": "what the macro emits",
         "kind": "k1",
         "code": "    type ${declared.name} = { bits: $backing }\n    ns for $name {\n      type flag = either(u8) {\n        ${flag-variants.build()}\n      }\n      ns for flag { let members: span[flag] = types/enum@(flag)/members() }\n      ${constants.build()}\n      fn from-bits(bits: $backing): $name     { .{ bits } }\n      fn from-flag(flag): $name               { .{ bits = (1: $backing) << flag.value } }\n      fn has(self, flag): bool                { (self.bits & from-flag(flag).bits) != 0 }\n      fn with(self, flag, is-on: bool): $name { if is-on self | from-flag(flag) else self & from-flag(flag).bit-not() }\n      fn has-any(self, other: $name): bool    { (self.bits & other.bits) != 0 }\n      fn has-all(self, other: $name): bool    { (self.bits & other.bits) == other.bits }\n    }",
         "path": "modules/std/deftype.k1"
@@ -156,7 +150,7 @@
   },
   {
     "title": "SIMD in the standard library",
-    "blurb": "Searching a string compares a whole vector of bytes at a time. `vector[u8, k1/simd-bytes]` is the target's natural width, the byte path is picked by reflecting on `t`, and a scalar loop takes the tail.",
+    "blurb": "Searching a string compares a whole vector of bytes at a time. `vector[u8, k1/simd-bytes]` is the target's natural width. The plain bytes fast path is simply picked by reflecting on `t`.",
     "blocks": [
       {
         "label": "usage",
@@ -165,7 +159,7 @@
         "path": "content/showcase/examples/simd_index_of.k1"
       },
       {
-        "label": "core/string",
+        "label": "core/string: a string is just a span[char]",
         "kind": "k1",
         "code": "  fn index-of-string(self: string, target: string): ?size {\n    self.span.inner-buffer().index-of-buffer(target.span.inner-buffer())\n  }",
         "path": "modules/core/string.k1"

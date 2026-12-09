@@ -10,7 +10,6 @@ fn kind[t](): string {
   #if schema[t] is {
     :int _ or :float _ -> "scalar",
     :struct _ -> "struct",
-    :string -> "string",
     _ -> "other"
   }
 }
@@ -33,7 +32,7 @@ fn is-zero(x: int): bool { x == 0 }
 fn(test) schema-branches-at-compile-time() {
   assert-equals(kind[f64](), "scalar")
   assert-equals(kind[point3[u8]](), "struct")
-  assert-equals(kind[string](), "string")
+  assert-equals(kind[string](), "struct")
   assert-equals(kind[*i32](), "other")
   let bytes: buffer[u8] = buffer/filled(4, 0)
   assert-equals(copy-into(bytes, [1u8, 2, 3, 4]), "memcpy")

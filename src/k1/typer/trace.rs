@@ -4,7 +4,7 @@
 use crate::bc::Opcode;
 use crate::clock::Clock;
 use crate::ir::IrUnitId;
-use crate::typer::{EvalExprContext, TypedProgram};
+use crate::typer::{EvalExprContext, FunctionId, TypedExprId, TypedProgram};
 use crate::vpool::VPool;
 use crate::{SV8, nz_u32_id, static_assert_size};
 use std::sync::Arc;
@@ -294,8 +294,12 @@ impl TraceFrame {
         self.flags & FRAME_FLAG_SPECULATIVE != 0
     }
 
-    pub fn is_expr_unit(&self) -> bool {
-        self.flags & FRAME_FLAG_EXPR_UNIT != 0
+    pub fn get_unit_id(&self) -> IrUnitId {
+        if self.flags & FRAME_FLAG_EXPR_UNIT != 0 {
+            IrUnitId::Expr(TypedExprId::from_u32(self.key).unwrap())
+        } else {
+            IrUnitId::Function(FunctionId::from_u32(self.key).unwrap())
+        }
     }
 }
 

@@ -44,6 +44,7 @@ use crate::kmem::{List, MSlice};
 use crate::lex::Span;
 use crate::parse::{FileId, NumericWidth, StringId};
 use crate::perfect_hash::{self, PerfectHash};
+use crate::typer::dump::TypeDisplayMode;
 use crate::typer::types::{
     AbiMode, AggType, AggregateTypeId, ContainerKind, IntegerType, Layout, NamedScalarId,
     PhysicalType, PhysicalTypeEnum, PhysicalTypeResult, RegisterClass, ScalarType, StructField,
@@ -88,6 +89,7 @@ fn llvm_scalar_constant<'ctx>(
 
 /// llvm::CallingConv::Fast
 const LLVM_CALL_CONV_FAST: u32 = 8;
+const LLVM_CAPTURES_ADDRESS: u64 = (0b11 << 4) | 0b11;
 
 #[derive(Clone, Copy)]
 pub struct CgFunctionType<'ctx> {
@@ -786,7 +788,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 // running host's descriptor hash and refuses a drifted api
                 let api_hash = self.k1.reload_hash_for_ns(ns_id);
                 let mut ns_path = String::with_capacity(64);
-                self.k1.write_namespace_path(&mut ns_path, ns_id, "/", true);
+                self.k1.write_namespace_path(&mut ns_path, ns_id);
                 let hash_global = self.llvm_module.add_global(
                     self.ctx.i64_type(),
                     None,
@@ -1319,16 +1321,14 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             for (function_id, function) in self.k1.function_iter() {
                 if function.is_reloadable() && self.k1.get_function_namespace(function_id) == ns_id
                 {
-                    entries.push((
-                        self.make_reloadable_function_symbol(function_id),
-                        Slot::Fn(function_id),
-                    ));
+                    entries
+                        .push((self.k1.function_symbol_name(function_id), Slot::Fn(function_id)));
                 }
             }
             for global_id in self.k1.globals.iter_ids() {
                 if self.k1.globals.get(global_id).reload_ns == Some(ns_id) {
                     entries.push((
-                        self.make_reloadable_global_symbol(global_id),
+                        self.k1.global_link_symbol(self.k1.globals.get(global_id)),
                         Slot::Global(global_id),
                     ));
                 }
@@ -1338,7 +1338,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             let ns = self.k1.namespaces.get(ns_id);
             let ns_name = self.k1.ident_str(ns.name).to_string();
             let mut ns_path = String::with_capacity(64);
-            self.k1.write_namespace_path(&mut ns_path, ns_id, "/", true);
+            self.k1.write_namespace_path(&mut ns_path, ns_id);
 
             let file_name_ptr =
                 self.cstring_constant(&format!("{program_name}.{ns_name}.{dylib_ext}"));
@@ -1392,16 +1392,6 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
     }
 
-    fn make_reloadable_function_symbol(&self, function_id: FunctionId) -> String {
-        let function = self.k1.get_function(function_id);
-        Cg::mangle(self.k1.make_qualified_name(
-            self.k1.get_function_namespace(function_id),
-            function.name,
-            "/",
-            true,
-        ))
-    }
-
     fn is_reloadable_function(&self, function_id: FunctionId) -> bool {
         let function = self.k1.get_function(function_id);
         if !function.is_reloadable() {
@@ -1417,8 +1407,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
     /// The host defines it (null until the ns is loaded); dylibs declare it
     /// and bind to the host's copy at dlopen.
     fn reload_fn_addr_global(&mut self, function_id: FunctionId) -> GlobalValue<'ctx> {
-        let name =
-            format!("__k1_reload_fn_addr_{}", self.make_reloadable_function_symbol(function_id));
+        let name = format!("__k1_reload_fn_addr_{}", self.k1.function_symbol_name(function_id));
         if let Some(existing) = self.llvm_module.get_global(&name) {
             return existing;
         }
@@ -1431,24 +1420,12 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         global
     }
 
-    /// Same naming rules as reloadable_function_symbol: fns and globals share
-    /// a scope's namespace, so plain qualified names cannot collide
-    fn make_reloadable_global_symbol(&self, global_id: TypedGlobalId) -> String {
-        let variable = self.k1.variables.get(self.k1.globals.get(global_id).variable_id);
-        Cg::mangle(self.k1.make_qualified_name(
-            self.k1.scopes.nearest_parent_namespace(variable.owner_scope),
-            variable.name,
-            "/",
-            true,
-        ))
-    }
-
     /// A reloadable global's current storage: the `ptr` slot the loader
     /// patches to the newest dylib's copy. Host defines it (null until
     /// loaded); dylibs bind to the host's copy at dlopen.
     fn codegen_reload_global_addr_slot(&mut self, global_id: TypedGlobalId) -> GlobalValue<'ctx> {
-        let name =
-            format!("__k1_reload_global_addr_{}", self.make_reloadable_global_symbol(global_id));
+        let symbol = self.k1.global_link_symbol(self.k1.globals.get(global_id));
+        let name = format!("__k1_reload_global_addr_{symbol}");
         if let Some(existing) = self.llvm_module.get_global(&name) {
             return existing;
         }
@@ -1752,11 +1729,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 );
             }
         }
-        let name = if global.reload_ns.is_some() {
-            self.make_reloadable_global_symbol(global_id)
-        } else {
-            self.k1.global_link_symbol(&global)
-        };
+        let name = self.k1.global_link_symbol(&global);
 
         // A reloadable dylib defines only the globals of its own ns; every other
         // global is a declaration bound to the host's copy at dlopen
@@ -1876,23 +1849,13 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         line.line_index + 1
     }
 
-    // FIXME: slow dumb bad mangle function
-    fn mangle(name: String) -> String {
-        name.replace("[", "_of_")
-            .replace("]", "_")
-            .replace(",", "_")
-            .replace("*", "ref")
-            .replace(" ", "_")
-    }
-
     fn codegen_type_name(&self, type_id: TypeId) -> String {
-        // FIXME: Using this as typename is bad; consider a really big struct.
-        let name = Cg::mangle(self.k1.type_id_to_string(type_id));
+        let name = self.k1.type_id_to_string_ext(type_id, TypeDisplayMode::Symbol);
         match self.k1.get_defn_info(type_id) {
             None => name,
             Some(info) => {
                 let mut s = String::with_capacity(64);
-                self.k1.write_qualified_name(&mut s, info.namespace_id, &name, ".", true);
+                self.k1.write_qualified_name(&mut s, info.namespace_id, &name);
                 s
             }
         }
@@ -4680,48 +4643,6 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
     }
 
-    fn make_function_debug_info(
-        &mut self,
-        function_name: &str,
-        function_span: Span,
-        return_type: Option<DIType<'ctx>>,
-        param_debug_types: &[DIType<'ctx>],
-        is_definition: bool,
-    ) -> CgResult<(DISubprogram<'ctx>, DIFile<'ctx>)> {
-        let (function_file_id, function_line_number) = if function_span.is_none() {
-            (0, 0)
-        } else {
-            let source = self.k1.ast.sources.source_by_span(function_span);
-            let line = source
-                .get_line_for_span_start(&self.k1.ast.mem, function_span)
-                .expect("line for span");
-            (source.file_id, line.line_number())
-        };
-        let function_scope_start_line_number = function_line_number;
-        let function_file = self.debug.files.get(&function_file_id).unwrap();
-        let dbg_fn_type = self.debug.debug_builder.create_subroutine_type(
-            *function_file,
-            return_type,
-            param_debug_types,
-            0,
-        );
-        let parent_scope = function_file.as_debug_info_scope();
-        let di_subprogram = self.debug.debug_builder.create_function(
-            parent_scope,
-            function_name,
-            None,
-            *function_file,
-            function_line_number,
-            dbg_fn_type,
-            false,
-            is_definition,
-            function_scope_start_line_number,
-            0,
-            false,
-        );
-        Ok((di_subprogram, *function_file))
-    }
-
     fn declare_llvm_function(&mut self, function_id: FunctionId) -> CgResult<FunctionValue<'ctx>> {
         if let Some(function) = self.llvm_functions.get(&function_id) {
             return Ok(function.function_value);
@@ -4753,19 +4674,21 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             } else {
                 LlvmLinkage::External
             };
-        let llvm_name = if is_dylib_root {
-            self.make_reloadable_function_symbol(function_id)
-        } else {
-            match typed_function.linkage.link_symbol(typed_function.name) {
-                Some(symbol) => self.k1.ident_str(symbol).to_string(),
-                None => Cg::mangle(self.k1.function_symbol_name(function_id)),
+        let (llvm_name, di_name) = match typed_function.linkage.link_symbol(typed_function.name) {
+            Some(symbol) => {
+                let symbol = self.k1.ident_str(symbol).to_string();
+                (symbol.clone(), symbol)
             }
+            None => (
+                self.k1.function_symbol_name(function_id),
+                self.k1.make_function_instance_name(function_id),
+            ),
         };
 
         let existing_declaration = match self.llvm_module.get_function(&llvm_name) {
             None => None,
             Some(existing) => {
-                if !should_define_here {
+                if !should_define_here && typed_function_linkage != TyperLinkage::Standard {
                     Some(existing)
                 } else {
                     cgbail!(
@@ -4803,13 +4726,36 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 di_types.push(di_type);
             }
         }
-        let (di_subprogram, di_file) = self.make_function_debug_info(
-            &llvm_name,
-            function_span,
+        // Debug info
+        let (function_file_id, function_line_number) = if function_span.is_none() {
+            (0, 0)
+        } else {
+            let source = self.k1.ast.sources.source_by_span(function_span);
+            let line = source
+                .get_line_for_span_start(&self.k1.ast.mem, function_span)
+                .expect("line for span");
+            (source.file_id, line.line_number())
+        };
+        let di_file = *self.debug.files.get(&function_file_id).unwrap();
+        let dbg_fn_type = self.debug.debug_builder.create_subroutine_type(
+            di_file,
             llvm_function_type.return_logical_cg_type.debug_type(),
             &di_types,
+            0,
+        );
+        let di_subprogram = self.debug.debug_builder.create_function(
+            di_file.as_debug_info_scope(),
+            &di_name,
+            Some(&llvm_name),
+            di_file,
+            function_line_number,
+            dbg_fn_type,
+            false,
             should_define_here,
-        )?;
+            function_line_number,
+            0,
+            false,
+        );
         let is_sret = llvm_function_type.is_sret;
 
         if let Some(existing) = existing_declaration {
@@ -5885,9 +5831,15 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         ]
     }
 
-    fn make_borrowed_ptr_attributes(&self, param_type: &CgType<'ctx>) -> [Attribute; 3] {
+    fn make_borrowed_ptr_attributes(&self, param_type: &CgType<'ctx>) -> [Attribute; 5] {
         let [dereferenceable, align] = self.make_pointee_attributes(param_type.rich_repr_layout());
-        [self.make_enum_attribute("readonly", 0), dereferenceable, align]
+        [
+            self.make_enum_attribute("readonly", 0),
+            self.make_enum_attribute("noalias", 0),
+            self.make_enum_attribute("captures", LLVM_CAPTURES_ADDRESS),
+            dereferenceable,
+            align,
+        ]
     }
 
     fn make_pointee_attributes(&self, pointee: Layout) -> [Attribute; 2] {

@@ -24,18 +24,11 @@ impl TypedProgram {
         chain
     }
 
-    pub fn write_namespace_path<W: std::fmt::Write + ?Sized>(
-        &self,
-        w: &mut W,
-        namespace_id: NamespaceId,
-        delimiter: &str,
-        skip_root: bool,
-    ) {
+    pub fn write_namespace_path<W: std::fmt::Write + ?Sized>(&self, w: &mut W, namespace_id: NamespaceId) {
         let chain = self.get_namespace_chain(namespace_id);
-        let start = if skip_root { 1 } else { 0 };
-        for (i, name) in chain[start..].iter().enumerate() {
+        for (i, name) in chain[1..].iter().enumerate() {
             if i > 0 {
-                w.write_str(delimiter).unwrap();
+                w.write_str("/").unwrap();
             }
             w.write_str(self.ident_str(*name)).unwrap();
         }
@@ -43,75 +36,94 @@ impl TypedProgram {
 
     pub fn namespace_id_to_string(&self, namespace_id: NamespaceId) -> String {
         let mut s = String::new();
-        self.write_namespace_path(&mut s, namespace_id, "/", true);
+        self.write_namespace_path(&mut s, namespace_id);
         s
     }
 
-    pub fn write_qualified_name(
-        &self,
-        w: &mut impl std::fmt::Write,
-        namespace_id: NamespaceId,
-        name: &str,
-        delimiter: &str,
-        skip_root: bool,
-    ) {
-        self.write_namespace_path(w, namespace_id, delimiter, skip_root);
-        w.write_str(delimiter).unwrap();
+    pub fn write_qualified_name(&self, w: &mut impl std::fmt::Write, namespace_id: NamespaceId, name: &str) {
+        self.write_namespace_path(w, namespace_id);
+        w.write_str("/").unwrap();
         w.write_str(name).unwrap();
     }
 
-    pub fn make_qualified_name(
-        &self,
-        namespace_id: NamespaceId,
-        name: StringId,
-        delimiter: &str,
-        skip_root: bool,
-    ) -> String {
+    pub fn make_qualified_name(&self, namespace_id: NamespaceId, name: StringId) -> String {
         let mut buf = String::with_capacity(64);
-        self.write_qualified_name(
-            &mut buf,
-            namespace_id,
-            self.ident_str(name),
-            delimiter,
-            skip_root,
-        );
+        self.write_qualified_name(&mut buf, namespace_id, self.ident_str(name));
         buf
     }
 
     pub fn make_function_qualified_name(&self, function_id: FunctionId) -> String {
-        self.make_qualified_name(
-            self.get_function_namespace(function_id),
-            self.get_function(function_id).name,
-            "/",
-            true,
-        )
+        let mut owner_id = function_id;
+        let namespace_id = loop {
+            let owner = self.get_function(owner_id);
+            if let TypedFunctionKind::AbilityImpl(ability_id, _) = owner.kind {
+                break self.scopes.nearest_parent_namespace(self.abilities.get(ability_id).scope_id);
+            }
+            if !owner.is_synthesized() {
+                break self.get_function_namespace(owner_id);
+            }
+            let enclosing_id = match self.scopes.get_scope(owner.scope).parent {
+                Some(parent) => self.scopes.nearest_parent_function(parent),
+                None => None,
+            };
+            match enclosing_id {
+                Some(enclosing_id) => owner_id = enclosing_id,
+                None => break self.get_function_namespace(owner_id),
+            }
+        };
+        self.make_qualified_name(namespace_id, self.get_function(function_id).name)
     }
 
-    /// `impl_<ability>.<fn>_for_t<self>` for ability impl fns, the plain name otherwise
-    pub fn write_function_name(&self, w: &mut impl std::fmt::Write, function_id: FunctionId) {
+    pub fn make_function_instance_name(&self, function_id: FunctionId) -> String {
+        let mut s = self.make_function_qualified_name(function_id);
+        self.display_function_type_args(&mut s, function_id).unwrap();
+        s
+    }
+
+    pub fn display_function_type_args(
+        &self,
+        w: &mut impl std::fmt::Write,
+        function_id: FunctionId,
+    ) -> std::fmt::Result {
         let function = self.get_function(function_id);
-        if let TypedFunctionKind::AbilityImpl(ability_id, self_type_id) = function.kind {
-            write!(
-                w,
-                "impl_{}{}.{}_for_t{}",
-                ability_id.as_u32(),
-                self.ident_str(self.abilities.get(ability_id).name),
-                self.ident_str(function.name),
-                self_type_id.as_u32()
-            )
-            .unwrap();
-        } else {
-            write!(w, "{}", self.ident_str(function.name)).unwrap();
+        let self_type_id = match function.kind {
+            TypedFunctionKind::AbilityImpl(_, self_type_id) => Some(self_type_id),
+            _ => None,
+        };
+        let mut type_args = match function.specialization_info {
+            Some(info) => self.get_type_slice(info.type_arguments),
+            None => &[],
+        };
+        if self_type_id.is_some() {
+            let own_count = match function.parsed_id {
+                ParsedId::Function(parsed_function_id) => {
+                    self.ast.get_function(parsed_function_id).type_params.len()
+                }
+                _ => 0,
+            };
+            type_args = &type_args[type_args.len().saturating_sub(own_count as usize)..];
         }
+        let mut separator = "[";
+        for type_id in self_type_id.iter().chain(type_args) {
+            w.write_str(separator)?;
+            separator = ",";
+            self.display_type_id(w, *type_id, dump::TypeDisplayMode::Symbol)?;
+        }
+        if separator == "," {
+            w.write_str("]")?;
+        }
+        Ok(())
     }
 
-    /// Namespace path, derived name, and the function id: unique per function
     pub fn function_symbol_name(&self, function_id: FunctionId) -> String {
-        let mut s = String::with_capacity(64);
-        self.write_namespace_path(&mut s, self.get_function_namespace(function_id), ".", true);
-        s.push('.');
-        self.write_function_name(&mut s, function_id);
-        write!(s, "_{}", function_id.as_u32()).unwrap();
+        let function = self.get_function(function_id);
+        let mut s = self.make_function_instance_name(function_id);
+        if function.specialization_info.is_some()
+            || function.is_synthesized()
+            || matches!(function.kind, TypedFunctionKind::AbilityImpl(..))
+        {
+            write!(s, "#{}", function_id.as_u32()).unwrap();
+        }
         s
     }
 
@@ -122,8 +134,6 @@ impl TypedProgram {
             None => self.make_qualified_name(
                 self.scopes.nearest_parent_namespace(variable.owner_scope),
                 variable.name,
-                "__",
-                false,
             ),
         }
     }
@@ -333,18 +343,6 @@ impl TypedProgram {
         Some(format!("{}:{}", source.filename_str(&self.ast.idents), line.line_number()))
     }
 
-    fn unit_frame_label(&self, frame: &TraceFrame) -> String {
-        if frame.is_expr_unit() {
-            let expr_id = TypedExprId::from_u32(frame.key).unwrap();
-            match self.span_location(self.exprs.get_span(expr_id)) {
-                Some(loc) => format!("expr {loc}"),
-                None => format!("expr {}", frame.key),
-            }
-        } else {
-            self.specialization_label(FunctionId::from_u32(frame.key).unwrap())
-        }
-    }
-
     pub fn frame_label(&self, frame: &TraceFrame) -> String {
         let key = frame.key;
         let span_label = || {
@@ -376,8 +374,8 @@ impl TypedProgram {
             TraceKind::FunctionTypecheck => {
                 let function_id = FunctionId::from_u32(key).unwrap();
                 match self.span_location(self.get_function_span(function_id)) {
-                    Some(loc) => format!("{} {loc}", self.specialization_label(function_id)),
-                    None => self.specialization_label(function_id),
+                    Some(loc) => format!("{} {loc}", self.make_function_instance_name(function_id)),
+                    None => self.make_function_instance_name(function_id),
                 }
             }
             TraceKind::GlobalEval => {
@@ -385,7 +383,7 @@ impl TypedProgram {
                 self.ident_str(self.variables.get(global.variable_id).name).to_string()
             }
             TraceKind::FunctionSpecialize | TraceKind::MacroCall => {
-                self.function_label(FunctionId::from_u32(key).unwrap())
+                self.make_function_instance_name(FunctionId::from_u32(key).unwrap())
             }
             TraceKind::TypeInstantiate => self.type_id_to_string(TypeId::from_u32(key).unwrap()),
             TraceKind::IrLower
@@ -394,7 +392,7 @@ impl TypedProgram {
             | TraceKind::IrSimplify
             | TraceKind::IrPromote
             | TraceKind::Bcgen
-            | TraceKind::VmRun => self.unit_frame_label(frame),
+            | TraceKind::VmRun => ir::unit_name_to_string(self, frame.get_unit_id()),
             TraceKind::CodegenPrepare | TraceKind::ReloadDylib => {
                 if key == 0 {
                     "host".to_string()
@@ -646,7 +644,7 @@ impl TypedProgram {
                     "\t  {:>8.2}ms {:>5} instances {}",
                     ms(*ticks),
                     count,
-                    self.function_label(FunctionId::from_u32(*key).unwrap())
+                    self.make_function_instance_name(FunctionId::from_u32(*key).unwrap())
                 )?;
             }
         }

@@ -85,6 +85,13 @@ pub struct UnitBody {
 }
 
 #[derive(Clone, Copy)]
+pub enum InstPoint {
+    AfterAllocas,
+    BlockFront(BlockId),
+    After(InstId),
+}
+
+#[derive(Clone, Copy)]
 pub struct IrUnit {
     pub result_type_id: TypeId,
     pub unit_id: IrUnitId,
@@ -647,6 +654,33 @@ impl UnitBuf {
     pub fn insert_inst_after(&mut self, after: InstId, id: InstId) {
         let InstLayout { block, next, .. } = self.inst_layout[ix(after)];
         self.link_inst(block.unwrap(), id, Some(after), next);
+    }
+
+    pub fn block_end(&self, b: BlockId) -> InstPoint {
+        let last = self.blocks[ix(b)].last;
+        if self.body.first_block == Some(b) && last == self.body.last_alloca {
+            return InstPoint::AfterAllocas;
+        }
+        match last {
+            Some(last) => InstPoint::After(last),
+            None => InstPoint::BlockFront(b),
+        }
+    }
+
+    pub fn insert_inst_at(&mut self, at: InstPoint, id: InstId) {
+        match at {
+            InstPoint::After(after) => self.insert_inst_after(after, id),
+            InstPoint::BlockFront(b) => self.push_inst_front(b, id),
+            InstPoint::AfterAllocas => match self.body.last_alloca {
+                Some(last_alloca) => self.insert_inst_after(last_alloca, id),
+                None => self.push_inst_front(self.body.first_block.unwrap(), id),
+            },
+        }
+    }
+
+    pub fn link_alloca(&mut self, id: InstId) {
+        self.insert_inst_at(InstPoint::AfterAllocas, id);
+        self.body.last_alloca = Some(id);
     }
 
     pub fn remove_inst(&mut self, id: InstId) {

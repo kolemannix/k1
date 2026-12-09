@@ -3,7 +3,7 @@ use std::hash::Hasher;
 
 use crate::typer::scopes::*;
 
-use crate::parse::{ParsedId, StringId};
+use crate::parse::{ParsedId, StringId, TypeMemberAccessKind};
 
 use crate::{impl_copy_if_small, nz_u32_id, typer::*};
 
@@ -461,6 +461,19 @@ pub struct LambdaObjectType {
 pub struct AbilityObjectType {
     pub signature: TypedAbilitySignature,
     pub struct_representation: TypeId,
+}
+
+#[derive(Clone, Copy)]
+pub enum BuiltinMemberKind {
+    Field,
+    Method,
+    AnyValueMethod,
+}
+
+#[derive(Clone, Copy)]
+pub enum TypeMemberKind {
+    Type(TypeId),
+    TagEnum,
 }
 
 #[derive(Clone, Copy)]
@@ -2016,6 +2029,106 @@ impl TypedProgram {
         }
     }
 
+    pub fn visit_type_members(
+        &self,
+        base_type: TypeId,
+        access: TypeMemberAccessKind,
+        mut visit: impl FnMut(StringId, TypeMemberKind),
+    ) {
+        let b = &self.ast.idents.b;
+        let (dot, colon) = (Some(TypeMemberAccessKind::Dot), Some(TypeMemberAccessKind::Colon));
+        let mut offer = |name, member_access: Option<TypeMemberAccessKind>, kind| {
+            if member_access.is_none_or(|member_access| member_access == access) {
+                visit(name, kind);
+            }
+        };
+
+        // A generic instance: its type arguments, by parameter name
+        if let Some(spec_info) = self.get_instance_info(base_type) {
+            let generic = self.types.get(spec_info.generic_parent).expect_generic();
+            let type_args = self.get_type_slice(spec_info.type_args);
+            for (param, type_arg) in self.mem.getn(generic.params).iter().zip(type_args) {
+                let name = self.get_type_parameter(*param).name;
+                offer(name, None, TypeMemberKind::Type(*type_arg));
+            }
+        }
+        match self.types.get(base_type) {
+            Type::Sum(sum) => {
+                for variant in self.mem.getn(sum.variants) {
+                    if let Some(payload) = variant.payload {
+                        offer(variant.name, colon, TypeMemberKind::Type(payload));
+                    }
+                }
+                offer(b.tag_enum, dot, TypeMemberKind::TagEnum);
+            }
+            Type::Struct(struct_type) => {
+                for field in self.mem.getn(struct_type.fields) {
+                    offer(field.name, dot, TypeMemberKind::Type(field.type_id));
+                }
+            }
+            Type::Reference(reference) => {
+                offer(b.value, None, TypeMemberKind::Type(reference.inner_type));
+            }
+            Type::Function(_) | Type::FunctionIdReference(_) => {
+                let (function_type_id, declaration) = match self.types.get(base_type) {
+                    Type::FunctionIdReference(fr) => (fr.function_type, Some(fr.function_id)),
+                    _ => (base_type, None),
+                };
+                let fun = self.types.get(function_type_id).as_function().unwrap();
+                offer(b.return_, None, TypeMemberKind::Type(fun.return_type));
+                for (index, param) in self.mem.getn(fun.logical_params()).iter().enumerate() {
+                    let name = self.get_param_name(declaration, index);
+                    offer(name, None, TypeMemberKind::Type(param.type_id));
+                }
+            }
+            Type::Array(array_type) => {
+                offer(b.element, None, TypeMemberKind::Type(array_type.element_type));
+            }
+            _ => {}
+        }
+    }
+
+    pub fn visit_builtin_members(
+        &self,
+        receiver_type: TypeId,
+        mut visit: impl FnMut(StringId, BuiltinMemberKind),
+    ) {
+        let b = &self.ast.idents.b;
+        match self.types.get(self.get_type_id_dereferenced(receiver_type)) {
+            Type::Sum(_) => visit(b.tag, BuiltinMemberKind::Field),
+            Type::Enum(_) => visit(b.value, BuiltinMemberKind::Field),
+            Type::Array(_) => visit(b.len, BuiltinMemberKind::Method),
+            _ => {}
+        }
+        match self.types.get(receiver_type) {
+            Type::Integer(integer) => {
+                if integer.width() > NumericWidth::B8 {
+                    visit(b.low, BuiltinMemberKind::Method);
+                }
+                visit(b.to_f32, BuiltinMemberKind::Method);
+                visit(b.to_f64, BuiltinMemberKind::Method);
+            }
+            Type::Float(float) => {
+                let other = if *float == FloatType::F32 { b.to_f64 } else { b.to_f32 };
+                visit(b.trunc, BuiltinMemberKind::Method);
+                visit(other, BuiltinMemberKind::Method);
+            }
+            _ => {}
+        }
+        if self.get_static_type_of_type(receiver_type).is_some() {
+            visit(b.from_static, BuiltinMemberKind::Method);
+        }
+        for name in [b.as_, b.narrow, b.to_dyn, b.to_static] {
+            visit(name, BuiltinMemberKind::AnyValueMethod);
+        }
+    }
+
+    pub fn is_builtin_member_of(&self, name: StringId, receiver_type: TypeId) -> bool {
+        let mut is_member = false;
+        self.visit_builtin_members(receiver_type, |member, _| is_member |= member == name);
+        is_member
+    }
+
     #[track_caller]
     pub fn get_type_parameter(&self, type_id: TypeId) -> &TypeParameter {
         if let Type::TypeParameter(tv) = self.types.get(type_id) {
@@ -2067,6 +2180,10 @@ impl TypedProgram {
     pub const LAMBDA_OBJECT_ENV_PTR_INDEX: usize = 1;
     pub const ABILITY_OBJECT_TABLE_INDEX: usize = 0;
     pub const ABILITY_OBJECT_STATE_INDEX: usize = 1;
+
+    pub fn get_ability_object_table_type(&self, ao: &AbilityObjectType) -> TypeId {
+        self.get_struct_field(ao.struct_representation, Self::ABILITY_OBJECT_TABLE_INDEX).type_id
+    }
 
     pub fn add_lambda_object(&mut self, function_type_id: TypeId) -> TypeId {
         let function_type = *self.types.get(function_type_id).as_function().unwrap();

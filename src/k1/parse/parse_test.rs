@@ -299,12 +299,9 @@ fn paren_expression() -> Result<(), ParseError> {
 #[test]
 fn while_loop_1() -> Result<(), ParseError> {
     let input = "while true { {}; {}; 42 }";
-    let (ast, result) = test_single_expr(input)?;
+    let (_ast, result) = test_single_expr(input)?;
     if let ParsedExpr::While(while_expr) = result {
-        let ParsedExpr::Block(block) = ast.exprs.get(while_expr.body) else {
-            panic!("expected block")
-        };
-        assert_eq!(block.stmts.len(), 3);
+        assert_eq!(while_expr.body.stmts.len(), 3);
         return Ok(());
     }
     panic!()

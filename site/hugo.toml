@@ -45,7 +45,7 @@ disableKinds = ['taxonomy', 'term', 'rss']
   target = 'data'
 
 [params]
-  description = 'k1 is an expressive language for systems and applications, designed around what you can do.'
+  description = 'a very good programming language, designed for both the programmer and the computer'
   repo = 'https://github.com/kolemannix/k1'
   discord = 'https://discord.gg/3NazSTsUw'
 

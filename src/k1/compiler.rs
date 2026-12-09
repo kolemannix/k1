@@ -2653,8 +2653,27 @@ mod compiler_test {
         let exe = kpath::join_pathbuf(&k1.ast.idents, k1.config.out_dir, "crasher");
         let output = std::process::Command::new(exe).output().unwrap();
         assert_eq!(output.status.signal(), Some(6));
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(stdout.contains("crasher.k1:"), "no symbolized frame in:\n{stdout}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("crasher/main"), "no symbolized frame in:\n{stderr}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trace_report_labels_generic_frames() {
+        set_home();
+        let dir = std::env::temp_dir().join(format!("k1_trace_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let app = dir.join("traced.k1");
+        let src = "fn inner[t](x: t): t { x }\nfn outer[t](x: t): t { inner(x) }\nfn main() { println(outer(3)) }\n";
+        fs::write(&app, src).unwrap();
+        let mut request = CompileRequest::new(app, Command::Check, None).unwrap();
+        request.tools.cache = false;
+        request.tools.dump_trace = true;
+        let k1 = program_of(compile_program(request));
+        report_trace(&k1);
+        let folded = kpath::join_pathbuf(&k1.ast.idents, k1.config.out_dir, "traced_trace.folded");
+        assert!(fs::read_to_string(folded).unwrap().contains("outer[i64]"));
         let _ = fs::remove_dir_all(&dir);
     }
 

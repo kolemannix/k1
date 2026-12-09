@@ -145,7 +145,7 @@ pub enum IrComment {
     BitcastScalarToAggPlace,
     BitcastScalarToAggStore,
     BreakLoop,
-    CallArgUnalignedCopy,
+    CallArgCopy,
     ContinueLoop,
     CmpxchgResult,
     DaCapoMaestro,
@@ -228,7 +228,7 @@ impl IrComment {
             IrComment::BitcastScalarToAggPlace => "bitcast scalar to agg place",
             IrComment::BitcastScalarToAggStore => "bitcast scalar to agg store",
             IrComment::BreakLoop => "break loop",
-            IrComment::CallArgUnalignedCopy => "call arg unaligned copy",
+            IrComment::CallArgCopy => "call arg copy",
             IrComment::ContinueLoop => "continue loop",
             IrComment::CmpxchgResult => "cmpxchg result",
             IrComment::DaCapoMaestro => "da capo maestro",
@@ -1289,11 +1289,11 @@ fn compile_function_body_into(
         let builder_variable = if is_address_taken && t.is_scalar() && body_block.is_some() {
             let slot = b.push_alloca(t, IrComment::AddressTakenParam);
             b.push_store(slot.as_value(), value, IrComment::AddressTakenParam);
-            BuilderVariable { id: param.variable_id, value: slot.as_value(), pt: t, indirect: true }
+            BuilderVariable { value: slot.as_value(), pt: t, indirect: true, assignments: 0 }
         } else {
-            BuilderVariable { id: param.variable_id, value, pt: t, indirect: false }
+            BuilderVariable { value, pt: t, indirect: false, assignments: 0 }
         };
-        b.k1.ir.b_variables.insert(builder_variable.id, builder_variable);
+        b.k1.ir.b_variables.insert(param.variable_id, builder_variable);
     }
 
     if let Some(body_block) = body_block {
@@ -1397,10 +1397,19 @@ fn finalize_unit(
 }
 
 struct BuilderVariable {
-    id: VariableId,
     value: Value,
     pt: PhysicalType,
     indirect: bool,
+    assignments: u32,
+}
+
+#[derive(Clone, Copy)]
+struct LocalArg {
+    index: usize,
+    pt: PhysicalType,
+    variable_id: VariableId,
+    assignments: u32,
+    evaluated_at: InstPoint,
 }
 
 #[derive(Clone)]
@@ -1480,14 +1489,17 @@ impl<'k1> Builder<'k1> {
     }
 
     fn link_alloca(&mut self, inst_id: InstId) {
-        let entry = self.u.body.first_block.unwrap();
-        match self.u.body.last_alloca {
-            None => self.u.push_inst_front(entry, inst_id),
-            Some(last_alloca) => self.u.insert_inst_after(last_alloca, inst_id),
-        }
-        self.u.body.last_alloca = Some(inst_id);
+        self.u.link_alloca(inst_id);
         let inst = *self.u.inst(inst_id);
-        self.record_local_uses(&inst, inst_id, entry);
+        self.record_local_uses(&inst, inst_id, self.u.body.first_block.unwrap());
+    }
+
+    fn move_inst(&mut self, id: InstId, at: InstPoint) {
+        self.u.remove_inst(id);
+        self.u.insert_inst_at(at, id);
+        if let Some(local_uses) = &mut self.local_uses {
+            local_uses.out_of_order = true;
+        }
     }
 
     fn record_local_uses(&mut self, inst: &Inst, id: InstId, block: BlockId) {
@@ -1915,7 +1927,7 @@ fn compile_stmt(b: &mut Builder, dst: Option<Value>, stmt: TypedStmtId) -> K1Res
                 };
                 b.k1.ir.b_variables.insert(
                     let_stmt.variable_id,
-                    BuilderVariable { id: let_stmt.variable_id, value, pt, indirect: false },
+                    BuilderVariable { value, pt, indirect: false, assignments: 0 },
                 );
             } else {
                 let variable_alloca =
@@ -1928,10 +1940,10 @@ fn compile_stmt(b: &mut Builder, dst: Option<Value>, stmt: TypedStmtId) -> K1Res
                 b.k1.ir.b_variables.insert(
                     let_stmt.variable_id,
                     BuilderVariable {
-                        id: let_stmt.variable_id,
                         value: variable_alloca.as_value(),
                         pt,
                         indirect: !is_direct,
+                        assignments: 0,
                     },
                 );
             }
@@ -1939,9 +1951,12 @@ fn compile_stmt(b: &mut Builder, dst: Option<Value>, stmt: TypedStmtId) -> K1Res
         }
         TypedStmt::Assignment(ass) => {
             let ass = *ass;
-            let (addr, frozen) = compile_expr_place(b, ass.destination)?;
-            debug_assert!(!frozen);
+            let (addr, root) = compile_expr_place(b, ass.destination)?;
+            debug_assert!(root != PlaceRoot::Frozen);
             store_assignment_value(b, addr, ass.value)?;
+            if let PlaceRoot::Local(variable_id) = root {
+                b.k1.ir.b_variables.get_mut(&variable_id).unwrap().assignments += 1;
+            }
             Ok(Value::Empty)
         }
         TypedStmt::Require(req) => {
@@ -2036,16 +2051,16 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             if b.get_physical_type(struct_type)?.is_scalar() {
                 return compile_expr(b, dst, field_access.base_struct);
             }
-            let (field_ptr, frozen) = compile_expr_place(b, expr)?;
+            let (field_ptr, root) = compile_expr_place(b, expr)?;
             let result_type = b.get_physical_type(expr_type)?;
-            let needs_copy = !frozen;
+            let needs_copy = root != PlaceRoot::Frozen;
             let result = build_field_access(b, dst, field_ptr, result_type, needs_copy);
             Ok(result)
         }
         TypedExpr::ArrayGetElement(_) => {
-            let (element_ptr, frozen) = compile_expr_place(b, expr)?;
+            let (element_ptr, root) = compile_expr_place(b, expr)?;
             let result_type = b.get_physical_type(expr_type)?;
-            let needs_copy = !frozen;
+            let needs_copy = root != PlaceRoot::Frozen;
             let result = build_field_access(b, dst, element_ptr, result_type, needs_copy);
             Ok(result)
         }
@@ -2056,19 +2071,12 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                     let stored = store_rich_if_dst(b, dst, pt, value, IrComment::FoldedVariable);
                     Ok(stored)
                 }
-                CompileVariableResult::Address { addr, pt, indirect, constant } => {
+                CompileVariableResult::Address { addr, pt, indirect, .. } => {
                     if indirect {
                         debug_assert!(!pt.is_agg());
-                        let copy_aggregates = !constant;
-                        let loaded_or_copied = load_or_copy(
-                            b,
-                            pt,
-                            dst,
-                            addr,
-                            copy_aggregates,
-                            IrComment::FulfillVariableUsage,
-                        );
-                        Ok(loaded_or_copied)
+                        let loaded =
+                            load_or_copy(b, pt, dst, addr, false, IrComment::FulfillVariableUsage);
+                        Ok(loaded)
                     } else {
                         let stored = store_rich_if_dst(b, dst, pt, addr, IrComment::DirectVariable);
                         Ok(stored)
@@ -2077,15 +2085,15 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             }
         }
         TypedExpr::AddressOf(address_of) => {
-            let (place, _frozen) = compile_expr_place(b, address_of.target_expr)?;
+            let (place, _root) = compile_expr_place(b, address_of.target_expr)?;
             let addr = get_place_address(place);
             let stored = store_scalar_if_dst(b, dst, addr);
             Ok(stored)
         }
         TypedExpr::Deref(_) => {
-            let (src, frozen) = compile_expr_place(b, expr)?;
+            let (src, root) = compile_expr_place(b, expr)?;
             let target_pt = b.get_physical_type(expr_type)?;
-            let copy_aggregates = !frozen;
+            let copy_aggregates = root != PlaceRoot::Frozen;
             let loaded = load_or_copy(
                 b,
                 target_pt,
@@ -2249,6 +2257,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 args.push(environment_arg)
             }
             let env_param_count = environment_arg.iter().count();
+            let mut local_args: List<LocalArg, MemTmp> = List::empty();
 
             let call_args = b.k1.mem.getn(call.args);
             for (arg_index, arg) in call_args.iter().enumerate() {
@@ -2265,7 +2274,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                             args.push_grow(&mut b.k1.tmp, value);
                         }
                         PhysicalTypeEnum::Agg(agg_id) => {
-                            let (place, _frozen) = compile_expr_place(b, *arg)?;
+                            let (place, _root) = compile_expr_place(b, *arg)?;
                             let fields = b.k1.mem.getn(b.k1.get_agg_struct_layout(agg_id));
                             for (field_index, field) in fields.iter().enumerate() {
                                 let addr = b.push_struct_offset(
@@ -2293,9 +2302,21 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
 
                 let value = match phys_param {
                     Some(param) if param.pt.is_agg() => {
-                        let (place, _frozen) = compile_expr_place(b, *arg)?;
-                        let unaligned = b.is_addr_unaligned(place);
-                        load_value(b, param.pt, place, unaligned, IrComment::CallArgUnalignedCopy)
+                        let (place, root) = compile_expr_place(b, *arg)?;
+                        let make_copy = root == PlaceRoot::Memory || b.is_addr_unaligned(place);
+                        if let PlaceRoot::Local(variable_id) = root
+                            && !make_copy
+                        {
+                            let local_arg = LocalArg {
+                                index: args.len(),
+                                pt: param.pt,
+                                variable_id,
+                                assignments: b.get_variable(variable_id).unwrap().assignments,
+                                evaluated_at: b.u.block_end(b.cur_block),
+                            };
+                            local_args.push_grow(&mut b.k1.tmp, local_arg);
+                        }
+                        load_value(b, param.pt, place, make_copy, IrComment::CallArgCopy)
                     }
                     _ => compile_expr(b, None, *arg)?,
                 };
@@ -2303,6 +2324,19 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 if phys_param.is_some() {
                     args.push(value);
                 }
+            }
+            // Snapshot each local a later argument assigned, back where it was evaluated
+            for &LocalArg { index, pt, variable_id, assignments, evaluated_at } in
+                local_args.as_slice()
+            {
+                if b.get_variable(variable_id).unwrap().assignments == assignments {
+                    continue;
+                }
+                let snapshot = b.push_alloca(pt, IrComment::CallArgCopy).as_value();
+                let copy =
+                    b.push_copy(snapshot, args.as_slice()[index], pt, IrComment::CallArgCopy);
+                b.move_inst(copy.unwrap(), evaluated_at);
+                args.as_slice_mut()[index] = snapshot;
             }
             debug_assert!(
                 callee_fn_type.is_variadic || callee_fn_type.params.len() == args.len() as u32
@@ -2658,7 +2692,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             Ok(sum_base)
         }
         TypedExpr::SumGetTag(sum_get_tag) => {
-            let (sum_base, _frozen) = compile_expr_place(b, sum_get_tag.sum_expr)?;
+            let (sum_base, _root) = compile_expr_place(b, sum_get_tag.sum_expr)?;
             let sum_type_id = b.k1.exprs.get_type(sum_get_tag.sum_expr);
             let sum_pt = b.get_physical_type(sum_type_id)?;
             let tag_pt = b.k1.agg_types.get(sum_pt.expect_agg()).agg_type.expect_sum().tag_pt;
@@ -2666,9 +2700,9 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             Ok(load_or_copy(b, tag_pt, dst, sum_base, false, IrComment::GetSumTagLoadOrCopyToDst))
         }
         TypedExpr::SumGetPayload(_sum_get_payload) => {
-            let (payload_place, frozen) = compile_expr_place(b, expr)?;
+            let (payload_place, root) = compile_expr_place(b, expr)?;
             let result_type = b.get_physical_type(expr_type)?;
-            let make_copy = !frozen;
+            let make_copy = root != PlaceRoot::Frozen;
             let copied = load_or_copy(
                 b,
                 result_type,
@@ -2755,27 +2789,34 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
     }
 }
 
-fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, bool)> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlaceRoot {
+    Frozen,
+    Local(VariableId),
+    Memory,
+}
+
+fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, PlaceRoot)> {
     match b.k1.exprs.get(expr).clone() {
         TypedExpr::StructFieldAccess(field_access) => {
             let struct_type = b.k1.exprs.get_type(field_access.base_struct);
             let struct_pt = b.get_physical_type(struct_type)?;
-            let (base_ptr, frozen) = compile_expr_place(b, field_access.base_struct)?;
+            let (base_ptr, root) = compile_expr_place(b, field_access.base_struct)?;
             let field_ptr = b.push_struct_offset(
                 struct_pt,
                 base_ptr,
                 field_access.field_index,
                 IrComment::StructAccessPlace,
             );
-            Ok((field_ptr, frozen))
+            Ok((field_ptr, root))
         }
         TypedExpr::ArrayGetElement(array_get) => {
-            let (array_base, frozen) = compile_expr_place(b, array_get.base_array)?;
+            let (array_base, root) = compile_expr_place(b, array_get.base_array)?;
             let array_type = b.k1.exprs.get_type(array_get.base_array);
             let array_pt = b.get_physical_type(array_type)?;
             let index = compile_expr(b, None, array_get.index)?;
             if array_pt.is_empty() {
-                return Ok((get_place_address(array_base), frozen));
+                return Ok((get_place_address(array_base), root));
             }
             let (element_pt, _len) =
                 b.k1.agg_types.get(array_pt.expect_agg()).agg_type.expect_array();
@@ -2783,20 +2824,22 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, bo
                 Inst::ArrayOffset { element_t: element_pt, base: array_base, element_index: index },
                 IrComment::ArrayGetOffsetPlace,
             );
-            Ok((element_ptr.as_value(), frozen))
+            Ok((element_ptr.as_value(), root))
         }
         TypedExpr::Variable(variable_expr) => {
-            let CompileVariableResult::Address { addr, constant, .. } =
+            let CompileVariableResult::Address { addr, root, .. } =
                 compile_variable_to_address(b, variable_expr.variable_id, true)?
             else {
                 panic!("require_address not honored")
             };
-            let frozen = constant;
-            Ok((addr, frozen))
+            Ok((addr, root))
         }
         TypedExpr::Deref(deref_expr) => {
             let value_of_p = compile_expr(b, None, deref_expr.target)?;
-            Ok((value_of_p, false))
+            Ok((value_of_p, PlaceRoot::Memory))
+        }
+        TypedExpr::Cast(cast) if matches!(cast.cast_type, CastType::Reinterpret) => {
+            compile_expr_place(b, cast.base_expr)
         }
         TypedExpr::Block(block) => {
             let statements = block.statements;
@@ -2812,14 +2855,14 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, bo
             compile_expr_place(b, trailing_expr)
         }
         TypedExpr::SumGetPayload(sum_get_payload) => {
-            let (sum_base, frozen) = compile_expr_place(b, sum_get_payload.sum_expr)?;
+            let (sum_base, root) = compile_expr_place(b, sum_get_payload.sum_expr)?;
             let sum_type_id = b.k1.exprs.get_type(sum_get_payload.sum_expr);
             let sum_agg_id = b.k1.get_physical_type(sum_type_id).unwrap().expect_agg();
             let sum_pt = b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
             let sum_struct_repr = PhysicalType::agg(sum_pt.struct_repr);
             let payload_offset =
                 b.push_struct_offset(sum_struct_repr, sum_base, 1, IrComment::SumPayloadOffset);
-            Ok((payload_offset, frozen))
+            Ok((payload_offset, root))
         }
         TypedExpr::AddressOf(_address_of_expr) => {
             b_ice!(b, "AddressOf is not a place expression; it produces an address, not a place");
@@ -2827,7 +2870,7 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, bo
         _ => {
             let e = compile_expr(b, None, expr)?;
             debug_assert!(b.get_value_kind(e).is_storage() || b.get_value_kind(e).is_empty());
-            Ok((e, true))
+            Ok((e, PlaceRoot::Frozen))
         }
     }
 }
@@ -2892,7 +2935,7 @@ fn compile_static_value(b: &mut Builder, value_id: StaticValueId, pt: PhysicalTy
 }
 
 enum CompileVariableResult {
-    Address { addr: Value, pt: PhysicalType, indirect: bool, constant: bool },
+    Address { addr: Value, pt: PhysicalType, indirect: bool, root: PlaceRoot },
     FoldedValue { value: Value, pt: PhysicalType },
 }
 fn compile_variable_to_address(
@@ -2954,22 +2997,30 @@ fn compile_variable_to_address(
                     addr,
                     pt: value_pt,
                     indirect: !is_direct,
-                    constant: is_constant,
+                    root: if is_constant { PlaceRoot::Frozen } else { PlaceRoot::Memory },
                 })
             }
         }
         None => {
-            let (value, pt, indirect) = match b.get_variable(variable_id) {
-                Some(var) => (var.value, var.pt, var.indirect),
+            let (value, pt, indirect, root) = match b.get_variable(variable_id) {
+                Some(var) => {
+                    let root = match var.value {
+                        Value::FnParam { .. } => PlaceRoot::Frozen,
+                        _ if variable.is_address_taken() => PlaceRoot::Memory,
+                        _ if variable.is_reassigned() => PlaceRoot::Local(variable_id),
+                        _ => PlaceRoot::Frozen,
+                    };
+                    (var.value, var.pt, var.indirect, root)
+                }
                 None => {
                     let type_id = b.k1.variables.get(variable_id).type_id;
                     let Some(value_id) = b.k1.get_value_from_value_type(type_id) else {
                         let mut variables = String::new();
-                        for (idx, bv) in b.k1.ir.b_variables.values().enumerate() {
+                        for (idx, (id, bv)) in b.k1.ir.b_variables.iter().enumerate() {
                             if idx > 0 {
                                 variables.push('\n');
                             }
-                            write!(variables, "{} ", bv.id).unwrap();
+                            write!(variables, "{} ", id).unwrap();
                             display_value(&mut variables, b.k1, &b.u.view(), bv.value).unwrap();
                         }
                         eprintln!("Variables are: {}", variables);
@@ -2977,13 +3028,14 @@ fn compile_variable_to_address(
                     };
                     let pt = b.get_physical_type(type_id)?;
                     let value = compile_static_value(b, value_id, pt);
-                    (value, pt, !pt.is_agg() && matches!(value, Value::StaticValue { .. }))
+                    let indirect = !pt.is_agg() && matches!(value, Value::StaticValue { .. });
+                    (value, pt, indirect, PlaceRoot::Frozen)
                 }
             };
             if require_address && pt.is_scalar() && !indirect {
                 b.k1.ice_span(b.cur_span, "Address required for a variable bound to a value")
             }
-            Ok(CompileVariableResult::Address { addr: value, pt, indirect, constant: false })
+            Ok(CompileVariableResult::Address { addr: value, pt, indirect, root })
         }
     }
 }
@@ -4524,13 +4576,12 @@ pub fn display_unit_name(
 ) -> std::fmt::Result {
     match unit {
         IrUnitId::Function(function_id) => {
-            w.write_str(&k1.make_function_qualified_name(function_id))?;
+            w.write_str(&k1.make_function_instance_name(function_id))?;
         }
-        IrUnitId::Expr(typed_expr_id) => {
-            let expr_span = k1.exprs.get_span(typed_expr_id);
-            let (source, line) = k1.get_span_location(expr_span);
-            write!(w, "expr {}:{}", source.filename_str(&k1.ast.idents), line.line_number())?;
-        }
+        IrUnitId::Expr(typed_expr_id) => match k1.span_location(k1.exprs.get_span(typed_expr_id)) {
+            Some(location) => write!(w, "expr {location}")?,
+            None => write!(w, "expr {}", typed_expr_id.as_u32())?,
+        },
     };
     Ok(())
 }
@@ -4567,7 +4618,7 @@ pub fn display_unit(
 ) -> std::fmt::Result {
     match unit.unit_id {
         IrUnitId::Function(function_id) => {
-            k1.write_ident(w, k1.functions.get(function_id).name)?;
+            w.write_str(&k1.make_function_instance_name(function_id))?;
             w.write_str(" ")?;
             display_phys_fn_type(w, k1, &unit.fn_type)?;
         }
@@ -4778,7 +4829,7 @@ pub fn display_inst(
                     write!(w, "builtin {}", backend_builtin.kind_name())?;
                 }
                 IrCallee::Direct(function_id) => {
-                    w.write_str(k1.ident_str(k1.get_function(*function_id).name))?;
+                    w.write_str(&k1.make_function_instance_name(*function_id))?;
                 }
                 IrCallee::Indirect(_, callee) => {
                     w.write_str("indirect ")?;
@@ -5018,7 +5069,7 @@ pub fn display_value(
         Value::GlobalAddr { id, .. } => write!(w, "@g{}", id.as_u32()),
         Value::StaticValue { id, .. } => write!(w, "${}", id.as_u32()),
         Value::FunctionAddr(function_id) => {
-            write!(w, "@{}", k1.ident_str(k1.get_function(function_id).name))
+            write!(w, "@{}", k1.make_function_instance_name(function_id))
         }
         Value::FnParam { index, .. } => write!(w, "%p{}", index),
         Value::Data32 { t, data } => display_const(w, t, data32_bits(t, data)),

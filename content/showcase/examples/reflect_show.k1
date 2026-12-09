@@ -14,7 +14,7 @@ fn show-to[t, w: writer](w: w, v: t, depth: size) {
       cb.line(`w.write("[")`)
       cb.line(`for v { if it-index > 0 { w.write(", ") }; show-to(w, it, depth) }`)
       cb.line(`w.write("]")`)
-    } else if types/schema[t] is :string {
+    } else if id.is-string() {
       cb.line(`w.write(meta/str-lit(v))`)
     } else if id.impl-of[print]() is :some i and i.kind != :compiler {
       cb.line(`v.print-to(w)`)

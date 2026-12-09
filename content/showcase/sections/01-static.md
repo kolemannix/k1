@@ -443,10 +443,10 @@ let MUTED: srgb8  = oklch(0.500, 0.0279, UI-HUE)
 │   
 ├─────
 │  muted on panel contrast is 2.6472688, need 4.5
-│  bc Execution Trace
-│  [00] core/platform/process/abort platform.k1:137
-│  [01] core/crash builtin.k1:1237
-│  [02] expr palette_contrast_fail.k1:82 palette_contrast_fail.k1:84
+│  backtrace, most recent call last:
+│    expr palette_contrast_fail.k1:82  palette_contrast_fail.k1:84
+│    core/crash                        builtin.k1:1264
+│    core/platform/process/abort       platform.k1:134
 └────────────────────────────────────────╴
 Module palette_contrast_fail failed compiling with 1 errors
 ```
@@ -500,9 +500,9 @@ the binary, and `oklch`, `quantize` and the gamma curve never make it there:
 
 ```text
 $ k1 build palette_oklch.k1 --emit-llvm && grep '^define.*palette_oklch' .k1-out/palette_oklch.ll
-define internal fastcc [2 x i64] @palette_oklch.hex_4023(i64 %c) #0 !dbg !571 {
-define internal fastcc float @palette_oklch.luminance_4024(i64 %c) #0 !dbg !596 {
-define internal i32 @palette_oklch.main_4026() #0 !dbg !609 {
+define internal fastcc [2 x i64] @"palette_oklch/hex"(i64 %c) #0 !dbg !372 {
+define internal fastcc float @"palette_oklch/luminance"(i64 %c) #0 !dbg !381 {
+define internal i32 @"palette_oklch/main"() #0 !dbg !389 {
 ```
 
 ### Elsewhere

@@ -221,16 +221,16 @@ $regex/define(broken, "(ab|cd*")
 │   
 ├─────
 │  regex `(ab|cd*` at offset 7: expected `)`
-│  bc Execution Trace
-│  [00] core/platform/process/abort platform.k1:137
-│  [01] core/crash builtin.k1:1237
-│  [02] regex_dfa_wrong/pre/regex/parser/fail regex_dfa_wrong.k1:31
-│  [03] regex_dfa_wrong/pre/regex/parser/atom regex_dfa_wrong.k1:94
-│  [04] regex_dfa_wrong/pre/regex/parser/repeat regex_dfa_wrong.k1:77
-│  [05] regex_dfa_wrong/pre/regex/parser/concat regex_dfa_wrong.k1:67
-│  [06] regex_dfa_wrong/pre/regex/parser/alt regex_dfa_wrong.k1:50
-│  [07] regex_dfa_wrong/pre/regex/compile regex_dfa_wrong.k1:193
-│  [08] regex_dfa_wrong/pre/regex/define regex_dfa_wrong.k1:274
+│  backtrace, most recent call last:
+│    regex_dfa_wrong/pre/regex/define         regex_dfa_wrong.k1:274
+│    regex_dfa_wrong/pre/regex/compile        regex_dfa_wrong.k1:193
+│    regex_dfa_wrong/pre/regex/parser/alt     regex_dfa_wrong.k1:50
+│    regex_dfa_wrong/pre/regex/parser/concat  regex_dfa_wrong.k1:67
+│    regex_dfa_wrong/pre/regex/parser/repeat  regex_dfa_wrong.k1:77
+│    regex_dfa_wrong/pre/regex/parser/atom    regex_dfa_wrong.k1:94
+│    regex_dfa_wrong/pre/regex/parser/fail    regex_dfa_wrong.k1:31
+│    core/crash                               builtin.k1:1264
+│    core/platform/process/abort              platform.k1:134
 └────────────────────────────────────────╴
 Module regex_dfa_wrong failed compiling with 1 errors
 ```

@@ -152,7 +152,7 @@ impl TypedProgram {
         )?;
         let body = self.synth_return_only_block(fn_scope, failure_call, span);
         let thunk_type = self.add_function_type(&[], self.exprs.get_type(failure_call), false);
-        let thunk_name = self.ast.idents.intern("test-thunk");
+        let thunk_name = self.ast.idents.intern(k1_format_user!(self, "{}/thunk", test.name));
         let thunk_id = self.add_function(TypedFunction::synthesized(
             thunk_name,
             fn_scope,

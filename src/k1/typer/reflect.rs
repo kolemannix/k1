@@ -402,9 +402,6 @@ impl TypedProgram {
                 );
                 make_variant(self, self.ast.idents.b.enum_, Some(payload_value_id))
             }
-            Type::Struct(_struct_type) if type_id == self.builtin_types.string() => {
-                make_variant(self, self.ast.idents.b.string, None)
-            }
             Type::Struct(struct_type) => {
                 let record_kind = struct_type.record_kind;
                 let variant_name = match record_kind {

@@ -1,0 +1,20 @@
+fn has-pointers(id: type-id): bool {
+  if id.schema() is {
+    :ptr or :reference _ or :function-pointer _ -> true,
+    :array .{ element-type-id } -> has-pointers(element-type-id),
+    :struct .{ fields } -> fields.exists(fn f. has-pointers(f.type-id)),
+    :either .{ variants } -> variants.exists(fn v. v.payload is :some p and has-pointers(p)),
+    _ -> false,
+  }
+}
+
+type point = { x: f32, y: f32 }
+type shape = either { dot, circle(f32), line({ from: point, to: point }) }
+type player = { name: string, at: point }
+
+fn main() {
+  assert(not has-pointers(types/id[point]))
+  assert(not has-pointers(types/id[shape]))
+  assert(has-pointers(types/id[player]))
+  assert(has-pointers(types/id[?*point]))
+}

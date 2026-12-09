@@ -14,9 +14,10 @@ use crate::ir::{self, BackendBuiltin, IrUnitId};
 use crate::lex::Span;
 use crate::typer::trace::TraceKind;
 use crate::typer::types::{PhysicalType, RecordKind, TypeId};
+use crate::kmem::MStr;
 use crate::typer::{
-    FunctionId, K1Message, K1Result, StaticSum, StaticValue, StaticValueId, TypedExprId,
-    TypedGlobalId, TypedProgram,
+    FunctionId, K1Message, K1Result, MemTmp, StaticSum, StaticValue, StaticValueId, TmpList,
+    TypedExprId, TypedGlobalId, TypedProgram,
 };
 use crate::vm::{self, Value, Vm, load_value, store_value};
 use crate::{kbail, kerr};
@@ -27,6 +28,7 @@ use super::{
 };
 
 const STATIC_EXEC_INSTR_LIMIT: i64 = 2_000_000_000;
+const BACKTRACE_NAME_WIDTH_MAX: usize = 60;
 
 pub fn execute_compiled_expr(
     k1: &mut TypedProgram,
@@ -176,41 +178,17 @@ pub fn execute_compiled_unit_raw(
 }
 
 fn with_bc_trace(k1: &mut TypedProgram, vm: &Vm, mut e: K1Message) -> K1Message {
-    if let Some((fault_fp, fault_pc)) = vm.bc_fault {
-        let trace = make_stack_trace(k1, fault_fp as *const u8, fault_pc);
-        e.message = k1.ast.idents.intern(format!(
-            "{}\nbc Execution Trace\n{}",
-            k1.ident_str(e.message),
-            trace
-        ));
-    }
-    e
-}
-
-/// Walk the caller_fp chain, naming each frame's unit via the pc range table.
-pub fn make_stack_trace(k1: &TypedProgram, fault_fp: *const u8, fault_pc: u32) -> String {
     use std::fmt::Write;
-    let mut s = String::new();
-    let mut fp = fault_fp;
+    let Some((fault_fp, fault_pc)) = vm.bc_fault else {
+        return e;
+    };
+    let tmp_mark = k1.tmp.mark();
+    // Frame pcs, innermost first, from the caller_fp chain
+    let mut pcs: TmpList<u32> = k1.tmp.new_list(0);
+    let mut fp = fault_fp as *const u8;
     let mut pc = fault_pc;
-    let mut depth = 0;
-    while !fp.is_null() && depth < 256 {
-        write!(&mut s, "[{:02}] ", depth).unwrap();
-        match k1.bc.unit_for_pc(pc) {
-            Some(unit_id) => {
-                let _ = ir::display_unit_name(&mut s, k1, unit_id);
-            }
-            None => {
-                write!(&mut s, "<unknown pc {}>", pc).unwrap();
-            }
-        }
-        let span = k1.bc.span_for_pc(pc);
-        if span != Span::NONE {
-            let (source, line) = k1.get_span_location(span);
-            write!(&mut s, " {}:{}", source.filename_str(&k1.ast.idents), line.line_number())
-                .unwrap();
-        }
-        writeln!(&mut s).unwrap();
+    while !fp.is_null() && pcs.len() < 256 {
+        pcs.push_grow(&mut k1.tmp, pc);
         let (caller_fp, ret_pc) =
             unsafe { ((*(fp as *const u64)) as *const u8, (*(fp as *const u64).add(1)) as u32) };
         if ret_pc == 0 {
@@ -218,9 +196,39 @@ pub fn make_stack_trace(k1: &TypedProgram, fault_fp: *const u8, fault_pc: u32) -
         }
         fp = caller_fp;
         pc = ret_pc;
-        depth += 1;
     }
-    s
+    // Frame names, each unit found by the pc range table
+    let mut names: TmpList<MStr<MemTmp>> = k1.tmp.new_list(pcs.len() as u32);
+    let mut width = 0;
+    for pc in pcs.as_slice() {
+        let name = k1.get_tmp_unsafe().format_with(k1, pc, |w, k1, pc| match k1.bc.unit_for_pc(*pc) {
+            Some(unit_id) => ir::display_unit_name(w, k1, unit_id),
+            None => write!(w, "<unknown pc {pc}>"),
+        });
+        let len = name.len() as usize;
+        if len > width && len <= BACKTRACE_NAME_WIDTH_MAX {
+            width = len;
+        }
+        names.push(name);
+    }
+    // The runtime backtrace's shape: outermost first, names padded to the widest
+    let message = k1.get_tmp_unsafe().format_with(k1, &e.message, |w, k1, message| {
+        write!(w, "{}\nbacktrace, most recent call last:", k1.ident_str(*message))?;
+        for (pc, name) in pcs.as_slice().iter().zip(names.as_slice()).rev() {
+            let span = k1.bc.span_for_pc(*pc);
+            if span == Span::NONE {
+                write!(w, "\n  {name}")?;
+            } else {
+                let (source, line) = k1.get_span_location(span);
+                let filename = source.filename_str(&k1.ast.idents);
+                write!(w, "\n  {:<width$}  {}:{}", name.as_str(), filename, line.line_number())?;
+            }
+        }
+        Ok(())
+    });
+    e.message = k1.ast.idents.intern(message);
+    k1.tmp.reset_to(tmp_mark);
+    e
 }
 
 enum BuiltinOutcome {

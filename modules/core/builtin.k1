@@ -76,6 +76,7 @@ ns types {
       layout.size + ptr/get-align-offset(layout.size, layout.align)
     }
     fn align(self: type-id): size { self.info().layout.align }
+    fn(inline) is-string(self: type-id): bool { self == id[string] }
     fn(inline) is-instance-of-type-id(self: type-id, parent: type-id): bool {
       self.instance-info() is :some info and info.parent == parent
     }
@@ -242,7 +243,6 @@ ns types {
         payload: ?type-id
       }],
     }),
-    string,
     never,
     function({
       params: span[type-id],
@@ -1267,8 +1267,9 @@ fn crash(context locn: k1/source-location)(msg: string): never {
     if backtrace-on-crash print-backtrace()
 
     // We print this way to avoid calling our format code
+    eprint("crash: ")
     eprint(msg)
-    eprint(" at ")
+    eprint("\n  at ")
     eprint(locn.filename)
     eprint(":")
     core/format-uint(core/io/stderr, locn.line.as[u64], 10, 0)

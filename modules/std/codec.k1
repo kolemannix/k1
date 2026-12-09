@@ -193,10 +193,10 @@ fn get-shape(id: types/type-id): shape {
   if id.elem-of[opt] is :some inner return :opt inner
   if id.elem-of[list] is :some elem return :seq .{ elem, kind = :list }
   if id.elem-of[span] is :some elem return :seq .{ elem, kind = :span }
+  if id.is-string() return :string
   if id.schema() is {
     :bool -> :bool,
     :char -> :char,
-    :string -> :string,
     :int k -> :int k,
     :float k -> :float k,
     :array .{ element-type-id, size } -> :seq .{ elem = element-type-id, kind = :array size.! },

@@ -109,12 +109,17 @@ ns for arena {
     if align > MIN_ALIGN ptr/get-align-offset(cursor.to-size(), align) else 0
   }
 
+  fn(inline) _bump-bytes(size: size, prefix-padding: size): size {
+    let raw-bump = size + prefix-padding
+    raw-bump + ptr/get-align-offset(raw-bump, MIN_ALIGN)
+  }
+
   fn(inline) alloc-layout(self: *arena, size: size, align: size): ptr {
     let cursor = self.cur-addr
     let prefix-padding = _prefix-padding(cursor, align)
-    let raw-bump = size + prefix-padding
-    if self.end-addr.diff(cursor) >= raw-bump {
-      self.cur-addr = cursor.add-bytes(raw-bump + ptr/get-align-offset(raw-bump, MIN_ALIGN))
+    let bump = _bump-bytes(size, prefix-padding)
+    if self.end-addr.diff(cursor) >= bump {
+      self.cur-addr = cursor.add-bytes(bump)
       cursor.add-bytes(prefix-padding)
     } else {
       self._alloc-in-new-chunk(size, align)
@@ -122,7 +127,7 @@ ns for arena {
   }
 
   fn(inline) _has-room(self: *arena, size: size, align: size): bool {
-    (not self.fixed) or self.end-addr.diff(self.cur-addr) >= size + _prefix-padding(self.cur-addr, align)
+    (not self.fixed) or self.end-addr.diff(self.cur-addr) >= _bump-bytes(size, _prefix-padding(self.cur-addr, align))
   }
 
   fn try-alloc-layout(self: *arena, size: size, align: size): result[ptr, empty] {

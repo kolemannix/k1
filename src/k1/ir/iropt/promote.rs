@@ -114,6 +114,7 @@ pub struct LocalUses {
     offset_insts: Vec<(InstId, InstId)>,
     local_copies: Vec<LocalCopy>,
     inst_addresses: IdMap<InstId, LocalAddress>,
+    pub out_of_order: bool,
 }
 
 #[derive(Default)]
@@ -197,6 +198,7 @@ impl LocalUses {
         self.offset_insts.clear();
         self.local_copies.clear();
         self.inst_addresses.clear();
+        self.out_of_order = false;
     }
 
     pub fn has_allocas(&self) -> bool {
@@ -577,8 +579,10 @@ pub fn promote_unit(
     let promoted: u64 = 'promote: {
         // Take the uses recorded during lowering, or rescan the unit for them
         match recorded {
-            Some(recorded) => std::mem::swap(&mut st.local_uses, recorded),
-            None => {
+            Some(recorded) if !recorded.out_of_order => {
+                std::mem::swap(&mut st.local_uses, recorded)
+            }
+            _ => {
                 st.local_uses.clear();
                 if let Some(entry) = u.body.first_block
                     && let Some(first) = u.block(entry).first

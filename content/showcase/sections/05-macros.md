@@ -534,11 +534,11 @@ $fsm/define(door, {
 │     let cb-storage = code-builder/new()
 ├─────
 │  fsm `door`: state `locked` has no outgoing transition
-│  bc Execution Trace
-│  [00] core/platform/process/abort platform.k1:137
-│  [01] core/crash builtin.k1:1237
-│  [02] macro_state_machine_wrong/pre/fsm/define-impl macro_state_machine_wrong.k1:39
-│  [03] macro_state_machine_wrong/pre/fsm/define macro_state_machine_wrong.k1:66
+│  backtrace, most recent call last:
+│    macro_state_machine_wrong/pre/fsm/define       macro_state_machine_wrong.k1:66
+│    macro_state_machine_wrong/pre/fsm/define-impl  macro_state_machine_wrong.k1:39
+│    core/crash                                     builtin.k1:1264
+│    core/platform/process/abort                    platform.k1:134
 └────────────────────────────────────────╴
 Module macro_state_machine_wrong failed compiling with 1 errors
 ```

@@ -156,7 +156,12 @@ impl<'toks> TokenIter<'toks> {
 
     #[inline]
     pub fn peek_back(&self) -> Token {
-        let idx = self.cursor.wrapping_sub(1).min(self.end);
+        self.peek_back_n(1)
+    }
+
+    #[inline]
+    pub fn peek_back_n(&self, n: usize) -> Token {
+        let idx = self.cursor.wrapping_sub(n).min(self.end);
         unsafe { *self.tokens.get_unchecked(idx) }
     }
 }

@@ -136,14 +136,14 @@ $bf/define(broken, "++[>+<-")
 │         ']' -> {
 ├─────
 │  bf `broken`: unmatched `[` at byte 2
-│  bc Execution Trace
-│  [00] core/platform/process/abort platform.k1:137
-│  [01] core/crash builtin.k1:1237
-│  [02] bf_transpile_wrong/pre/bf/emit-body bf_transpile_wrong.k1:44
-│  [03] bf_transpile_wrong/pre/bf/transpile_lam_8159 bf_transpile_wrong.k1:64
-│  [04] core/code-builder/block-close code.k1:160
-│  [05] bf_transpile_wrong/pre/bf/transpile bf_transpile_wrong.k1:67
-│  [06] bf_transpile_wrong/pre/bf/define bf_transpile_wrong.k1:71
+│  backtrace, most recent call last:
+│    bf_transpile_wrong/pre/bf/define            bf_transpile_wrong.k1:71
+│    bf_transpile_wrong/pre/bf/transpile         bf_transpile_wrong.k1:67
+│    core/code-builder/block-close               code.k1:178
+│    bf_transpile_wrong/pre/bf/transpile/lambda  bf_transpile_wrong.k1:64
+│    bf_transpile_wrong/pre/bf/emit-body         bf_transpile_wrong.k1:44
+│    core/crash                                  builtin.k1:1264
+│    core/platform/process/abort                 platform.k1:134
 └────────────────────────────────────────╴
 Module bf_transpile_wrong failed compiling with 1 errors
 ```

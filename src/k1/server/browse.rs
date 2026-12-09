@@ -63,7 +63,7 @@ fn ns_href(path: &[&str]) -> String {
 
 fn ns_canonical_href(k1: &TypedProgram, ns_id: NamespaceId) -> String {
     let mut path = String::new();
-    k1.write_namespace_path(&mut path, ns_id, "/", true);
+    k1.write_namespace_path(&mut path, ns_id);
     if path.is_empty() { "/ns".to_string() } else { format!("/ns/{path}") }
 }
 

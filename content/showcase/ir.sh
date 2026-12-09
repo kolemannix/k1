@@ -1,9 +1,9 @@
 #!/bin/sh
 # ir.sh <example.k1> <keep-regex> [absent-regex]
 # Builds the example with --emit-llvm in a scratch dir, strips debug locations,
-# calling conventions, pointer attributes, the module prefix and the numeric
-# suffix of every symbol from the IR, then prints: the
-# compile-time output, the count of absent-regex in the whole file when given,
+# calling conventions, pointer attributes, the module prefix and the #id of
+# every symbol from the IR, then prints: the compile-time output, the count of
+# absent-regex in the whole file when given,
 # every define matching keep-regex, main with the lines not matching keep-regex
 # elided, and every constant matching keep-regex.
 set -eu
@@ -20,8 +20,9 @@ if [ -n "$absent" ]; then
 fi
 sed -E -e 's/, !dbg ![0-9]+//g' -e 's/ #[0-9]+ !dbg ![0-9]+//' -e 's/fastcc //g' -e 's/noundef nonnull //g' \
   -e 's/ align [0-9]+ dereferenceable\([0-9]+\)//g' -e 's/llvm\.memcpy\.p0\.p0\.i64/llvm.memcpy/' \
-  -e 's/internal unnamed_addr constant/constant/' -e "s/@$name\\./@/g" -e 's/_[0-9]+\(/(/g' "$ll" > "$dir/clean.ll"
-grep -E "^define.*($keep)" "$dir/clean.ll" | grep -v "@core\." | grep -v "\.main" | sed 's/ {$//'
+  -e 's/internal unnamed_addr constant/constant/' -e "s|@\"$name/|@\"|g" -e 's/#[0-9]+"/"/g' \
+  -e 's/@"([-A-Za-z$._][-A-Za-z$._0-9]*)"/@\1/g' "$ll" > "$dir/clean.ll"
+grep -E "^define.*($keep)" "$dir/clean.ll" | grep -v '@"core/' | grep -v '/main' | sed 's/ {$//'
 awk -v keep="$keep" -v main="void @main(" '
   index($0, main) && /^define/ { on = 1; print; next }
   on && /^}/ { if (gap) print "  ..."; print; on = 0; next }

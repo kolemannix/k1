@@ -12,6 +12,13 @@ pub enum TypeDisplayMode {
     Expand,
     /// Structure only for abi identity
     Structural,
+    Symbol,
+}
+
+impl TypeDisplayMode {
+    fn get_list_separator(self) -> &'static str {
+        if self == TypeDisplayMode::Symbol { "," } else { ", " }
+    }
 }
 
 impl Display for TypedProgram {
@@ -58,48 +65,6 @@ impl Display for TypedProgram {
 
 /// Dumping impl
 impl TypedProgram {
-    pub fn function_label(&self, function_id: FunctionId) -> String {
-        let function = self.get_function(function_id);
-        let name = self.ident_str(function.name);
-        match function.kind {
-            TypedFunctionKind::AbilityImpl(_, self_type_id) => {
-                format!("{name} for {}", self.type_id_to_string(self_type_id))
-            }
-            _ => name.to_string(),
-        }
-    }
-
-    /// The generic's label plus the instance's type arguments
-    pub fn specialization_label(&self, function_id: FunctionId) -> String {
-        let mut s = String::new();
-        self.display_specialization_label(&mut s, function_id).unwrap();
-        s
-    }
-
-    pub fn display_specialization_label<W: Write + ?Sized>(
-        &self,
-        w: &mut W,
-        function_id: FunctionId,
-    ) -> std::fmt::Result {
-        let function = self.get_function(function_id);
-        let Some(info) = function.specialization_info.as_ref() else {
-            return w.write_str(&self.function_label(function_id));
-        };
-        w.write_str(&self.function_label(info.parent_function))?;
-        let mut separator = "[";
-        for args in [info.type_arguments, info.fnlike_type_arguments] {
-            for type_id in self.get_type_slice(args) {
-                w.write_str(separator)?;
-                separator = ", ";
-                self.display_type_id(w, *type_id, TypeDisplayMode::Name)?;
-            }
-        }
-        if separator == ", " {
-            w.write_str("]")?;
-        }
-        Ok(())
-    }
-
     pub fn scope_id_to_string(&self, scope_id: ScopeId) -> String {
         let mut s = String::new();
         self.display_scope(scope_id, &mut s).unwrap();
@@ -108,7 +73,7 @@ impl TypedProgram {
 
     pub fn display_scope(&self, scope_id: ScopeId, w: &mut impl Write) -> std::fmt::Result {
         let scope = self.scopes.get_scope(scope_id);
-        self.write_namespace_path(w, self.scopes.nearest_parent_namespace(scope_id), "/", true);
+        self.write_namespace_path(w, self.scopes.nearest_parent_namespace(scope_id));
         writeln!(w, ", scope type: {}", scope.scope_type.short_name())?;
 
         let mut first = true;
@@ -253,7 +218,7 @@ impl TypedProgram {
             self.display_type_id_ext(w, *t, mode, visited)?;
             let last = index == type_args.len() - 1;
             if !last {
-                w.write_str(", ")?;
+                w.write_str(mode.get_list_separator())?;
             }
         }
         w.write_str("]")?;
@@ -281,6 +246,31 @@ impl TypedProgram {
                 self.write_ident(w, defn_info.name)?;
             }
             return Ok(());
+        }
+        if mode == TypeDisplayMode::Symbol {
+            let mut depth = 0;
+            for t in visiting.iter() {
+                if !matches!(self.types.get(*t), Type::Reference(_)) {
+                    depth += 1;
+                }
+            }
+            if depth >= 2 {
+                return w.write_str("..");
+            }
+            match self.types.get(type_id) {
+                Type::Struct(_) if defn_info.is_none() => return w.write_str("{..}"),
+                Type::Enum(_) | Type::Sum(_) if defn_info.is_none() => return w.write_str("either{..}"),
+                Type::Function(_) | Type::FunctionIdReference(_) => return w.write_str("fn"),
+                Type::Lambda(_) => return w.write_str("lambda"),
+                Type::StaticValue(svt) => {
+                    return match svt.value_id.map(|value_id| *self.static_values.get(value_id)) {
+                        Some(StaticValue::Int(i)) => write!(w, "{}", i.to_i128()),
+                        Some(StaticValue::Bool(b)) => write!(w, "{b}"),
+                        _ => w.write_str(".."),
+                    };
+                }
+                _ => {}
+            }
         }
 
         visiting.push(type_id);
@@ -347,12 +337,7 @@ impl TypedProgram {
             }
             Type::TypeParameter(tv) => {
                 if mode == TypeDisplayMode::Expand {
-                    self.write_namespace_path(
-                        w,
-                        self.scopes.nearest_parent_namespace(tv.scope_id),
-                        "/",
-                        true,
-                    );
+                    self.write_namespace_path(w, self.scopes.nearest_parent_namespace(tv.scope_id));
                     w.write_str(".")?;
                     w.write_str("'")?;
                     self.write_ident(w, tv.name)?;
@@ -441,7 +426,13 @@ impl TypedProgram {
                     Ok(())
                 }
                 // An opaque IS its layout; structural keeps the numbers
-                _ => write!(w, "opaque[{}, {}]", opaque.size, opaque.align),
+                _ => write!(
+                    w,
+                    "opaque[{}{}{}]",
+                    opaque.size,
+                    mode.get_list_separator(),
+                    opaque.align
+                ),
             },
             Type::Never => w.write_str("never"),
             Type::Generic(generic) => {
@@ -452,7 +443,7 @@ impl TypedProgram {
                     self.write_ident(w, self.get_type_parameter(*param).name)?;
                     let last = idx == generic.params.len() as usize - 1;
                     if !last {
-                        w.write_str(", ")?;
+                        w.write_str(mode.get_list_separator())?;
                     }
                 }
                 w.write_str("]")?;
@@ -528,11 +519,11 @@ impl TypedProgram {
                     w.write_str("[")?;
                     for (index, arg) in args.iter().enumerate() {
                         if index > 0 {
-                            w.write_str(", ")?;
+                            w.write_str(mode.get_list_separator())?;
                         }
                         if let Some(param) = impl_params.next() {
                             self.write_ident(w, param.name)?;
-                            w.write_str(" = ")?;
+                            w.write_str(if mode == TypeDisplayMode::Symbol { "=" } else { " = " })?;
                         }
                         self.display_type_id_ext(w, *arg, mode, visiting)?;
                     }
@@ -559,7 +550,7 @@ impl TypedProgram {
             typ @ (Type::Array(array_type) | Type::Vector(array_type)) => {
                 w.write_str(if matches!(typ, Type::Vector(_)) { "vector[" } else { "array[" })?;
                 self.display_type_id_ext(w, array_type.element_type, mode, visiting)?;
-                w.write_str(", ")?;
+                w.write_str(mode.get_list_separator())?;
                 let concrete_count = self.get_concrete_count_of_array(array_type.size_type);
                 if let Some(size) = concrete_count {
                     write!(w, "{}", size)?;
@@ -1449,7 +1440,7 @@ impl TypedProgram {
         if let Some(name) = signature.name {
             self.write_ident(w, name)?;
         }
-        if signature.has_type_params() {
+        if !signature.type_params.is_empty() {
             w.write_char('[')?;
             for (idx, tp) in self.mem.getn(signature.type_params).iter().enumerate() {
                 if idx > 0 {

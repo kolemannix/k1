@@ -1,7 +1,7 @@
 {{ define "main" }}
 <main class="page"><div class="wrap">
-  <div class="body" style="font-size:1.0625rem; color:var(--f)">{{ .Content }}</div>
-  <ol class="tenet" style="margin-top:2rem; max-width:66ch">
+  {{ with .Content }}<div class="body" style="font-size:1.0625rem; color:var(--f)">{{ . }}</div>{{ end }}
+  <ol class="tenet" style="max-width:66ch">
     {{ range $i, $t := hugo.Data.tenets }}
     <li><span class="mn">{{ printf "%02d" (add $i 1) }}</span><div><div class="mt">{{ $t.title }}</div>{{ with $t.body }}<p class="mp">{{ . | markdownify }}</p>{{ end }}</div></li>
     {{ end }}

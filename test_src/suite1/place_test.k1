@@ -43,11 +43,12 @@ fn(test) refs-to-nested-places() {
   assert(test-compile(inner/me(inner-ref.&)) is :some m and m.starts-with("Expected *inner but got **inner"))
 }
 
-fn(noinline) param-address(v: array[int, 8]): ptr { v.&.as[ptr] }
+fn(noinline) read-agg-param(v: array[int, 8]): int { v.&.[5] }
 fn(noinline) read-param(n: int): int { n.&.* }
 
 fn(test) param-addresses() {
   let v: array[int, 8] = .0
-  assert(param-address(v) == v.&.as[ptr])
+  v.[5] = 7
+  assert-equals(read-agg-param(v), 7)
   assert-equals(read-param(2), 2)
 }

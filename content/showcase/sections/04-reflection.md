@@ -50,7 +50,6 @@ with the same `if x is { ... }` as any other sum, at compile time or runtime.
         payload: ?type-id
       }],
     }),
-    string,
     never,
     function({
       params: span[type-id],
@@ -84,11 +83,12 @@ at compile time, and the `code` it returns becomes the body for that `t`.
         cb.line(`w.write-char('[')`)
         cb.line(`for v { if it-index > 0 { w.write-char(',') }; write(w, it) }`)
         cb.line(`w.write-char(']')`)
+      } else if id.is-string() {
+        cb.line(`write-escaped(w, v)`)
       } else if types/schema[t] is {
         :bool -> cb.line(`v.print-to(w)`),
         :int _ -> cb.line(`v.print-to(w)`),
         :float _ -> cb.line(`v.print-to(w)`),
-        :string -> cb.line(`write-escaped(w, v)`),
         :char -> cb.line(`write-escaped(w, v.to-string())`),
         :reference _ -> cb.line(`write(w, v.*)`),
         :enum _ -> cb.line(`write-escaped(w, v.enum-name())`),
@@ -201,7 +201,7 @@ fn show-to[t, w: writer](w: w, v: t, depth: size) {
       cb.line(`w.write("[")`)
       cb.line(`for v { if it-index > 0 { w.write(", ") }; show-to(w, it, depth) }`)
       cb.line(`w.write("]")`)
-    } else if types/schema[t] is :string {
+    } else if id.is-string() {
       cb.line(`w.write(meta/str-lit(v))`)
     } else if id.impl-of[print]() is :some i and i.kind != :compiler {
       cb.line(`v.print-to(w)`)
@@ -531,7 +531,7 @@ The VM's stack trace leads back to `main`:
 
 ```text
 ┌────────────────────────────────────────╴
-/Users/knix/dev/k1/modules/core/types.k1:42:2: error
+/Users/knix/dev/k1/modules/core/types.k1:118:2: error
 ├─────
 │   fn assert-layout[t](size: size, align: size, struct-fields: span[size]) {
 │     let actual-size = types/stride[t]
@@ -542,12 +542,12 @@ The VM's stack trace leads back to `main`:
 │     if struct-fields.non-empty() {
 ├─────
 │  ASSERT FAILED: 8 != 5
-│  bc Execution Trace
-│  [00] core/platform/process/abort platform.k1:137
-│  [01] core/crash builtin.k1:1237
-│  [02] core/assert-equals core.k1:8
-│  [03] core/types/assert-layout types.k1:113
-│  [04] expr reflect_layout_fail.k1:4 reflect_layout_fail.k1:4
+│  backtrace, most recent call last:
+│    expr reflect_layout_fail.k1:4     reflect_layout_fail.k1:4
+│    core/types/assert-layout[header]  types.k1:119
+│    core/assert-equals[i64]           core.k1:5
+│    core/crash                        builtin.k1:1264
+│    core/platform/process/abort       platform.k1:134
 └────────────────────────────────────────╴
 Module reflect_layout_fail failed compiling with 1 errors
 ```

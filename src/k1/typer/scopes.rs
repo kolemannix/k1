@@ -536,7 +536,10 @@ impl Scopes {
             Some(_) => {
                 let entry = self.ns_entry_mut(scope_id, name, payload.kind());
                 match payload {
-                    EntryPayload::Function(f) if entry.function.is_none() => {
+                    EntryPayload::Function(f)
+                        if entry.function.is_none()
+                            && matches!(entry.global, NsEntryGlobalValue::None) =>
+                    {
                         entry.function = Some(f);
                         true
                     }
@@ -573,7 +576,8 @@ impl Scopes {
                         matches!(entry.ability, NsEntryAbilityValue::Defined(_))
                     }
                     EntryPayload::PendingGlobal(p)
-                        if matches!(entry.global, NsEntryGlobalValue::None) =>
+                        if matches!(entry.global, NsEntryGlobalValue::None)
+                            && entry.function.is_none() =>
                     {
                         entry.global = NsEntryGlobalValue::Pending(p);
                         true
