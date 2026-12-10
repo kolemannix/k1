@@ -105,9 +105,9 @@
     }
   ],
   "stress": {
-    "lines": 1010641,
-    "ms": 486,
-    "lines_per_s": 2077065
+    "lines": 1011009,
+    "ms": 507,
+    "lines_per_s": 1991867
   },
   "comptime": [
     {

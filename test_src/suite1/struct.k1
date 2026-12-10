@@ -64,4 +64,7 @@ fn(test) structural-equality-and-to-string() {
   let c: { x: int, y: f32 } = .{ x = 10, y = 10.0 }
   assert-equals(a, c)
   assert-equals(a.to-string(), ".{ x = 10, y = 10.0 }")
+  let marked: { n: int, marker: {} } = .{ n = 1, marker = .{} }
+  assert-equals(marked, .{ n = 1, marker = .{} })
+  assert-equals(marked.to-string(), ".{ n = 1, marker = .{} }")
 }

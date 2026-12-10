@@ -14879,48 +14879,52 @@ impl TypedProgram {
                 let struct_type = *self.types.get(struct_type_id).as_struct().unwrap();
                 let writer_expr = self.synth_variable_expr(writer_param.variable_id, fn_span);
 
+                let field_count = struct_type.fields.len();
                 let mut block = self.new_block_builder(
                     fn_scope_id,
                     ScopeType::LexicalBlock,
                     fn_span,
-                    (struct_type.fields.len() * 4) // 4 per field
-                    - 1  // minus last delimiter
-                    + 2, // open/close brace
+                    field_count * 4 + 1,
                 );
                 let ctx = EvalExprContext::make(block.scope_id);
 
-                let obrace_expr = self.synth_string_literal_from_str(".{ ", fn_span);
-                let write_obrace = self.synth_print_call(obrace_expr, writer_expr, None, ctx)?;
-                self.push_block_expr_id(&mut block, write_obrace);
+                if field_count == 0 {
+                    let empty_expr = self.synth_string_literal_from_str(".{}", fn_span);
+                    let write_empty = self.synth_print_call(empty_expr, writer_expr, None, ctx)?;
+                    self.push_block_expr_id(&mut block, write_empty);
+                } else {
+                    let obrace_expr = self.synth_string_literal_from_str(".{ ", fn_span);
+                    let write_obrace =
+                        self.synth_print_call(obrace_expr, writer_expr, None, ctx)?;
+                    self.push_block_expr_id(&mut block, write_obrace);
 
-                let comma_expr = self.synth_string_literal_from_str(", ", fn_span);
-                let colon_expr = self.synth_string_literal_from_str(" = ", fn_span);
-                // FIXME: This won't support indentation until we pluck 'print' out into 'Display' and 'Inspect'
-                for (index, field) in self.mem.getn(struct_type.fields).iter().enumerate() {
-                    let field_expr = self.synth_field_access(struct_expr, index, fn_span);
-                    let name_expr = self.synth_string_literal(field.name, fn_span);
-                    let print_name_expr =
-                        self.synth_print_call(name_expr, writer_expr, None, ctx)?;
-                    let print_colon_expr =
-                        self.synth_print_call(colon_expr, writer_expr, None, ctx)?;
-
-                    let print_value_expr =
-                        self.synth_print_call(field_expr, writer_expr, None, ctx)?;
-
-                    self.push_block_expr_id(&mut block, print_name_expr);
-                    self.push_block_expr_id(&mut block, print_colon_expr);
-                    self.push_block_expr_id(&mut block, print_value_expr);
-
-                    if index as u32 != struct_type.fields.len() - 1 {
-                        let print_comma_expr =
-                            self.synth_print_call(comma_expr, writer_expr, None, ctx)?;
-                        self.push_block_expr_id(&mut block, print_comma_expr);
+                    let comma_expr = self.synth_string_literal_from_str(", ", fn_span);
+                    let colon_expr = self.synth_string_literal_from_str(" = ", fn_span);
+                    // FIXME: This won't support indentation until we pluck 'print' out into 'Display' and 'Inspect'
+                    for (index, field) in self.mem.getn(struct_type.fields).iter().enumerate() {
+                        if index > 0 {
+                            let print_comma_expr =
+                                self.synth_print_call(comma_expr, writer_expr, None, ctx)?;
+                            self.push_block_expr_id(&mut block, print_comma_expr);
+                        }
+                        let field_expr = self.synth_field_access(struct_expr, index, fn_span);
+                        let name_expr = self.synth_string_literal(field.name, fn_span);
+                        let print_name_expr =
+                            self.synth_print_call(name_expr, writer_expr, None, ctx)?;
+                        let print_colon_expr =
+                            self.synth_print_call(colon_expr, writer_expr, None, ctx)?;
+                        let print_value_expr =
+                            self.synth_print_call(field_expr, writer_expr, None, ctx)?;
+                        self.push_block_expr_id(&mut block, print_name_expr);
+                        self.push_block_expr_id(&mut block, print_colon_expr);
+                        self.push_block_expr_id(&mut block, print_value_expr);
                     }
-                }
 
-                let cbrace_expr = self.synth_string_literal_from_str(" }", fn_span);
-                let write_cbrace = self.synth_print_call(cbrace_expr, writer_expr, None, ctx)?;
-                self.push_block_expr_id(&mut block, write_cbrace);
+                    let cbrace_expr = self.synth_string_literal_from_str(" }", fn_span);
+                    let write_cbrace =
+                        self.synth_print_call(cbrace_expr, writer_expr, None, ctx)?;
+                    self.push_block_expr_id(&mut block, write_cbrace);
+                }
 
                 let block_expr_id = self.exprs.add_block(block, EMPTY_TYPE_ID);
                 Ok(block_expr_id)
@@ -16811,6 +16815,7 @@ impl TypedProgram {
             core!("mem"),
             core!("allocator"),
             core!("arena"),
+            core!("arena-mark"),
             core!("heap"),
             core!("atomic"),
             core!("vector"),

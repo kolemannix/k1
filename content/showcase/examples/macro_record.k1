@@ -1,4 +1,4 @@
-$pre/define-record(point, \{ x: int, label: string, note: ?string })
+$pre/define-record(point) { x: int, label: string, note: ?string }
 
 ns pre {
   macro define-record(name: code, field-tokens: span[code-token]) {

@@ -165,26 +165,24 @@ macro numbers(t: span[code-token]) {
 fn(test) token-params() {
   let x = 4
   assert-equals(
-    token-summary(\{ <a b="s ${x + 1}">'c'
-      9 fn }),
+    $token-summary { <a b="s ${x + 1}">'c'
+      9 fn },
     "punct:<:none ident:a:none ident:b:inline punct:=:none string:\"s \${x + 1}\":none punct:>:none char:'c':none number:9:newline ident:fn:inline ",
   )
-  assert-equals(token-summary(\{}), "")
+  assert-equals($token-summary {}, "")
   assert-equals(token-summary(x+1), "ident:x:none punct:+:none number:1:none ")
-  let s: int = sum-list(\{ 1, 2, x })
+  let s: int = $sum-list { 1, 2, x }
   assert-equals(s, 7)
-  let n: int = numbers(\{ 1 2 3 })
+  let n: int = $numbers { 1 2 3 }
   assert-equals(n, 0)
-  let trailing: int = $sum-list { 1, 2, x }
-  assert-equals(trailing, 7)
   assert-equals($token-summary { a }.len(), 13)
   let scaled: int = $repeat-sum(3) { x }
   assert-equals(scaled, 12)
-  let fail: ?string = test-compile(numbers(\{ 1 2 three 4 }))
+  let fail: ?string = test-compile($numbers { 1 2 three 4 })
   assert(fail.!.starts-with("expected a number, got `three`"))
-  assert-equals(string-parts(\{ "a\t${x + 1:>2} b $x" }), "[a\t]{3>2}[ b ]{1}")
-  assert(test-compile(string-parts(\{ "${x:zz}" })).!.starts-with("Invalid format spec"))
-  assert-equals(expr-sum(\{ "${x} and ${x * 2}" }), 12)
+  assert-equals($string-parts { "a\t${x + 1:>2} b $x" }, "[a\t]{3>2}[ b ]{1}")
+  assert(test-compile($string-parts { "${x:zz}" }).!.starts-with("Invalid format spec"))
+  assert-equals($expr-sum { "${x} and ${x * 2}" }, 12)
 }
 
 fn(test) raw-token-group() {

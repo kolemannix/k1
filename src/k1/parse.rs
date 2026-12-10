@@ -4867,7 +4867,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             match tok.kind {
                 K::OpenBrace => depth += 1,
                 K::CloseBrace => depth -= 1,
-                K::Eof => return Err(self.error("Unclosed '\\{' token group", open)),
+                K::Eof => return Err(self.error("Unclosed '{' token group", open)),
                 _ => {}
             }
             if depth == 0 {

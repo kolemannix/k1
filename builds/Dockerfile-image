@@ -1,0 +1,10 @@
+ARG BASE
+FROM ${BASE} AS unpack
+ARG BUNDLE
+ADD ${BUNDLE}.tar.gz /tmp/
+RUN cd /tmp/${BUNDLE} && sh install.sh /opt/k1
+
+FROM ${BASE}
+COPY --from=unpack /opt/k1 /opt/k1
+ENV K1_HOME=/opt/k1 PATH=/opt/k1/bin:$PATH
+LABEL org.opencontainers.image.source=https://github.com/kolemannix/k1

@@ -705,7 +705,7 @@ It lives in `ns pre`, which compiles before the rest of the file, so a `$`
 line at the top can call it:
 
 ```k1
-$pre/define-record(point, \{ x: int, label: string, note: ?string })
+$pre/define-record(point) { x: int, label: string, note: ?string }
 ```
 
 ```k1

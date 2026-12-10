@@ -872,15 +872,6 @@ impl print-precise for string {
   }
 }
 
-impl print for {} {
-  fn print-to[w: writer](self: {}, w) { w.write-string("{}") }
-}
-
-
-impl equals for {} {
-  fn equals(_self: {}, _other: {}): bool { true }
-}
-
 ns mem {
 
   // Does not handle overlaps; memcpy

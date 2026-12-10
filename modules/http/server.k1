@@ -200,7 +200,7 @@ type connection = {
   phase,
 
   request-arena: *arena,
-  request-start: core/arena-mark,
+  request-start: arena-mark,
   http/request-parser,
   request-read-buffer: buffer[u8],
 

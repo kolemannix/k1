@@ -1,6 +1,8 @@
 os := os()
 linux-bundle := "k1-linux-x86"
 manylinux := "quay.io/pypa/manylinux_2_34_x86_64@sha256:994ad4b59d4eb3be4b84f177b001ef8d5fea57b81e83b4f9171dfcc4a6d6bdee"
+debian := "docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d"
+image := "ghcr.io/kolemannix/k1"
 llvm-release := "llvm-23.1.2-k1-1"
 llvm-linux-sha256 := "42697626cad3f9a3c8cec23c3bd53540e1503fce2dbc900d017334b9d5ee2b0e"
 llvm-macos-sha256 := "cda6fb9c2ffe2158fdfdd975ffb0b14032c574038ce593fe394877371c120961"
@@ -87,7 +89,7 @@ site: refchess-wasm-web
   hugo server --source site --port 1313 --buildDrafts --renderToMemory
 
 site-build:
-  cargo build --features=llvm-sys/prefer-dynamic --bin k1
+  cargo build --features=llvm-sys/prefer-dynamic --bin k1 --bin k1_test
   site/build.sh
 
 site-deploy: site-build
@@ -145,11 +147,15 @@ bundle-linux:
   podman build --platform linux/amd64 -t k1-linux-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}} --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
   podman run --platform linux/amd64 --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v k1-linux-target:/work/target k1-linux-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
 
+# The bundle-linux tarball installed at /opt/k1 on a bare Debian, for CI and Linux builds
+image tag="local":
+  podman build --platform linux/amd64 --build-arg BASE={{debian}} --build-arg BUNDLE={{linux-bundle}} -t {{image}}:{{tag}} -f builds/Dockerfile-image builds
+
 # What linking and compiling C for intel64-linux needs, copied out of the glibc 2.34 image
 linux-sysroot:
   podman run --platform linux/amd64 --rm -v {{justfile_directory()}}/builds:/builds:ro -v {{justfile_directory()}}/modules/core/libs:/out {{manylinux}} /builds/linux_sysroot.sh /out/intel64-linux-sysroot
 
-# Builds both bundles from a clean, pushed master and uploads them as a draft GitHub release `tag` (vYYYY.MM.NN)
+# Builds both bundles from a clean, pushed master, pushes the image as `tag`, and uploads the bundles as a draft GitHub release `tag` (vYYYY.MM.NN)
 release tag title=(trim_start_match(tag, "v") + " alpha build"):
   #!/usr/bin/env bash
   set -euo pipefail
@@ -158,8 +164,11 @@ release tag title=(trim_start_match(tag, "v") + " alpha build"):
   git fetch origin master
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "HEAD is not origin/master"; exit 1; }
   ! gh release view {{tag}} >/dev/null 2>&1 || { echo "release {{tag}} exists"; exit 1; }
+  podman login --get-login ghcr.io >/dev/null || { echo "podman login ghcr.io first: the image is pushed there"; exit 1; }
   just bundle-macos
   just bundle-linux
+  just image {{tag}}
+  podman push {{image}}:{{tag}}
   gh release create {{tag}} --draft --target "$(git rev-parse HEAD)" --title "{{title}}" --generate-notes builds/k1-macos.tar.gz builds/{{linux-bundle}}.tar.gz
 
 # After changing llvm/: bump llvm-release, run llvm-linux and llvm-macos, upload both files from builds/ as a
@@ -190,6 +199,10 @@ llvm-fetch-macos:
 install: bundle
   tar -xzf builds/{{bundle-name}}.tar.gz -C builds
   cd builds/{{bundle-name}} && ./install.sh
+
+install-linux host:
+  scp builds/{{linux-bundle}}.tar.gz {{host}}:
+  ssh {{host}} 'tar -xzf {{linux-bundle}}.tar.gz && cd {{linux-bundle}} && ./install.sh && cd && rm -rf {{linux-bundle}}*'
 
 install-modules:
   rsync -a --exclude .k1-out modules/ ~/.k1/modules/

@@ -37,7 +37,7 @@
 
 <section class="blk" id="install"><div class="wrap">
   <h2>Install</h2>
-  <p class="prose">To start using k1, you need to download the compiler and the core library. Run the following command; <a href="/install.sh">read the script first</a> if that is your thing. This will put the compiler, language server, and module library under <code>~/.k1</code>.</p>
+  <p class="prose">To start using k1, you just need to download the compiler and the core library. Run the following command to do so. <a href="/install.sh">read the script first</a> if that is your thing. This will put the compiler, language server, and some k1 modules I have written (libuv, sqlite, sdl3) under <code>~/.k1</code>.</p>
   <button class="cmd" type="button" onclick="navigator.clipboard.writeText(this.firstChild.textContent).then(() => { const s = this.lastChild; s.textContent = 'copied'; setTimeout(() => s.textContent = 'click to copy', 1500) })"><code>curl -fsSL https://k1lang.org/install.sh | sh</code><span>click to copy</span></button>
 </div></section>
 
