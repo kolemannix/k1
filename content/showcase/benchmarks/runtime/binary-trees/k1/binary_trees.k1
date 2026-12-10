@@ -1,4 +1,4 @@
-type node = { left: optref[node], right: optref[node] }
+type node = { left: ?*node, right: ?*node }
 
 fn make(a: *arena, depth: i64): *node {
   if depth == 0 a.push(node.0)
@@ -6,7 +6,7 @@ fn make(a: *arena, depth: i64): *node {
 }
 
 fn check(n: *node): i64 {
-  if n.left.is-null() 1 else 1 + check(n.left.get()) + check(n.right.get())
+  if n.left is :some(l) and n.right is :some(r) 1 + check(l) + check(r) else 1
 }
 
 fn main(): i32 {

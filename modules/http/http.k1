@@ -84,19 +84,19 @@ ns for part-collector {
     self.header-size <= self.max-header-size
   }
 
-  fn on-header-field(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
+  fn on-header-field(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
     if not collector.add-header-span(data.as[ptr], count) return llhttp/errno:HPE_USER.value.i()
     collector.append(collector.current-name.&, span/wrap-raw(data.as[ptr], count))
     0
   }
-  fn on-header-value(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
+  fn on-header-value(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
     if not collector.add-header-span(data.as[ptr], count) return llhttp/errno:HPE_USER.value.i()
     collector.append(collector.current-value.&, span/wrap-raw(data.as[ptr], count))
     0
   }
-  fn on-header-value-complete(parser: optref[llhttp/t]): i32 {
+  fn on-header-value-complete(parser: ?*llhttp/t): i32 {
     let collector = parser.get().data.ref[part-collector]
     collector.reserve(collector.headers.&, 64)
     collector.push(collector.headers.&, .{ name = string/wrap-list(collector.current-name), value = string/wrap-list(collector.current-value) })
@@ -189,7 +189,7 @@ ns for request-parser {
     :some self.body.spare-buffer()
   }
 
-  fn on-url-part(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
+  fn on-url-part(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let state = parser.get().data.ref[request-parser]
     state.collector.append(state.url.&, span/wrap-raw(data.as[ptr], count))
     if state.url.len() > state.max-url-size {
@@ -199,7 +199,7 @@ ns for request-parser {
     0
   }
 
-  fn on-headers-complete(parser: optref[llhttp/t]): i32 {
+  fn on-headers-complete(parser: ?*llhttp/t): i32 {
     let state = parser.get().data.ref[request-parser]
     require url/parse(string/wrap-span(state.url.as-span())) is :ok url else {
       state.reject = :some :bad-request
@@ -224,7 +224,7 @@ ns for request-parser {
     0
   }
 
-  fn on-body(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
+  fn on-body(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let state = parser.get().data.ref[request-parser]
     let n = count
     if state.body.len + n > state.max-body-size {
@@ -242,7 +242,7 @@ ns for request-parser {
   }
 
   // Pauses at the message boundary
-  fn on-message-complete(_parser: optref[llhttp/t]): i32 { llhttp/errno:HPE_PAUSED.value.i() }
+  fn on-message-complete(_parser: ?*llhttp/t): i32 { llhttp/errno:HPE_PAUSED.value.i() }
 }
 
 fn get-content-length(parser: *llhttp/t): ?size {
@@ -265,7 +265,7 @@ fn execute(parser: *llhttp/t, bytes: span[u8]): execute-result {
     :HPE_OK -> if is-within-limit :ok else :fail :HPE_USER,
     :HPE_PAUSED -> {
       let end = bytes.data-ptr().add-bytes(bytes.len())
-      :paused end.diff(llhttp/get_error_pos(parser.as()).inner)
+      :paused end.diff(llhttp/get_error_pos(parser.as()).as[ptr])
     },
     _ -> :fail result
   }
@@ -335,12 +335,12 @@ ns for response-parser {
     let _ = llhttp/finish(self.parser.&.as())
   }
 
-  fn on-status-part(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
+  fn on-status-part(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
     if collector.add-header-span(data.as[ptr], count) 0 else llhttp/errno:HPE_USER.value.i()
   }
 
-  fn on-headers-complete(parser: optref[llhttp/t]): i32 {
+  fn on-headers-complete(parser: ?*llhttp/t): i32 {
     let state = parser.get().data.ref[response-parser]
     let parser = parser.get()
     let status = parser.status_code
@@ -354,13 +354,13 @@ ns for response-parser {
     if state.is-head-request 1 else 0
   }
 
-  fn on-body(parser: optref[llhttp/t], data: optref[u8], count: size): i32 {
+  fn on-body(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let state = parser.get().data.ref[response-parser]
     state.collector.push(state.body-parts.&, span/wrap-raw(data.as[ptr], count))
     0
   }
 
-  fn on-message-complete(parser: optref[llhttp/t]): i32 {
+  fn on-message-complete(parser: ?*llhttp/t): i32 {
     let state = parser.get().data.ref[response-parser]
     require state.head is :some head else {
       state.collector.headers.clear()

@@ -383,7 +383,11 @@ impl TypedProgram {
                         self.display_type_id_ext(w, *payload, mode, visiting)?;
                         w.write_str(")")?;
                     }
-                    write!(w, "={}", v.tag_value.to_i128())?;
+                    if v.is_null {
+                        w.write_str("=null")?;
+                    } else {
+                        write!(w, "={}", v.tag_value.to_i128())?;
+                    }
                 }
                 Ok(())
             }
@@ -403,6 +407,9 @@ impl TypedProgram {
                             w.write_str("(")?;
                             self.display_type_id_ext(w, *payload, mode, visiting)?;
                             w.write_str(")")?;
+                        }
+                        if v.is_null {
+                            w.write_str(" = null")?;
                         }
                         let last = idx == e.variants.len() as usize - 1;
                         if !last {

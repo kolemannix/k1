@@ -63,7 +63,8 @@ use crate::parse::{
     ParsedNamespaceId, ParsedPattern, ParsedPatternId, ParsedProgram, ParsedStaticBlockKind,
     ParsedStaticExpr, ParsedStmt, ParsedStmtId, ParsedTypeConstraint, ParsedTypeConstraintExpr,
     ParsedTypeDefnId, ParsedTypeExpr, ParsedTypeExprId, ParsedTypeParam, ParsedVariable,
-    ParsedVariant, ParsedWhileExpr, QIdent, StringId, StructValueFieldKind, TypeApplication,
+    ParsedVariant, ParsedVariantValue, ParsedWhileExpr, QIdent, StringId, StructValueFieldKind,
+    TypeApplication,
 };
 use crate::vpool::VPool;
 use crate::{SV4, SV8, impl_copy_if_small, nz_u32_id, static_assert_size};
@@ -3760,7 +3761,10 @@ impl TypedProgram {
                 };
                 let variants1 = self.mem.getn(sum1.variants);
                 let variants2 = self.mem.getn(sum2.variants);
-                if variants1.len() != variants2.len() {
+                if variants1.len() != variants2.len()
+                    || self.get_sum_as_niched(sum1).is_some()
+                        != self.get_sum_as_niched(sum2).is_some()
+                {
                     return mismatch();
                 }
                 for (v1, v2) in variants1.iter().zip(variants2) {
@@ -7265,25 +7269,26 @@ impl TypedProgram {
         if from_type == to_type {
             return Ok(true);
         }
-        // optref[t] views as a nullable *t
-        let from_optref = self.get_instance_arg(from_type, self.builtin_types.optref());
-        let to_optref = self.get_instance_arg(to_type, self.builtin_types.optref());
+        // A niched sum views as a nullable *t
+        let get_niched_pointer = |k1: &Self, t: TypeId| match k1.types.get(t) {
+            Type::Sum(sum) => match k1.get_sum_as_niched(sum) {
+                Some(niched) => niched.pointer_variant.payload,
+                None => None,
+            },
+            _ => None,
+        };
+        let from_niched = get_niched_pointer(self, from_type);
+        let to_niched = get_niched_pointer(self, to_type);
         let is_pointer =
             |t: &Type| matches!(t, Type::Reference(_) | Type::FunctionPointer(_) | Type::Pointer);
-        if (from_optref.is_some() || to_optref.is_some())
-            && (from_optref.is_some() || is_pointer(self.types.get(from_type)))
-            && (to_optref.is_some() || is_pointer(self.types.get(to_type)))
+        if (from_niched.is_some() || to_niched.is_some())
+            && (from_niched.is_some() || is_pointer(self.types.get(from_type)))
+            && (to_niched.is_some() || is_pointer(self.types.get(to_type)))
         {
             let drops_null =
-                from_optref.is_some() && matches!(self.types.get(to_type), Type::Reference(_));
-            let from_ref = match from_optref {
-                Some(inner) => self.add_reference_type(inner),
-                None => from_type,
-            };
-            let to_ref = match to_optref {
-                Some(inner) => self.add_reference_type(inner),
-                None => to_type,
-            };
+                from_niched.is_some() && matches!(self.types.get(to_type), Type::Reference(_));
+            let from_ref = from_niched.unwrap_or(from_type);
+            let to_ref = to_niched.unwrap_or(to_type);
             return Ok(self.check_interpret_cast(from_ref, to_ref, span, depth)? && !drops_null);
         }
         let (PhysicalTypeResult::Yes(from_pt), PhysicalTypeResult::Yes(to_pt)) =
@@ -7489,7 +7494,6 @@ impl TypedProgram {
 
     fn is_view_aggregate(&self, type_id: TypeId) -> bool {
         matches!(self.types.get(type_id), Type::Struct(s) if s.record_kind != RecordKind::Union)
-            && self.get_instance_arg(type_id, self.builtin_types.optref()).is_none()
     }
 
     fn push_view_parts(
@@ -16750,7 +16754,6 @@ impl TypedProgram {
 
         let core_ns = intern_path!(self.ast.idents.b.core);
         let core_types = intern_path!(self.ast.idents.b.core, self.ast.idents.b.types);
-        let core_optref = intern_path!(self.ast.idents.b.core, self.ast.idents.b.optref);
         let core_scalarcmp = intern_path!(self.ast.idents.b.core, self.ast.idents.b.scalar_cmp);
 
         macro_rules! core {
@@ -16838,14 +16841,12 @@ impl TypedProgram {
             core!("code-builder"),
             core!("code-token"),
             core!("token-cursor"),
-            core!("optref"),
             QIdent::make(&mut self.ast.mem, core_scalarcmp, get_ident!(self, "min"), span),
             QIdent::make(&mut self.ast.mem, core_scalarcmp, get_ident!(self, "max"), span),
             core!("bitcast"),
             QIdent::make(&mut self.ast.mem, core_types, self.ast.idents.b.enum_, span),
             QIdent::make(&mut self.ast.mem, core_types, self.ast.idents.b.sum, span),
             QIdent::make(&mut self.ast.mem, core_types, self.ast.idents.b.type_id, span),
-            QIdent::make(&mut self.ast.mem, core_optref, self.ast.idents.b.null, span),
         ];
         for qid in idents_to_use.into_iter() {
             let use_id = self.ast.uses.add(parse::ParsedUse {

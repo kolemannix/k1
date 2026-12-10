@@ -256,7 +256,7 @@ ns for client {
   fn text(self: *client): string { string/wrap-bytes(self.received.as-span()) }
 }
 
-fn on-connect(req: optref[libuv/connect], status: i32) {
+fn on-connect(req: ?*libuv/connect, status: i32) {
   let c = req.get().get-data[client]
   if status != 0 crash("client connect failed: $status")
   c.buf = libuv/buf/wrap-span(c.send.span-bytes())
@@ -280,10 +280,10 @@ fn on-connect(req: optref[libuv/connect], status: i32) {
   }, on-read.&) != 0 crash("client read_start")
 }
 
-fn on-read(stream: optref[libuv/stream], nread: size, buf: optref[libuv/buf]) {
+fn on-read(stream: ?*libuv/stream, nread: size, buf: ?*libuv/buf) {
   let c = stream.get().get-data[client]
   if nread > 0 {
-    c.received.append-span-in(heap, span/wrap-raw[u8](buf.get().base.inner, nread))
+    c.received.append-span-in(heap, span/wrap-raw[u8](buf.get().base.as[ptr], nread))
   } else if nread < 0 {
     c.eof = true
     c.elapsed-ms = libuv/now(libuv/default_loop()) - c.started

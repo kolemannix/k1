@@ -24,11 +24,10 @@ fn(extern) SecTrustSetAnchorCertificates(trust: ptr, anchors: ptr): i32
 fn(extern) SecTrustSetAnchorCertificatesOnly(trust: ptr, is-anchors-only: u8): i32
 fn(extern) SecTrustEvaluateWithError(trust: ptr, error: *ptr): bool
 
-fn create-certificate-array(chain: optref[mbedtls/x509_crt]): ptr {
+fn create-certificate-array(chain: ?*mbedtls/x509_crt): ptr {
   let certificates = CFArrayCreateMutable(ptr/null, 0, kCFTypeArrayCallBacks.&.as())
   let current = chain
-  while not current.is-null() {
-    let certificate = current.get()
+  while current is :some(certificate) {
     let data = CFDataCreate(ptr/null, certificate.raw.p.as(), certificate.raw.len)
     let created = SecCertificateCreateWithData(ptr/null, data)
     CFRelease(data)
@@ -43,7 +42,7 @@ fn create-certificate-array(chain: optref[mbedtls/x509_crt]): ptr {
   certificates
 }
 
-fn evaluate-trust(*client, chain: optref[mbedtls/x509_crt]): u32 {
+fn evaluate-trust(*client, chain: ?*mbedtls/x509_crt): u32 {
   let certificates = create-certificate-array(chain)
   if certificates.is-null() return mbedtls/X509_BADCERT_OTHER.low[u32]
   defer CFRelease(certificates)
@@ -73,7 +72,7 @@ fn evaluate-trust(*client, chain: optref[mbedtls/x509_crt]): u32 {
   flag.low[u32]
 }
 
-fn verify(user-data: ptr, certificate: optref[mbedtls/x509_crt], depth: i32, flags: optref[u32]): i32 {
+fn verify(user-data: ptr, certificate: ?*mbedtls/x509_crt, depth: i32, flags: ?*u32): i32 {
   flags.get().* = if depth > 0 0 else evaluate-trust(user-data.ref[client], certificate)
   0
 }

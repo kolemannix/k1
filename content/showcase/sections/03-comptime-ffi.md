@@ -35,7 +35,7 @@ fn local-time-string(): string {
 
 fn env-or(name: string, fallback: string): string {
   let v = libc/getenv(name.to-c())
-  if v.is-null() fallback else string/wrap-c(v.get())
+  if v is :some(c) string/wrap-c(c) else fallback
 }
 ```
 

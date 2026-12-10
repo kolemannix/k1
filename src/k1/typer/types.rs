@@ -230,6 +230,7 @@ pub struct TypedSumVariant {
     pub index: u32,
     pub payload: Option<TypeId>,
     pub tag_value: TypedIntValue,
+    pub is_null: bool,
     pub name_span: Span,
 }
 
@@ -239,6 +240,13 @@ pub struct EitherVariantPart {
     pub name_span: Span,
     pub payload: Option<TypeId>,
     pub tag: Option<TypedIntValue>,
+    pub is_null: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct NichedSum {
+    pub null_variant: TypedSumVariant,
+    pub pointer_variant: TypedSumVariant,
 }
 
 #[derive(Clone, Copy)]
@@ -623,7 +631,8 @@ impl TypedProgram {
                 for (v1, v2) in self.mem.getn(e1.variants).iter().zip(self.mem.getn(e2.variants)) {
                     let mismatch = v1.name != v2.name
                         || v1.payload != v2.payload
-                        || v1.tag_value != v2.tag_value;
+                        || v1.tag_value != v2.tag_value
+                        || v1.is_null != v2.is_null;
                     if mismatch {
                         return false;
                     }
@@ -740,6 +749,7 @@ impl TypedProgram {
                     v.name.hash(state);
                     v.payload.hash(state);
                     v.tag_value.to_zext_bits().hash(state);
+                    v.is_null.hash(state);
                 }
             }
             Type::Opaque(opaque) => {
@@ -1068,7 +1078,6 @@ pub struct BuiltinTypes {
     pub list: Option<TypeId>,
     pub string: Option<TypeId>,
     pub opt: Option<TypeId>,
-    pub optref: Option<TypeId>,
     pub code: Option<TypeId>,
     pub code_span: Option<TypeId>,
     pub code_token: Option<TypeId>,
@@ -1104,7 +1113,6 @@ impl BuiltinTypes {
         debug_assert!(self.list.is_some());
         debug_assert!(self.string.is_some());
         debug_assert!(self.opt.is_some());
-        debug_assert!(self.optref.is_some());
         debug_assert!(self.code.is_some());
         debug_assert!(self.code_span.is_some());
         debug_assert!(self.code_token.is_some());
@@ -1145,9 +1153,6 @@ impl BuiltinTypes {
     }
     pub fn opt(&self) -> TypeId {
         self.opt.expect("opt builtin missing")
-    }
-    pub fn optref(&self) -> TypeId {
-        self.optref.expect("optref builtin missing")
     }
     pub fn code(&self) -> TypeId {
         self.code.expect("code builtin missing")
@@ -2229,6 +2234,28 @@ impl TypedProgram {
         *self.type_variable_counts.get(type_id)
     }
 
+    pub fn get_sum_as_niched(&self, sum: &SumType) -> Option<NichedSum> {
+        let &[a, b] = self.mem.getn(sum.variants) else { return None };
+        let (null_variant, pointer_variant) = match (a.is_null, b.is_null) {
+            (true, _) => (a, b),
+            (_, true) => (b, a),
+            _ => return None,
+        };
+        match pointer_variant.payload {
+            Some(payload) if matches!(self.types.get(payload), Type::Reference(_)) => {
+                Some(NichedSum { null_variant, pointer_variant })
+            }
+            _ => None,
+        }
+    }
+
+    pub fn get_sum_zero_variant(&self, sum: &SumType) -> Option<TypedSumVariant> {
+        match self.get_sum_as_niched(sum) {
+            Some(niched) => Some(niched.null_variant),
+            None => self.mem.getn(sum.variants).iter().find(|v| v.tag_value.is_zero()).copied(),
+        }
+    }
+
     pub fn is_variant_inhabited(&self, variant: &TypedSumVariant) -> bool {
         match variant.payload {
             None => true,
@@ -2283,7 +2310,6 @@ impl TypedProgram {
             }
             Type::Sum(e) => {
                 let mut result = EMPTY;
-                let mut has_zero_variant = false;
                 let mut has_inhabited_variant = false;
                 for v in self.mem.getn(e.variants) {
                     let payload = match v.payload {
@@ -2292,9 +2318,12 @@ impl TypedProgram {
                     };
                     result = result.add(payload);
                     has_inhabited_variant |= self.is_variant_inhabited(v);
-                    has_zero_variant |= v.tag_value.is_zero() && payload.is_zero_safe;
                 }
-                result.is_zero_safe = has_zero_variant;
+                result.is_zero_safe = match self.get_sum_zero_variant(e).map(|v| v.payload) {
+                    None => false,
+                    Some(None) => true,
+                    Some(Some(payload)) => self.type_variable_counts.get(payload).is_zero_safe,
+                };
                 result.is_inhabited = has_inhabited_variant;
                 result
             }
@@ -2564,6 +2593,9 @@ impl TypedProgram {
                 }
             },
             Type::Sum(e) => {
+                if self.get_sum_as_niched(e).is_some() {
+                    return PhysicalTypeResult::Yes(PhysicalType::scalar(ScalarType::Pointer));
+                }
                 let variant_count = e.variants.len();
 
                 let tag_scalar = e.tag_type.get_scalar_type();

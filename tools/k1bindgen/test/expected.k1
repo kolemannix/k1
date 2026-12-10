@@ -32,7 +32,7 @@ type foo = {
   _unsigned_char: u8,
   _sizet: size,
   _int: i32,
-  _int_p: optref[i32],
+  _int_p: ?*i32,
   _bool: bool,
   _float: f32,
   _longlong: i64,
@@ -53,7 +53,7 @@ type foo = {
   _muh_floats: array[f32, 0],
 }
 fn(extern("myFunction")) myFunction(
-  incompleteArray: optref[u8],
+  incompleteArray: ?*u8,
 )
 fn(extern("cinput_sum")) sum(
   lhs: i32,
@@ -70,13 +70,13 @@ fn(extern("cinput_copy")) copy(
   i2,
 ): size
 fn(extern("cinput_format")) format(
-  out: optref[u8],
-  fmt: optref[u8],
+  out: ?*u8,
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): i32
 type(alias) logger = *fn(
   i32,
-  optref[u8],
+  ?*u8,
   core/c-varargs
 ) -> i32
 type(alias) on_done = *fn(

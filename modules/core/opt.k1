@@ -23,6 +23,13 @@ ns for opt {
     }
   }
 
+  fn deref[t](self: ?*t): ?t {
+    if self is :some(r) :some r.* else :none
+  }
+  fn or-err[t](self: ?*t): result[*t, string] {
+    if self is :some(r) :ok r else :err "ref was null"
+  }
+
 }
 
 impl[t: equals] equals for opt[t] {

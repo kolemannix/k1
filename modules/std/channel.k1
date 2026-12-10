@@ -1,11 +1,11 @@
 // Disclaimer: This is a temporary, ai-generated utility to test the compiler and push the http project forward
 ability mpsc-node {
-  fn mpsc-link(*self): *optref[self]
+  fn mpsc-link(*self): *?*self
 }
 
 type mpsc[t] = { head: ptr, on-send: stream/waker }
 
-type mpsc-batch[t] = { at: optref[t] }
+type mpsc-batch[t] = { at: ?*t }
 
 ns for mpsc {
   fn new[t](on-send: stream/waker): mpsc[t] { .{ head = ptr/null, on-send } }
@@ -14,7 +14,7 @@ ns for mpsc {
   fn send[t: mpsc-node](self: *mpsc[t], node: *t) {
     let old = atomic/load(self.head.&, :relaxed)
     loop {
-      node.mpsc-link().* = .{ inner = old }
+      node.mpsc-link().* = old.opt[t]
       let swap = atomic/cmpxchg-weak(self.head.&, old, node.as[ptr], :release, :relaxed)
       if swap.ok { break }
       old = swap.prev
@@ -25,11 +25,11 @@ ns for mpsc {
   // Consumer thread only
   fn take[t: mpsc-node](self: *mpsc[t]): mpsc-batch[t] {
     let n = atomic/xchg(self.head.&, ptr/null, :acquire)
-    let ordered: optref[t] = null()
+    let ordered: ?*t = :none
     while not (n is null) {
       let node = n.ref[t]
       let link = node.mpsc-link()
-      n = link.inner
+      n = link.*.as[ptr]
       link.* = ordered
       ordered = node.as()
     }
@@ -39,7 +39,7 @@ ns for mpsc {
 
 impl[t: mpsc-node] iterator[item = *t] for mpsc-batch[t] {
   fn next(self: *mpsc-batch[t]): ?*t {
-    require self.at.as-opt() is :some node else return :none
+    require self.at is :some node else return :none
     self.at = node.mpsc-link().*
     :some node
   }

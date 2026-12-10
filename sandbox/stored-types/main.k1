@@ -1,0 +1,280 @@
+use std/msgpack
+use std/time
+use sqlite/sqlite3
+
+type shop = {
+  name: string,
+  next-order-no: i64,
+  customers: stored/table[customer],
+}
+
+type customer = {
+  name: string,
+  email: string,
+  credit-cents: i64,
+  address: { city: string, zip: string },
+  tags: list[string],
+  purchases: stored/table[purchase],
+}
+
+type purchase = { placed-at: i64, total-cents: i64, note: ?string }
+
+$stored/define[shop]()
+
+// The same queries through dbx, on the same connection
+
+ns via-dbx {
+  use dbx/query
+
+  let schema: dbx/schema = dbx/make-schema("shop", [shop-ddl]) | .{ column-types = [
+    .{ column = "customer.tags", type-id = types/id[dbx/value] },
+  ] }
+
+  $dbx/define([schema])
+
+  fn get-customer(*dbx/conn, id: i64): ?customer {
+    require find-customer(conn, id).! is :some row else return :none
+    require row.tags is :blob tags else crash("customer.tags: expected a blob")
+    :some .{
+      name         = row.name,
+      email        = row.email,
+      credit-cents = row.credit-cents,
+      address      = .{ city = row.address-city, zip = row.address-zip },
+      tags         = msgpack/parse[list[string]](tags).!,
+      purchases    = .{},
+    }
+  }
+
+  fn list-purchases(*dbx/conn, customer-id: i64): list[{ placed-at: i64, total-cents: i64, note: ?string }] {
+    query[{ placed-at: i64, total-cents: i64, note: ?string }](
+      "select placed_at, total_cents, note from purchase where customer_id = $customer-id"
+    ).list(conn).!
+  }
+
+  fn list-customers(*dbx/conn): list[customer-row] {
+    query[customer-row]("select ${customer.all-columns("c")} from customer c").list(conn).!
+  }
+}
+
+// Data
+
+let CUSTOMERS: i64 = 10_000
+let PURCHASES: i64 = 10
+
+fn make-customer(i: i64): customer {
+  let tags: list[string] = list/empty()
+  for 0.until(i % 4) { tags.push("tag-$it") }
+  .{
+    name         = "customer $i",
+    email        = "c$i@example.com",
+    credit-cents = i * 7,
+    address      = .{ city = "city ${i % 100}", zip = "${10000 + i % 9000}" },
+    tags,
+    purchases    = .{},
+  }
+}
+
+fn make-purchase(i: i64, j: i64): purchase {
+  .{ placed-at = i * 100 + j, total-cents = (i + j) % 1000, note = if j % 3 == 0 :some "note $j" else :none }
+}
+
+fn pick-id(k: i64): i64 { (k * 7919) % CUSTOMERS + 1 }
+
+// Lanes: each returns a checksum so nothing is skipped
+
+type bench = { store: shop-store, dbx: *dbx/conn }
+
+fn read-columns(stmt: optref[sqlite3/stmt]): i64 {
+  let sum = sqlite3/column_int64(stmt, 2)
+  let text-columns: span[i32] = [0, 1, 3, 4]
+  for col in text-columns {
+    let _ = sqlite3/column_text(stmt, col)
+    sum = sum + sqlite3/column_bytes(stmt, col).as[i64]
+  }
+  let _ = sqlite3/column_blob(stmt, 5)
+  sum + sqlite3/column_bytes(stmt, 5).as[i64]
+}
+
+fn step-points(store: shop-store, n: i64, read-fn: *fn(optref[sqlite3/stmt]) -> i64): i64 {
+  let stmt = store.conn.stmts.[2]
+  let sum = 0
+  for k in 0.until(n) {
+    sqlite3/bind_int64(stmt, 1, pick-id(k))
+    sum = sum + sqlite3/step(stmt).as[i64] + read-fn(stmt)
+    sqlite3/reset(stmt)
+  }
+  sum
+}
+
+fn read-nothing(_stmt: optref[sqlite3/stmt]): i64 { 0 }
+
+fn point-step-only(b: *bench, n: i64): i64 { step-points(b.store, n, read-nothing.&) }
+fn point-columns-only(b: *bench, n: i64): i64 { step-points(b.store, n, read-columns.&) }
+
+fn point-stored(b: *bench, n: i64): i64 {
+  let sum = 0
+  for k in 0.until(n) {
+    let c = b.store.customers().get(pick-id(k)).!.!
+    sum = sum + c.credit-cents + c.name.len() + c.address.zip.len() + c.tags.len()
+  }
+  sum
+}
+
+fn point-dbx(b: *bench, n: i64): i64 {
+  let sum = 0
+  for k in 0.until(n) {
+    let c = via-dbx/get-customer(b.dbx, pick-id(k)).!
+    sum = sum + c.credit-cents + c.name.len() + c.address.zip.len() + c.tags.len()
+  }
+  sum
+}
+
+fn step-children(store: shop-store, n: i64): i64 {
+  let stmt = store.conn.stmts.[7]
+  let sum = 0
+  for k in 0.until(n) {
+    sqlite3/bind_int64(stmt, 1, pick-id(k))
+    while sqlite3/step(stmt) == sqlite3/ROW.low[i32] { sum = sum + 1 }
+    sqlite3/reset(stmt)
+  }
+  sum
+}
+
+fn children-step-only(b: *bench, n: i64): i64 { step-children(b.store, n) }
+
+fn children-stored(b: *bench, n: i64): i64 {
+  let sum = 0
+  for k in 0.until(n) {
+    for p in b.store.purchases(pick-id(k)).scan() {
+      sum = sum + p.total-cents + (if p.note is :some s s.len() else 0)
+    }
+  }
+  sum
+}
+
+fn children-dbx(b: *bench, n: i64): i64 {
+  let sum = 0
+  for k in 0.until(n) {
+    for p in via-dbx/list-purchases(b.dbx, pick-id(k)) {
+      sum = sum + p.total-cents + (if p.note is :some s s.len() else 0)
+    }
+  }
+  sum
+}
+
+fn step-table(store: shop-store, n: i64, read-fn: *fn(optref[sqlite3/stmt]) -> i64): i64 {
+  let stmt = store.conn.stmts.[4]
+  let sum = 0
+  for 0.until(n) {
+    while sqlite3/step(stmt) == sqlite3/ROW.low[i32] { sum = sum + 1 + read-fn(stmt) }
+    sqlite3/reset(stmt)
+  }
+  sum
+}
+
+fn table-step-only(b: *bench, n: i64): i64 { step-table(b.store, n, read-nothing.&) }
+fn table-columns-only(b: *bench, n: i64): i64 { step-table(b.store, n, read-columns.&) }
+
+fn table-stored(b: *bench, n: i64): i64 {
+  let sum = 0
+  for 0.until(n) {
+    for c in b.store.customers().scan() { sum = sum + c.credit-cents + c.name.len() + c.address.zip.len() + c.tags.len() }
+  }
+  sum
+}
+
+fn table-dbx(b: *bench, n: i64): i64 {
+  let sum = 0
+  for 0.until(n) {
+    for c in via-dbx/list-customers(b.dbx) {
+      require c.tags is :blob tags else crash("customer.tags: expected a blob")
+      let address = .{ city = c.address-city, zip = c.address-zip }
+      sum = sum + c.credit-cents + c.name.len() + address.zip.len() + msgpack/parse[list[string]](tags).!.len()
+    }
+  }
+  sum
+}
+
+type lane = { name: string, run-fn: *fn(*bench, i64) -> i64, ops: i64, rows-per-op: i64 }
+
+fn main(): i32 {
+  let built = shop-store/create().!
+  built.put-root(.{ name = "corner shop", next-order-no = 7, customers = .{} }).!
+  let build-start = time/read-cpu-counter()
+  built.conn.db.exec-raw("begin").!
+  for i in 0.until(CUSTOMERS) {
+    let id = built.customers().insert(make-customer(i)).!
+    for j in 0.until(PURCHASES) { let _ = built.purchases(id).insert(make-purchase(i, j)).! }
+  }
+  built.conn.db.exec-raw("commit").!
+  let build-ms = time/elapsed-ms(build-start)
+  let image = built.as-image().cloned()
+  built.close()
+
+  let load-start = time/read-cpu-counter()
+  let store = shop-store/load(image).!
+  let load-us = time/elapsed-nanos(load-start) / 1000
+  println("built ${CUSTOMERS} customers, ${CUSTOMERS * PURCHASES} purchases in ${build-ms} ms; image ${image.len() / 1024} KiB; load ${load-us} us")
+
+  // Round trip
+  assert-equals(store.get-root().!.name, "corner shop")
+  assert-equals(store.get-root().!.next-order-no, 7)
+  for i in [0, 1, 4242, CUSTOMERS - 1] {
+    let found = store.customers().get(i + 1).!.!
+    let expected = make-customer(i)
+    assert-equals(found.name, expected.name)
+    assert-equals(found.address.zip, expected.address.zip)
+    assert-equals(found.tags.len(), expected.tags.len())
+    for found.tags { assert-equals(it, expected.tags.[it-index]) }
+    let total = 0
+    let count = 0
+    for p in store.purchases(i + 1).scan() {
+      total = total + p.total-cents
+      count = count + 1
+    }
+    let expected-total = 0
+    for j in 0.until(PURCHASES) { expected-total = expected-total + make-purchase(i, j).total-cents }
+    assert-equals(count, PURCHASES)
+    assert-equals(total, expected-total)
+  }
+
+  let b: bench = .{ store, dbx = store.conn.db.& }
+  assert-equals(point-stored(b.&, 1000), point-dbx(b.&, 1000))
+  assert-equals(children-stored(b.&, 1000), children-dbx(b.&, 1000))
+  assert-equals(table-stored(b.&, 1), table-dbx(b.&, 1))
+
+  let lanes: span[lane] = [
+    .{ name = "point    step only", run-fn = point-step-only.&,    ops = 100_000, rows-per-op = 1 },
+    .{ name = "point    step + raw columns", run-fn = point-columns-only.&, ops = 100_000, rows-per-op = 1 },
+    .{ name = "point    stored",    run-fn = point-stored.&,       ops = 100_000, rows-per-op = 1 },
+    .{ name = "point    dbx",       run-fn = point-dbx.&,          ops = 100_000, rows-per-op = 1 },
+    .{ name = "children step only", run-fn = children-step-only.&, ops = 20_000,  rows-per-op = PURCHASES },
+    .{ name = "children stored",    run-fn = children-stored.&,    ops = 20_000,  rows-per-op = PURCHASES },
+    .{ name = "children dbx",       run-fn = children-dbx.&,       ops = 20_000,  rows-per-op = PURCHASES },
+    .{ name = "table    step only", run-fn = table-step-only.&,    ops = 20,      rows-per-op = CUSTOMERS },
+    .{ name = "table    step + raw columns", run-fn = table-columns-only.&, ops = 20, rows-per-op = CUSTOMERS },
+    .{ name = "table    stored",    run-fn = table-stored.&,       ops = 20,      rows-per-op = CUSTOMERS },
+    .{ name = "table    dbx",       run-fn = table-dbx.&,          ops = 20,      rows-per-op = CUSTOMERS },
+  ]
+  let best: list[u64] = list/empty()
+  for lanes { best.push(u64/max-value) }
+  let scratch = arena/init(64 * 1024 * 1024)
+  mem/push-arena(scratch)
+  for 0.until(15) {
+    for lane in lanes {
+      scratch.reset()
+      let start = time/read-cpu-counter()
+      let _ = (lane.run-fn)(b.&, lane.ops)
+      let nanos = time/elapsed-nanos(start)
+      if nanos < best.[it-index] { best.[it-index] = nanos }
+    }
+  }
+  let _ = mem/pop-arena()
+  for lane in lanes {
+    let per-op = best.[it-index].to-f64() / lane.ops.to-f64()
+    let per-row = per-op / lane.rows-per-op.to-f64()
+    println("${lane.name}  ${per-op:.0} ns/op  ${per-row:.1} ns/row")
+  }
+  store.close()
+  0
+}

@@ -2,32 +2,32 @@ use std/pubsub
 use std/rc
 
 ability handle {
-  fn as-handle(*self): optref[libuv/handle]
+  fn as-handle(*self): ?*libuv/handle
   fn set-data[t](*self, data: *t) { libuv/handle_set_data(self.as-handle(), data.as[ptr]) }
   fn get-data[t](*self): *t { libuv/handle_get_data(self.as-handle()).narrow[*t] }
 }
 
-impl handle for libuv/handle { fn as-handle(*self): optref[libuv/handle] { self.as() } }
-impl handle for libuv/tcp { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/async { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/timer { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/signal { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/prepare { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/stream { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/handle { fn as-handle(*self): ?*libuv/handle { self.as() } }
+impl handle for libuv/tcp { fn as-handle(*self): ?*libuv/handle { self.narrow() } }
+impl handle for libuv/async { fn as-handle(*self): ?*libuv/handle { self.narrow() } }
+impl handle for libuv/timer { fn as-handle(*self): ?*libuv/handle { self.narrow() } }
+impl handle for libuv/signal { fn as-handle(*self): ?*libuv/handle { self.narrow() } }
+impl handle for libuv/prepare { fn as-handle(*self): ?*libuv/handle { self.narrow() } }
+impl handle for libuv/stream { fn as-handle(*self): ?*libuv/handle { self.narrow() } }
 
 ability req {
-  fn as-req(*self): optref[libuv/req]
+  fn as-req(*self): ?*libuv/req
   fn set-data[t](*self, data: *t) { libuv/req_set_data(self.as-req(), data.as[ptr]) }
   fn get-data[t](*self): *t { libuv/req_get_data(self.as-req()).narrow[*t] }
 }
 
-impl req for libuv/fs { fn as-req(*self): optref[libuv/req] { self.narrow() } }
-impl req for libuv/work { fn as-req(*self): optref[libuv/req] { self.narrow() } }
-impl req for libuv/write { fn as-req(*self): optref[libuv/req] { self.narrow() } }
-impl req for libuv/connect { fn as-req(*self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/fs { fn as-req(*self): ?*libuv/req { self.narrow() } }
+impl req for libuv/work { fn as-req(*self): ?*libuv/req { self.narrow() } }
+impl req for libuv/write { fn as-req(*self): ?*libuv/req { self.narrow() } }
+impl req for libuv/connect { fn as-req(*self): ?*libuv/req { self.narrow() } }
 
 ability stream {
-  fn as-stream(*self): optref[libuv/stream]
+  fn as-stream(*self): ?*libuv/stream
   fn read-start(*self, alloc-cb: libuv/alloc_cb, read-cb: libuv/read_cb): result[empty, libuv/errno] {
     check(libuv/read_start(self.as-stream(), alloc-cb, read-cb))
   }
@@ -37,13 +37,13 @@ ability stream {
   }
 }
 
-impl stream for libuv/stream { fn as-stream(*self): optref[libuv/stream] { self.as() } }
-impl stream for libuv/tcp { fn as-stream(*self): optref[libuv/stream] { self.narrow() } }
+impl stream for libuv/stream { fn as-stream(*self): ?*libuv/stream { self.as() } }
+impl stream for libuv/tcp { fn as-stream(*self): ?*libuv/stream { self.narrow() } }
 
 ns libuv {
   ns for buf {
     fn as-buffer(self: buf): buffer[u8] {
-      buffer/wrap-raw(self.base.inner, self.len)
+      buffer/wrap-raw(self.base.as[ptr], self.len)
     }
 
     fn wrap-buffer(buffer[u8]): buf {
@@ -77,8 +77,12 @@ fn(inline) check(code: i32): result[empty, libuv/errno] {
 }
 
 #static {
-  let unwrap = fn(id: types/type-id -> types/type-id) {
-    if id.schema() is :struct s and s.fields.len() == 1 s.fields.[0].type-id else id
+  let is-pointer = fn(id: types/type-id -> bool) {
+    if id.schema() is {
+      :ptr or :reference _ -> true,
+      :either e -> e.payload-offset == 0,
+      _ -> false,
+    }
   }
   types/assert-wrapper-type[span[u8], buffer[u8]]()
   assert-equals(types/size[buffer[u8]], types/size[libuv/buf])
@@ -90,14 +94,10 @@ fn(inline) check(code: i32): result[empty, libuv/errno] {
   for f in span-fields {
     let g = buf-fields.[it-index]
     assert-equals(f.offset, g.offset)
-    let fs = unwrap(f.type-id)
-    let gs = unwrap(g.type-id)
-    assert-equals(fs.size(), gs.size())
-    let compatible = if fs.schema() is {
-      :ptr or :reference _ -> gs.schema() is :ptr or gs.schema() is :reference _,
-      :int _ -> gs.schema() is :int _,
-      _ -> false,
-    }
+    assert-equals(f.type-id.size(), g.type-id.size())
+    let compatible =
+      if is-pointer(f.type-id) is-pointer(g.type-id)
+      else f.type-id.schema() is :int _ and g.type-id.schema() is :int _
     assert-msg("span[u8] field ${f.name} is not ABI-compatible with libuv/buf field ${g.name}", compatible)
   }
 }

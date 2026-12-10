@@ -105,22 +105,22 @@ pub mod k1_types {
         pub value_bits: u64,
     }
 
-    /// `?int-value`
+    /// `types/tag-value`: `either { none, some(int-value), null }`
     #[repr(C)]
     #[derive(Clone, Copy)]
-    pub struct K1OptIntValue {
+    pub struct K1TagValue {
         pub tag: u8,
         pub payload: K1IntValue,
     }
 
     /// types/make-either variant descriptor:
-    /// `{ name: string, payload: ?type-id, tag: ?int-value }`
+    /// `{ name: string, payload: ?type-id, tag: tag-value }`
     #[repr(C)]
     #[derive(Clone, Copy)]
     pub struct K1MakeEitherVariant {
         pub name: K1BufferLike,
         pub payload: K1OptTypeId,
-        pub tag: K1OptIntValue,
+        pub tag: K1TagValue,
     }
 
     #[repr(C)]
@@ -1156,6 +1156,12 @@ pub fn vm_value_to_static_value(
                     struct_value_id
                 }
             }
+        }
+        Type::Sum(_) if pt.is_scalar() => {
+            if vm_value.bits() != 0 {
+                kbail!(k1, span, "References cannot be statically baked");
+            }
+            k1.static_values.add(StaticValue::Zero(type_id))
         }
         Type::Sum(typed_sum) => {
             let sum_ptr = vm_value.as_ptr();

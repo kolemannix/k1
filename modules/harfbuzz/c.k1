@@ -36,12 +36,12 @@ type _hb_var_num_t = union {
 type(alias) var_num_t = _hb_var_num_t
 type(alias) tag_t = u32
 fn(extern("hb_tag_from_string")) tag_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
 ): tag_t
 fn(extern("hb_tag_to_string")) tag_to_string(
   tag: tag_t,
-  buf: optref[u8],
+  buf: ?*u8,
 )
 type direction_t = either(u32, partial) {
   HB_DIRECTION_INVALID = 0,
@@ -51,21 +51,21 @@ type direction_t = either(u32, partial) {
   HB_DIRECTION_BTT = 7,
 }
 fn(extern("hb_direction_from_string")) direction_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
 ): direction_t
 fn(extern("hb_direction_to_string")) direction_to_string(
   direction: direction_t,
-): optref[u8]
+): ?*u8
 type language_impl_t = opaque[0, 1]
-type(alias) language_t = optref[language_impl_t]
+type(alias) language_t = ?*language_impl_t
 fn(extern("hb_language_from_string")) language_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
 ): language_t
 fn(extern("hb_language_to_string")) language_to_string(
   language: language_t,
-): optref[u8]
+): ?*u8
 fn(extern("hb_language_get_default")) language_get_default(): language_t
 fn(extern("hb_language_matches")) language_matches(
   language: language_t,
@@ -258,7 +258,7 @@ fn(extern("hb_script_from_iso15924_tag")) script_from_iso15924_tag(
   tag: tag_t,
 ): script_t
 fn(extern("hb_script_from_string")) script_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
 ): script_t
 fn(extern("hb_script_to_iso15924_tag")) script_to_iso15924_tag(
@@ -280,13 +280,13 @@ type feature_t = {
   end: u32,
 }
 fn(extern("hb_feature_from_string")) feature_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
-  feature: optref[feature_t],
+  feature: ?*feature_t,
 ): bool_t
 fn(extern("hb_feature_to_string")) feature_to_string(
-  feature: optref[feature_t],
-  buf: optref[u8],
+  feature: ?*feature_t,
+  buf: ?*u8,
   size: u32,
 )
 type variation_t = {
@@ -294,13 +294,13 @@ type variation_t = {
   value: f32,
 }
 fn(extern("hb_variation_from_string")) variation_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
-  variation: optref[variation_t],
+  variation: ?*variation_t,
 ): bool_t
 fn(extern("hb_variation_to_string")) variation_to_string(
-  variation: optref[variation_t],
-  buf: optref[u8],
+  variation: ?*variation_t,
+  buf: ?*u8,
   size: u32,
 )
 type(alias) color_t = u32
@@ -345,68 +345,68 @@ type memory_mode_t = either(u32, partial) {
 }
 type blob_t = opaque[0, 1]
 fn(extern("hb_blob_create")) blob_create(
-  data: optref[u8],
+  data: ?*u8,
   length: u32,
   mode: memory_mode_t,
   user_data: ptr,
   destroy: destroy_func_t,
-): optref[blob_t]
+): ?*blob_t
 fn(extern("hb_blob_create_or_fail")) blob_create_or_fail(
-  data: optref[u8],
+  data: ?*u8,
   length: u32,
   mode: memory_mode_t,
   user_data: ptr,
   destroy: destroy_func_t,
-): optref[blob_t]
+): ?*blob_t
 fn(extern("hb_blob_create_from_file")) blob_create_from_file(
-  file_name: optref[u8],
-): optref[blob_t]
+  file_name: ?*u8,
+): ?*blob_t
 fn(extern("hb_blob_create_from_file_or_fail")) blob_create_from_file_or_fail(
-  file_name: optref[u8],
-): optref[blob_t]
+  file_name: ?*u8,
+): ?*blob_t
 fn(extern("hb_blob_create_sub_blob")) blob_create_sub_blob(
-  parent: optref[blob_t],
+  parent: ?*blob_t,
   offset: u32,
   length: u32,
-): optref[blob_t]
+): ?*blob_t
 fn(extern("hb_blob_copy_writable_or_fail")) blob_copy_writable_or_fail(
-  blob: optref[blob_t],
-): optref[blob_t]
-fn(extern("hb_blob_get_empty")) blob_get_empty(): optref[blob_t]
+  blob: ?*blob_t,
+): ?*blob_t
+fn(extern("hb_blob_get_empty")) blob_get_empty(): ?*blob_t
 fn(extern("hb_blob_reference")) blob_reference(
-  blob: optref[blob_t],
-): optref[blob_t]
+  blob: ?*blob_t,
+): ?*blob_t
 fn(extern("hb_blob_destroy")) blob_destroy(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
 )
 fn(extern("hb_blob_set_user_data")) blob_set_user_data(
-  blob: optref[blob_t],
-  key: optref[user_data_key_t],
+  blob: ?*blob_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_blob_get_user_data")) blob_get_user_data(
-  blob: optref[blob_t],
-  key: optref[user_data_key_t],
+  blob: ?*blob_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_blob_make_immutable")) blob_make_immutable(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
 )
 fn(extern("hb_blob_is_immutable")) blob_is_immutable(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
 ): bool_t
 fn(extern("hb_blob_get_length")) blob_get_length(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
 ): u32
 fn(extern("hb_blob_get_data")) blob_get_data(
-  blob: optref[blob_t],
-  length: optref[u32],
-): optref[u8]
+  blob: ?*blob_t,
+  length: ?*u32,
+): ?*u8
 fn(extern("hb_blob_get_data_writable")) blob_get_data_writable(
-  blob: optref[blob_t],
-  length: optref[u32],
-): optref[u8]
+  blob: ?*blob_t,
+  length: ?*u32,
+): ?*u8
 type unicode_general_category_t = either(u32, partial) {
   HB_UNICODE_GENERAL_CATEGORY_CONTROL = 0,
   HB_UNICODE_GENERAL_CATEGORY_FORMAT = 1,
@@ -499,480 +499,480 @@ type unicode_combining_class_t = either(u32, partial) {
   HB_UNICODE_COMBINING_CLASS_INVALID = 255,
 }
 type unicode_funcs_t = opaque[0, 1]
-fn(extern("hb_unicode_funcs_get_default")) unicode_funcs_get_default(): optref[unicode_funcs_t]
+fn(extern("hb_unicode_funcs_get_default")) unicode_funcs_get_default(): ?*unicode_funcs_t
 fn(extern("hb_unicode_funcs_create")) unicode_funcs_create(
-  parent: optref[unicode_funcs_t],
-): optref[unicode_funcs_t]
-fn(extern("hb_unicode_funcs_get_empty")) unicode_funcs_get_empty(): optref[unicode_funcs_t]
+  parent: ?*unicode_funcs_t,
+): ?*unicode_funcs_t
+fn(extern("hb_unicode_funcs_get_empty")) unicode_funcs_get_empty(): ?*unicode_funcs_t
 fn(extern("hb_unicode_funcs_reference")) unicode_funcs_reference(
-  ufuncs: optref[unicode_funcs_t],
-): optref[unicode_funcs_t]
+  ufuncs: ?*unicode_funcs_t,
+): ?*unicode_funcs_t
 fn(extern("hb_unicode_funcs_destroy")) unicode_funcs_destroy(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
 )
 fn(extern("hb_unicode_funcs_set_user_data")) unicode_funcs_set_user_data(
-  ufuncs: optref[unicode_funcs_t],
-  key: optref[user_data_key_t],
+  ufuncs: ?*unicode_funcs_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_unicode_funcs_get_user_data")) unicode_funcs_get_user_data(
-  ufuncs: optref[unicode_funcs_t],
-  key: optref[user_data_key_t],
+  ufuncs: ?*unicode_funcs_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_unicode_funcs_make_immutable")) unicode_funcs_make_immutable(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
 )
 fn(extern("hb_unicode_funcs_is_immutable")) unicode_funcs_is_immutable(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
 ): bool_t
 fn(extern("hb_unicode_funcs_get_parent")) unicode_funcs_get_parent(
-  ufuncs: optref[unicode_funcs_t],
-): optref[unicode_funcs_t]
+  ufuncs: ?*unicode_funcs_t,
+): ?*unicode_funcs_t
 type(alias) unicode_combining_class_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
   ptr
 ) -> unicode_combining_class_t
 type(alias) unicode_general_category_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
   ptr
 ) -> unicode_general_category_t
 type(alias) unicode_mirroring_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
   ptr
 ) -> codepoint_t
 type(alias) unicode_script_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
   ptr
 ) -> script_t
 type(alias) unicode_compose_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
   codepoint_t,
-  optref[codepoint_t],
+  ?*codepoint_t,
   ptr
 ) -> bool_t
 type(alias) unicode_decompose_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
-  optref[codepoint_t],
-  optref[codepoint_t],
+  ?*codepoint_t,
+  ?*codepoint_t,
   ptr
 ) -> bool_t
 fn(extern("hb_unicode_funcs_set_combining_class_func")) unicode_funcs_set_combining_class_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_combining_class_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_funcs_set_general_category_func")) unicode_funcs_set_general_category_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_general_category_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_funcs_set_mirroring_func")) unicode_funcs_set_mirroring_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_mirroring_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_funcs_set_script_func")) unicode_funcs_set_script_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_script_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_funcs_set_compose_func")) unicode_funcs_set_compose_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_compose_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_funcs_set_decompose_func")) unicode_funcs_set_decompose_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_decompose_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_combining_class")) unicode_combining_class(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   unicode: codepoint_t,
 ): unicode_combining_class_t
 fn(extern("hb_unicode_general_category")) unicode_general_category(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   unicode: codepoint_t,
 ): unicode_general_category_t
 fn(extern("hb_unicode_mirroring")) unicode_mirroring(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   unicode: codepoint_t,
 ): codepoint_t
 fn(extern("hb_unicode_script")) unicode_script(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   unicode: codepoint_t,
 ): script_t
 fn(extern("hb_unicode_compose")) unicode_compose(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   a: codepoint_t,
   b: codepoint_t,
-  ab: optref[codepoint_t],
+  ab: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_unicode_decompose")) unicode_decompose(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   ab: codepoint_t,
-  a: optref[codepoint_t],
-  b: optref[codepoint_t],
+  a: ?*codepoint_t,
+  b: ?*codepoint_t,
 ): bool_t
 type set_t = opaque[0, 1]
-fn(extern("hb_set_create")) set_create(): optref[set_t]
-fn(extern("hb_set_get_empty")) set_get_empty(): optref[set_t]
+fn(extern("hb_set_create")) set_create(): ?*set_t
+fn(extern("hb_set_get_empty")) set_get_empty(): ?*set_t
 fn(extern("hb_set_reference")) set_reference(
-  set: optref[set_t],
-): optref[set_t]
+  set: ?*set_t,
+): ?*set_t
 fn(extern("hb_set_destroy")) set_destroy(
-  set: optref[set_t],
+  set: ?*set_t,
 )
 fn(extern("hb_set_set_user_data")) set_set_user_data(
-  set: optref[set_t],
-  key: optref[user_data_key_t],
+  set: ?*set_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_set_get_user_data")) set_get_user_data(
-  set: optref[set_t],
-  key: optref[user_data_key_t],
+  set: ?*set_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_set_allocation_successful")) set_allocation_successful(
-  set: optref[set_t],
+  set: ?*set_t,
 ): bool_t
 fn(extern("hb_set_copy")) set_copy(
-  set: optref[set_t],
-): optref[set_t]
+  set: ?*set_t,
+): ?*set_t
 fn(extern("hb_set_clear")) set_clear(
-  set: optref[set_t],
+  set: ?*set_t,
 )
 fn(extern("hb_set_is_empty")) set_is_empty(
-  set: optref[set_t],
+  set: ?*set_t,
 ): bool_t
 fn(extern("hb_set_invert")) set_invert(
-  set: optref[set_t],
+  set: ?*set_t,
 )
 fn(extern("hb_set_is_inverted")) set_is_inverted(
-  set: optref[set_t],
+  set: ?*set_t,
 ): bool_t
 fn(extern("hb_set_has")) set_has(
-  set: optref[set_t],
+  set: ?*set_t,
   codepoint: codepoint_t,
 ): bool_t
 fn(extern("hb_set_add")) set_add(
-  set: optref[set_t],
+  set: ?*set_t,
   codepoint: codepoint_t,
 )
 fn(extern("hb_set_add_range")) set_add_range(
-  set: optref[set_t],
+  set: ?*set_t,
   first: codepoint_t,
   last: codepoint_t,
 )
 fn(extern("hb_set_add_sorted_array")) set_add_sorted_array(
-  set: optref[set_t],
-  sorted_codepoints: optref[codepoint_t],
+  set: ?*set_t,
+  sorted_codepoints: ?*codepoint_t,
   num_codepoints: u32,
 )
 fn(extern("hb_set_del")) set_del(
-  set: optref[set_t],
+  set: ?*set_t,
   codepoint: codepoint_t,
 )
 fn(extern("hb_set_del_range")) set_del_range(
-  set: optref[set_t],
+  set: ?*set_t,
   first: codepoint_t,
   last: codepoint_t,
 )
 fn(extern("hb_set_is_equal")) set_is_equal(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 ): bool_t
 fn(extern("hb_set_intersects")) set_intersects(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 ): bool_t
 fn(extern("hb_set_hash")) set_hash(
-  set: optref[set_t],
+  set: ?*set_t,
 ): u32
 fn(extern("hb_set_is_subset")) set_is_subset(
-  set: optref[set_t],
-  larger_set: optref[set_t],
+  set: ?*set_t,
+  larger_set: ?*set_t,
 ): bool_t
 fn(extern("hb_set_set")) set_set(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 )
 fn(extern("hb_set_union")) set_union(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 )
 fn(extern("hb_set_intersect")) set_intersect(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 )
 fn(extern("hb_set_subtract")) set_subtract(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 )
 fn(extern("hb_set_symmetric_difference")) set_symmetric_difference(
-  set: optref[set_t],
-  other: optref[set_t],
+  set: ?*set_t,
+  other: ?*set_t,
 )
 fn(extern("hb_set_get_population")) set_get_population(
-  set: optref[set_t],
+  set: ?*set_t,
 ): u32
 fn(extern("hb_set_get_min")) set_get_min(
-  set: optref[set_t],
+  set: ?*set_t,
 ): codepoint_t
 fn(extern("hb_set_get_max")) set_get_max(
-  set: optref[set_t],
+  set: ?*set_t,
 ): codepoint_t
 fn(extern("hb_set_next")) set_next(
-  set: optref[set_t],
-  codepoint: optref[codepoint_t],
+  set: ?*set_t,
+  codepoint: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_set_previous")) set_previous(
-  set: optref[set_t],
-  codepoint: optref[codepoint_t],
+  set: ?*set_t,
+  codepoint: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_set_next_range")) set_next_range(
-  set: optref[set_t],
-  first: optref[codepoint_t],
-  last: optref[codepoint_t],
+  set: ?*set_t,
+  first: ?*codepoint_t,
+  last: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_set_previous_range")) set_previous_range(
-  set: optref[set_t],
-  first: optref[codepoint_t],
-  last: optref[codepoint_t],
+  set: ?*set_t,
+  first: ?*codepoint_t,
+  last: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_set_next_many")) set_next_many(
-  set: optref[set_t],
+  set: ?*set_t,
   codepoint: codepoint_t,
-  out: optref[codepoint_t],
+  out: ?*codepoint_t,
   size: u32,
 ): u32
 type map_t = opaque[0, 1]
-fn(extern("hb_map_create")) map_create(): optref[map_t]
-fn(extern("hb_map_get_empty")) map_get_empty(): optref[map_t]
+fn(extern("hb_map_create")) map_create(): ?*map_t
+fn(extern("hb_map_get_empty")) map_get_empty(): ?*map_t
 fn(extern("hb_map_reference")) map_reference(
-  map: optref[map_t],
-): optref[map_t]
+  map: ?*map_t,
+): ?*map_t
 fn(extern("hb_map_destroy")) map_destroy(
-  map: optref[map_t],
+  map: ?*map_t,
 )
 fn(extern("hb_map_set_user_data")) map_set_user_data(
-  map: optref[map_t],
-  key: optref[user_data_key_t],
+  map: ?*map_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_map_get_user_data")) map_get_user_data(
-  map: optref[map_t],
-  key: optref[user_data_key_t],
+  map: ?*map_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_map_allocation_successful")) map_allocation_successful(
-  map: optref[map_t],
+  map: ?*map_t,
 ): bool_t
 fn(extern("hb_map_copy")) map_copy(
-  map: optref[map_t],
-): optref[map_t]
+  map: ?*map_t,
+): ?*map_t
 fn(extern("hb_map_clear")) map_clear(
-  map: optref[map_t],
+  map: ?*map_t,
 )
 fn(extern("hb_map_is_empty")) map_is_empty(
-  map: optref[map_t],
+  map: ?*map_t,
 ): bool_t
 fn(extern("hb_map_get_population")) map_get_population(
-  map: optref[map_t],
+  map: ?*map_t,
 ): u32
 fn(extern("hb_map_is_equal")) map_is_equal(
-  map: optref[map_t],
-  other: optref[map_t],
+  map: ?*map_t,
+  other: ?*map_t,
 ): bool_t
 fn(extern("hb_map_hash")) map_hash(
-  map: optref[map_t],
+  map: ?*map_t,
 ): u32
 fn(extern("hb_map_set")) map_set(
-  map: optref[map_t],
+  map: ?*map_t,
   key: codepoint_t,
   value: codepoint_t,
 )
 fn(extern("hb_map_get")) map_get(
-  map: optref[map_t],
+  map: ?*map_t,
   key: codepoint_t,
 ): codepoint_t
 fn(extern("hb_map_del")) map_del(
-  map: optref[map_t],
+  map: ?*map_t,
   key: codepoint_t,
 )
 fn(extern("hb_map_has")) map_has(
-  map: optref[map_t],
+  map: ?*map_t,
   key: codepoint_t,
 ): bool_t
 fn(extern("hb_map_update")) map_update(
-  map: optref[map_t],
-  other: optref[map_t],
+  map: ?*map_t,
+  other: ?*map_t,
 )
 fn(extern("hb_map_next")) map_next(
-  map: optref[map_t],
-  idx: optref[i32],
-  key: optref[codepoint_t],
-  value: optref[codepoint_t],
+  map: ?*map_t,
+  idx: ?*i32,
+  key: ?*codepoint_t,
+  value: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_map_keys")) map_keys(
-  map: optref[map_t],
-  keys: optref[set_t],
+  map: ?*map_t,
+  keys: ?*set_t,
 )
 fn(extern("hb_map_values")) map_values(
-  map: optref[map_t],
-  values: optref[set_t],
+  map: ?*map_t,
+  values: ?*set_t,
 )
 fn(extern("hb_face_count")) face_count(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
 ): u32
 type face_t = opaque[0, 1]
 fn(extern("hb_face_create")) face_create(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
   index: u32,
-): optref[face_t]
+): ?*face_t
 fn(extern("hb_face_create_or_fail")) face_create_or_fail(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
   index: u32,
-): optref[face_t]
+): ?*face_t
 fn(extern("hb_face_create_or_fail_using")) face_create_or_fail_using(
-  blob: optref[blob_t],
+  blob: ?*blob_t,
   index: u32,
-  loader_name: optref[u8],
-): optref[face_t]
+  loader_name: ?*u8,
+): ?*face_t
 fn(extern("hb_face_create_from_file_or_fail")) face_create_from_file_or_fail(
-  file_name: optref[u8],
+  file_name: ?*u8,
   index: u32,
-): optref[face_t]
+): ?*face_t
 fn(extern("hb_face_create_from_file_or_fail_using")) face_create_from_file_or_fail_using(
-  file_name: optref[u8],
+  file_name: ?*u8,
   index: u32,
-  loader_name: optref[u8],
-): optref[face_t]
-fn(extern("hb_face_list_loaders")) face_list_loaders(): optref[optref[u8]]
+  loader_name: ?*u8,
+): ?*face_t
+fn(extern("hb_face_list_loaders")) face_list_loaders(): ?*?*u8
 type(alias) reference_table_func_t = *fn(
-  optref[face_t],
+  ?*face_t,
   tag_t,
   ptr
-) -> optref[blob_t]
+) -> ?*blob_t
 fn(extern("hb_face_create_for_tables")) face_create_for_tables(
   reference_table_func: reference_table_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
-): optref[face_t]
-fn(extern("hb_face_get_empty")) face_get_empty(): optref[face_t]
+): ?*face_t
+fn(extern("hb_face_get_empty")) face_get_empty(): ?*face_t
 fn(extern("hb_face_reference")) face_reference(
-  face: optref[face_t],
-): optref[face_t]
+  face: ?*face_t,
+): ?*face_t
 fn(extern("hb_face_destroy")) face_destroy(
-  face: optref[face_t],
+  face: ?*face_t,
 )
 fn(extern("hb_face_set_user_data")) face_set_user_data(
-  face: optref[face_t],
-  key: optref[user_data_key_t],
+  face: ?*face_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_face_get_user_data")) face_get_user_data(
-  face: optref[face_t],
-  key: optref[user_data_key_t],
+  face: ?*face_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_face_make_immutable")) face_make_immutable(
-  face: optref[face_t],
+  face: ?*face_t,
 )
 fn(extern("hb_face_is_immutable")) face_is_immutable(
-  face: optref[face_t],
+  face: ?*face_t,
 ): bool_t
 fn(extern("hb_face_reference_table")) face_reference_table(
-  face: optref[face_t],
+  face: ?*face_t,
   tag: tag_t,
-): optref[blob_t]
+): ?*blob_t
 fn(extern("hb_face_reference_blob")) face_reference_blob(
-  face: optref[face_t],
-): optref[blob_t]
+  face: ?*face_t,
+): ?*blob_t
 fn(extern("hb_face_set_index")) face_set_index(
-  face: optref[face_t],
+  face: ?*face_t,
   index: u32,
 )
 fn(extern("hb_face_get_index")) face_get_index(
-  face: optref[face_t],
+  face: ?*face_t,
 ): u32
 fn(extern("hb_face_set_upem")) face_set_upem(
-  face: optref[face_t],
+  face: ?*face_t,
   upem: u32,
 )
 fn(extern("hb_face_get_upem")) face_get_upem(
-  face: optref[face_t],
+  face: ?*face_t,
 ): u32
 fn(extern("hb_face_set_glyph_count")) face_set_glyph_count(
-  face: optref[face_t],
+  face: ?*face_t,
   glyph_count: u32,
 )
 fn(extern("hb_face_get_glyph_count")) face_get_glyph_count(
-  face: optref[face_t],
+  face: ?*face_t,
 ): u32
 type(alias) get_table_tags_func_t = *fn(
-  optref[face_t],
+  ?*face_t,
   u32,
-  optref[u32],
-  optref[tag_t],
+  ?*u32,
+  ?*tag_t,
   ptr
 ) -> u32
 fn(extern("hb_face_set_get_table_tags_func")) face_set_get_table_tags_func(
-  face: optref[face_t],
+  face: ?*face_t,
   func: get_table_tags_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_face_get_table_tags")) face_get_table_tags(
-  face: optref[face_t],
+  face: ?*face_t,
   start_offset: u32,
-  table_count: optref[u32],
-  table_tags: optref[tag_t],
+  table_count: ?*u32,
+  table_tags: ?*tag_t,
 ): u32
 fn(extern("hb_face_collect_unicodes")) face_collect_unicodes(
-  face: optref[face_t],
-  out: optref[set_t],
+  face: ?*face_t,
+  out: ?*set_t,
 )
 fn(extern("hb_face_collect_nominal_glyph_mapping")) face_collect_nominal_glyph_mapping(
-  face: optref[face_t],
-  mapping: optref[map_t],
-  unicodes: optref[set_t],
+  face: ?*face_t,
+  mapping: ?*map_t,
+  unicodes: ?*set_t,
 )
 fn(extern("hb_face_collect_variation_selectors")) face_collect_variation_selectors(
-  face: optref[face_t],
-  out: optref[set_t],
+  face: ?*face_t,
+  out: ?*set_t,
 )
 fn(extern("hb_face_collect_variation_unicodes")) face_collect_variation_unicodes(
-  face: optref[face_t],
+  face: ?*face_t,
   variation_selector: codepoint_t,
-  out: optref[set_t],
+  out: ?*set_t,
 )
-fn(extern("hb_face_builder_create")) face_builder_create(): optref[face_t]
+fn(extern("hb_face_builder_create")) face_builder_create(): ?*face_t
 fn(extern("hb_face_builder_add_table")) face_builder_add_table(
-  face: optref[face_t],
+  face: ?*face_t,
   tag: tag_t,
-  blob: optref[blob_t],
+  blob: ?*blob_t,
 ): bool_t
 fn(extern("hb_face_builder_sort_tables")) face_builder_sort_tables(
-  face: optref[face_t],
-  tags: optref[tag_t],
+  face: ?*face_t,
+  tags: ?*tag_t,
 )
 type draw_state_t = {
   path_open: bool_t,
@@ -990,25 +990,25 @@ type draw_state_t = {
 }
 type draw_funcs_t = opaque[0, 1]
 type(alias) draw_move_to_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
-  optref[draw_state_t],
+  ?*draw_state_t,
   f32,
   f32,
   ptr
 )
 type(alias) draw_line_to_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
-  optref[draw_state_t],
+  ?*draw_state_t,
   f32,
   f32,
   ptr
 )
 type(alias) draw_quadratic_to_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
-  optref[draw_state_t],
+  ?*draw_state_t,
   f32,
   f32,
   f32,
@@ -1016,9 +1016,9 @@ type(alias) draw_quadratic_to_func_t = *fn(
   ptr
 )
 type(alias) draw_cubic_to_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
-  optref[draw_state_t],
+  ?*draw_state_t,
   f32,
   f32,
   f32,
@@ -1028,140 +1028,140 @@ type(alias) draw_cubic_to_func_t = *fn(
   ptr
 )
 type(alias) draw_close_path_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
-  optref[draw_state_t],
+  ?*draw_state_t,
   ptr
 )
 type(alias) draw_set_budget_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
   i64,
   ptr
 ) -> bool_t
 type(alias) draw_get_budget_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
   ptr
 ) -> i64
 type(alias) draw_get_budget_remaining_func_t = *fn(
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
   ptr
-) -> optref[i64]
+) -> ?*i64
 fn(extern("hb_draw_funcs_set_move_to_func")) draw_funcs_set_move_to_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_move_to_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_line_to_func")) draw_funcs_set_line_to_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_line_to_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_quadratic_to_func")) draw_funcs_set_quadratic_to_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_quadratic_to_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_cubic_to_func")) draw_funcs_set_cubic_to_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_cubic_to_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_close_path_func")) draw_funcs_set_close_path_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_close_path_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_set_budget_func")) draw_funcs_set_set_budget_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_set_budget_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_get_budget_func")) draw_funcs_set_get_budget_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_get_budget_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_draw_funcs_set_get_budget_remaining_func")) draw_funcs_set_get_budget_remaining_func(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   func: draw_get_budget_remaining_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
-fn(extern("hb_draw_funcs_create")) draw_funcs_create(): optref[draw_funcs_t]
-fn(extern("hb_draw_funcs_get_empty")) draw_funcs_get_empty(): optref[draw_funcs_t]
+fn(extern("hb_draw_funcs_create")) draw_funcs_create(): ?*draw_funcs_t
+fn(extern("hb_draw_funcs_get_empty")) draw_funcs_get_empty(): ?*draw_funcs_t
 fn(extern("hb_draw_funcs_reference")) draw_funcs_reference(
-  dfuncs: optref[draw_funcs_t],
-): optref[draw_funcs_t]
+  dfuncs: ?*draw_funcs_t,
+): ?*draw_funcs_t
 fn(extern("hb_draw_funcs_destroy")) draw_funcs_destroy(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
 )
 fn(extern("hb_draw_funcs_set_user_data")) draw_funcs_set_user_data(
-  dfuncs: optref[draw_funcs_t],
-  key: optref[user_data_key_t],
+  dfuncs: ?*draw_funcs_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_draw_funcs_get_user_data")) draw_funcs_get_user_data(
-  dfuncs: optref[draw_funcs_t],
-  key: optref[user_data_key_t],
+  dfuncs: ?*draw_funcs_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_draw_funcs_make_immutable")) draw_funcs_make_immutable(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
 )
 fn(extern("hb_draw_funcs_is_immutable")) draw_funcs_is_immutable(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
 ): bool_t
 fn(extern("hb_draw_set_budget")) draw_set_budget(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
   budget: i64,
 ): bool_t
 fn(extern("hb_draw_get_budget")) draw_get_budget(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
 ): i64
 fn(extern("hb_draw_get_budget_remaining")) draw_get_budget_remaining(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
 ): i64
 fn(extern("hb_draw_move_to")) draw_move_to(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   to_x: f32,
   to_y: f32,
 )
 fn(extern("hb_draw_line_to")) draw_line_to(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   to_x: f32,
   to_y: f32,
 )
 fn(extern("hb_draw_quadratic_to")) draw_quadratic_to(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   control_x: f32,
   control_y: f32,
   to_x: f32,
   to_y: f32,
 )
 fn(extern("hb_draw_cubic_to")) draw_cubic_to(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   control1_x: f32,
   control1_y: f32,
   control2_x: f32,
@@ -1170,18 +1170,18 @@ fn(extern("hb_draw_cubic_to")) draw_cubic_to(
   to_y: f32,
 )
 fn(extern("hb_draw_close_path")) draw_close_path(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
 )
 type draw_line_cap_t = either(u32, partial) {
   HB_DRAW_LINE_CAP_BUTT = 0,
   HB_DRAW_LINE_CAP_SQUARE = 1,
 }
 fn(extern("hb_draw_line")) draw_line(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   x0: f32,
   y0: f32,
   w0: f32,
@@ -1191,9 +1191,9 @@ fn(extern("hb_draw_line")) draw_line(
   cap: draw_line_cap_t,
 )
 fn(extern("hb_draw_rectangle")) draw_rectangle(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   x: f32,
   y: f32,
   w: f32,
@@ -1201,9 +1201,9 @@ fn(extern("hb_draw_rectangle")) draw_rectangle(
   stroke_width: f32,
 )
 fn(extern("hb_draw_circle")) draw_circle(
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
-  st: optref[draw_state_t],
+  st: ?*draw_state_t,
   cx: f32,
   cy: f32,
   r: f32,
@@ -1211,79 +1211,79 @@ fn(extern("hb_draw_circle")) draw_circle(
 )
 type paint_funcs_t = opaque[0, 1]
 type(alias) paint_set_budget_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   i64,
   ptr
 ) -> bool_t
 type(alias) paint_get_budget_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   ptr
 ) -> i64
 type(alias) paint_get_budget_remaining_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   ptr
-) -> optref[i64]
+) -> ?*i64
 fn(extern("hb_paint_funcs_set_set_budget_func")) paint_funcs_set_set_budget_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_set_budget_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_get_budget_func")) paint_funcs_set_get_budget_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_get_budget_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_get_budget_remaining_func")) paint_funcs_set_get_budget_remaining_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_get_budget_remaining_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
-fn(extern("hb_paint_funcs_create")) paint_funcs_create(): optref[paint_funcs_t]
-fn(extern("hb_paint_funcs_get_empty")) paint_funcs_get_empty(): optref[paint_funcs_t]
+fn(extern("hb_paint_funcs_create")) paint_funcs_create(): ?*paint_funcs_t
+fn(extern("hb_paint_funcs_get_empty")) paint_funcs_get_empty(): ?*paint_funcs_t
 fn(extern("hb_paint_funcs_reference")) paint_funcs_reference(
-  funcs: optref[paint_funcs_t],
-): optref[paint_funcs_t]
+  funcs: ?*paint_funcs_t,
+): ?*paint_funcs_t
 fn(extern("hb_paint_funcs_destroy")) paint_funcs_destroy(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
 )
 fn(extern("hb_paint_funcs_set_user_data")) paint_funcs_set_user_data(
-  funcs: optref[paint_funcs_t],
-  key: optref[user_data_key_t],
+  funcs: ?*paint_funcs_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_paint_funcs_get_user_data")) paint_funcs_get_user_data(
-  funcs: optref[paint_funcs_t],
-  key: optref[user_data_key_t],
+  funcs: ?*paint_funcs_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_paint_funcs_make_immutable")) paint_funcs_make_immutable(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
 )
 fn(extern("hb_paint_funcs_is_immutable")) paint_funcs_is_immutable(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
 ): bool_t
 fn(extern("hb_paint_set_budget")) paint_set_budget(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   budget: i64,
 ): bool_t
 fn(extern("hb_paint_get_budget")) paint_get_budget(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
 ): i64
 fn(extern("hb_paint_get_budget_remaining")) paint_get_budget_remaining(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
 ): i64
 type(alias) paint_push_transform_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   f32,
   f32,
@@ -1294,35 +1294,35 @@ type(alias) paint_push_transform_func_t = *fn(
   ptr
 )
 type(alias) paint_pop_transform_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   ptr
 )
 type(alias) paint_color_glyph_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   codepoint_t,
-  optref[font_t],
+  ?*font_t,
   ptr
 ) -> bool_t
 type(alias) paint_fill_glyph_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   codepoint_t,
-  optref[font_t],
+  ?*font_t,
   bool_t,
   color_t,
   ptr
 )
 type(alias) paint_push_clip_glyph_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   codepoint_t,
-  optref[font_t],
+  ?*font_t,
   ptr
 )
 type(alias) paint_push_clip_rectangle_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   f32,
   f32,
@@ -1331,37 +1331,37 @@ type(alias) paint_push_clip_rectangle_func_t = *fn(
   ptr
 )
 type(alias) paint_push_clip_path_start_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
-  optref[ptr],
+  ?*ptr,
   ptr
-) -> optref[draw_funcs_t]
+) -> ?*draw_funcs_t
 type(alias) paint_push_clip_path_end_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   ptr
 )
 type(alias) paint_pop_clip_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   ptr
 )
 type(alias) paint_color_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   bool_t,
   color_t,
   ptr
 )
 type(alias) paint_image_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
-  optref[blob_t],
+  ?*blob_t,
   u32,
   u32,
   tag_t,
   f32,
-  optref[glyph_extents_t],
+  ?*glyph_extents_t,
   ptr
 ) -> bool_t
 type color_stop_t = {
@@ -1375,15 +1375,15 @@ type paint_extend_t = either(u32, partial) {
   HB_PAINT_EXTEND_REFLECT = 2,
 }
 type(alias) color_line_get_color_stops_func_t = *fn(
-  optref[color_line_t],
+  ?*color_line_t,
   ptr,
   u32,
-  optref[u32],
-  optref[color_stop_t],
+  ?*u32,
+  ?*color_stop_t,
   ptr
 ) -> u32
 type(alias) color_line_get_extend_func_t = *fn(
-  optref[color_line_t],
+  ?*color_line_t,
   ptr,
   ptr
 ) -> paint_extend_t
@@ -1403,18 +1403,18 @@ type color_line_t = {
   reserved8: ptr,
 }
 fn(extern("hb_color_line_get_color_stops")) color_line_get_color_stops(
-  color_line: optref[color_line_t],
+  color_line: ?*color_line_t,
   start: u32,
-  count: optref[u32],
-  color_stops: optref[color_stop_t],
+  count: ?*u32,
+  color_stops: ?*color_stop_t,
 ): u32
 fn(extern("hb_color_line_get_extend")) color_line_get_extend(
-  color_line: optref[color_line_t],
+  color_line: ?*color_line_t,
 ): paint_extend_t
 type(alias) paint_linear_gradient_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
-  optref[color_line_t],
+  ?*color_line_t,
   f32,
   f32,
   f32,
@@ -1424,9 +1424,9 @@ type(alias) paint_linear_gradient_func_t = *fn(
   ptr
 )
 type(alias) paint_radial_gradient_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
-  optref[color_line_t],
+  ?*color_line_t,
   f32,
   f32,
   f32,
@@ -1436,9 +1436,9 @@ type(alias) paint_radial_gradient_func_t = *fn(
   ptr
 )
 type(alias) paint_sweep_gradient_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
-  optref[color_line_t],
+  ?*color_line_t,
   f32,
   f32,
   f32,
@@ -1476,139 +1476,139 @@ type paint_composite_mode_t = either(u32, partial) {
   HB_PAINT_COMPOSITE_MODE_HSL_LUMINOSITY = 27,
 }
 type(alias) paint_push_group_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   ptr
 )
 type(alias) paint_push_group_for_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   paint_composite_mode_t,
   ptr
 )
 type(alias) paint_pop_group_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   paint_composite_mode_t,
   ptr
 )
 type(alias) paint_custom_palette_color_func_t = *fn(
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   u32,
-  optref[color_t],
+  ?*color_t,
   ptr
 ) -> bool_t
 fn(extern("hb_paint_funcs_set_push_transform_func")) paint_funcs_set_push_transform_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_transform_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_pop_transform_func")) paint_funcs_set_pop_transform_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_pop_transform_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_color_glyph_func")) paint_funcs_set_color_glyph_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_color_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_fill_glyph_func")) paint_funcs_set_fill_glyph_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_fill_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_push_clip_glyph_func")) paint_funcs_set_push_clip_glyph_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_clip_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_push_clip_rectangle_func")) paint_funcs_set_push_clip_rectangle_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_clip_rectangle_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_push_clip_path_start_func")) paint_funcs_set_push_clip_path_start_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_clip_path_start_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_push_clip_path_end_func")) paint_funcs_set_push_clip_path_end_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_clip_path_end_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_pop_clip_func")) paint_funcs_set_pop_clip_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_pop_clip_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_color_func")) paint_funcs_set_color_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_color_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_image_func")) paint_funcs_set_image_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_image_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_linear_gradient_func")) paint_funcs_set_linear_gradient_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_linear_gradient_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_radial_gradient_func")) paint_funcs_set_radial_gradient_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_radial_gradient_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_sweep_gradient_func")) paint_funcs_set_sweep_gradient_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_sweep_gradient_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_push_group_func")) paint_funcs_set_push_group_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_group_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_push_group_for_func")) paint_funcs_set_push_group_for_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_push_group_for_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_pop_group_func")) paint_funcs_set_pop_group_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_pop_group_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_funcs_set_custom_palette_color_func")) paint_funcs_set_custom_palette_color_func(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   func: paint_custom_palette_color_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_paint_push_transform")) paint_push_transform(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   xx: f32,
   yx: f32,
@@ -1618,41 +1618,41 @@ fn(extern("hb_paint_push_transform")) paint_push_transform(
   dy: f32,
 )
 fn(extern("hb_paint_push_font_transform")) paint_push_font_transform(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  font: optref[font_t],
+  font: ?*font_t,
 )
 fn(extern("hb_paint_push_inverse_font_transform")) paint_push_inverse_font_transform(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  font: optref[font_t],
+  font: ?*font_t,
 )
 fn(extern("hb_paint_pop_transform")) paint_pop_transform(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
 )
 fn(extern("hb_paint_color_glyph")) paint_color_glyph(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   glyph: codepoint_t,
-  font: optref[font_t],
+  font: ?*font_t,
 ): bool_t
 fn(extern("hb_paint_fill_glyph")) paint_fill_glyph(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   glyph: codepoint_t,
-  font: optref[font_t],
+  font: ?*font_t,
   is_foreground: bool_t,
   color: color_t,
 )
 fn(extern("hb_paint_push_clip_glyph")) paint_push_clip_glyph(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   glyph: codepoint_t,
-  font: optref[font_t],
+  font: ?*font_t,
 )
 fn(extern("hb_paint_push_clip_rectangle")) paint_push_clip_rectangle(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   xmin: f32,
   ymin: f32,
@@ -1660,38 +1660,38 @@ fn(extern("hb_paint_push_clip_rectangle")) paint_push_clip_rectangle(
   ymax: f32,
 )
 fn(extern("hb_paint_push_clip_path_start")) paint_push_clip_path_start(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  draw_data: optref[ptr],
-): optref[draw_funcs_t]
+  draw_data: ?*ptr,
+): ?*draw_funcs_t
 fn(extern("hb_paint_push_clip_path_end")) paint_push_clip_path_end(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
 )
 fn(extern("hb_paint_pop_clip")) paint_pop_clip(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
 )
 fn(extern("hb_paint_color")) paint_color(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   is_foreground: bool_t,
   color: color_t,
 )
 fn(extern("hb_paint_image")) paint_image(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  image: optref[blob_t],
+  image: ?*blob_t,
   width: u32,
   height: u32,
   format: tag_t,
   slant: f32,
-  extents: optref[glyph_extents_t],
+  extents: ?*glyph_extents_t,
 )
 fn(extern("hb_paint_linear_gradient")) paint_linear_gradient(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  color_line: optref[color_line_t],
+  color_line: ?*color_line_t,
   x0: f32,
   y0: f32,
   x1: f32,
@@ -1700,9 +1700,9 @@ fn(extern("hb_paint_linear_gradient")) paint_linear_gradient(
   y2: f32,
 )
 fn(extern("hb_paint_radial_gradient")) paint_radial_gradient(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  color_line: optref[color_line_t],
+  color_line: ?*color_line_t,
   x0: f32,
   y0: f32,
   r0: f32,
@@ -1711,33 +1711,33 @@ fn(extern("hb_paint_radial_gradient")) paint_radial_gradient(
   r1: f32,
 )
 fn(extern("hb_paint_sweep_gradient")) paint_sweep_gradient(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
-  color_line: optref[color_line_t],
+  color_line: ?*color_line_t,
   x0: f32,
   y0: f32,
   start_angle: f32,
   end_angle: f32,
 )
 fn(extern("hb_paint_push_group")) paint_push_group(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
 )
 fn(extern("hb_paint_push_group_for")) paint_push_group_for(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   mode: paint_composite_mode_t,
 )
 fn(extern("hb_paint_pop_group")) paint_pop_group(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   mode: paint_composite_mode_t,
 )
 fn(extern("hb_paint_custom_palette_color")) paint_custom_palette_color(
-  funcs: optref[paint_funcs_t],
+  funcs: ?*paint_funcs_t,
   paint_data: ptr,
   color_index: u32,
-  color: optref[color_t],
+  color: ?*color_t,
 ): bool_t
 fn(extern("hb_paint_reduce_linear_anchors")) paint_reduce_linear_anchors(
   x0: f32,
@@ -1746,16 +1746,16 @@ fn(extern("hb_paint_reduce_linear_anchors")) paint_reduce_linear_anchors(
   y1: f32,
   x2: f32,
   y2: f32,
-  xx0: optref[f32],
-  yy0: optref[f32],
-  xx1: optref[f32],
-  yy1: optref[f32],
+  xx0: ?*f32,
+  yy0: ?*f32,
+  xx1: ?*f32,
+  yy1: ?*f32,
 )
 fn(extern("hb_paint_normalize_color_line")) paint_normalize_color_line(
-  stops: optref[color_stop_t],
+  stops: ?*color_stop_t,
   len: u32,
-  min: optref[f32],
-  max: optref[f32],
+  min: ?*f32,
+  max: ?*f32,
 )
 type(alias) paint_sweep_gradient_tile_func_t = *fn(
   f32,
@@ -1765,7 +1765,7 @@ type(alias) paint_sweep_gradient_tile_func_t = *fn(
   ptr
 )
 fn(extern("hb_paint_sweep_gradient_tiles")) paint_sweep_gradient_tiles(
-  stops: optref[color_stop_t],
+  stops: ?*color_stop_t,
   n_stops: u32,
   extend: paint_extend_t,
   start_angle: f32,
@@ -1774,30 +1774,30 @@ fn(extern("hb_paint_sweep_gradient_tiles")) paint_sweep_gradient_tiles(
   user_data: ptr,
 )
 type font_funcs_t = opaque[0, 1]
-fn(extern("hb_font_funcs_create")) font_funcs_create(): optref[font_funcs_t]
-fn(extern("hb_font_funcs_get_empty")) font_funcs_get_empty(): optref[font_funcs_t]
+fn(extern("hb_font_funcs_create")) font_funcs_create(): ?*font_funcs_t
+fn(extern("hb_font_funcs_get_empty")) font_funcs_get_empty(): ?*font_funcs_t
 fn(extern("hb_font_funcs_reference")) font_funcs_reference(
-  ffuncs: optref[font_funcs_t],
-): optref[font_funcs_t]
+  ffuncs: ?*font_funcs_t,
+): ?*font_funcs_t
 fn(extern("hb_font_funcs_destroy")) font_funcs_destroy(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
 )
 fn(extern("hb_font_funcs_set_user_data")) font_funcs_set_user_data(
-  ffuncs: optref[font_funcs_t],
-  key: optref[user_data_key_t],
+  ffuncs: ?*font_funcs_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_font_funcs_get_user_data")) font_funcs_get_user_data(
-  ffuncs: optref[font_funcs_t],
-  key: optref[user_data_key_t],
+  ffuncs: ?*font_funcs_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_font_funcs_make_immutable")) font_funcs_make_immutable(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
 )
 fn(extern("hb_font_funcs_is_immutable")) font_funcs_is_immutable(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
 ): bool_t
 type font_extents_t = {
   ascender: position_t,
@@ -1814,40 +1814,40 @@ type font_extents_t = {
   reserved1: position_t,
 }
 type(alias) font_get_font_extents_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
-  optref[font_extents_t],
+  ?*font_extents_t,
   ptr
 ) -> bool_t
 type(alias) font_get_font_h_extents_func_t = font_get_font_extents_func_t
 type(alias) font_get_font_v_extents_func_t = font_get_font_extents_func_t
 type(alias) font_get_nominal_glyph_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[codepoint_t],
+  ?*codepoint_t,
   ptr
 ) -> bool_t
 type(alias) font_get_variation_glyph_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
   codepoint_t,
-  optref[codepoint_t],
+  ?*codepoint_t,
   ptr
 ) -> bool_t
 type(alias) font_get_nominal_glyphs_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   u32,
-  optref[codepoint_t],
+  ?*codepoint_t,
   u32,
-  optref[codepoint_t],
+  ?*codepoint_t,
   u32,
   ptr
 ) -> u32
 type(alias) font_get_glyph_advance_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
   ptr
@@ -1855,43 +1855,43 @@ type(alias) font_get_glyph_advance_func_t = *fn(
 type(alias) font_get_glyph_h_advance_func_t = font_get_glyph_advance_func_t
 type(alias) font_get_glyph_v_advance_func_t = font_get_glyph_advance_func_t
 type(alias) font_get_glyph_advances_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   u32,
-  optref[codepoint_t],
+  ?*codepoint_t,
   u32,
-  optref[position_t],
+  ?*position_t,
   u32,
   ptr
 )
 type(alias) font_get_glyph_h_advances_func_t = font_get_glyph_advances_func_t
 type(alias) font_get_glyph_v_advances_func_t = font_get_glyph_advances_func_t
 type(alias) font_get_glyph_origin_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[position_t],
-  optref[position_t],
+  ?*position_t,
+  ?*position_t,
   ptr
 ) -> bool_t
 type(alias) font_get_glyph_h_origin_func_t = font_get_glyph_origin_func_t
 type(alias) font_get_glyph_v_origin_func_t = font_get_glyph_origin_func_t
 type(alias) font_get_glyph_origins_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   u32,
-  optref[codepoint_t],
+  ?*codepoint_t,
   u32,
-  optref[position_t],
+  ?*position_t,
   u32,
-  optref[position_t],
+  ?*position_t,
   u32,
   ptr
 ) -> bool_t
 type(alias) font_get_glyph_h_origins_func_t = font_get_glyph_origins_func_t
 type(alias) font_get_glyph_v_origins_func_t = font_get_glyph_origins_func_t
 type(alias) font_get_glyph_kerning_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
   codepoint_t,
@@ -1899,546 +1899,546 @@ type(alias) font_get_glyph_kerning_func_t = *fn(
 ) -> position_t
 type(alias) font_get_glyph_h_kerning_func_t = font_get_glyph_kerning_func_t
 type(alias) font_get_glyph_extents_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[glyph_extents_t],
+  ?*glyph_extents_t,
   ptr
 ) -> bool_t
 type(alias) font_get_glyph_contour_point_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
   u32,
-  optref[position_t],
-  optref[position_t],
+  ?*position_t,
+  ?*position_t,
   ptr
 ) -> bool_t
 type(alias) font_get_glyph_name_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[u8],
+  ?*u8,
   u32,
   ptr
 ) -> bool_t
 type(alias) font_get_glyph_from_name_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
-  optref[u8],
+  ?*u8,
   i32,
-  optref[codepoint_t],
+  ?*codepoint_t,
   ptr
 ) -> bool_t
 type(alias) font_draw_glyph_or_fail_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
   ptr
 ) -> bool_t
 type(alias) font_paint_glyph_or_fail_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   u32,
   color_t,
   ptr
 ) -> bool_t
 fn(extern("hb_font_funcs_set_font_h_extents_func")) font_funcs_set_font_h_extents_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_font_h_extents_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_font_v_extents_func")) font_funcs_set_font_v_extents_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_font_v_extents_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_nominal_glyph_func")) font_funcs_set_nominal_glyph_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_nominal_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_nominal_glyphs_func")) font_funcs_set_nominal_glyphs_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_nominal_glyphs_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_variation_glyph_func")) font_funcs_set_variation_glyph_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_variation_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_h_advance_func")) font_funcs_set_glyph_h_advance_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_h_advance_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_v_advance_func")) font_funcs_set_glyph_v_advance_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_v_advance_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_h_advances_func")) font_funcs_set_glyph_h_advances_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_h_advances_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_v_advances_func")) font_funcs_set_glyph_v_advances_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_v_advances_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_h_origin_func")) font_funcs_set_glyph_h_origin_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_h_origin_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_v_origin_func")) font_funcs_set_glyph_v_origin_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_v_origin_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_h_origins_func")) font_funcs_set_glyph_h_origins_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_h_origins_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_v_origins_func")) font_funcs_set_glyph_v_origins_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_v_origins_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_h_kerning_func")) font_funcs_set_glyph_h_kerning_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_h_kerning_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_extents_func")) font_funcs_set_glyph_extents_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_extents_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_contour_point_func")) font_funcs_set_glyph_contour_point_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_contour_point_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_name_func")) font_funcs_set_glyph_name_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_name_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_glyph_from_name_func")) font_funcs_set_glyph_from_name_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_from_name_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_draw_glyph_or_fail_func")) font_funcs_set_draw_glyph_or_fail_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_draw_glyph_or_fail_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_paint_glyph_or_fail_func")) font_funcs_set_paint_glyph_or_fail_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_paint_glyph_or_fail_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_get_h_extents")) font_get_h_extents(
-  font: optref[font_t],
-  extents: optref[font_extents_t],
+  font: ?*font_t,
+  extents: ?*font_extents_t,
 ): bool_t
 fn(extern("hb_font_get_v_extents")) font_get_v_extents(
-  font: optref[font_t],
-  extents: optref[font_extents_t],
+  font: ?*font_t,
+  extents: ?*font_extents_t,
 ): bool_t
 fn(extern("hb_font_get_nominal_glyph")) font_get_nominal_glyph(
-  font: optref[font_t],
+  font: ?*font_t,
   unicode: codepoint_t,
-  glyph: optref[codepoint_t],
+  glyph: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_font_get_variation_glyph")) font_get_variation_glyph(
-  font: optref[font_t],
+  font: ?*font_t,
   unicode: codepoint_t,
   variation_selector: codepoint_t,
-  glyph: optref[codepoint_t],
+  glyph: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_font_get_nominal_glyphs")) font_get_nominal_glyphs(
-  font: optref[font_t],
+  font: ?*font_t,
   count: u32,
-  first_unicode: optref[codepoint_t],
+  first_unicode: ?*codepoint_t,
   unicode_stride: u32,
-  first_glyph: optref[codepoint_t],
+  first_glyph: ?*codepoint_t,
   glyph_stride: u32,
 ): u32
 fn(extern("hb_font_get_glyph_h_advance")) font_get_glyph_h_advance(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
 ): position_t
 fn(extern("hb_font_get_glyph_v_advance")) font_get_glyph_v_advance(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
 ): position_t
 fn(extern("hb_font_get_glyph_h_advances")) font_get_glyph_h_advances(
-  font: optref[font_t],
+  font: ?*font_t,
   count: u32,
-  first_glyph: optref[codepoint_t],
+  first_glyph: ?*codepoint_t,
   glyph_stride: u32,
-  first_advance: optref[position_t],
+  first_advance: ?*position_t,
   advance_stride: u32,
 )
 fn(extern("hb_font_get_glyph_v_advances")) font_get_glyph_v_advances(
-  font: optref[font_t],
+  font: ?*font_t,
   count: u32,
-  first_glyph: optref[codepoint_t],
+  first_glyph: ?*codepoint_t,
   glyph_stride: u32,
-  first_advance: optref[position_t],
+  first_advance: ?*position_t,
   advance_stride: u32,
 )
 fn(extern("hb_font_get_glyph_h_origin")) font_get_glyph_h_origin(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 ): bool_t
 fn(extern("hb_font_get_glyph_v_origin")) font_get_glyph_v_origin(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 ): bool_t
 fn(extern("hb_font_get_glyph_h_origins")) font_get_glyph_h_origins(
-  font: optref[font_t],
+  font: ?*font_t,
   count: u32,
-  first_glyph: optref[codepoint_t],
+  first_glyph: ?*codepoint_t,
   glyph_stride: u32,
-  first_x: optref[position_t],
+  first_x: ?*position_t,
   x_stride: u32,
-  first_y: optref[position_t],
+  first_y: ?*position_t,
   y_stride: u32,
 ): bool_t
 fn(extern("hb_font_get_glyph_v_origins")) font_get_glyph_v_origins(
-  font: optref[font_t],
+  font: ?*font_t,
   count: u32,
-  first_glyph: optref[codepoint_t],
+  first_glyph: ?*codepoint_t,
   glyph_stride: u32,
-  first_x: optref[position_t],
+  first_x: ?*position_t,
   x_stride: u32,
-  first_y: optref[position_t],
+  first_y: ?*position_t,
   y_stride: u32,
 ): bool_t
 fn(extern("hb_font_get_glyph_h_kerning")) font_get_glyph_h_kerning(
-  font: optref[font_t],
+  font: ?*font_t,
   left_glyph: codepoint_t,
   right_glyph: codepoint_t,
 ): position_t
 fn(extern("hb_font_get_glyph_extents")) font_get_glyph_extents(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  extents: optref[glyph_extents_t],
+  extents: ?*glyph_extents_t,
 ): bool_t
 fn(extern("hb_font_get_glyph_contour_point")) font_get_glyph_contour_point(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   point_index: u32,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 ): bool_t
 fn(extern("hb_font_get_glyph_name")) font_get_glyph_name(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  name: optref[u8],
+  name: ?*u8,
   size: u32,
 ): bool_t
 fn(extern("hb_font_get_glyph_from_name")) font_get_glyph_from_name(
-  font: optref[font_t],
-  name: optref[u8],
+  font: ?*font_t,
+  name: ?*u8,
   len: i32,
-  glyph: optref[codepoint_t],
+  glyph: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_font_draw_glyph_or_fail")) font_draw_glyph_or_fail(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
 ): bool_t
 fn(extern("hb_font_paint_glyph_or_fail")) font_paint_glyph_or_fail(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  pfuncs: optref[paint_funcs_t],
+  pfuncs: ?*paint_funcs_t,
   paint_data: ptr,
   palette_index: u32,
   foreground: color_t,
 ): bool_t
 fn(extern("hb_font_get_glyph")) font_get_glyph(
-  font: optref[font_t],
+  font: ?*font_t,
   unicode: codepoint_t,
   variation_selector: codepoint_t,
-  glyph: optref[codepoint_t],
+  glyph: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_font_get_extents_for_direction")) font_get_extents_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   direction: direction_t,
-  extents: optref[font_extents_t],
+  extents: ?*font_extents_t,
 )
 fn(extern("hb_font_get_glyph_advance_for_direction")) font_get_glyph_advance_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   direction: direction_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 )
 fn(extern("hb_font_get_glyph_advances_for_direction")) font_get_glyph_advances_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   direction: direction_t,
   count: u32,
-  first_glyph: optref[codepoint_t],
+  first_glyph: ?*codepoint_t,
   glyph_stride: u32,
-  first_advance: optref[position_t],
+  first_advance: ?*position_t,
   advance_stride: u32,
 )
 fn(extern("hb_font_get_glyph_origin_for_direction")) font_get_glyph_origin_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   direction: direction_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 )
 fn(extern("hb_font_add_glyph_origin_for_direction")) font_add_glyph_origin_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   direction: direction_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 )
 fn(extern("hb_font_subtract_glyph_origin_for_direction")) font_subtract_glyph_origin_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   direction: direction_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 )
 fn(extern("hb_font_get_glyph_kerning_for_direction")) font_get_glyph_kerning_for_direction(
-  font: optref[font_t],
+  font: ?*font_t,
   first_glyph: codepoint_t,
   second_glyph: codepoint_t,
   direction: direction_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 )
 fn(extern("hb_font_get_glyph_extents_for_origin")) font_get_glyph_extents_for_origin(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   direction: direction_t,
-  extents: optref[glyph_extents_t],
+  extents: ?*glyph_extents_t,
 ): bool_t
 fn(extern("hb_font_get_glyph_contour_point_for_origin")) font_get_glyph_contour_point_for_origin(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
   point_index: u32,
   direction: direction_t,
-  x: optref[position_t],
-  y: optref[position_t],
+  x: ?*position_t,
+  y: ?*position_t,
 ): bool_t
 fn(extern("hb_font_glyph_to_string")) font_glyph_to_string(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  s: optref[u8],
+  s: ?*u8,
   size: u32,
 )
 fn(extern("hb_font_glyph_from_string")) font_glyph_from_string(
-  font: optref[font_t],
-  s: optref[u8],
+  font: ?*font_t,
+  s: ?*u8,
   len: i32,
-  glyph: optref[codepoint_t],
+  glyph: ?*codepoint_t,
 ): bool_t
 fn(extern("hb_font_draw_glyph")) font_draw_glyph(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
 )
 fn(extern("hb_font_paint_glyph")) font_paint_glyph(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  pfuncs: optref[paint_funcs_t],
+  pfuncs: ?*paint_funcs_t,
   paint_data: ptr,
   palette_index: u32,
   foreground: color_t,
 )
 fn(extern("hb_font_create")) font_create(
-  face: optref[face_t],
-): optref[font_t]
+  face: ?*face_t,
+): ?*font_t
 fn(extern("hb_font_create_sub_font")) font_create_sub_font(
-  parent: optref[font_t],
-): optref[font_t]
-fn(extern("hb_font_get_empty")) font_get_empty(): optref[font_t]
+  parent: ?*font_t,
+): ?*font_t
+fn(extern("hb_font_get_empty")) font_get_empty(): ?*font_t
 fn(extern("hb_font_reference")) font_reference(
-  font: optref[font_t],
-): optref[font_t]
+  font: ?*font_t,
+): ?*font_t
 fn(extern("hb_font_destroy")) font_destroy(
-  font: optref[font_t],
+  font: ?*font_t,
 )
 fn(extern("hb_font_set_user_data")) font_set_user_data(
-  font: optref[font_t],
-  key: optref[user_data_key_t],
+  font: ?*font_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_font_get_user_data")) font_get_user_data(
-  font: optref[font_t],
-  key: optref[user_data_key_t],
+  font: ?*font_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_font_make_immutable")) font_make_immutable(
-  font: optref[font_t],
+  font: ?*font_t,
 )
 fn(extern("hb_font_is_immutable")) font_is_immutable(
-  font: optref[font_t],
+  font: ?*font_t,
 ): bool_t
 fn(extern("hb_font_get_serial")) font_get_serial(
-  font: optref[font_t],
+  font: ?*font_t,
 ): u32
 fn(extern("hb_font_changed")) font_changed(
-  font: optref[font_t],
+  font: ?*font_t,
 )
 fn(extern("hb_font_set_parent")) font_set_parent(
-  font: optref[font_t],
-  parent: optref[font_t],
+  font: ?*font_t,
+  parent: ?*font_t,
 )
 fn(extern("hb_font_get_parent")) font_get_parent(
-  font: optref[font_t],
-): optref[font_t]
+  font: ?*font_t,
+): ?*font_t
 fn(extern("hb_font_set_face")) font_set_face(
-  font: optref[font_t],
-  face: optref[face_t],
+  font: ?*font_t,
+  face: ?*face_t,
 )
 fn(extern("hb_font_get_face")) font_get_face(
-  font: optref[font_t],
-): optref[face_t]
+  font: ?*font_t,
+): ?*face_t
 fn(extern("hb_font_set_funcs")) font_set_funcs(
-  font: optref[font_t],
-  klass: optref[font_funcs_t],
+  font: ?*font_t,
+  klass: ?*font_funcs_t,
   font_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_set_funcs_data")) font_set_funcs_data(
-  font: optref[font_t],
+  font: ?*font_t,
   font_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_set_funcs_using")) font_set_funcs_using(
-  font: optref[font_t],
-  name: optref[u8],
+  font: ?*font_t,
+  name: ?*u8,
 ): bool_t
-fn(extern("hb_font_list_funcs")) font_list_funcs(): optref[optref[u8]]
+fn(extern("hb_font_list_funcs")) font_list_funcs(): ?*?*u8
 fn(extern("hb_font_set_scale")) font_set_scale(
-  font: optref[font_t],
+  font: ?*font_t,
   x_scale: i32,
   y_scale: i32,
 )
 fn(extern("hb_font_get_scale")) font_get_scale(
-  font: optref[font_t],
-  x_scale: optref[i32],
-  y_scale: optref[i32],
+  font: ?*font_t,
+  x_scale: ?*i32,
+  y_scale: ?*i32,
 )
 fn(extern("hb_font_set_ppem")) font_set_ppem(
-  font: optref[font_t],
+  font: ?*font_t,
   x_ppem: u32,
   y_ppem: u32,
 )
 fn(extern("hb_font_get_ppem")) font_get_ppem(
-  font: optref[font_t],
-  x_ppem: optref[u32],
-  y_ppem: optref[u32],
+  font: ?*font_t,
+  x_ppem: ?*u32,
+  y_ppem: ?*u32,
 )
 fn(extern("hb_font_set_ptem")) font_set_ptem(
-  font: optref[font_t],
+  font: ?*font_t,
   ptem: f32,
 )
 fn(extern("hb_font_get_ptem")) font_get_ptem(
-  font: optref[font_t],
+  font: ?*font_t,
 ): f32
 fn(extern("hb_font_is_synthetic")) font_is_synthetic(
-  font: optref[font_t],
+  font: ?*font_t,
 ): bool_t
 fn(extern("hb_font_set_synthetic_bold")) font_set_synthetic_bold(
-  font: optref[font_t],
+  font: ?*font_t,
   x_embolden: f32,
   y_embolden: f32,
   in_place: bool_t,
 )
 fn(extern("hb_font_get_synthetic_bold")) font_get_synthetic_bold(
-  font: optref[font_t],
-  x_embolden: optref[f32],
-  y_embolden: optref[f32],
-  in_place: optref[bool_t],
+  font: ?*font_t,
+  x_embolden: ?*f32,
+  y_embolden: ?*f32,
+  in_place: ?*bool_t,
 )
 fn(extern("hb_font_set_synthetic_slant")) font_set_synthetic_slant(
-  font: optref[font_t],
+  font: ?*font_t,
   slant: f32,
 )
 fn(extern("hb_font_get_synthetic_slant")) font_get_synthetic_slant(
-  font: optref[font_t],
+  font: ?*font_t,
 ): f32
 fn(extern("hb_font_set_variations")) font_set_variations(
-  font: optref[font_t],
-  variations: optref[variation_t],
+  font: ?*font_t,
+  variations: ?*variation_t,
   variations_length: u32,
 )
 fn(extern("hb_font_set_variation")) font_set_variation(
-  font: optref[font_t],
+  font: ?*font_t,
   tag: tag_t,
   value: f32,
 )
 fn(extern("hb_font_set_var_coords_design")) font_set_var_coords_design(
-  font: optref[font_t],
-  coords: optref[f32],
+  font: ?*font_t,
+  coords: ?*f32,
   coords_length: u32,
 )
 fn(extern("hb_font_get_var_coords_design")) font_get_var_coords_design(
-  font: optref[font_t],
-  length: optref[u32],
-): optref[f32]
+  font: ?*font_t,
+  length: ?*u32,
+): ?*f32
 fn(extern("hb_font_set_var_coords_normalized")) font_set_var_coords_normalized(
-  font: optref[font_t],
-  coords: optref[i32],
+  font: ?*font_t,
+  coords: ?*i32,
   coords_length: u32,
 )
 fn(extern("hb_font_get_var_coords_normalized")) font_get_var_coords_normalized(
-  font: optref[font_t],
-  length: optref[u32],
-): optref[i32]
+  font: ?*font_t,
+  length: ?*u32,
+): ?*i32
 fn(extern("hb_font_set_var_named_instance")) font_set_var_named_instance(
-  font: optref[font_t],
+  font: ?*font_t,
   instance_index: u32,
 )
 fn(extern("hb_font_get_var_named_instance")) font_get_var_named_instance(
-  font: optref[font_t],
+  font: ?*font_t,
 ): u32
 type glyph_info_t = {
   codepoint: codepoint_t,
@@ -2454,7 +2454,7 @@ type glyph_flags_t = either(u32, partial) {
   HB_GLYPH_FLAG_DEFINED = 7,
 }
 fn(extern("hb_glyph_info_get_glyph_flags")) glyph_info_get_glyph_flags(
-  info: optref[glyph_info_t],
+  info: ?*glyph_info_t,
 ): glyph_flags_t
 type glyph_position_t = {
   x_advance: position_t,
@@ -2471,41 +2471,41 @@ type segment_properties_t = {
   reserved2: ptr,
 }
 fn(extern("hb_segment_properties_equal")) segment_properties_equal(
-  a: optref[segment_properties_t],
-  b: optref[segment_properties_t],
+  a: ?*segment_properties_t,
+  b: ?*segment_properties_t,
 ): bool_t
 fn(extern("hb_segment_properties_hash")) segment_properties_hash(
-  p: optref[segment_properties_t],
+  p: ?*segment_properties_t,
 ): u32
 fn(extern("hb_segment_properties_overlay")) segment_properties_overlay(
-  p: optref[segment_properties_t],
-  src: optref[segment_properties_t],
+  p: ?*segment_properties_t,
+  src: ?*segment_properties_t,
 )
 type buffer_t = opaque[0, 1]
-fn(extern("hb_buffer_create")) buffer_create(): optref[buffer_t]
+fn(extern("hb_buffer_create")) buffer_create(): ?*buffer_t
 fn(extern("hb_buffer_create_similar")) buffer_create_similar(
-  src: optref[buffer_t],
-): optref[buffer_t]
+  src: ?*buffer_t,
+): ?*buffer_t
 fn(extern("hb_buffer_reset")) buffer_reset(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
-fn(extern("hb_buffer_get_empty")) buffer_get_empty(): optref[buffer_t]
+fn(extern("hb_buffer_get_empty")) buffer_get_empty(): ?*buffer_t
 fn(extern("hb_buffer_reference")) buffer_reference(
-  buffer: optref[buffer_t],
-): optref[buffer_t]
+  buffer: ?*buffer_t,
+): ?*buffer_t
 fn(extern("hb_buffer_destroy")) buffer_destroy(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 fn(extern("hb_buffer_set_user_data")) buffer_set_user_data(
-  buffer: optref[buffer_t],
-  key: optref[user_data_key_t],
+  buffer: ?*buffer_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_buffer_get_user_data")) buffer_get_user_data(
-  buffer: optref[buffer_t],
-  key: optref[user_data_key_t],
+  buffer: ?*buffer_t,
+  key: ?*user_data_key_t,
 ): ptr
 type buffer_content_type_t = either(u32, partial) {
   HB_BUFFER_CONTENT_TYPE_INVALID = 0,
@@ -2513,50 +2513,50 @@ type buffer_content_type_t = either(u32, partial) {
   HB_BUFFER_CONTENT_TYPE_GLYPHS = 2,
 }
 fn(extern("hb_buffer_set_content_type")) buffer_set_content_type(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   content_type: buffer_content_type_t,
 )
 fn(extern("hb_buffer_get_content_type")) buffer_get_content_type(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): buffer_content_type_t
 fn(extern("hb_buffer_set_unicode_funcs")) buffer_set_unicode_funcs(
-  buffer: optref[buffer_t],
-  unicode_funcs: optref[unicode_funcs_t],
+  buffer: ?*buffer_t,
+  unicode_funcs: ?*unicode_funcs_t,
 )
 fn(extern("hb_buffer_get_unicode_funcs")) buffer_get_unicode_funcs(
-  buffer: optref[buffer_t],
-): optref[unicode_funcs_t]
+  buffer: ?*buffer_t,
+): ?*unicode_funcs_t
 fn(extern("hb_buffer_set_direction")) buffer_set_direction(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   direction: direction_t,
 )
 fn(extern("hb_buffer_get_direction")) buffer_get_direction(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): direction_t
 fn(extern("hb_buffer_set_script")) buffer_set_script(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   script: script_t,
 )
 fn(extern("hb_buffer_get_script")) buffer_get_script(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): script_t
 fn(extern("hb_buffer_set_language")) buffer_set_language(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   language: language_t,
 )
 fn(extern("hb_buffer_get_language")) buffer_get_language(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): language_t
 fn(extern("hb_buffer_set_segment_properties")) buffer_set_segment_properties(
-  buffer: optref[buffer_t],
-  props: optref[segment_properties_t],
+  buffer: ?*buffer_t,
+  props: ?*segment_properties_t,
 )
 fn(extern("hb_buffer_get_segment_properties")) buffer_get_segment_properties(
-  buffer: optref[buffer_t],
-  props: optref[segment_properties_t],
+  buffer: ?*buffer_t,
+  props: ?*segment_properties_t,
 )
 fn(extern("hb_buffer_guess_segment_properties")) buffer_guess_segment_properties(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 type buffer_flags_t = either(u32, partial) {
   HB_BUFFER_FLAG_DEFAULT = 0,
@@ -2571,11 +2571,11 @@ type buffer_flags_t = either(u32, partial) {
   HB_BUFFER_FLAG_DEFINED = 255,
 }
 fn(extern("hb_buffer_set_flags")) buffer_set_flags(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   flags: buffer_flags_t,
 )
 fn(extern("hb_buffer_get_flags")) buffer_get_flags(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): buffer_flags_t
 type buffer_cluster_level_t = either(u32, partial) {
   HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES = 0,
@@ -2584,134 +2584,134 @@ type buffer_cluster_level_t = either(u32, partial) {
   HB_BUFFER_CLUSTER_LEVEL_GRAPHEMES = 3,
 }
 fn(extern("hb_buffer_set_cluster_level")) buffer_set_cluster_level(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   cluster_level: buffer_cluster_level_t,
 )
 fn(extern("hb_buffer_get_cluster_level")) buffer_get_cluster_level(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): buffer_cluster_level_t
 fn(extern("hb_buffer_set_replacement_codepoint")) buffer_set_replacement_codepoint(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   replacement: codepoint_t,
 )
 fn(extern("hb_buffer_get_replacement_codepoint")) buffer_get_replacement_codepoint(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): codepoint_t
 fn(extern("hb_buffer_set_invisible_glyph")) buffer_set_invisible_glyph(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   invisible: codepoint_t,
 )
 fn(extern("hb_buffer_get_invisible_glyph")) buffer_get_invisible_glyph(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): codepoint_t
 fn(extern("hb_buffer_set_not_found_glyph")) buffer_set_not_found_glyph(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   not_found: codepoint_t,
 )
 fn(extern("hb_buffer_get_not_found_glyph")) buffer_get_not_found_glyph(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): codepoint_t
 fn(extern("hb_buffer_set_not_found_variation_selector_glyph")) buffer_set_not_found_variation_selector_glyph(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   not_found_variation_selector: codepoint_t,
 )
 fn(extern("hb_buffer_get_not_found_variation_selector_glyph")) buffer_get_not_found_variation_selector_glyph(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): codepoint_t
 fn(extern("hb_buffer_set_random_state")) buffer_set_random_state(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   state: u32,
 )
 fn(extern("hb_buffer_get_random_state")) buffer_get_random_state(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): u32
 fn(extern("hb_buffer_clear_contents")) buffer_clear_contents(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 fn(extern("hb_buffer_pre_allocate")) buffer_pre_allocate(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   size: u32,
 ): bool_t
 fn(extern("hb_buffer_allocation_successful")) buffer_allocation_successful(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): bool_t
 fn(extern("hb_buffer_reverse")) buffer_reverse(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 fn(extern("hb_buffer_reverse_range")) buffer_reverse_range(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   start: u32,
   end: u32,
 )
 fn(extern("hb_buffer_reverse_clusters")) buffer_reverse_clusters(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 fn(extern("hb_buffer_add")) buffer_add(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   codepoint: codepoint_t,
   cluster: u32,
 )
 fn(extern("hb_buffer_add_utf8")) buffer_add_utf8(
-  buffer: optref[buffer_t],
-  text: optref[u8],
+  buffer: ?*buffer_t,
+  text: ?*u8,
   text_length: i32,
   item_offset: u32,
   item_length: i32,
 )
 fn(extern("hb_buffer_add_utf16")) buffer_add_utf16(
-  buffer: optref[buffer_t],
-  text: optref[u16],
+  buffer: ?*buffer_t,
+  text: ?*u16,
   text_length: i32,
   item_offset: u32,
   item_length: i32,
 )
 fn(extern("hb_buffer_add_utf32")) buffer_add_utf32(
-  buffer: optref[buffer_t],
-  text: optref[u32],
+  buffer: ?*buffer_t,
+  text: ?*u32,
   text_length: i32,
   item_offset: u32,
   item_length: i32,
 )
 fn(extern("hb_buffer_add_latin1")) buffer_add_latin1(
-  buffer: optref[buffer_t],
-  text: optref[u8],
+  buffer: ?*buffer_t,
+  text: ?*u8,
   text_length: i32,
   item_offset: u32,
   item_length: i32,
 )
 fn(extern("hb_buffer_add_codepoints")) buffer_add_codepoints(
-  buffer: optref[buffer_t],
-  text: optref[codepoint_t],
+  buffer: ?*buffer_t,
+  text: ?*codepoint_t,
   text_length: i32,
   item_offset: u32,
   item_length: i32,
 )
 fn(extern("hb_buffer_append")) buffer_append(
-  buffer: optref[buffer_t],
-  source: optref[buffer_t],
+  buffer: ?*buffer_t,
+  source: ?*buffer_t,
   start: u32,
   end: u32,
 )
 fn(extern("hb_buffer_set_length")) buffer_set_length(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   length: u32,
 ): bool_t
 fn(extern("hb_buffer_get_length")) buffer_get_length(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): u32
 fn(extern("hb_buffer_get_glyph_infos")) buffer_get_glyph_infos(
-  buffer: optref[buffer_t],
-  length: optref[u32],
-): optref[glyph_info_t]
+  buffer: ?*buffer_t,
+  length: ?*u32,
+): ?*glyph_info_t
 fn(extern("hb_buffer_get_glyph_positions")) buffer_get_glyph_positions(
-  buffer: optref[buffer_t],
-  length: optref[u32],
-): optref[glyph_position_t]
+  buffer: ?*buffer_t,
+  length: ?*u32,
+): ?*glyph_position_t
 fn(extern("hb_buffer_has_positions")) buffer_has_positions(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 ): bool_t
 fn(extern("hb_buffer_normalize_glyphs")) buffer_normalize_glyphs(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 type buffer_serialize_flags_t = either(u32, partial) {
   HB_BUFFER_SERIALIZE_FLAG_DEFAULT = 0,
@@ -2729,58 +2729,58 @@ type buffer_serialize_format_t = either(u32, partial) {
   HB_BUFFER_SERIALIZE_FORMAT_INVALID = 0,
 }
 fn(extern("hb_buffer_serialize_format_from_string")) buffer_serialize_format_from_string(
-  str: optref[u8],
+  str: ?*u8,
   len: i32,
 ): buffer_serialize_format_t
 fn(extern("hb_buffer_serialize_format_to_string")) buffer_serialize_format_to_string(
   format: buffer_serialize_format_t,
-): optref[u8]
-fn(extern("hb_buffer_serialize_list_formats")) buffer_serialize_list_formats(): optref[optref[u8]]
+): ?*u8
+fn(extern("hb_buffer_serialize_list_formats")) buffer_serialize_list_formats(): ?*?*u8
 fn(extern("hb_buffer_serialize_glyphs")) buffer_serialize_glyphs(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   start: u32,
   end: u32,
-  buf: optref[u8],
+  buf: ?*u8,
   buf_size: u32,
-  buf_consumed: optref[u32],
-  font: optref[font_t],
+  buf_consumed: ?*u32,
+  font: ?*font_t,
   format: buffer_serialize_format_t,
   flags: buffer_serialize_flags_t,
 ): u32
 fn(extern("hb_buffer_serialize_unicode")) buffer_serialize_unicode(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   start: u32,
   end: u32,
-  buf: optref[u8],
+  buf: ?*u8,
   buf_size: u32,
-  buf_consumed: optref[u32],
+  buf_consumed: ?*u32,
   format: buffer_serialize_format_t,
   flags: buffer_serialize_flags_t,
 ): u32
 fn(extern("hb_buffer_serialize")) buffer_serialize(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   start: u32,
   end: u32,
-  buf: optref[u8],
+  buf: ?*u8,
   buf_size: u32,
-  buf_consumed: optref[u32],
-  font: optref[font_t],
+  buf_consumed: ?*u32,
+  font: ?*font_t,
   format: buffer_serialize_format_t,
   flags: buffer_serialize_flags_t,
 ): u32
 fn(extern("hb_buffer_deserialize_glyphs")) buffer_deserialize_glyphs(
-  buffer: optref[buffer_t],
-  buf: optref[u8],
+  buffer: ?*buffer_t,
+  buf: ?*u8,
   buf_len: i32,
-  end_ptr: optref[optref[u8]],
-  font: optref[font_t],
+  end_ptr: ?*?*u8,
+  font: ?*font_t,
   format: buffer_serialize_format_t,
 ): bool_t
 fn(extern("hb_buffer_deserialize_unicode")) buffer_deserialize_unicode(
-  buffer: optref[buffer_t],
-  buf: optref[u8],
+  buffer: ?*buffer_t,
+  buf: ?*u8,
   buf_len: i32,
-  end_ptr: optref[optref[u8]],
+  end_ptr: ?*?*u8,
   format: buffer_serialize_format_t,
 ): bool_t
 type buffer_diff_flags_t = either(u32, partial) {
@@ -2795,209 +2795,209 @@ type buffer_diff_flags_t = either(u32, partial) {
   HB_BUFFER_DIFF_FLAG_POSITION_MISMATCH = 128,
 }
 fn(extern("hb_buffer_diff")) buffer_diff(
-  buffer: optref[buffer_t],
-  reference: optref[buffer_t],
+  buffer: ?*buffer_t,
+  reference: ?*buffer_t,
   dottedcircle_glyph: codepoint_t,
   position_fuzz: u32,
 ): buffer_diff_flags_t
 type(alias) buffer_message_func_t = *fn(
-  optref[buffer_t],
-  optref[font_t],
-  optref[u8],
+  ?*buffer_t,
+  ?*font_t,
+  ?*u8,
   ptr
 ) -> bool_t
 fn(extern("hb_buffer_set_message_func")) buffer_set_message_func(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
   func: buffer_message_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_buffer_changed")) buffer_changed(
-  buffer: optref[buffer_t],
+  buffer: ?*buffer_t,
 )
 type(alias) font_get_glyph_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
   codepoint_t,
-  optref[codepoint_t],
+  ?*codepoint_t,
   ptr
 ) -> bool_t
 fn(extern("hb_font_funcs_set_glyph_func")) font_funcs_set_glyph_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 type(alias) unicode_eastasian_width_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
   ptr
 ) -> u32
 fn(extern("hb_unicode_funcs_set_eastasian_width_func")) unicode_funcs_set_eastasian_width_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_eastasian_width_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_eastasian_width")) unicode_eastasian_width(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   unicode: codepoint_t,
 ): u32
 type(alias) unicode_decompose_compatibility_func_t = *fn(
-  optref[unicode_funcs_t],
+  ?*unicode_funcs_t,
   codepoint_t,
-  optref[codepoint_t],
+  ?*codepoint_t,
   ptr
 ) -> u32
 fn(extern("hb_unicode_funcs_set_decompose_compatibility_func")) unicode_funcs_set_decompose_compatibility_func(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   func: unicode_decompose_compatibility_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_unicode_decompose_compatibility")) unicode_decompose_compatibility(
-  ufuncs: optref[unicode_funcs_t],
+  ufuncs: ?*unicode_funcs_t,
   u: codepoint_t,
-  decomposed: optref[codepoint_t],
+  decomposed: ?*codepoint_t,
 ): u32
 type(alias) font_get_glyph_v_kerning_func_t = font_get_glyph_kerning_func_t
 fn(extern("hb_font_funcs_set_glyph_v_kerning_func")) font_funcs_set_glyph_v_kerning_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_v_kerning_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_get_glyph_v_kerning")) font_get_glyph_v_kerning(
-  font: optref[font_t],
+  font: ?*font_t,
   top_glyph: codepoint_t,
   bottom_glyph: codepoint_t,
 ): position_t
 type(alias) font_get_glyph_shape_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
   ptr
 )
 type(alias) font_draw_glyph_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[draw_funcs_t],
+  ?*draw_funcs_t,
   ptr,
   ptr
 )
 type(alias) font_paint_glyph_func_t = *fn(
-  optref[font_t],
+  ?*font_t,
   ptr,
   codepoint_t,
-  optref[paint_funcs_t],
+  ?*paint_funcs_t,
   ptr,
   u32,
   color_t,
   ptr
 ) -> bool_t
 fn(extern("hb_font_funcs_set_glyph_shape_func")) font_funcs_set_glyph_shape_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_get_glyph_shape_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_draw_glyph_func")) font_funcs_set_draw_glyph_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_draw_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_funcs_set_paint_glyph_func")) font_funcs_set_paint_glyph_func(
-  ffuncs: optref[font_funcs_t],
+  ffuncs: ?*font_funcs_t,
   func: font_paint_glyph_func_t,
   user_data: ptr,
   destroy: destroy_func_t,
 )
 fn(extern("hb_font_get_glyph_shape")) font_get_glyph_shape(
-  font: optref[font_t],
+  font: ?*font_t,
   glyph: codepoint_t,
-  dfuncs: optref[draw_funcs_t],
+  dfuncs: ?*draw_funcs_t,
   draw_data: ptr,
 )
 fn(extern("hb_shape")) shape(
-  font: optref[font_t],
-  buffer: optref[buffer_t],
-  features: optref[feature_t],
+  font: ?*font_t,
+  buffer: ?*buffer_t,
+  features: ?*feature_t,
   num_features: u32,
 )
 fn(extern("hb_shape_full")) shape_full(
-  font: optref[font_t],
-  buffer: optref[buffer_t],
-  features: optref[feature_t],
+  font: ?*font_t,
+  buffer: ?*buffer_t,
+  features: ?*feature_t,
   num_features: u32,
-  shaper_list: optref[optref[u8]],
+  shaper_list: ?*?*u8,
 ): bool_t
-fn(extern("hb_shape_list_shapers")) shape_list_shapers(): optref[optref[u8]]
+fn(extern("hb_shape_list_shapers")) shape_list_shapers(): ?*?*u8
 type shape_plan_t = opaque[0, 1]
 fn(extern("hb_shape_plan_create")) shape_plan_create(
-  face: optref[face_t],
-  props: optref[segment_properties_t],
-  user_features: optref[feature_t],
+  face: ?*face_t,
+  props: ?*segment_properties_t,
+  user_features: ?*feature_t,
   num_user_features: u32,
-  shaper_list: optref[optref[u8]],
-): optref[shape_plan_t]
+  shaper_list: ?*?*u8,
+): ?*shape_plan_t
 fn(extern("hb_shape_plan_create_cached")) shape_plan_create_cached(
-  face: optref[face_t],
-  props: optref[segment_properties_t],
-  user_features: optref[feature_t],
+  face: ?*face_t,
+  props: ?*segment_properties_t,
+  user_features: ?*feature_t,
   num_user_features: u32,
-  shaper_list: optref[optref[u8]],
-): optref[shape_plan_t]
+  shaper_list: ?*?*u8,
+): ?*shape_plan_t
 fn(extern("hb_shape_plan_create2")) shape_plan_create2(
-  face: optref[face_t],
-  props: optref[segment_properties_t],
-  user_features: optref[feature_t],
+  face: ?*face_t,
+  props: ?*segment_properties_t,
+  user_features: ?*feature_t,
   num_user_features: u32,
-  coords: optref[i32],
+  coords: ?*i32,
   num_coords: u32,
-  shaper_list: optref[optref[u8]],
-): optref[shape_plan_t]
+  shaper_list: ?*?*u8,
+): ?*shape_plan_t
 fn(extern("hb_shape_plan_create_cached2")) shape_plan_create_cached2(
-  face: optref[face_t],
-  props: optref[segment_properties_t],
-  user_features: optref[feature_t],
+  face: ?*face_t,
+  props: ?*segment_properties_t,
+  user_features: ?*feature_t,
   num_user_features: u32,
-  coords: optref[i32],
+  coords: ?*i32,
   num_coords: u32,
-  shaper_list: optref[optref[u8]],
-): optref[shape_plan_t]
-fn(extern("hb_shape_plan_get_empty")) shape_plan_get_empty(): optref[shape_plan_t]
+  shaper_list: ?*?*u8,
+): ?*shape_plan_t
+fn(extern("hb_shape_plan_get_empty")) shape_plan_get_empty(): ?*shape_plan_t
 fn(extern("hb_shape_plan_reference")) shape_plan_reference(
-  shape_plan: optref[shape_plan_t],
-): optref[shape_plan_t]
+  shape_plan: ?*shape_plan_t,
+): ?*shape_plan_t
 fn(extern("hb_shape_plan_destroy")) shape_plan_destroy(
-  shape_plan: optref[shape_plan_t],
+  shape_plan: ?*shape_plan_t,
 )
 fn(extern("hb_shape_plan_set_user_data")) shape_plan_set_user_data(
-  shape_plan: optref[shape_plan_t],
-  key: optref[user_data_key_t],
+  shape_plan: ?*shape_plan_t,
+  key: ?*user_data_key_t,
   data: ptr,
   destroy: destroy_func_t,
   replace: bool_t,
 ): bool_t
 fn(extern("hb_shape_plan_get_user_data")) shape_plan_get_user_data(
-  shape_plan: optref[shape_plan_t],
-  key: optref[user_data_key_t],
+  shape_plan: ?*shape_plan_t,
+  key: ?*user_data_key_t,
 ): ptr
 fn(extern("hb_shape_plan_execute")) shape_plan_execute(
-  shape_plan: optref[shape_plan_t],
-  font: optref[font_t],
-  buffer: optref[buffer_t],
-  features: optref[feature_t],
+  shape_plan: ?*shape_plan_t,
+  font: ?*font_t,
+  buffer: ?*buffer_t,
+  features: ?*feature_t,
   num_features: u32,
 ): bool_t
 fn(extern("hb_shape_plan_get_shaper")) shape_plan_get_shaper(
-  shape_plan: optref[shape_plan_t],
-): optref[u8]
+  shape_plan: ?*shape_plan_t,
+): ?*u8
 type style_tag_t = either(u32, partial) {
   HB_STYLE_TAG_ITALIC = 1769234796,
   HB_STYLE_TAG_OPTICAL_SIZE = 1869640570,
@@ -3008,15 +3008,15 @@ type style_tag_t = either(u32, partial) {
   _HB_STYLE_TAG_MAX_VALUE = 2147483647,
 }
 fn(extern("hb_style_get_value")) style_get_value(
-  font: optref[font_t],
+  font: ?*font_t,
   style_tag: style_tag_t,
 ): f32
 fn(extern("hb_version")) version(
-  major: optref[u32],
-  minor: optref[u32],
-  micro: optref[u32],
+  major: ?*u32,
+  minor: ?*u32,
+  micro: ?*u32,
 )
-fn(extern("hb_version_string")) version_string(): optref[u8]
+fn(extern("hb_version_string")) version_string(): ?*u8
 fn(extern("hb_version_atleast")) version_atleast(
   major: u32,
   minor: u32,

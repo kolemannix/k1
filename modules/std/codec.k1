@@ -186,7 +186,7 @@ type shape = either {
   seq({ elem: types/type-id, kind: either { list, span, array(int) } }),
   reference(types/type-id),
   struct(span[{ name: string, types/type-id, offset: size }]),
-  either(span[{ name: string, tag: types/int-value, payload: ?types/type-id }]),
+  either(span[{ name: string, tag: types/int-value, payload: ?types/type-id, null: bool }]),
 }
 
 fn get-shape(id: types/type-id): shape {
@@ -204,7 +204,7 @@ fn get-shape(id: types/type-id): shape {
     :struct .{ fields } -> :struct fields,
     :enum .{ values, partial = false } -> {
       let variants: list[shape:either.t] = list/with-capacity(values.len())
-      for values { variants.push(.{ name = it.name, tag = it.value, payload = :none }) }
+      for values { variants.push(.{ name = it.name, tag = it.value, payload = :none, null = false }) }
       :either variants.as-span()
     },
     :either .{ variants } -> :either variants,

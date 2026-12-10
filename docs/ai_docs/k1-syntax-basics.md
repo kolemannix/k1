@@ -83,7 +83,7 @@ and `some t` need `name: t`.
   `a.f` auto-derefs; `p-ref.x.&` is `*int`.
 - `*t` is never null, aligned, dereferenceable while live; optimized builds
   speculate loads. Holding one across its memory's free (arena reset, list growth)
-  is UB even if never read. Nullable: `optref[t]`. Raw: `ptr`.
+  is UB even if never read. Nullable: `?*t`. Raw: `ptr`.
 - `a.[k]` = `a.index-ref(k).*` (`index` ability), a place. Arrays are intrinsic.
   Map `.[k]` crashes on a missing key: `map.get(k)` / `index-opt` are optional.
   Implement `index` for `*t` when elements live inline in `t`. `as-span` does not
@@ -100,11 +100,11 @@ and `some t` need `name: t`.
   `f.trunc[i32]` drops the fraction.
 - `.as[t]` never changes the value: integer extension, total views behind
   references (`*t` -> `ptr`,
-  `*t` -> `optref[t]`, `*big` -> `*prefix-struct`), and same-size structs, sums and
+  `*t` -> `?*t`, `*big` -> `*prefix-struct`), and same-size structs, sums and
   enums by value (nominal <-> structural, names ignored; struct fields pair by offset
-  through nested structs, sum variants by tag). `optref[t]` views as a nullable `*t`,
+  through nested structs, sum variants by tag). `?*t` views as a nullable `*t`,
   its pointee checked. Claiming views (`*u8` -> `*bool`, `*u32` -> `*enum`, `ptr` ->
-  `*t` or `optref[t]`, `optref[t]` -> `*t`, an enum to one missing some of its tags)
+  `*t` or `?*t`, `?*t` -> `*t`, an enum to one missing some of its tags)
   are `.narrow()`. Both take the target from the expected type:
   `let r: *f32 = u.&.as()`.
 - `c.as-u8()` (char), `b.as-u8()` (bool), `bitcast[a, b](v)` same-size bits.
@@ -120,6 +120,7 @@ type color = either(u8) { red, green, blue }        // tag type optional
 type status = either { ok = 10, missing = 20 }
 type res[t] = either { ok(t), err(string) }
 type ev = either(u32, partial) { quit = 256 }       // open C enum
+type link = either { end = null, more(*node) }      // one pointer; null is :end
 let c: color = :red; color:green; :ok(42); :ok 42
 ```
 - A bare `:variant` takes its type from the expected type; without one, name it:
@@ -129,6 +130,10 @@ let c: color = :red; color:green; :ok(42); :ok 42
   binary ops take the whole variant (`:ok 1 == x` is `(:ok 1) == x`). Otherwise
   parenthesize.
 - An `empty` payload may be elided: `:ok` constructs and matches `:ok(.{})`.
+- `v = null` (payload-less `v`, exactly one other variant, whose payload is a `*t` or
+  a type parameter): an instance whose other payload is a `*t` is that pointer, null
+  being `v` (zero is `v`, `.tag` still works); otherwise it keeps a tag. `opt`
+  declares `none = null`, so `?*t` is 8 bytes; `?*fn`, `?ptr`, `??*t` keep a tag.
 - A value outside the declared tags is UB, zeroed memory included. `partial`
   (payload-less only, tag type required; bindgen emits it) makes matches need `_`
   and prints undeclared values as `ev(8192)`.
@@ -207,7 +212,7 @@ fn[base, counter.&](x: int) { counter.* = counter.* + base + x }
   captures the address (body sees a reference). Nested lambdas re-list captures.
 - Param types: `some fn int -> int` (specialized, default choice), `dyn[fn()]`
   (dynamic object), `*fn(int) -> int` (raw pointer: `add-one.&`, builtins included;
-  null is `ptr/null`).
+  null is `ptr/null.narrow()`).
 - A parenthesized fn type without `->` returns `{}`, as a decl without `: t` does:
   `fn(db-error)` is `fn(db-error) -> {}`. The paren-less form ends its params at
   the arrow, so it keeps it: `fn int -> {}`.

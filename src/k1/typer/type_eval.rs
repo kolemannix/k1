@@ -246,8 +246,6 @@ impl TypedProgram {
                 self.builtin_types.list = Some(type_id);
             } else if name == b.opt {
                 self.builtin_types.opt = Some(type_id);
-            } else if name == b.optref {
-                self.builtin_types.optref = Some(type_id);
             } else if name == b.ordering {
                 self.builtin_types.ordering = Some(type_id);
             } else if name == b.c_varargs {
@@ -384,19 +382,24 @@ impl TypedProgram {
                             Some(self.eval_type_expr(payload_type_expr, scope_id)?)
                         }
                     };
-                    let tag = match v.explicit_value {
-                        None => None,
-                        Some(explicit_value) => Some(self.eval_integer_value(
-                            explicit_value,
-                            v.name_span,
-                            Some(tag_type.type_id()),
-                        )?),
+                    let (tag, is_null) = match v.explicit_value {
+                        None => (None, false),
+                        Some(ParsedVariantValue::Null) => (None, true),
+                        Some(ParsedVariantValue::Int(explicit_value)) => {
+                            let tag = self.eval_integer_value(
+                                explicit_value,
+                                v.name_span,
+                                Some(tag_type.type_id()),
+                            )?;
+                            (Some(tag), false)
+                        }
                     };
                     variants.push(EitherVariantPart {
                         name: v.tag_name,
                         name_span: v.name_span,
                         payload,
                         tag,
+                        is_null,
                     });
                 }
                 self.add_either_type(tag_type, variants.as_slice(), sum.partial, sum.span)
@@ -427,6 +430,7 @@ impl TypedProgram {
                                 name_span: variant.name_span,
                                 payload: None,
                                 tag: Some(variant.tag_value),
+                                is_null: false,
                             })
                         }
                         self.add_either_type(sum.tag_type, members.as_slice(), false, acc.span)
@@ -1296,6 +1300,33 @@ impl TypedProgram {
         if has_payloads && partial {
             kbail!(self, span, "Only an either without payloads can be partial");
         }
+        if let Some(null_index) = variants.iter().position(|v| v.is_null) {
+            let null_variant = &variants[null_index];
+            if null_variant.payload.is_some() {
+                kbail!(self, null_variant.name_span, "The null variant cannot have a value type");
+            }
+            if variants.len() != 2 {
+                kbail!(
+                    self,
+                    span,
+                    "An either with a null variant needs to have exactly 2 variants"
+                );
+            }
+            let other = &variants[1 - null_index];
+            let pointer_payload = match other.payload {
+                Some(payload) => {
+                    matches!(self.types.get(payload), Type::Reference(_) | Type::TypeParameter(_))
+                }
+                None => false,
+            };
+            if !pointer_payload {
+                kbail!(
+                    self,
+                    other.name_span,
+                    "The variant beside the null variant needs to have a *t or a type parameter as its value type"
+                );
+            }
+        }
         let mut typed_variants: List<TypedSumVariant, MemTmp> =
             self.tmp.new_list(variants.len() as u32);
         let mut next_tag = Some(tag_type.zero());
@@ -1334,6 +1365,7 @@ impl TypedProgram {
                 index: index as u32,
                 payload: v.payload,
                 tag_value,
+                is_null: v.is_null,
                 name_span: v.name_span,
             });
         }

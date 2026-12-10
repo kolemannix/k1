@@ -54,6 +54,11 @@ fn(test) schema-and-instance-reflection() {
     and type-id == types/id[string]
     else crash("")
   require schema[either { yes(int) }:yes] is :int :i64 else crash("")
+  require schema[?*int] is :either .{ variants, payload-offset }
+    and payload-offset == 0
+    and variants.[0].null
+    and not variants.[1].null
+    else crash("")
   require schema[array[string, 5]] is :array .{ size } and size == :some 5 else crash("")
   require schema[recursive-type] is :struct _ else crash("")
 

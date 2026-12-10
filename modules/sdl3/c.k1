@@ -1032,16 +1032,16 @@ type(alias) free_func = *fn(
   ptr
 )
 fn(extern("SDL_GetOriginalMemoryFunctions")) GetOriginalMemoryFunctions(
-  malloc_func: optref[malloc_func],
-  calloc_func: optref[calloc_func],
-  realloc_func: optref[realloc_func],
-  free_func: optref[free_func],
+  malloc_func: ?*malloc_func,
+  calloc_func: ?*calloc_func,
+  realloc_func: ?*realloc_func,
+  free_func: ?*free_func,
 )
 fn(extern("SDL_GetMemoryFunctions")) GetMemoryFunctions(
-  malloc_func: optref[malloc_func],
-  calloc_func: optref[calloc_func],
-  realloc_func: optref[realloc_func],
-  free_func: optref[free_func],
+  malloc_func: ?*malloc_func,
+  calloc_func: ?*calloc_func,
+  realloc_func: ?*realloc_func,
+  free_func: ?*free_func,
 )
 fn(extern("SDL_SetMemoryFunctions")) SetMemoryFunctions(
   malloc_func,
@@ -1058,43 +1058,43 @@ fn(extern("SDL_aligned_free")) aligned_free(
 )
 fn(extern("SDL_GetNumAllocations")) GetNumAllocations(): i32
 type Environment = opaque[0, 1]
-fn(extern("SDL_GetEnvironment")) GetEnvironment(): optref[Environment]
+fn(extern("SDL_GetEnvironment")) GetEnvironment(): ?*Environment
 fn(extern("SDL_CreateEnvironment")) CreateEnvironment(
   populated: bool,
-): optref[Environment]
+): ?*Environment
 fn(extern("SDL_GetEnvironmentVariable")) GetEnvironmentVariable(
-  env: optref[Environment],
-  name: optref[u8],
-): optref[u8]
+  env: ?*Environment,
+  name: ?*u8,
+): ?*u8
 fn(extern("SDL_GetEnvironmentVariables")) GetEnvironmentVariables(
-  env: optref[Environment],
-): optref[optref[u8]]
+  env: ?*Environment,
+): ?*?*u8
 fn(extern("SDL_SetEnvironmentVariable")) SetEnvironmentVariable(
-  env: optref[Environment],
-  name: optref[u8],
-  value: optref[u8],
+  env: ?*Environment,
+  name: ?*u8,
+  value: ?*u8,
   overwrite: bool,
 ): bool
 fn(extern("SDL_UnsetEnvironmentVariable")) UnsetEnvironmentVariable(
-  env: optref[Environment],
-  name: optref[u8],
+  env: ?*Environment,
+  name: ?*u8,
 ): bool
 fn(extern("SDL_DestroyEnvironment")) DestroyEnvironment(
-  env: optref[Environment],
+  env: ?*Environment,
 )
 fn(extern("SDL_getenv")) getenv(
-  name: optref[u8],
-): optref[u8]
+  name: ?*u8,
+): ?*u8
 fn(extern("SDL_getenv_unsafe")) getenv_unsafe(
-  name: optref[u8],
-): optref[u8]
+  name: ?*u8,
+): ?*u8
 fn(extern("SDL_setenv_unsafe")) setenv_unsafe(
-  name: optref[u8],
-  value: optref[u8],
+  name: ?*u8,
+  value: ?*u8,
   overwrite: i32,
 ): i32
 fn(extern("SDL_unsetenv_unsafe")) unsetenv_unsafe(
-  name: optref[u8],
+  name: ?*u8,
 ): i32
 type(alias) CompareCallback = *fn(
   ptr,
@@ -1219,264 +1219,264 @@ fn(extern("SDL_memcmp")) memcmp(
   len: size,
 ): i32
 fn(extern("SDL_wcslen")) wcslen(
-  wstr: optref[i32],
+  wstr: ?*i32,
 ): size
 fn(extern("SDL_wcsnlen")) wcsnlen(
-  wstr: optref[i32],
+  wstr: ?*i32,
   maxlen: size,
 ): size
 fn(extern("SDL_wcslcpy")) wcslcpy(
-  dst: optref[i32],
-  src: optref[i32],
+  dst: ?*i32,
+  src: ?*i32,
   maxlen: size,
 ): size
 fn(extern("SDL_wcslcat")) wcslcat(
-  dst: optref[i32],
-  src: optref[i32],
+  dst: ?*i32,
+  src: ?*i32,
   maxlen: size,
 ): size
 fn(extern("SDL_wcsdup")) wcsdup(
-  wstr: optref[i32],
-): optref[i32]
+  wstr: ?*i32,
+): ?*i32
 fn(extern("SDL_wcsstr")) wcsstr(
-  haystack: optref[i32],
-  needle: optref[i32],
-): optref[i32]
+  haystack: ?*i32,
+  needle: ?*i32,
+): ?*i32
 fn(extern("SDL_wcsnstr")) wcsnstr(
-  haystack: optref[i32],
-  needle: optref[i32],
+  haystack: ?*i32,
+  needle: ?*i32,
   maxlen: size,
-): optref[i32]
+): ?*i32
 fn(extern("SDL_wcscmp")) wcscmp(
-  str1: optref[i32],
-  str2: optref[i32],
+  str1: ?*i32,
+  str2: ?*i32,
 ): i32
 fn(extern("SDL_wcsncmp")) wcsncmp(
-  str1: optref[i32],
-  str2: optref[i32],
+  str1: ?*i32,
+  str2: ?*i32,
   maxlen: size,
 ): i32
 fn(extern("SDL_wcscasecmp")) wcscasecmp(
-  str1: optref[i32],
-  str2: optref[i32],
+  str1: ?*i32,
+  str2: ?*i32,
 ): i32
 fn(extern("SDL_wcsncasecmp")) wcsncasecmp(
-  str1: optref[i32],
-  str2: optref[i32],
+  str1: ?*i32,
+  str2: ?*i32,
   maxlen: size,
 ): i32
 fn(extern("SDL_wcstol")) wcstol(
-  str: optref[i32],
-  endp: optref[optref[i32]],
+  str: ?*i32,
+  endp: ?*?*i32,
   base: i32,
 ): i64
 fn(extern("SDL_strlen")) strlen(
-  str: optref[u8],
+  str: ?*u8,
 ): size
 fn(extern("SDL_strnlen")) strnlen(
-  str: optref[u8],
+  str: ?*u8,
   maxlen: size,
 ): size
 fn(extern("SDL_strlcpy")) strlcpy(
-  dst: optref[u8],
-  src: optref[u8],
+  dst: ?*u8,
+  src: ?*u8,
   maxlen: size,
 ): size
 fn(extern("SDL_utf8strlcpy")) utf8strlcpy(
-  dst: optref[u8],
-  src: optref[u8],
+  dst: ?*u8,
+  src: ?*u8,
   dst_bytes: size,
 ): size
 fn(extern("SDL_strlcat")) strlcat(
-  dst: optref[u8],
-  src: optref[u8],
+  dst: ?*u8,
+  src: ?*u8,
   maxlen: size,
 ): size
 fn(extern("SDL_strdup")) strdup(
-  str: optref[u8],
-): optref[u8]
+  str: ?*u8,
+): ?*u8
 fn(extern("SDL_strndup")) strndup(
-  str: optref[u8],
+  str: ?*u8,
   maxlen: size,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_strrev")) strrev(
-  str: optref[u8],
-): optref[u8]
+  str: ?*u8,
+): ?*u8
 fn(extern("SDL_strupr")) strupr(
-  str: optref[u8],
-): optref[u8]
+  str: ?*u8,
+): ?*u8
 fn(extern("SDL_strlwr")) strlwr(
-  str: optref[u8],
-): optref[u8]
+  str: ?*u8,
+): ?*u8
 fn(extern("SDL_strchr")) strchr(
-  str: optref[u8],
+  str: ?*u8,
   c: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_strrchr")) strrchr(
-  str: optref[u8],
+  str: ?*u8,
   c: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_strstr")) strstr(
-  haystack: optref[u8],
-  needle: optref[u8],
-): optref[u8]
+  haystack: ?*u8,
+  needle: ?*u8,
+): ?*u8
 fn(extern("SDL_strnstr")) strnstr(
-  haystack: optref[u8],
-  needle: optref[u8],
+  haystack: ?*u8,
+  needle: ?*u8,
   maxlen: size,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_strcasestr")) strcasestr(
-  haystack: optref[u8],
-  needle: optref[u8],
-): optref[u8]
+  haystack: ?*u8,
+  needle: ?*u8,
+): ?*u8
 fn(extern("SDL_strtok_r")) strtok_r(
-  str: optref[u8],
-  delim: optref[u8],
-  saveptr: optref[optref[u8]],
-): optref[u8]
+  str: ?*u8,
+  delim: ?*u8,
+  saveptr: ?*?*u8,
+): ?*u8
 fn(extern("SDL_utf8strlen")) utf8strlen(
-  str: optref[u8],
+  str: ?*u8,
 ): size
 fn(extern("SDL_utf8strnlen")) utf8strnlen(
-  str: optref[u8],
+  str: ?*u8,
   bytes: size,
 ): size
 fn(extern("SDL_itoa")) itoa(
   value: i32,
-  str: optref[u8],
+  str: ?*u8,
   radix: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_uitoa")) uitoa(
   value: u32,
-  str: optref[u8],
+  str: ?*u8,
   radix: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_ltoa")) ltoa(
   value: i64,
-  str: optref[u8],
+  str: ?*u8,
   radix: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_ultoa")) ultoa(
   value: u64,
-  str: optref[u8],
+  str: ?*u8,
   radix: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_lltoa")) lltoa(
   value: i64,
-  str: optref[u8],
+  str: ?*u8,
   radix: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_ulltoa")) ulltoa(
   value: u64,
-  str: optref[u8],
+  str: ?*u8,
   radix: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_atoi")) atoi(
-  str: optref[u8],
+  str: ?*u8,
 ): i32
 fn(extern("SDL_atof")) atof(
-  str: optref[u8],
+  str: ?*u8,
 ): f64
 fn(extern("SDL_strtol")) strtol(
-  str: optref[u8],
-  endp: optref[optref[u8]],
+  str: ?*u8,
+  endp: ?*?*u8,
   base: i32,
 ): i64
 fn(extern("SDL_strtoul")) strtoul(
-  str: optref[u8],
-  endp: optref[optref[u8]],
+  str: ?*u8,
+  endp: ?*?*u8,
   base: i32,
 ): u64
 fn(extern("SDL_strtoll")) strtoll(
-  str: optref[u8],
-  endp: optref[optref[u8]],
+  str: ?*u8,
+  endp: ?*?*u8,
   base: i32,
 ): i64
 fn(extern("SDL_strtoull")) strtoull(
-  str: optref[u8],
-  endp: optref[optref[u8]],
+  str: ?*u8,
+  endp: ?*?*u8,
   base: i32,
 ): u64
 fn(extern("SDL_strtod")) strtod(
-  str: optref[u8],
-  endp: optref[optref[u8]],
+  str: ?*u8,
+  endp: ?*?*u8,
 ): f64
 fn(extern("SDL_strcmp")) strcmp(
-  str1: optref[u8],
-  str2: optref[u8],
+  str1: ?*u8,
+  str2: ?*u8,
 ): i32
 fn(extern("SDL_strncmp")) strncmp(
-  str1: optref[u8],
-  str2: optref[u8],
+  str1: ?*u8,
+  str2: ?*u8,
   maxlen: size,
 ): i32
 fn(extern("SDL_strcasecmp")) strcasecmp(
-  str1: optref[u8],
-  str2: optref[u8],
+  str1: ?*u8,
+  str2: ?*u8,
 ): i32
 fn(extern("SDL_strncasecmp")) strncasecmp(
-  str1: optref[u8],
-  str2: optref[u8],
+  str1: ?*u8,
+  str2: ?*u8,
   maxlen: size,
 ): i32
 fn(extern("SDL_strpbrk")) strpbrk(
-  str: optref[u8],
-  breakset: optref[u8],
-): optref[u8]
+  str: ?*u8,
+  breakset: ?*u8,
+): ?*u8
 fn(extern("SDL_StepUTF8")) StepUTF8(
-  pstr: optref[optref[u8]],
-  pslen: optref[size],
+  pstr: ?*?*u8,
+  pslen: ?*size,
 ): Uint32
 fn(extern("SDL_StepBackUTF8")) StepBackUTF8(
-  start: optref[u8],
-  pstr: optref[optref[u8]],
+  start: ?*u8,
+  pstr: ?*?*u8,
 ): Uint32
 fn(extern("SDL_UCS4ToUTF8")) UCS4ToUTF8(
   codepoint: Uint32,
-  dst: optref[u8],
-): optref[u8]
+  dst: ?*u8,
+): ?*u8
 fn(extern("SDL_sscanf")) sscanf(
-  text: optref[u8],
-  fmt: optref[u8],
+  text: ?*u8,
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): i32
 fn(extern("SDL_vsscanf")) vsscanf(
-  text: optref[u8],
-  fmt: optref[u8],
+  text: ?*u8,
+  fmt: ?*u8,
   ap: ptr,
 ): i32
 fn(extern("SDL_snprintf")) snprintf(
-  text: optref[u8],
+  text: ?*u8,
   maxlen: size,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): i32
 fn(extern("SDL_swprintf")) swprintf(
-  text: optref[i32],
+  text: ?*i32,
   maxlen: size,
-  fmt: optref[i32],
+  fmt: ?*i32,
   varargs: core/c-varargs,
 ): i32
 fn(extern("SDL_vsnprintf")) vsnprintf(
-  text: optref[u8],
+  text: ?*u8,
   maxlen: size,
-  fmt: optref[u8],
+  fmt: ?*u8,
   ap: ptr,
 ): i32
 fn(extern("SDL_vswprintf")) vswprintf(
-  text: optref[i32],
+  text: ?*i32,
   maxlen: size,
-  fmt: optref[i32],
+  fmt: ?*i32,
   ap: ptr,
 ): i32
 fn(extern("SDL_asprintf")) asprintf(
-  strp: optref[optref[u8]],
-  fmt: optref[u8],
+  strp: ?*?*u8,
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): i32
 fn(extern("SDL_vasprintf")) vasprintf(
-  strp: optref[optref[u8]],
-  fmt: optref[u8],
+  strp: ?*?*u8,
+  fmt: ?*u8,
   ap: ptr,
 ): i32
 fn(extern("SDL_srand")) srand(
@@ -1488,14 +1488,14 @@ fn(extern("SDL_rand")) rand(
 fn(extern("SDL_randf")) randf(): f32
 fn(extern("SDL_rand_bits")) rand_bits(): Uint32
 fn(extern("SDL_rand_r")) rand_r(
-  state: optref[Uint64],
+  state: ?*Uint64,
   n: Sint32,
 ): Sint32
 fn(extern("SDL_randf_r")) randf_r(
-  state: optref[Uint64],
+  state: ?*Uint64,
 ): f32
 fn(extern("SDL_rand_bits_r")) rand_bits_r(
-  state: optref[Uint64],
+  state: ?*Uint64,
 ): Uint32
 fn(extern("SDL_acos")) acos(
   x: f64,
@@ -1601,11 +1601,11 @@ fn(extern("SDL_log10f")) log10f(
 ): f32
 fn(extern("SDL_modf")) modf(
   x: f64,
-  y: optref[f64],
+  y: ?*f64,
 ): f64
 fn(extern("SDL_modff")) modff(
   x: f32,
-  y: optref[f32],
+  y: ?*f32,
 ): f32
 fn(extern("SDL_pow")) pow(
   x: f64,
@@ -1654,46 +1654,46 @@ fn(extern("SDL_tanf")) tanf(
   x: f32,
 ): f32
 type iconv_data_t = opaque[0, 1]
-type(alias) iconv_t = optref[iconv_data_t]
+type(alias) iconv_t = ?*iconv_data_t
 fn(extern("SDL_iconv_open")) iconv_open(
-  tocode: optref[u8],
-  fromcode: optref[u8],
+  tocode: ?*u8,
+  fromcode: ?*u8,
 ): iconv_t
 fn(extern("SDL_iconv_close")) iconv_close(
   cd: iconv_t,
 ): i32
 fn(extern("SDL_iconv")) iconv(
   cd: iconv_t,
-  inbuf: optref[optref[u8]],
-  inbytesleft: optref[size],
-  outbuf: optref[optref[u8]],
-  outbytesleft: optref[size],
+  inbuf: ?*?*u8,
+  inbytesleft: ?*size,
+  outbuf: ?*?*u8,
+  outbytesleft: ?*size,
 ): size
 fn(extern("SDL_iconv_string")) iconv_string(
-  tocode: optref[u8],
-  fromcode: optref[u8],
-  inbuf: optref[u8],
+  tocode: ?*u8,
+  fromcode: ?*u8,
+  inbuf: ?*u8,
   inbytesleft: size,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_size_mul_check_overflow")) size_mul_check_overflow(
   a: size,
   b: size,
-  ret: optref[size],
+  ret: ?*size,
 ): bool
 fn(extern("SDL_size_mul_check_overflow_builtin")) size_mul_check_overflow_builtin(
   a: size,
   b: size,
-  ret: optref[size],
+  ret: ?*size,
 ): bool
 fn(extern("SDL_size_add_check_overflow")) size_add_check_overflow(
   a: size,
   b: size,
-  ret: optref[size],
+  ret: ?*size,
 ): bool
 fn(extern("SDL_size_add_check_overflow_builtin")) size_add_check_overflow_builtin(
   a: size,
   b: size,
-  ret: optref[size],
+  ret: ?*size,
 ): bool
 type(alias) FunctionPointer = *fn(
 
@@ -1708,20 +1708,20 @@ type AssertState = either(u32, partial) {
 type AssertData = {
   always_ignore: bool,
   trigger_count: u32,
-  condition: optref[u8],
-  filename: optref[u8],
+  condition: ?*u8,
+  filename: ?*u8,
   linenum: i32,
-  function: optref[u8],
-  next: optref[AssertData],
+  function: ?*u8,
+  next: ?*AssertData,
 }
 fn(extern("SDL_ReportAssertion")) ReportAssertion(
-  data: optref[AssertData],
-  func: optref[u8],
-  file: optref[u8],
+  data: ?*AssertData,
+  func: ?*u8,
+  file: ?*u8,
   line: i32,
 ): AssertState
 type(alias) AssertionHandler = *fn(
-  optref[AssertData],
+  ?*AssertData,
   ptr
 ) -> AssertState
 fn(extern("SDL_SetAssertionHandler")) SetAssertionHandler(
@@ -1730,9 +1730,9 @@ fn(extern("SDL_SetAssertionHandler")) SetAssertionHandler(
 )
 fn(extern("SDL_GetDefaultAssertionHandler")) GetDefaultAssertionHandler(): AssertionHandler
 fn(extern("SDL_GetAssertionHandler")) GetAssertionHandler(
-  puserdata: optref[ptr],
+  puserdata: ?*ptr,
 ): AssertionHandler
-fn(extern("SDL_GetAssertionReport")) GetAssertionReport(): optref[AssertData]
+fn(extern("SDL_GetAssertionReport")) GetAssertionReport(): ?*AssertData
 fn(extern("SDL_ResetAssertionReport")) ResetAssertionReport()
 type AsyncIO = opaque[0, 1]
 type AsyncIOTaskType = either(u32, partial) {
@@ -1746,7 +1746,7 @@ type AsyncIOResult = either(u32, partial) {
   ASYNCIO_CANCELED = 2,
 }
 type AsyncIOOutcome = {
-  asyncio: optref[AsyncIO],
+  asyncio: ?*AsyncIO,
   type: AsyncIOTaskType,
   result: AsyncIOResult,
   buffer: ptr,
@@ -1757,64 +1757,64 @@ type AsyncIOOutcome = {
 }
 type AsyncIOQueue = opaque[0, 1]
 fn(extern("SDL_AsyncIOFromFile")) AsyncIOFromFile(
-  file: optref[u8],
-  mode: optref[u8],
-): optref[AsyncIO]
+  file: ?*u8,
+  mode: ?*u8,
+): ?*AsyncIO
 fn(extern("SDL_GetAsyncIOSize")) GetAsyncIOSize(
-  asyncio: optref[AsyncIO],
+  asyncio: ?*AsyncIO,
 ): Sint64
 fn(extern("SDL_ReadAsyncIO")) ReadAsyncIO(
-  asyncio: optref[AsyncIO],
+  asyncio: ?*AsyncIO,
   ptr,
   offset: Uint64,
   size: Uint64,
-  queue: optref[AsyncIOQueue],
+  queue: ?*AsyncIOQueue,
   userdata: ptr,
 ): bool
 fn(extern("SDL_WriteAsyncIO")) WriteAsyncIO(
-  asyncio: optref[AsyncIO],
+  asyncio: ?*AsyncIO,
   ptr,
   offset: Uint64,
   size: Uint64,
-  queue: optref[AsyncIOQueue],
+  queue: ?*AsyncIOQueue,
   userdata: ptr,
 ): bool
 fn(extern("SDL_CloseAsyncIO")) CloseAsyncIO(
-  asyncio: optref[AsyncIO],
+  asyncio: ?*AsyncIO,
   flush: bool,
-  queue: optref[AsyncIOQueue],
+  queue: ?*AsyncIOQueue,
   userdata: ptr,
 ): bool
-fn(extern("SDL_CreateAsyncIOQueue")) CreateAsyncIOQueue(): optref[AsyncIOQueue]
+fn(extern("SDL_CreateAsyncIOQueue")) CreateAsyncIOQueue(): ?*AsyncIOQueue
 fn(extern("SDL_DestroyAsyncIOQueue")) DestroyAsyncIOQueue(
-  queue: optref[AsyncIOQueue],
+  queue: ?*AsyncIOQueue,
 )
 fn(extern("SDL_GetAsyncIOResult")) GetAsyncIOResult(
-  queue: optref[AsyncIOQueue],
-  outcome: optref[AsyncIOOutcome],
+  queue: ?*AsyncIOQueue,
+  outcome: ?*AsyncIOOutcome,
 ): bool
 fn(extern("SDL_WaitAsyncIOResult")) WaitAsyncIOResult(
-  queue: optref[AsyncIOQueue],
-  outcome: optref[AsyncIOOutcome],
+  queue: ?*AsyncIOQueue,
+  outcome: ?*AsyncIOOutcome,
   timeoutMS: Sint32,
 ): bool
 fn(extern("SDL_SignalAsyncIOQueue")) SignalAsyncIOQueue(
-  queue: optref[AsyncIOQueue],
+  queue: ?*AsyncIOQueue,
 )
 fn(extern("SDL_LoadFileAsync")) LoadFileAsync(
-  file: optref[u8],
-  queue: optref[AsyncIOQueue],
+  file: ?*u8,
+  queue: ?*AsyncIOQueue,
   userdata: ptr,
 ): bool
 type(alias) SpinLock = i32
 fn(extern("SDL_TryLockSpinlock")) TryLockSpinlock(
-  lock: optref[SpinLock],
+  lock: ?*SpinLock,
 ): bool
 fn(extern("SDL_LockSpinlock")) LockSpinlock(
-  lock: optref[SpinLock],
+  lock: ?*SpinLock,
 )
 fn(extern("SDL_UnlockSpinlock")) UnlockSpinlock(
-  lock: optref[SpinLock],
+  lock: ?*SpinLock,
 )
 fn(extern("SDL_MemoryBarrierReleaseFunction")) MemoryBarrierReleaseFunction()
 fn(extern("SDL_MemoryBarrierAcquireFunction")) MemoryBarrierAcquireFunction()
@@ -1822,65 +1822,65 @@ type AtomicInt = {
   value: i32,
 }
 fn(extern("SDL_CompareAndSwapAtomicInt")) CompareAndSwapAtomicInt(
-  a: optref[AtomicInt],
+  a: ?*AtomicInt,
   oldval: i32,
   newval: i32,
 ): bool
 fn(extern("SDL_SetAtomicInt")) SetAtomicInt(
-  a: optref[AtomicInt],
+  a: ?*AtomicInt,
   v: i32,
 ): i32
 fn(extern("SDL_GetAtomicInt")) GetAtomicInt(
-  a: optref[AtomicInt],
+  a: ?*AtomicInt,
 ): i32
 fn(extern("SDL_AddAtomicInt")) AddAtomicInt(
-  a: optref[AtomicInt],
+  a: ?*AtomicInt,
   v: i32,
 ): i32
 type AtomicU32 = {
   value: Uint32,
 }
 fn(extern("SDL_CompareAndSwapAtomicU32")) CompareAndSwapAtomicU32(
-  a: optref[AtomicU32],
+  a: ?*AtomicU32,
   oldval: Uint32,
   newval: Uint32,
 ): bool
 fn(extern("SDL_SetAtomicU32")) SetAtomicU32(
-  a: optref[AtomicU32],
+  a: ?*AtomicU32,
   v: Uint32,
 ): Uint32
 fn(extern("SDL_GetAtomicU32")) GetAtomicU32(
-  a: optref[AtomicU32],
+  a: ?*AtomicU32,
 ): Uint32
 fn(extern("SDL_AddAtomicU32")) AddAtomicU32(
-  a: optref[AtomicU32],
+  a: ?*AtomicU32,
   v: i32,
 ): Uint32
 fn(extern("SDL_CompareAndSwapAtomicPointer")) CompareAndSwapAtomicPointer(
-  a: optref[ptr],
+  a: ?*ptr,
   oldval: ptr,
   newval: ptr,
 ): bool
 fn(extern("SDL_SetAtomicPointer")) SetAtomicPointer(
-  a: optref[ptr],
+  a: ?*ptr,
   v: ptr,
 ): ptr
 fn(extern("SDL_GetAtomicPointer")) GetAtomicPointer(
-  a: optref[ptr],
+  a: ?*ptr,
 ): ptr
 fn(extern("SDL_SwapFloat")) SwapFloat(
   x: f32,
 ): f32
 fn(extern("SDL_SetError")) SetError(
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): bool
 fn(extern("SDL_SetErrorV")) SetErrorV(
-  fmt: optref[u8],
+  fmt: ?*u8,
   ap: ptr,
 ): bool
 fn(extern("SDL_OutOfMemory")) OutOfMemory(): bool
-fn(extern("SDL_GetError")) GetError(): optref[u8]
+fn(extern("SDL_GetError")) GetError(): ?*u8
 fn(extern("SDL_ClearError")) ClearError(): bool
 type(alias) PropertiesID = Uint32
 type PropertyType = either(u32, partial) {
@@ -1909,77 +1909,77 @@ type(alias) CleanupPropertyCallback = *fn(
 )
 fn(extern("SDL_SetPointerPropertyWithCleanup")) SetPointerPropertyWithCleanup(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   value: ptr,
   cleanup: CleanupPropertyCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_SetPointerProperty")) SetPointerProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   value: ptr,
 ): bool
 fn(extern("SDL_SetStringProperty")) SetStringProperty(
   props: PropertiesID,
-  name: optref[u8],
-  value: optref[u8],
+  name: ?*u8,
+  value: ?*u8,
 ): bool
 fn(extern("SDL_SetNumberProperty")) SetNumberProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   value: Sint64,
 ): bool
 fn(extern("SDL_SetFloatProperty")) SetFloatProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   value: f32,
 ): bool
 fn(extern("SDL_SetBooleanProperty")) SetBooleanProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   value: bool,
 ): bool
 fn(extern("SDL_HasProperty")) HasProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
 ): bool
 fn(extern("SDL_GetPropertyType")) GetPropertyType(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
 ): PropertyType
 fn(extern("SDL_GetPointerProperty")) GetPointerProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   default_value: ptr,
 ): ptr
 fn(extern("SDL_GetStringProperty")) GetStringProperty(
   props: PropertiesID,
-  name: optref[u8],
-  default_value: optref[u8],
-): optref[u8]
+  name: ?*u8,
+  default_value: ?*u8,
+): ?*u8
 fn(extern("SDL_GetNumberProperty")) GetNumberProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   default_value: Sint64,
 ): Sint64
 fn(extern("SDL_GetFloatProperty")) GetFloatProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   default_value: f32,
 ): f32
 fn(extern("SDL_GetBooleanProperty")) GetBooleanProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
   default_value: bool,
 ): bool
 fn(extern("SDL_ClearProperty")) ClearProperty(
   props: PropertiesID,
-  name: optref[u8],
+  name: ?*u8,
 ): bool
 type(alias) EnumeratePropertiesCallback = *fn(
   ptr,
   PropertiesID,
-  optref[u8]
+  ?*u8
 )
 fn(extern("SDL_EnumerateProperties")) EnumerateProperties(
   props: PropertiesID,
@@ -2009,123 +2009,123 @@ type(alias) ThreadFunction = *fn(
 ) -> i32
 fn(extern("SDL_CreateThreadRuntime")) CreateThreadRuntime(
   fn_c: ThreadFunction,
-  name: optref[u8],
+  name: ?*u8,
   data: ptr,
   pfnBeginThread: FunctionPointer,
   pfnEndThread: FunctionPointer,
-): optref[Thread]
+): ?*Thread
 fn(extern("SDL_CreateThreadWithPropertiesRuntime")) CreateThreadWithPropertiesRuntime(
   props: PropertiesID,
   pfnBeginThread: FunctionPointer,
   pfnEndThread: FunctionPointer,
-): optref[Thread]
+): ?*Thread
 fn(extern("SDL_GetThreadName")) GetThreadName(
-  thread: optref[Thread],
-): optref[u8]
+  thread: ?*Thread,
+): ?*u8
 fn(extern("SDL_GetCurrentThreadID")) GetCurrentThreadID(): ThreadID
 fn(extern("SDL_GetThreadID")) GetThreadID(
-  thread: optref[Thread],
+  thread: ?*Thread,
 ): ThreadID
 fn(extern("SDL_SetCurrentThreadPriority")) SetCurrentThreadPriority(
   priority: ThreadPriority,
 ): bool
 fn(extern("SDL_WaitThread")) WaitThread(
-  thread: optref[Thread],
-  status: optref[i32],
+  thread: ?*Thread,
+  status: ?*i32,
 )
 fn(extern("SDL_GetThreadState")) GetThreadState(
-  thread: optref[Thread],
+  thread: ?*Thread,
 ): ThreadState
 fn(extern("SDL_DetachThread")) DetachThread(
-  thread: optref[Thread],
+  thread: ?*Thread,
 )
 fn(extern("SDL_GetTLS")) GetTLS(
-  id: optref[TLSID],
+  id: ?*TLSID,
 ): ptr
 type(alias) TLSDestructorCallback = *fn(
   ptr
 )
 fn(extern("SDL_SetTLS")) SetTLS(
-  id: optref[TLSID],
+  id: ?*TLSID,
   value: ptr,
   destructor: TLSDestructorCallback,
 ): bool
 fn(extern("SDL_CleanupTLS")) CleanupTLS()
 type Mutex = opaque[0, 1]
-fn(extern("SDL_CreateMutex")) CreateMutex(): optref[Mutex]
+fn(extern("SDL_CreateMutex")) CreateMutex(): ?*Mutex
 fn(extern("SDL_LockMutex")) LockMutex(
-  mutex: optref[Mutex],
+  mutex: ?*Mutex,
 )
 fn(extern("SDL_TryLockMutex")) TryLockMutex(
-  mutex: optref[Mutex],
+  mutex: ?*Mutex,
 ): bool
 fn(extern("SDL_UnlockMutex")) UnlockMutex(
-  mutex: optref[Mutex],
+  mutex: ?*Mutex,
 )
 fn(extern("SDL_DestroyMutex")) DestroyMutex(
-  mutex: optref[Mutex],
+  mutex: ?*Mutex,
 )
 type RWLock = opaque[0, 1]
-fn(extern("SDL_CreateRWLock")) CreateRWLock(): optref[RWLock]
+fn(extern("SDL_CreateRWLock")) CreateRWLock(): ?*RWLock
 fn(extern("SDL_LockRWLockForReading")) LockRWLockForReading(
-  rwlock: optref[RWLock],
+  rwlock: ?*RWLock,
 )
 fn(extern("SDL_LockRWLockForWriting")) LockRWLockForWriting(
-  rwlock: optref[RWLock],
+  rwlock: ?*RWLock,
 )
 fn(extern("SDL_TryLockRWLockForReading")) TryLockRWLockForReading(
-  rwlock: optref[RWLock],
+  rwlock: ?*RWLock,
 ): bool
 fn(extern("SDL_TryLockRWLockForWriting")) TryLockRWLockForWriting(
-  rwlock: optref[RWLock],
+  rwlock: ?*RWLock,
 ): bool
 fn(extern("SDL_UnlockRWLock")) UnlockRWLock(
-  rwlock: optref[RWLock],
+  rwlock: ?*RWLock,
 )
 fn(extern("SDL_DestroyRWLock")) DestroyRWLock(
-  rwlock: optref[RWLock],
+  rwlock: ?*RWLock,
 )
 type Semaphore = opaque[0, 1]
 fn(extern("SDL_CreateSemaphore")) CreateSemaphore(
   initial_value: Uint32,
-): optref[Semaphore]
+): ?*Semaphore
 fn(extern("SDL_DestroySemaphore")) DestroySemaphore(
-  sem: optref[Semaphore],
+  sem: ?*Semaphore,
 )
 fn(extern("SDL_WaitSemaphore")) WaitSemaphore(
-  sem: optref[Semaphore],
+  sem: ?*Semaphore,
 )
 fn(extern("SDL_TryWaitSemaphore")) TryWaitSemaphore(
-  sem: optref[Semaphore],
+  sem: ?*Semaphore,
 ): bool
 fn(extern("SDL_WaitSemaphoreTimeout")) WaitSemaphoreTimeout(
-  sem: optref[Semaphore],
+  sem: ?*Semaphore,
   timeoutMS: Sint32,
 ): bool
 fn(extern("SDL_SignalSemaphore")) SignalSemaphore(
-  sem: optref[Semaphore],
+  sem: ?*Semaphore,
 )
 fn(extern("SDL_GetSemaphoreValue")) GetSemaphoreValue(
-  sem: optref[Semaphore],
+  sem: ?*Semaphore,
 ): Uint32
 type Condition = opaque[0, 1]
-fn(extern("SDL_CreateCondition")) CreateCondition(): optref[Condition]
+fn(extern("SDL_CreateCondition")) CreateCondition(): ?*Condition
 fn(extern("SDL_DestroyCondition")) DestroyCondition(
-  cond: optref[Condition],
+  cond: ?*Condition,
 )
 fn(extern("SDL_SignalCondition")) SignalCondition(
-  cond: optref[Condition],
+  cond: ?*Condition,
 )
 fn(extern("SDL_BroadcastCondition")) BroadcastCondition(
-  cond: optref[Condition],
+  cond: ?*Condition,
 )
 fn(extern("SDL_WaitCondition")) WaitCondition(
-  cond: optref[Condition],
-  mutex: optref[Mutex],
+  cond: ?*Condition,
+  mutex: ?*Mutex,
 )
 fn(extern("SDL_WaitConditionTimeout")) WaitConditionTimeout(
-  cond: optref[Condition],
-  mutex: optref[Mutex],
+  cond: ?*Condition,
+  mutex: ?*Mutex,
   timeoutMS: Sint32,
 ): bool
 type InitStatus = either(u32, partial) {
@@ -2140,13 +2140,13 @@ type InitState = {
   reserved: ptr,
 }
 fn(extern("SDL_ShouldInit")) ShouldInit(
-  state: optref[InitState],
+  state: ?*InitState,
 ): bool
 fn(extern("SDL_ShouldQuit")) ShouldQuit(
-  state: optref[InitState],
+  state: ?*InitState,
 ): bool
 fn(extern("SDL_SetInitialized")) SetInitialized(
-  state: optref[InitState],
+  state: ?*InitState,
   initialized: bool,
 )
 type IOStatus = either(u32, partial) {
@@ -2176,17 +2176,17 @@ type IOStreamInterface = {
     ptr,
     ptr,
     size,
-    optref[IOStatus]
+    ?*IOStatus
   ) -> size,
   write: *fn(
     ptr,
     ptr,
     size,
-    optref[IOStatus]
+    ?*IOStatus
   ) -> size,
   flush: *fn(
     ptr,
-    optref[IOStatus]
+    ?*IOStatus
   ) -> bool,
   close: *fn(
     ptr
@@ -2194,195 +2194,195 @@ type IOStreamInterface = {
 }
 type IOStream = opaque[0, 1]
 fn(extern("SDL_IOFromFile")) IOFromFile(
-  file: optref[u8],
-  mode: optref[u8],
-): optref[IOStream]
+  file: ?*u8,
+  mode: ?*u8,
+): ?*IOStream
 fn(extern("SDL_IOFromMem")) IOFromMem(
   mem: ptr,
   size,
-): optref[IOStream]
+): ?*IOStream
 fn(extern("SDL_IOFromConstMem")) IOFromConstMem(
   mem: ptr,
   size,
-): optref[IOStream]
-fn(extern("SDL_IOFromDynamicMem")) IOFromDynamicMem(): optref[IOStream]
+): ?*IOStream
+fn(extern("SDL_IOFromDynamicMem")) IOFromDynamicMem(): ?*IOStream
 fn(extern("SDL_OpenIO")) OpenIO(
-  iface: optref[IOStreamInterface],
+  iface: ?*IOStreamInterface,
   userdata: ptr,
-): optref[IOStream]
+): ?*IOStream
 fn(extern("SDL_CloseIO")) CloseIO(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
 ): bool
 fn(extern("SDL_GetIOProperties")) GetIOProperties(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
 ): PropertiesID
 fn(extern("SDL_GetIOStatus")) GetIOStatus(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
 ): IOStatus
 fn(extern("SDL_GetIOSize")) GetIOSize(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
 ): Sint64
 fn(extern("SDL_SeekIO")) SeekIO(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
   offset: Sint64,
   whence: IOWhence,
 ): Sint64
 fn(extern("SDL_TellIO")) TellIO(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
 ): Sint64
 fn(extern("SDL_ReadIO")) ReadIO(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
   ptr,
   size,
 ): size
 fn(extern("SDL_WriteIO")) WriteIO(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
   ptr,
   size,
 ): size
 fn(extern("SDL_IOprintf")) IOprintf(
-  context_c: optref[IOStream],
-  fmt: optref[u8],
+  context_c: ?*IOStream,
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): size
 fn(extern("SDL_IOvprintf")) IOvprintf(
-  context_c: optref[IOStream],
-  fmt: optref[u8],
+  context_c: ?*IOStream,
+  fmt: ?*u8,
   ap: ptr,
 ): size
 fn(extern("SDL_FlushIO")) FlushIO(
-  context_c: optref[IOStream],
+  context_c: ?*IOStream,
 ): bool
 fn(extern("SDL_LoadFile_IO")) LoadFile_IO(
-  src: optref[IOStream],
-  datasize: optref[size],
+  src: ?*IOStream,
+  datasize: ?*size,
   closeio: bool,
 ): ptr
 fn(extern("SDL_LoadFile")) LoadFile(
-  file: optref[u8],
-  datasize: optref[size],
+  file: ?*u8,
+  datasize: ?*size,
 ): ptr
 fn(extern("SDL_SaveFile_IO")) SaveFile_IO(
-  src: optref[IOStream],
+  src: ?*IOStream,
   data: ptr,
   datasize: size,
   closeio: bool,
 ): bool
 fn(extern("SDL_SaveFile")) SaveFile(
-  file: optref[u8],
+  file: ?*u8,
   data: ptr,
   datasize: size,
 ): bool
 fn(extern("SDL_ReadU8")) ReadU8(
-  src: optref[IOStream],
-  value: optref[Uint8],
+  src: ?*IOStream,
+  value: ?*Uint8,
 ): bool
 fn(extern("SDL_ReadS8")) ReadS8(
-  src: optref[IOStream],
-  value: optref[Sint8],
+  src: ?*IOStream,
+  value: ?*Sint8,
 ): bool
 fn(extern("SDL_ReadU16LE")) ReadU16LE(
-  src: optref[IOStream],
-  value: optref[Uint16],
+  src: ?*IOStream,
+  value: ?*Uint16,
 ): bool
 fn(extern("SDL_ReadS16LE")) ReadS16LE(
-  src: optref[IOStream],
-  value: optref[Sint16],
+  src: ?*IOStream,
+  value: ?*Sint16,
 ): bool
 fn(extern("SDL_ReadU16BE")) ReadU16BE(
-  src: optref[IOStream],
-  value: optref[Uint16],
+  src: ?*IOStream,
+  value: ?*Uint16,
 ): bool
 fn(extern("SDL_ReadS16BE")) ReadS16BE(
-  src: optref[IOStream],
-  value: optref[Sint16],
+  src: ?*IOStream,
+  value: ?*Sint16,
 ): bool
 fn(extern("SDL_ReadU32LE")) ReadU32LE(
-  src: optref[IOStream],
-  value: optref[Uint32],
+  src: ?*IOStream,
+  value: ?*Uint32,
 ): bool
 fn(extern("SDL_ReadS32LE")) ReadS32LE(
-  src: optref[IOStream],
-  value: optref[Sint32],
+  src: ?*IOStream,
+  value: ?*Sint32,
 ): bool
 fn(extern("SDL_ReadU32BE")) ReadU32BE(
-  src: optref[IOStream],
-  value: optref[Uint32],
+  src: ?*IOStream,
+  value: ?*Uint32,
 ): bool
 fn(extern("SDL_ReadS32BE")) ReadS32BE(
-  src: optref[IOStream],
-  value: optref[Sint32],
+  src: ?*IOStream,
+  value: ?*Sint32,
 ): bool
 fn(extern("SDL_ReadU64LE")) ReadU64LE(
-  src: optref[IOStream],
-  value: optref[Uint64],
+  src: ?*IOStream,
+  value: ?*Uint64,
 ): bool
 fn(extern("SDL_ReadS64LE")) ReadS64LE(
-  src: optref[IOStream],
-  value: optref[Sint64],
+  src: ?*IOStream,
+  value: ?*Sint64,
 ): bool
 fn(extern("SDL_ReadU64BE")) ReadU64BE(
-  src: optref[IOStream],
-  value: optref[Uint64],
+  src: ?*IOStream,
+  value: ?*Uint64,
 ): bool
 fn(extern("SDL_ReadS64BE")) ReadS64BE(
-  src: optref[IOStream],
-  value: optref[Sint64],
+  src: ?*IOStream,
+  value: ?*Sint64,
 ): bool
 fn(extern("SDL_WriteU8")) WriteU8(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint8,
 ): bool
 fn(extern("SDL_WriteS8")) WriteS8(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint8,
 ): bool
 fn(extern("SDL_WriteU16LE")) WriteU16LE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint16,
 ): bool
 fn(extern("SDL_WriteS16LE")) WriteS16LE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint16,
 ): bool
 fn(extern("SDL_WriteU16BE")) WriteU16BE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint16,
 ): bool
 fn(extern("SDL_WriteS16BE")) WriteS16BE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint16,
 ): bool
 fn(extern("SDL_WriteU32LE")) WriteU32LE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint32,
 ): bool
 fn(extern("SDL_WriteS32LE")) WriteS32LE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint32,
 ): bool
 fn(extern("SDL_WriteU32BE")) WriteU32BE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint32,
 ): bool
 fn(extern("SDL_WriteS32BE")) WriteS32BE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint32,
 ): bool
 fn(extern("SDL_WriteU64LE")) WriteU64LE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint64,
 ): bool
 fn(extern("SDL_WriteS64LE")) WriteS64LE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint64,
 ): bool
 fn(extern("SDL_WriteU64BE")) WriteU64BE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Uint64,
 ): bool
 fn(extern("SDL_WriteS64BE")) WriteS64BE(
-  dst: optref[IOStream],
+  dst: ?*IOStream,
   value: Sint64,
 ): bool
 type AudioFormat = either(u32, partial) {
@@ -2406,29 +2406,29 @@ type AudioStream = opaque[0, 1]
 fn(extern("SDL_GetNumAudioDrivers")) GetNumAudioDrivers(): i32
 fn(extern("SDL_GetAudioDriver")) GetAudioDriver(
   index: i32,
-): optref[u8]
-fn(extern("SDL_GetCurrentAudioDriver")) GetCurrentAudioDriver(): optref[u8]
+): ?*u8
+fn(extern("SDL_GetCurrentAudioDriver")) GetCurrentAudioDriver(): ?*u8
 fn(extern("SDL_GetAudioPlaybackDevices")) GetAudioPlaybackDevices(
-  count: optref[i32],
-): optref[AudioDeviceID]
+  count: ?*i32,
+): ?*AudioDeviceID
 fn(extern("SDL_GetAudioRecordingDevices")) GetAudioRecordingDevices(
-  count: optref[i32],
-): optref[AudioDeviceID]
+  count: ?*i32,
+): ?*AudioDeviceID
 fn(extern("SDL_GetAudioDeviceName")) GetAudioDeviceName(
   devid: AudioDeviceID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetAudioDeviceFormat")) GetAudioDeviceFormat(
   devid: AudioDeviceID,
-  spec: optref[AudioSpec],
-  sample_frames: optref[i32],
+  spec: ?*AudioSpec,
+  sample_frames: ?*i32,
 ): bool
 fn(extern("SDL_GetAudioDeviceChannelMap")) GetAudioDeviceChannelMap(
   devid: AudioDeviceID,
-  count: optref[i32],
-): optref[i32]
+  count: ?*i32,
+): ?*i32
 fn(extern("SDL_OpenAudioDevice")) OpenAudioDevice(
   devid: AudioDeviceID,
-  spec: optref[AudioSpec],
+  spec: ?*AudioSpec,
 ): AudioDeviceID
 fn(extern("SDL_IsAudioDevicePhysical")) IsAudioDevicePhysical(
   devid: AudioDeviceID,
@@ -2457,74 +2457,74 @@ fn(extern("SDL_CloseAudioDevice")) CloseAudioDevice(
 )
 fn(extern("SDL_BindAudioStreams")) BindAudioStreams(
   devid: AudioDeviceID,
-  streams: optref[optref[AudioStream]],
+  streams: ?*?*AudioStream,
   num_streams: i32,
 ): bool
 fn(extern("SDL_BindAudioStream")) BindAudioStream(
   devid: AudioDeviceID,
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_UnbindAudioStreams")) UnbindAudioStreams(
-  streams: optref[optref[AudioStream]],
+  streams: ?*?*AudioStream,
   num_streams: i32,
 )
 fn(extern("SDL_UnbindAudioStream")) UnbindAudioStream(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 )
 fn(extern("SDL_GetAudioStreamDevice")) GetAudioStreamDevice(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): AudioDeviceID
 fn(extern("SDL_CreateAudioStream")) CreateAudioStream(
-  src_spec: optref[AudioSpec],
-  dst_spec: optref[AudioSpec],
-): optref[AudioStream]
+  src_spec: ?*AudioSpec,
+  dst_spec: ?*AudioSpec,
+): ?*AudioStream
 fn(extern("SDL_GetAudioStreamProperties")) GetAudioStreamProperties(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): PropertiesID
 fn(extern("SDL_GetAudioStreamFormat")) GetAudioStreamFormat(
-  stream: optref[AudioStream],
-  src_spec: optref[AudioSpec],
-  dst_spec: optref[AudioSpec],
+  stream: ?*AudioStream,
+  src_spec: ?*AudioSpec,
+  dst_spec: ?*AudioSpec,
 ): bool
 fn(extern("SDL_SetAudioStreamFormat")) SetAudioStreamFormat(
-  stream: optref[AudioStream],
-  src_spec: optref[AudioSpec],
-  dst_spec: optref[AudioSpec],
+  stream: ?*AudioStream,
+  src_spec: ?*AudioSpec,
+  dst_spec: ?*AudioSpec,
 ): bool
 fn(extern("SDL_GetAudioStreamFrequencyRatio")) GetAudioStreamFrequencyRatio(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): f32
 fn(extern("SDL_SetAudioStreamFrequencyRatio")) SetAudioStreamFrequencyRatio(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   ratio: f32,
 ): bool
 fn(extern("SDL_GetAudioStreamGain")) GetAudioStreamGain(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): f32
 fn(extern("SDL_SetAudioStreamGain")) SetAudioStreamGain(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   gain: f32,
 ): bool
 fn(extern("SDL_GetAudioStreamInputChannelMap")) GetAudioStreamInputChannelMap(
-  stream: optref[AudioStream],
-  count: optref[i32],
-): optref[i32]
+  stream: ?*AudioStream,
+  count: ?*i32,
+): ?*i32
 fn(extern("SDL_GetAudioStreamOutputChannelMap")) GetAudioStreamOutputChannelMap(
-  stream: optref[AudioStream],
-  count: optref[i32],
-): optref[i32]
+  stream: ?*AudioStream,
+  count: ?*i32,
+): ?*i32
 fn(extern("SDL_SetAudioStreamInputChannelMap")) SetAudioStreamInputChannelMap(
-  stream: optref[AudioStream],
-  chmap: optref[i32],
+  stream: ?*AudioStream,
+  chmap: ?*i32,
   count: i32,
 ): bool
 fn(extern("SDL_SetAudioStreamOutputChannelMap")) SetAudioStreamOutputChannelMap(
-  stream: optref[AudioStream],
-  chmap: optref[i32],
+  stream: ?*AudioStream,
+  chmap: ?*i32,
   count: i32,
 ): bool
 fn(extern("SDL_PutAudioStreamData")) PutAudioStreamData(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   buf: ptr,
   len: i32,
 ): bool
@@ -2534,79 +2534,79 @@ type(alias) AudioStreamDataCompleteCallback = *fn(
   i32
 )
 fn(extern("SDL_PutAudioStreamDataNoCopy")) PutAudioStreamDataNoCopy(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   buf: ptr,
   len: i32,
   callback: AudioStreamDataCompleteCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_PutAudioStreamPlanarData")) PutAudioStreamPlanarData(
-  stream: optref[AudioStream],
-  channel_buffers: optref[ptr],
+  stream: ?*AudioStream,
+  channel_buffers: ?*ptr,
   num_channels: i32,
   num_samples: i32,
 ): bool
 fn(extern("SDL_GetAudioStreamData")) GetAudioStreamData(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   buf: ptr,
   len: i32,
 ): i32
 fn(extern("SDL_GetAudioStreamAvailable")) GetAudioStreamAvailable(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): i32
 fn(extern("SDL_GetAudioStreamQueued")) GetAudioStreamQueued(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): i32
 fn(extern("SDL_FlushAudioStream")) FlushAudioStream(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_ClearAudioStream")) ClearAudioStream(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_PauseAudioStreamDevice")) PauseAudioStreamDevice(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_ResumeAudioStreamDevice")) ResumeAudioStreamDevice(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_AudioStreamDevicePaused")) AudioStreamDevicePaused(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_LockAudioStream")) LockAudioStream(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 fn(extern("SDL_UnlockAudioStream")) UnlockAudioStream(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 ): bool
 type(alias) AudioStreamCallback = *fn(
   ptr,
-  optref[AudioStream],
+  ?*AudioStream,
   i32,
   i32
 )
 fn(extern("SDL_SetAudioStreamGetCallback")) SetAudioStreamGetCallback(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   callback: AudioStreamCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_SetAudioStreamPutCallback")) SetAudioStreamPutCallback(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
   callback: AudioStreamCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_DestroyAudioStream")) DestroyAudioStream(
-  stream: optref[AudioStream],
+  stream: ?*AudioStream,
 )
 fn(extern("SDL_OpenAudioDeviceStream")) OpenAudioDeviceStream(
   devid: AudioDeviceID,
-  spec: optref[AudioSpec],
+  spec: ?*AudioSpec,
   callback: AudioStreamCallback,
   userdata: ptr,
-): optref[AudioStream]
+): ?*AudioStream
 type(alias) AudioPostmixCallback = *fn(
   ptr,
-  optref[AudioSpec],
-  optref[f32],
+  ?*AudioSpec,
+  ?*f32,
   i32
 )
 fn(extern("SDL_SetAudioPostmixCallback")) SetAudioPostmixCallback(
@@ -2615,36 +2615,36 @@ fn(extern("SDL_SetAudioPostmixCallback")) SetAudioPostmixCallback(
   userdata: ptr,
 ): bool
 fn(extern("SDL_LoadWAV_IO")) LoadWAV_IO(
-  src: optref[IOStream],
+  src: ?*IOStream,
   closeio: bool,
-  spec: optref[AudioSpec],
-  audio_buf: optref[optref[Uint8]],
-  audio_len: optref[Uint32],
+  spec: ?*AudioSpec,
+  audio_buf: ?*?*Uint8,
+  audio_len: ?*Uint32,
 ): bool
 fn(extern("SDL_LoadWAV")) LoadWAV(
-  path: optref[u8],
-  spec: optref[AudioSpec],
-  audio_buf: optref[optref[Uint8]],
-  audio_len: optref[Uint32],
+  path: ?*u8,
+  spec: ?*AudioSpec,
+  audio_buf: ?*?*Uint8,
+  audio_len: ?*Uint32,
 ): bool
 fn(extern("SDL_MixAudio")) MixAudio(
-  dst: optref[Uint8],
-  src: optref[Uint8],
+  dst: ?*Uint8,
+  src: ?*Uint8,
   format: AudioFormat,
   len: Uint32,
   volume: f32,
 ): bool
 fn(extern("SDL_ConvertAudioSamples")) ConvertAudioSamples(
-  src_spec: optref[AudioSpec],
-  src_data: optref[Uint8],
+  src_spec: ?*AudioSpec,
+  src_data: ?*Uint8,
   src_len: i32,
-  dst_spec: optref[AudioSpec],
-  dst_data: optref[optref[Uint8]],
-  dst_len: optref[i32],
+  dst_spec: ?*AudioSpec,
+  dst_data: ?*?*Uint8,
+  dst_len: ?*i32,
 ): bool
 fn(extern("SDL_GetAudioFormatName")) GetAudioFormatName(
   format: AudioFormat,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetSilenceValueForFormat")) GetSilenceValueForFormat(
   format: AudioFormat,
 ): i32
@@ -2897,7 +2897,7 @@ type FColor = {
 }
 type Palette = {
   ncolors: i32,
-  colors: optref[Color],
+  colors: ?*Color,
   version: Uint32,
   refcount: i32,
 }
@@ -2921,14 +2921,14 @@ type PixelFormatDetails = {
 }
 fn(extern("SDL_GetPixelFormatName")) GetPixelFormatName(
   format: PixelFormat,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetMasksForPixelFormat")) GetMasksForPixelFormat(
   format: PixelFormat,
-  bpp: optref[i32],
-  Rmask: optref[Uint32],
-  Gmask: optref[Uint32],
-  Bmask: optref[Uint32],
-  Amask: optref[Uint32],
+  bpp: ?*i32,
+  Rmask: ?*Uint32,
+  Gmask: ?*Uint32,
+  Bmask: ?*Uint32,
+  Amask: ?*Uint32,
 ): bool
 fn(extern("SDL_GetPixelFormatForMasks")) GetPixelFormatForMasks(
   bpp: i32,
@@ -2939,29 +2939,29 @@ fn(extern("SDL_GetPixelFormatForMasks")) GetPixelFormatForMasks(
 ): PixelFormat
 fn(extern("SDL_GetPixelFormatDetails")) GetPixelFormatDetails(
   format: PixelFormat,
-): optref[PixelFormatDetails]
+): ?*PixelFormatDetails
 fn(extern("SDL_CreatePalette")) CreatePalette(
   ncolors: i32,
-): optref[Palette]
+): ?*Palette
 fn(extern("SDL_SetPaletteColors")) SetPaletteColors(
-  palette: optref[Palette],
-  colors: optref[Color],
+  palette: ?*Palette,
+  colors: ?*Color,
   firstcolor: i32,
   ncolors: i32,
 ): bool
 fn(extern("SDL_DestroyPalette")) DestroyPalette(
-  palette: optref[Palette],
+  palette: ?*Palette,
 )
 fn(extern("SDL_MapRGB")) MapRGB(
-  format: optref[PixelFormatDetails],
-  palette: optref[Palette],
+  format: ?*PixelFormatDetails,
+  palette: ?*Palette,
   r: Uint8,
   g: Uint8,
   b: Uint8,
 ): Uint32
 fn(extern("SDL_MapRGBA")) MapRGBA(
-  format: optref[PixelFormatDetails],
-  palette: optref[Palette],
+  format: ?*PixelFormatDetails,
+  palette: ?*Palette,
   r: Uint8,
   g: Uint8,
   b: Uint8,
@@ -2969,20 +2969,20 @@ fn(extern("SDL_MapRGBA")) MapRGBA(
 ): Uint32
 fn(extern("SDL_GetRGB")) GetRGB(
   pixelvalue: Uint32,
-  format: optref[PixelFormatDetails],
-  palette: optref[Palette],
-  r: optref[Uint8],
-  g: optref[Uint8],
-  b: optref[Uint8],
+  format: ?*PixelFormatDetails,
+  palette: ?*Palette,
+  r: ?*Uint8,
+  g: ?*Uint8,
+  b: ?*Uint8,
 )
 fn(extern("SDL_GetRGBA")) GetRGBA(
   pixelvalue: Uint32,
-  format: optref[PixelFormatDetails],
-  palette: optref[Palette],
-  r: optref[Uint8],
-  g: optref[Uint8],
-  b: optref[Uint8],
-  a: optref[Uint8],
+  format: ?*PixelFormatDetails,
+  palette: ?*Palette,
+  r: ?*Uint8,
+  g: ?*Uint8,
+  b: ?*Uint8,
+  a: ?*Uint8,
 )
 type Point = {
   x: i32,
@@ -3005,89 +3005,89 @@ type FRect = {
   h: f32,
 }
 fn(extern("SDL_RectToFRect")) RectToFRect(
-  rect: optref[Rect],
-  frect: optref[FRect],
+  rect: ?*Rect,
+  frect: ?*FRect,
 )
 fn(extern("SDL_PointInRect")) PointInRect(
-  p: optref[Point],
-  r: optref[Rect],
+  p: ?*Point,
+  r: ?*Rect,
 ): bool
 fn(extern("SDL_RectEmpty")) RectEmpty(
-  r: optref[Rect],
+  r: ?*Rect,
 ): bool
 fn(extern("SDL_RectsEqual")) RectsEqual(
-  a: optref[Rect],
-  b: optref[Rect],
+  a: ?*Rect,
+  b: ?*Rect,
 ): bool
 fn(extern("SDL_HasRectIntersection")) HasRectIntersection(
-  A: optref[Rect],
-  B: optref[Rect],
+  A: ?*Rect,
+  B: ?*Rect,
 ): bool
 fn(extern("SDL_GetRectIntersection")) GetRectIntersection(
-  A: optref[Rect],
-  B: optref[Rect],
-  result: optref[Rect],
+  A: ?*Rect,
+  B: ?*Rect,
+  result: ?*Rect,
 ): bool
 fn(extern("SDL_GetRectUnion")) GetRectUnion(
-  A: optref[Rect],
-  B: optref[Rect],
-  result: optref[Rect],
+  A: ?*Rect,
+  B: ?*Rect,
+  result: ?*Rect,
 ): bool
 fn(extern("SDL_GetRectEnclosingPoints")) GetRectEnclosingPoints(
-  points: optref[Point],
+  points: ?*Point,
   count: i32,
-  clip: optref[Rect],
-  result: optref[Rect],
+  clip: ?*Rect,
+  result: ?*Rect,
 ): bool
 fn(extern("SDL_GetRectAndLineIntersection")) GetRectAndLineIntersection(
-  rect: optref[Rect],
-  X1: optref[i32],
-  Y1: optref[i32],
-  X2: optref[i32],
-  Y2: optref[i32],
+  rect: ?*Rect,
+  X1: ?*i32,
+  Y1: ?*i32,
+  X2: ?*i32,
+  Y2: ?*i32,
 ): bool
 fn(extern("SDL_PointInRectFloat")) PointInRectFloat(
-  p: optref[FPoint],
-  r: optref[FRect],
+  p: ?*FPoint,
+  r: ?*FRect,
 ): bool
 fn(extern("SDL_RectEmptyFloat")) RectEmptyFloat(
-  r: optref[FRect],
+  r: ?*FRect,
 ): bool
 fn(extern("SDL_RectsEqualEpsilon")) RectsEqualEpsilon(
-  a: optref[FRect],
-  b: optref[FRect],
+  a: ?*FRect,
+  b: ?*FRect,
   epsilon: f32,
 ): bool
 fn(extern("SDL_RectsEqualFloat")) RectsEqualFloat(
-  a: optref[FRect],
-  b: optref[FRect],
+  a: ?*FRect,
+  b: ?*FRect,
 ): bool
 fn(extern("SDL_HasRectIntersectionFloat")) HasRectIntersectionFloat(
-  A: optref[FRect],
-  B: optref[FRect],
+  A: ?*FRect,
+  B: ?*FRect,
 ): bool
 fn(extern("SDL_GetRectIntersectionFloat")) GetRectIntersectionFloat(
-  A: optref[FRect],
-  B: optref[FRect],
-  result: optref[FRect],
+  A: ?*FRect,
+  B: ?*FRect,
+  result: ?*FRect,
 ): bool
 fn(extern("SDL_GetRectUnionFloat")) GetRectUnionFloat(
-  A: optref[FRect],
-  B: optref[FRect],
-  result: optref[FRect],
+  A: ?*FRect,
+  B: ?*FRect,
+  result: ?*FRect,
 ): bool
 fn(extern("SDL_GetRectEnclosingPointsFloat")) GetRectEnclosingPointsFloat(
-  points: optref[FPoint],
+  points: ?*FPoint,
   count: i32,
-  clip: optref[FRect],
-  result: optref[FRect],
+  clip: ?*FRect,
+  result: ?*FRect,
 ): bool
 fn(extern("SDL_GetRectAndLineIntersectionFloat")) GetRectAndLineIntersectionFloat(
-  rect: optref[FRect],
-  X1: optref[f32],
-  Y1: optref[f32],
-  X2: optref[f32],
-  Y2: optref[f32],
+  rect: ?*FRect,
+  X1: ?*f32,
+  Y1: ?*f32,
+  X2: ?*f32,
+  Y2: ?*f32,
 ): bool
 type(alias) SurfaceFlags = Uint32
 type ScaleMode = either(i32, partial) {
@@ -3116,179 +3116,179 @@ fn(extern("SDL_CreateSurface")) CreateSurface(
   width: i32,
   height: i32,
   format: PixelFormat,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_CreateSurfaceFrom")) CreateSurfaceFrom(
   width: i32,
   height: i32,
   format: PixelFormat,
   pixels: ptr,
   pitch: i32,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_DestroySurface")) DestroySurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
 )
 fn(extern("SDL_GetSurfaceProperties")) GetSurfaceProperties(
-  surface: optref[Surface],
+  surface: ?*Surface,
 ): PropertiesID
 fn(extern("SDL_SetSurfaceColorspace")) SetSurfaceColorspace(
-  surface: optref[Surface],
+  surface: ?*Surface,
   colorspace: Colorspace,
 ): bool
 fn(extern("SDL_GetSurfaceColorspace")) GetSurfaceColorspace(
-  surface: optref[Surface],
+  surface: ?*Surface,
 ): Colorspace
 fn(extern("SDL_CreateSurfacePalette")) CreateSurfacePalette(
-  surface: optref[Surface],
-): optref[Palette]
+  surface: ?*Surface,
+): ?*Palette
 fn(extern("SDL_SetSurfacePalette")) SetSurfacePalette(
-  surface: optref[Surface],
-  palette: optref[Palette],
+  surface: ?*Surface,
+  palette: ?*Palette,
 ): bool
 fn(extern("SDL_GetSurfacePalette")) GetSurfacePalette(
-  surface: optref[Surface],
-): optref[Palette]
+  surface: ?*Surface,
+): ?*Palette
 fn(extern("SDL_AddSurfaceAlternateImage")) AddSurfaceAlternateImage(
-  surface: optref[Surface],
-  image: optref[Surface],
+  surface: ?*Surface,
+  image: ?*Surface,
 ): bool
 fn(extern("SDL_SurfaceHasAlternateImages")) SurfaceHasAlternateImages(
-  surface: optref[Surface],
+  surface: ?*Surface,
 ): bool
 fn(extern("SDL_GetSurfaceImages")) GetSurfaceImages(
-  surface: optref[Surface],
-  count: optref[i32],
-): optref[optref[Surface]]
+  surface: ?*Surface,
+  count: ?*i32,
+): ?*?*Surface
 fn(extern("SDL_RemoveSurfaceAlternateImages")) RemoveSurfaceAlternateImages(
-  surface: optref[Surface],
+  surface: ?*Surface,
 )
 fn(extern("SDL_LockSurface")) LockSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
 ): bool
 fn(extern("SDL_UnlockSurface")) UnlockSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
 )
 fn(extern("SDL_LoadSurface_IO")) LoadSurface_IO(
-  src: optref[IOStream],
+  src: ?*IOStream,
   closeio: bool,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_LoadSurface")) LoadSurface(
-  file: optref[u8],
-): optref[Surface]
+  file: ?*u8,
+): ?*Surface
 fn(extern("SDL_LoadBMP_IO")) LoadBMP_IO(
-  src: optref[IOStream],
+  src: ?*IOStream,
   closeio: bool,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_LoadBMP")) LoadBMP(
-  file: optref[u8],
-): optref[Surface]
+  file: ?*u8,
+): ?*Surface
 fn(extern("SDL_SaveBMP_IO")) SaveBMP_IO(
-  surface: optref[Surface],
-  dst: optref[IOStream],
+  surface: ?*Surface,
+  dst: ?*IOStream,
   closeio: bool,
 ): bool
 fn(extern("SDL_SaveBMP")) SaveBMP(
-  surface: optref[Surface],
-  file: optref[u8],
+  surface: ?*Surface,
+  file: ?*u8,
 ): bool
 fn(extern("SDL_LoadPNG_IO")) LoadPNG_IO(
-  src: optref[IOStream],
+  src: ?*IOStream,
   closeio: bool,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_LoadPNG")) LoadPNG(
-  file: optref[u8],
-): optref[Surface]
+  file: ?*u8,
+): ?*Surface
 fn(extern("SDL_SavePNG_IO")) SavePNG_IO(
-  surface: optref[Surface],
-  dst: optref[IOStream],
+  surface: ?*Surface,
+  dst: ?*IOStream,
   closeio: bool,
 ): bool
 fn(extern("SDL_SavePNG")) SavePNG(
-  surface: optref[Surface],
-  file: optref[u8],
+  surface: ?*Surface,
+  file: ?*u8,
 ): bool
 fn(extern("SDL_SetSurfaceRLE")) SetSurfaceRLE(
-  surface: optref[Surface],
+  surface: ?*Surface,
   enabled: bool,
 ): bool
 fn(extern("SDL_SurfaceHasRLE")) SurfaceHasRLE(
-  surface: optref[Surface],
+  surface: ?*Surface,
 ): bool
 fn(extern("SDL_SetSurfaceColorKey")) SetSurfaceColorKey(
-  surface: optref[Surface],
+  surface: ?*Surface,
   enabled: bool,
   key: Uint32,
 ): bool
 fn(extern("SDL_SurfaceHasColorKey")) SurfaceHasColorKey(
-  surface: optref[Surface],
+  surface: ?*Surface,
 ): bool
 fn(extern("SDL_GetSurfaceColorKey")) GetSurfaceColorKey(
-  surface: optref[Surface],
-  key: optref[Uint32],
+  surface: ?*Surface,
+  key: ?*Uint32,
 ): bool
 fn(extern("SDL_SetSurfaceColorMod")) SetSurfaceColorMod(
-  surface: optref[Surface],
+  surface: ?*Surface,
   r: Uint8,
   g: Uint8,
   b: Uint8,
 ): bool
 fn(extern("SDL_GetSurfaceColorMod")) GetSurfaceColorMod(
-  surface: optref[Surface],
-  r: optref[Uint8],
-  g: optref[Uint8],
-  b: optref[Uint8],
+  surface: ?*Surface,
+  r: ?*Uint8,
+  g: ?*Uint8,
+  b: ?*Uint8,
 ): bool
 fn(extern("SDL_SetSurfaceAlphaMod")) SetSurfaceAlphaMod(
-  surface: optref[Surface],
+  surface: ?*Surface,
   alpha: Uint8,
 ): bool
 fn(extern("SDL_GetSurfaceAlphaMod")) GetSurfaceAlphaMod(
-  surface: optref[Surface],
-  alpha: optref[Uint8],
+  surface: ?*Surface,
+  alpha: ?*Uint8,
 ): bool
 fn(extern("SDL_SetSurfaceBlendMode")) SetSurfaceBlendMode(
-  surface: optref[Surface],
+  surface: ?*Surface,
   blendMode: BlendMode,
 ): bool
 fn(extern("SDL_GetSurfaceBlendMode")) GetSurfaceBlendMode(
-  surface: optref[Surface],
-  blendMode: optref[BlendMode],
+  surface: ?*Surface,
+  blendMode: ?*BlendMode,
 ): bool
 fn(extern("SDL_SetSurfaceClipRect")) SetSurfaceClipRect(
-  surface: optref[Surface],
-  rect: optref[Rect],
+  surface: ?*Surface,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_GetSurfaceClipRect")) GetSurfaceClipRect(
-  surface: optref[Surface],
-  rect: optref[Rect],
+  surface: ?*Surface,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_FlipSurface")) FlipSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
   flip: FlipMode,
 ): bool
 fn(extern("SDL_RotateSurface")) RotateSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
   angle: f32,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_DuplicateSurface")) DuplicateSurface(
-  surface: optref[Surface],
-): optref[Surface]
+  surface: ?*Surface,
+): ?*Surface
 fn(extern("SDL_ScaleSurface")) ScaleSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
   width: i32,
   height: i32,
   scaleMode: ScaleMode,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_ConvertSurface")) ConvertSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
   format: PixelFormat,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_ConvertSurfaceAndColorspace")) ConvertSurfaceAndColorspace(
-  surface: optref[Surface],
+  surface: ?*Surface,
   format: PixelFormat,
-  palette: optref[Palette],
+  palette: ?*Palette,
   colorspace: Colorspace,
   props: PropertiesID,
-): optref[Surface]
+): ?*Surface
 fn(extern("SDL_ConvertPixels")) ConvertPixels(
   width: i32,
   height: i32,
@@ -3325,119 +3325,119 @@ fn(extern("SDL_PremultiplyAlpha")) PremultiplyAlpha(
   linear: bool,
 ): bool
 fn(extern("SDL_PremultiplySurfaceAlpha")) PremultiplySurfaceAlpha(
-  surface: optref[Surface],
+  surface: ?*Surface,
   linear: bool,
 ): bool
 fn(extern("SDL_ClearSurface")) ClearSurface(
-  surface: optref[Surface],
+  surface: ?*Surface,
   r: f32,
   g: f32,
   b: f32,
   a: f32,
 ): bool
 fn(extern("SDL_FillSurfaceRect")) FillSurfaceRect(
-  dst: optref[Surface],
-  rect: optref[Rect],
+  dst: ?*Surface,
+  rect: ?*Rect,
   color: Uint32,
 ): bool
 fn(extern("SDL_FillSurfaceRects")) FillSurfaceRects(
-  dst: optref[Surface],
-  rects: optref[Rect],
+  dst: ?*Surface,
+  rects: ?*Rect,
   count: i32,
   color: Uint32,
 ): bool
 fn(extern("SDL_BlitSurface")) BlitSurface(
-  src: optref[Surface],
-  srcrect: optref[Rect],
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
+  dst: ?*Surface,
+  dstrect: ?*Rect,
 ): bool
 fn(extern("SDL_BlitSurfaceUnchecked")) BlitSurfaceUnchecked(
-  src: optref[Surface],
-  srcrect: optref[Rect],
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
+  dst: ?*Surface,
+  dstrect: ?*Rect,
 ): bool
 fn(extern("SDL_BlitSurfaceScaled")) BlitSurfaceScaled(
-  src: optref[Surface],
-  srcrect: optref[Rect],
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
+  dst: ?*Surface,
+  dstrect: ?*Rect,
   scaleMode: ScaleMode,
 ): bool
 fn(extern("SDL_BlitSurfaceUncheckedScaled")) BlitSurfaceUncheckedScaled(
-  src: optref[Surface],
-  srcrect: optref[Rect],
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
+  dst: ?*Surface,
+  dstrect: ?*Rect,
   scaleMode: ScaleMode,
 ): bool
 fn(extern("SDL_StretchSurface")) StretchSurface(
-  src: optref[Surface],
-  srcrect: optref[Rect],
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
+  dst: ?*Surface,
+  dstrect: ?*Rect,
   scaleMode: ScaleMode,
 ): bool
 fn(extern("SDL_BlitSurfaceTiled")) BlitSurfaceTiled(
-  src: optref[Surface],
-  srcrect: optref[Rect],
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
+  dst: ?*Surface,
+  dstrect: ?*Rect,
 ): bool
 fn(extern("SDL_BlitSurfaceTiledWithScale")) BlitSurfaceTiledWithScale(
-  src: optref[Surface],
-  srcrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
   scale: f32,
   scaleMode: ScaleMode,
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  dst: ?*Surface,
+  dstrect: ?*Rect,
 ): bool
 fn(extern("SDL_BlitSurface9Grid")) BlitSurface9Grid(
-  src: optref[Surface],
-  srcrect: optref[Rect],
+  src: ?*Surface,
+  srcrect: ?*Rect,
   left_width: i32,
   right_width: i32,
   top_height: i32,
   bottom_height: i32,
   scale: f32,
   scaleMode: ScaleMode,
-  dst: optref[Surface],
-  dstrect: optref[Rect],
+  dst: ?*Surface,
+  dstrect: ?*Rect,
 ): bool
 fn(extern("SDL_MapSurfaceRGB")) MapSurfaceRGB(
-  surface: optref[Surface],
+  surface: ?*Surface,
   r: Uint8,
   g: Uint8,
   b: Uint8,
 ): Uint32
 fn(extern("SDL_MapSurfaceRGBA")) MapSurfaceRGBA(
-  surface: optref[Surface],
+  surface: ?*Surface,
   r: Uint8,
   g: Uint8,
   b: Uint8,
   a: Uint8,
 ): Uint32
 fn(extern("SDL_ReadSurfacePixel")) ReadSurfacePixel(
-  surface: optref[Surface],
+  surface: ?*Surface,
   x: i32,
   y: i32,
-  r: optref[Uint8],
-  g: optref[Uint8],
-  b: optref[Uint8],
-  a: optref[Uint8],
+  r: ?*Uint8,
+  g: ?*Uint8,
+  b: ?*Uint8,
+  a: ?*Uint8,
 ): bool
 fn(extern("SDL_ReadSurfacePixelFloat")) ReadSurfacePixelFloat(
-  surface: optref[Surface],
+  surface: ?*Surface,
   x: i32,
   y: i32,
-  r: optref[f32],
-  g: optref[f32],
-  b: optref[f32],
-  a: optref[f32],
+  r: ?*f32,
+  g: ?*f32,
+  b: ?*f32,
+  a: ?*f32,
 ): bool
 fn(extern("SDL_WriteSurfacePixel")) WriteSurfacePixel(
-  surface: optref[Surface],
+  surface: ?*Surface,
   x: i32,
   y: i32,
   r: Uint8,
@@ -3446,7 +3446,7 @@ fn(extern("SDL_WriteSurfacePixel")) WriteSurfacePixel(
   a: Uint8,
 ): bool
 fn(extern("SDL_WriteSurfacePixelFloat")) WriteSurfacePixelFloat(
-  surface: optref[Surface],
+  surface: ?*Surface,
   x: i32,
   y: i32,
   r: f32,
@@ -3477,63 +3477,63 @@ type CameraPermissionState = either(i32, partial) {
 fn(extern("SDL_GetNumCameraDrivers")) GetNumCameraDrivers(): i32
 fn(extern("SDL_GetCameraDriver")) GetCameraDriver(
   index: i32,
-): optref[u8]
-fn(extern("SDL_GetCurrentCameraDriver")) GetCurrentCameraDriver(): optref[u8]
+): ?*u8
+fn(extern("SDL_GetCurrentCameraDriver")) GetCurrentCameraDriver(): ?*u8
 fn(extern("SDL_GetCameras")) GetCameras(
-  count: optref[i32],
-): optref[CameraID]
+  count: ?*i32,
+): ?*CameraID
 fn(extern("SDL_GetCameraSupportedFormats")) GetCameraSupportedFormats(
   instance_id: CameraID,
-  count: optref[i32],
-): optref[optref[CameraSpec]]
+  count: ?*i32,
+): ?*?*CameraSpec
 fn(extern("SDL_GetCameraName")) GetCameraName(
   instance_id: CameraID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetCameraPosition")) GetCameraPosition(
   instance_id: CameraID,
 ): CameraPosition
 fn(extern("SDL_OpenCamera")) OpenCamera(
   instance_id: CameraID,
-  spec: optref[CameraSpec],
-): optref[Camera]
+  spec: ?*CameraSpec,
+): ?*Camera
 fn(extern("SDL_GetCameraPermissionState")) GetCameraPermissionState(
-  camera: optref[Camera],
+  camera: ?*Camera,
 ): CameraPermissionState
 fn(extern("SDL_GetCameraID")) GetCameraID(
-  camera: optref[Camera],
+  camera: ?*Camera,
 ): CameraID
 fn(extern("SDL_GetCameraProperties")) GetCameraProperties(
-  camera: optref[Camera],
+  camera: ?*Camera,
 ): PropertiesID
 fn(extern("SDL_GetCameraFormat")) GetCameraFormat(
-  camera: optref[Camera],
-  spec: optref[CameraSpec],
+  camera: ?*Camera,
+  spec: ?*CameraSpec,
 ): bool
 fn(extern("SDL_AcquireCameraFrame")) AcquireCameraFrame(
-  camera: optref[Camera],
-  timestampNS: optref[Uint64],
-): optref[Surface]
+  camera: ?*Camera,
+  timestampNS: ?*Uint64,
+): ?*Surface
 fn(extern("SDL_ReleaseCameraFrame")) ReleaseCameraFrame(
-  camera: optref[Camera],
-  frame: optref[Surface],
+  camera: ?*Camera,
+  frame: ?*Surface,
 )
 fn(extern("SDL_CloseCamera")) CloseCamera(
-  camera: optref[Camera],
+  camera: ?*Camera,
 )
 fn(extern("SDL_SetClipboardText")) SetClipboardText(
-  text: optref[u8],
+  text: ?*u8,
 ): bool
-fn(extern("SDL_GetClipboardText")) GetClipboardText(): optref[u8]
+fn(extern("SDL_GetClipboardText")) GetClipboardText(): ?*u8
 fn(extern("SDL_HasClipboardText")) HasClipboardText(): bool
 fn(extern("SDL_SetPrimarySelectionText")) SetPrimarySelectionText(
-  text: optref[u8],
+  text: ?*u8,
 ): bool
-fn(extern("SDL_GetPrimarySelectionText")) GetPrimarySelectionText(): optref[u8]
+fn(extern("SDL_GetPrimarySelectionText")) GetPrimarySelectionText(): ?*u8
 fn(extern("SDL_HasPrimarySelectionText")) HasPrimarySelectionText(): bool
 type(alias) ClipboardDataCallback = *fn(
   ptr,
-  optref[u8],
-  optref[size]
+  ?*u8,
+  ?*size
 ) -> ptr
 type(alias) ClipboardCleanupCallback = *fn(
   ptr
@@ -3542,20 +3542,20 @@ fn(extern("SDL_SetClipboardData")) SetClipboardData(
   callback: ClipboardDataCallback,
   cleanup: ClipboardCleanupCallback,
   userdata: ptr,
-  mime_types: optref[optref[u8]],
+  mime_types: ?*?*u8,
   num_mime_types: size,
 ): bool
 fn(extern("SDL_ClearClipboardData")) ClearClipboardData(): bool
 fn(extern("SDL_GetClipboardData")) GetClipboardData(
-  mime_type: optref[u8],
-  size: optref[size],
+  mime_type: ?*u8,
+  size: ?*size,
 ): ptr
 fn(extern("SDL_HasClipboardData")) HasClipboardData(
-  mime_type: optref[u8],
+  mime_type: ?*u8,
 ): bool
 fn(extern("SDL_GetClipboardMimeTypes")) GetClipboardMimeTypes(
-  num_mime_types: optref[size],
-): optref[optref[u8]]
+  num_mime_types: ?*size,
+): ?*?*u8
 fn(extern("SDL_GetNumLogicalCPUCores")) GetNumLogicalCPUCores(): i32
 fn(extern("SDL_GetCPUCacheLineSize")) GetCPUCacheLineSize(): i32
 fn(extern("SDL_HasAltiVec")) HasAltiVec(): bool
@@ -3592,7 +3592,7 @@ type DisplayMode = {
   refresh_rate: f32,
   refresh_rate_numerator: i32,
   refresh_rate_denominator: i32,
-  internal: optref[DisplayModeData],
+  internal: ?*DisplayModeData,
 }
 type DisplayOrientation = either(u32, partial) {
   ORIENTATION_UNKNOWN = 0,
@@ -3617,7 +3617,7 @@ type ProgressState = either(i32, partial) {
   PROGRESS_STATE_ERROR = 4,
 }
 type GLContextState = opaque[0, 1]
-type(alias) GLContext = optref[GLContextState]
+type(alias) GLContext = ?*GLContextState
 type(alias) EGLDisplay = ptr
 type(alias) EGLConfig = ptr
 type(alias) EGLSurface = ptr
@@ -3625,12 +3625,12 @@ type(alias) EGLAttrib = ptr
 type(alias) EGLint = i32
 type(alias) EGLAttribArrayCallback = *fn(
   ptr
-) -> optref[EGLAttrib]
+) -> ?*EGLAttrib
 type(alias) EGLIntArrayCallback = *fn(
   ptr,
   EGLDisplay,
   EGLConfig
-) -> optref[EGLint]
+) -> ?*EGLint
 type GLAttr = either(u32, partial) {
   GL_RED_SIZE = 0,
   GL_GREEN_SIZE = 1,
@@ -3668,26 +3668,26 @@ type(alias) GLContextResetNotification = Uint32
 fn(extern("SDL_GetNumVideoDrivers")) GetNumVideoDrivers(): i32
 fn(extern("SDL_GetVideoDriver")) GetVideoDriver(
   index: i32,
-): optref[u8]
-fn(extern("SDL_GetCurrentVideoDriver")) GetCurrentVideoDriver(): optref[u8]
+): ?*u8
+fn(extern("SDL_GetCurrentVideoDriver")) GetCurrentVideoDriver(): ?*u8
 fn(extern("SDL_GetSystemTheme")) GetSystemTheme(): SystemTheme
 fn(extern("SDL_GetDisplays")) GetDisplays(
-  count: optref[i32],
-): optref[DisplayID]
+  count: ?*i32,
+): ?*DisplayID
 fn(extern("SDL_GetPrimaryDisplay")) GetPrimaryDisplay(): DisplayID
 fn(extern("SDL_GetDisplayProperties")) GetDisplayProperties(
   displayID: DisplayID,
 ): PropertiesID
 fn(extern("SDL_GetDisplayName")) GetDisplayName(
   displayID: DisplayID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetDisplayBounds")) GetDisplayBounds(
   displayID: DisplayID,
-  rect: optref[Rect],
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_GetDisplayUsableBounds")) GetDisplayUsableBounds(
   displayID: DisplayID,
-  rect: optref[Rect],
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_GetNaturalDisplayOrientation")) GetNaturalDisplayOrientation(
   displayID: DisplayID,
@@ -3700,272 +3700,272 @@ fn(extern("SDL_GetDisplayContentScale")) GetDisplayContentScale(
 ): f32
 fn(extern("SDL_GetFullscreenDisplayModes")) GetFullscreenDisplayModes(
   displayID: DisplayID,
-  count: optref[i32],
-): optref[optref[DisplayMode]]
+  count: ?*i32,
+): ?*?*DisplayMode
 fn(extern("SDL_GetClosestFullscreenDisplayMode")) GetClosestFullscreenDisplayMode(
   displayID: DisplayID,
   w: i32,
   h: i32,
   refresh_rate: f32,
   include_high_density_modes: bool,
-  closest: optref[DisplayMode],
+  closest: ?*DisplayMode,
 ): bool
 fn(extern("SDL_GetDesktopDisplayMode")) GetDesktopDisplayMode(
   displayID: DisplayID,
-): optref[DisplayMode]
+): ?*DisplayMode
 fn(extern("SDL_GetCurrentDisplayMode")) GetCurrentDisplayMode(
   displayID: DisplayID,
-): optref[DisplayMode]
+): ?*DisplayMode
 fn(extern("SDL_GetDisplayForPoint")) GetDisplayForPoint(
-  point: optref[Point],
+  point: ?*Point,
 ): DisplayID
 fn(extern("SDL_GetDisplayForRect")) GetDisplayForRect(
-  rect: optref[Rect],
+  rect: ?*Rect,
 ): DisplayID
 fn(extern("SDL_GetDisplayForWindow")) GetDisplayForWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): DisplayID
 fn(extern("SDL_GetWindowPixelDensity")) GetWindowPixelDensity(
-  window: optref[Window],
+  window: ?*Window,
 ): f32
 fn(extern("SDL_GetWindowDisplayScale")) GetWindowDisplayScale(
-  window: optref[Window],
+  window: ?*Window,
 ): f32
 fn(extern("SDL_SetWindowFullscreenMode")) SetWindowFullscreenMode(
-  window: optref[Window],
-  mode: optref[DisplayMode],
+  window: ?*Window,
+  mode: ?*DisplayMode,
 ): bool
 fn(extern("SDL_GetWindowFullscreenMode")) GetWindowFullscreenMode(
-  window: optref[Window],
-): optref[DisplayMode]
+  window: ?*Window,
+): ?*DisplayMode
 fn(extern("SDL_GetWindowICCProfile")) GetWindowICCProfile(
-  window: optref[Window],
-  size: optref[size],
+  window: ?*Window,
+  size: ?*size,
 ): ptr
 fn(extern("SDL_GetWindowPixelFormat")) GetWindowPixelFormat(
-  window: optref[Window],
+  window: ?*Window,
 ): PixelFormat
 fn(extern("SDL_GetWindows")) GetWindows(
-  count: optref[i32],
-): optref[optref[Window]]
+  count: ?*i32,
+): ?*?*Window
 fn(extern("SDL_CreateWindow")) CreateWindow(
-  title: optref[u8],
+  title: ?*u8,
   w: i32,
   h: i32,
   flags: WindowFlags,
-): optref[Window]
+): ?*Window
 fn(extern("SDL_CreatePopupWindow")) CreatePopupWindow(
-  parent: optref[Window],
+  parent: ?*Window,
   offset_x: i32,
   offset_y: i32,
   w: i32,
   h: i32,
   flags: WindowFlags,
-): optref[Window]
+): ?*Window
 fn(extern("SDL_CreateWindowWithProperties")) CreateWindowWithProperties(
   props: PropertiesID,
-): optref[Window]
+): ?*Window
 fn(extern("SDL_GetWindowID")) GetWindowID(
-  window: optref[Window],
+  window: ?*Window,
 ): WindowID
 fn(extern("SDL_GetWindowFromID")) GetWindowFromID(
   id: WindowID,
-): optref[Window]
+): ?*Window
 fn(extern("SDL_GetWindowParent")) GetWindowParent(
-  window: optref[Window],
-): optref[Window]
+  window: ?*Window,
+): ?*Window
 fn(extern("SDL_GetWindowProperties")) GetWindowProperties(
-  window: optref[Window],
+  window: ?*Window,
 ): PropertiesID
 fn(extern("SDL_GetWindowFlags")) GetWindowFlags(
-  window: optref[Window],
+  window: ?*Window,
 ): WindowFlags
 fn(extern("SDL_SetWindowTitle")) SetWindowTitle(
-  window: optref[Window],
-  title: optref[u8],
+  window: ?*Window,
+  title: ?*u8,
 ): bool
 fn(extern("SDL_GetWindowTitle")) GetWindowTitle(
-  window: optref[Window],
-): optref[u8]
+  window: ?*Window,
+): ?*u8
 fn(extern("SDL_SetWindowIcon")) SetWindowIcon(
-  window: optref[Window],
-  icon: optref[Surface],
+  window: ?*Window,
+  icon: ?*Surface,
 ): bool
 fn(extern("SDL_SetWindowPosition")) SetWindowPosition(
-  window: optref[Window],
+  window: ?*Window,
   x: i32,
   y: i32,
 ): bool
 fn(extern("SDL_GetWindowPosition")) GetWindowPosition(
-  window: optref[Window],
-  x: optref[i32],
-  y: optref[i32],
+  window: ?*Window,
+  x: ?*i32,
+  y: ?*i32,
 ): bool
 fn(extern("SDL_SetWindowSize")) SetWindowSize(
-  window: optref[Window],
+  window: ?*Window,
   w: i32,
   h: i32,
 ): bool
 fn(extern("SDL_GetWindowSize")) GetWindowSize(
-  window: optref[Window],
-  w: optref[i32],
-  h: optref[i32],
+  window: ?*Window,
+  w: ?*i32,
+  h: ?*i32,
 ): bool
 fn(extern("SDL_GetWindowSafeArea")) GetWindowSafeArea(
-  window: optref[Window],
-  rect: optref[Rect],
+  window: ?*Window,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_SetWindowAspectRatio")) SetWindowAspectRatio(
-  window: optref[Window],
+  window: ?*Window,
   min_aspect: f32,
   max_aspect: f32,
 ): bool
 fn(extern("SDL_GetWindowAspectRatio")) GetWindowAspectRatio(
-  window: optref[Window],
-  min_aspect: optref[f32],
-  max_aspect: optref[f32],
+  window: ?*Window,
+  min_aspect: ?*f32,
+  max_aspect: ?*f32,
 ): bool
 fn(extern("SDL_GetWindowBordersSize")) GetWindowBordersSize(
-  window: optref[Window],
-  top: optref[i32],
-  left: optref[i32],
-  bottom: optref[i32],
-  right: optref[i32],
+  window: ?*Window,
+  top: ?*i32,
+  left: ?*i32,
+  bottom: ?*i32,
+  right: ?*i32,
 ): bool
 fn(extern("SDL_GetWindowSizeInPixels")) GetWindowSizeInPixels(
-  window: optref[Window],
-  w: optref[i32],
-  h: optref[i32],
+  window: ?*Window,
+  w: ?*i32,
+  h: ?*i32,
 ): bool
 fn(extern("SDL_SetWindowMinimumSize")) SetWindowMinimumSize(
-  window: optref[Window],
+  window: ?*Window,
   min_w: i32,
   min_h: i32,
 ): bool
 fn(extern("SDL_GetWindowMinimumSize")) GetWindowMinimumSize(
-  window: optref[Window],
-  w: optref[i32],
-  h: optref[i32],
+  window: ?*Window,
+  w: ?*i32,
+  h: ?*i32,
 ): bool
 fn(extern("SDL_SetWindowMaximumSize")) SetWindowMaximumSize(
-  window: optref[Window],
+  window: ?*Window,
   max_w: i32,
   max_h: i32,
 ): bool
 fn(extern("SDL_GetWindowMaximumSize")) GetWindowMaximumSize(
-  window: optref[Window],
-  w: optref[i32],
-  h: optref[i32],
+  window: ?*Window,
+  w: ?*i32,
+  h: ?*i32,
 ): bool
 fn(extern("SDL_SetWindowBordered")) SetWindowBordered(
-  window: optref[Window],
+  window: ?*Window,
   bordered: bool,
 ): bool
 fn(extern("SDL_SetWindowResizable")) SetWindowResizable(
-  window: optref[Window],
+  window: ?*Window,
   resizable: bool,
 ): bool
 fn(extern("SDL_SetWindowAlwaysOnTop")) SetWindowAlwaysOnTop(
-  window: optref[Window],
+  window: ?*Window,
   on_top: bool,
 ): bool
 fn(extern("SDL_SetWindowFillDocument")) SetWindowFillDocument(
-  window: optref[Window],
+  window: ?*Window,
   fill: bool,
 ): bool
 fn(extern("SDL_ShowWindow")) ShowWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_HideWindow")) HideWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_RaiseWindow")) RaiseWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_MaximizeWindow")) MaximizeWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_MinimizeWindow")) MinimizeWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_RestoreWindow")) RestoreWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_SetWindowFullscreen")) SetWindowFullscreen(
-  window: optref[Window],
+  window: ?*Window,
   fullscreen: bool,
 ): bool
 fn(extern("SDL_SyncWindow")) SyncWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_WindowHasSurface")) WindowHasSurface(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_GetWindowSurface")) GetWindowSurface(
-  window: optref[Window],
-): optref[Surface]
+  window: ?*Window,
+): ?*Surface
 fn(extern("SDL_SetWindowSurfaceVSync")) SetWindowSurfaceVSync(
-  window: optref[Window],
+  window: ?*Window,
   vsync: i32,
 ): bool
 fn(extern("SDL_GetWindowSurfaceVSync")) GetWindowSurfaceVSync(
-  window: optref[Window],
-  vsync: optref[i32],
+  window: ?*Window,
+  vsync: ?*i32,
 ): bool
 fn(extern("SDL_UpdateWindowSurface")) UpdateWindowSurface(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_UpdateWindowSurfaceRects")) UpdateWindowSurfaceRects(
-  window: optref[Window],
-  rects: optref[Rect],
+  window: ?*Window,
+  rects: ?*Rect,
   numrects: i32,
 ): bool
 fn(extern("SDL_DestroyWindowSurface")) DestroyWindowSurface(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_SetWindowKeyboardGrab")) SetWindowKeyboardGrab(
-  window: optref[Window],
+  window: ?*Window,
   grabbed: bool,
 ): bool
 fn(extern("SDL_SetWindowMouseGrab")) SetWindowMouseGrab(
-  window: optref[Window],
+  window: ?*Window,
   grabbed: bool,
 ): bool
 fn(extern("SDL_GetWindowKeyboardGrab")) GetWindowKeyboardGrab(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_GetWindowMouseGrab")) GetWindowMouseGrab(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
-fn(extern("SDL_GetGrabbedWindow")) GetGrabbedWindow(): optref[Window]
+fn(extern("SDL_GetGrabbedWindow")) GetGrabbedWindow(): ?*Window
 fn(extern("SDL_SetWindowMouseRect")) SetWindowMouseRect(
-  window: optref[Window],
-  rect: optref[Rect],
+  window: ?*Window,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_GetWindowMouseRect")) GetWindowMouseRect(
-  window: optref[Window],
-): optref[Rect]
+  window: ?*Window,
+): ?*Rect
 fn(extern("SDL_SetWindowOpacity")) SetWindowOpacity(
-  window: optref[Window],
+  window: ?*Window,
   opacity: f32,
 ): bool
 fn(extern("SDL_GetWindowOpacity")) GetWindowOpacity(
-  window: optref[Window],
+  window: ?*Window,
 ): f32
 fn(extern("SDL_SetWindowParent")) SetWindowParent(
-  window: optref[Window],
-  parent: optref[Window],
+  window: ?*Window,
+  parent: ?*Window,
 ): bool
 fn(extern("SDL_SetWindowModal")) SetWindowModal(
-  window: optref[Window],
+  window: ?*Window,
   modal: bool,
 ): bool
 fn(extern("SDL_SetWindowFocusable")) SetWindowFocusable(
-  window: optref[Window],
+  window: ?*Window,
   focusable: bool,
 ): bool
 fn(extern("SDL_ShowWindowSystemMenu")) ShowWindowSystemMenu(
-  window: optref[Window],
+  window: ?*Window,
   x: i32,
   y: i32,
 ): bool
@@ -3982,55 +3982,55 @@ type HitTestResult = either(u32, partial) {
   HITTEST_RESIZE_LEFT = 9,
 }
 type(alias) HitTest = *fn(
-  optref[Window],
-  optref[Point],
+  ?*Window,
+  ?*Point,
   ptr
 ) -> HitTestResult
 fn(extern("SDL_SetWindowHitTest")) SetWindowHitTest(
-  window: optref[Window],
+  window: ?*Window,
   callback: HitTest,
   callback_data: ptr,
 ): bool
 fn(extern("SDL_SetWindowShape")) SetWindowShape(
-  window: optref[Window],
-  shape: optref[Surface],
+  window: ?*Window,
+  shape: ?*Surface,
 ): bool
 fn(extern("SDL_FlashWindow")) FlashWindow(
-  window: optref[Window],
+  window: ?*Window,
   operation: FlashOperation,
 ): bool
 fn(extern("SDL_SetWindowProgressState")) SetWindowProgressState(
-  window: optref[Window],
+  window: ?*Window,
   state: ProgressState,
 ): bool
 fn(extern("SDL_GetWindowProgressState")) GetWindowProgressState(
-  window: optref[Window],
+  window: ?*Window,
 ): ProgressState
 fn(extern("SDL_SetWindowProgressValue")) SetWindowProgressValue(
-  window: optref[Window],
+  window: ?*Window,
   value: f32,
 ): bool
 fn(extern("SDL_GetWindowProgressValue")) GetWindowProgressValue(
-  window: optref[Window],
+  window: ?*Window,
 ): f32
 fn(extern("SDL_DestroyWindow")) DestroyWindow(
-  window: optref[Window],
+  window: ?*Window,
 )
 fn(extern("SDL_ScreenSaverEnabled")) ScreenSaverEnabled(): bool
 fn(extern("SDL_EnableScreenSaver")) EnableScreenSaver(): bool
 fn(extern("SDL_DisableScreenSaver")) DisableScreenSaver(): bool
 fn(extern("SDL_GL_LoadLibrary")) GL_LoadLibrary(
-  path: optref[u8],
+  path: ?*u8,
 ): bool
 fn(extern("SDL_GL_GetProcAddress")) GL_GetProcAddress(
-  proc: optref[u8],
+  proc: ?*u8,
 ): FunctionPointer
 fn(extern("SDL_EGL_GetProcAddress")) EGL_GetProcAddress(
-  proc: optref[u8],
+  proc: ?*u8,
 ): FunctionPointer
 fn(extern("SDL_GL_UnloadLibrary")) GL_UnloadLibrary()
 fn(extern("SDL_GL_ExtensionSupported")) GL_ExtensionSupported(
-  extension: optref[u8],
+  extension: ?*u8,
 ): bool
 fn(extern("SDL_GL_ResetAttributes")) GL_ResetAttributes()
 fn(extern("SDL_GL_SetAttribute")) GL_SetAttribute(
@@ -4039,21 +4039,21 @@ fn(extern("SDL_GL_SetAttribute")) GL_SetAttribute(
 ): bool
 fn(extern("SDL_GL_GetAttribute")) GL_GetAttribute(
   attr: GLAttr,
-  value: optref[i32],
+  value: ?*i32,
 ): bool
 fn(extern("SDL_GL_CreateContext")) GL_CreateContext(
-  window: optref[Window],
+  window: ?*Window,
 ): GLContext
 fn(extern("SDL_GL_MakeCurrent")) GL_MakeCurrent(
-  window: optref[Window],
+  window: ?*Window,
   context_c: GLContext,
 ): bool
-fn(extern("SDL_GL_GetCurrentWindow")) GL_GetCurrentWindow(): optref[Window]
+fn(extern("SDL_GL_GetCurrentWindow")) GL_GetCurrentWindow(): ?*Window
 fn(extern("SDL_GL_GetCurrentContext")) GL_GetCurrentContext(): GLContext
 fn(extern("SDL_EGL_GetCurrentDisplay")) EGL_GetCurrentDisplay(): EGLDisplay
 fn(extern("SDL_EGL_GetCurrentConfig")) EGL_GetCurrentConfig(): EGLConfig
 fn(extern("SDL_EGL_GetWindowSurface")) EGL_GetWindowSurface(
-  window: optref[Window],
+  window: ?*Window,
 ): EGLSurface
 fn(extern("SDL_EGL_SetAttributeCallbacks")) EGL_SetAttributeCallbacks(
   platformAttribCallback: EGLAttribArrayCallback,
@@ -4065,45 +4065,45 @@ fn(extern("SDL_GL_SetSwapInterval")) GL_SetSwapInterval(
   interval: i32,
 ): bool
 fn(extern("SDL_GL_GetSwapInterval")) GL_GetSwapInterval(
-  interval: optref[i32],
+  interval: ?*i32,
 ): bool
 fn(extern("SDL_GL_SwapWindow")) GL_SwapWindow(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_GL_DestroyContext")) GL_DestroyContext(
   context_c: GLContext,
 ): bool
 type DialogFileFilter = {
-  name: optref[u8],
-  pattern: optref[u8],
+  name: ?*u8,
+  pattern: ?*u8,
 }
 type(alias) DialogFileCallback = *fn(
   ptr,
-  optref[optref[u8]],
+  ?*?*u8,
   i32
 )
 fn(extern("SDL_ShowOpenFileDialog")) ShowOpenFileDialog(
   callback: DialogFileCallback,
   userdata: ptr,
-  window: optref[Window],
-  filters: optref[DialogFileFilter],
+  window: ?*Window,
+  filters: ?*DialogFileFilter,
   nfilters: i32,
-  default_location: optref[u8],
+  default_location: ?*u8,
   allow_many: bool,
 )
 fn(extern("SDL_ShowSaveFileDialog")) ShowSaveFileDialog(
   callback: DialogFileCallback,
   userdata: ptr,
-  window: optref[Window],
-  filters: optref[DialogFileFilter],
+  window: ?*Window,
+  filters: ?*DialogFileFilter,
   nfilters: i32,
-  default_location: optref[u8],
+  default_location: ?*u8,
 )
 fn(extern("SDL_ShowOpenFolderDialog")) ShowOpenFolderDialog(
   callback: DialogFileCallback,
   userdata: ptr,
-  window: optref[Window],
-  default_location: optref[u8],
+  window: ?*Window,
+  default_location: ?*u8,
   allow_many: bool,
 )
 type FileDialogType = either(u32, partial) {
@@ -4122,11 +4122,11 @@ type GUID = {
 }
 fn(extern("SDL_GUIDToString")) GUIDToString(
   guid: GUID,
-  pszGUID: optref[u8],
+  pszGUID: ?*u8,
   cbGUID: i32,
 )
 fn(extern("SDL_StringToGUID")) StringToGUID(
-  pchGUID: optref[u8],
+  pchGUID: ?*u8,
 ): GUID
 type PowerState = either(i32, partial) {
   POWERSTATE_ERROR = -1,
@@ -4137,8 +4137,8 @@ type PowerState = either(i32, partial) {
   POWERSTATE_CHARGED = 4,
 }
 fn(extern("SDL_GetPowerInfo")) GetPowerInfo(
-  seconds: optref[i32],
-  percent: optref[i32],
+  seconds: ?*i32,
+  percent: ?*i32,
 ): PowerState
 type Sensor = opaque[0, 1]
 type(alias) SensorID = Uint32
@@ -4154,11 +4154,11 @@ type SensorType = either(i32, partial) {
   SENSOR_COUNT = 7,
 }
 fn(extern("SDL_GetSensors")) GetSensors(
-  count: optref[i32],
-): optref[SensorID]
+  count: ?*i32,
+): ?*SensorID
 fn(extern("SDL_GetSensorNameForID")) GetSensorNameForID(
   instance_id: SensorID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetSensorTypeForID")) GetSensorTypeForID(
   instance_id: SensorID,
 ): SensorType
@@ -4167,32 +4167,32 @@ fn(extern("SDL_GetSensorNonPortableTypeForID")) GetSensorNonPortableTypeForID(
 ): i32
 fn(extern("SDL_OpenSensor")) OpenSensor(
   instance_id: SensorID,
-): optref[Sensor]
+): ?*Sensor
 fn(extern("SDL_GetSensorFromID")) GetSensorFromID(
   instance_id: SensorID,
-): optref[Sensor]
+): ?*Sensor
 fn(extern("SDL_GetSensorProperties")) GetSensorProperties(
-  sensor: optref[Sensor],
+  sensor: ?*Sensor,
 ): PropertiesID
 fn(extern("SDL_GetSensorName")) GetSensorName(
-  sensor: optref[Sensor],
-): optref[u8]
+  sensor: ?*Sensor,
+): ?*u8
 fn(extern("SDL_GetSensorType")) GetSensorType(
-  sensor: optref[Sensor],
+  sensor: ?*Sensor,
 ): SensorType
 fn(extern("SDL_GetSensorNonPortableType")) GetSensorNonPortableType(
-  sensor: optref[Sensor],
+  sensor: ?*Sensor,
 ): i32
 fn(extern("SDL_GetSensorID")) GetSensorID(
-  sensor: optref[Sensor],
+  sensor: ?*Sensor,
 ): SensorID
 fn(extern("SDL_GetSensorData")) GetSensorData(
-  sensor: optref[Sensor],
-  data: optref[f32],
+  sensor: ?*Sensor,
+  data: ?*f32,
   num_values: i32,
 ): bool
 fn(extern("SDL_CloseSensor")) CloseSensor(
-  sensor: optref[Sensor],
+  sensor: ?*Sensor,
 )
 fn(extern("SDL_UpdateSensors")) UpdateSensors()
 type Joystick = opaque[0, 1]
@@ -4220,14 +4220,14 @@ fn(extern("SDL_LockJoysticks")) LockJoysticks()
 fn(extern("SDL_UnlockJoysticks")) UnlockJoysticks()
 fn(extern("SDL_HasJoystick")) HasJoystick(): bool
 fn(extern("SDL_GetJoysticks")) GetJoysticks(
-  count: optref[i32],
-): optref[JoystickID]
+  count: ?*i32,
+): ?*JoystickID
 fn(extern("SDL_GetJoystickNameForID")) GetJoystickNameForID(
   instance_id: JoystickID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetJoystickPathForID")) GetJoystickPathForID(
   instance_id: JoystickID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetJoystickPlayerIndexForID")) GetJoystickPlayerIndexForID(
   instance_id: JoystickID,
 ): i32
@@ -4248,13 +4248,13 @@ fn(extern("SDL_GetJoystickTypeForID")) GetJoystickTypeForID(
 ): JoystickType
 fn(extern("SDL_OpenJoystick")) OpenJoystick(
   instance_id: JoystickID,
-): optref[Joystick]
+): ?*Joystick
 fn(extern("SDL_GetJoystickFromID")) GetJoystickFromID(
   instance_id: JoystickID,
-): optref[Joystick]
+): ?*Joystick
 fn(extern("SDL_GetJoystickFromPlayerIndex")) GetJoystickFromPlayerIndex(
   player_index: i32,
-): optref[Joystick]
+): ?*Joystick
 type VirtualJoystickTouchpadDesc = {
   nfingers: Uint16,
   padding: array[Uint16, 3],
@@ -4278,9 +4278,9 @@ type VirtualJoystickDesc = {
   padding2: array[Uint16, 2],
   button_mask: Uint32,
   axis_mask: Uint32,
-  name: optref[u8],
-  touchpads: optref[VirtualJoystickTouchpadDesc],
-  sensors: optref[VirtualJoystickSensorDesc],
+  name: ?*u8,
+  touchpads: ?*VirtualJoystickTouchpadDesc,
+  sensors: ?*VirtualJoystickSensorDesc,
   userdata: ptr,
   Update: *fn(
     ptr
@@ -4319,7 +4319,7 @@ type VirtualJoystickDesc = {
   ),
 }
 fn(extern("SDL_AttachVirtualJoystick")) AttachVirtualJoystick(
-  desc: optref[VirtualJoystickDesc],
+  desc: ?*VirtualJoystickDesc,
 ): JoystickID
 fn(extern("SDL_DetachVirtualJoystick")) DetachVirtualJoystick(
   instance_id: JoystickID,
@@ -4328,28 +4328,28 @@ fn(extern("SDL_IsJoystickVirtual")) IsJoystickVirtual(
   instance_id: JoystickID,
 ): bool
 fn(extern("SDL_SetJoystickVirtualAxis")) SetJoystickVirtualAxis(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   axis: i32,
   value: Sint16,
 ): bool
 fn(extern("SDL_SetJoystickVirtualBall")) SetJoystickVirtualBall(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   ball: i32,
   xrel: Sint16,
   yrel: Sint16,
 ): bool
 fn(extern("SDL_SetJoystickVirtualButton")) SetJoystickVirtualButton(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   button: i32,
   down: bool,
 ): bool
 fn(extern("SDL_SetJoystickVirtualHat")) SetJoystickVirtualHat(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   hat: i32,
   value: Uint8,
 ): bool
 fn(extern("SDL_SetJoystickVirtualTouchpad")) SetJoystickVirtualTouchpad(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   touchpad: i32,
   finger: i32,
   down: bool,
@@ -4358,73 +4358,73 @@ fn(extern("SDL_SetJoystickVirtualTouchpad")) SetJoystickVirtualTouchpad(
   pressure: f32,
 ): bool
 fn(extern("SDL_SendJoystickVirtualSensorData")) SendJoystickVirtualSensorData(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   type: SensorType,
   sensor_timestamp: Uint64,
-  data: optref[f32],
+  data: ?*f32,
   num_values: i32,
 ): bool
 fn(extern("SDL_GetJoystickProperties")) GetJoystickProperties(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): PropertiesID
 fn(extern("SDL_GetJoystickName")) GetJoystickName(
-  joystick: optref[Joystick],
-): optref[u8]
+  joystick: ?*Joystick,
+): ?*u8
 fn(extern("SDL_GetJoystickPath")) GetJoystickPath(
-  joystick: optref[Joystick],
-): optref[u8]
+  joystick: ?*Joystick,
+): ?*u8
 fn(extern("SDL_GetJoystickPlayerIndex")) GetJoystickPlayerIndex(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): i32
 fn(extern("SDL_SetJoystickPlayerIndex")) SetJoystickPlayerIndex(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   player_index: i32,
 ): bool
 fn(extern("SDL_GetJoystickGUID")) GetJoystickGUID(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): GUID
 fn(extern("SDL_GetJoystickVendor")) GetJoystickVendor(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): Uint16
 fn(extern("SDL_GetJoystickProduct")) GetJoystickProduct(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): Uint16
 fn(extern("SDL_GetJoystickProductVersion")) GetJoystickProductVersion(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): Uint16
 fn(extern("SDL_GetJoystickFirmwareVersion")) GetJoystickFirmwareVersion(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): Uint16
 fn(extern("SDL_GetJoystickSerial")) GetJoystickSerial(
-  joystick: optref[Joystick],
-): optref[u8]
+  joystick: ?*Joystick,
+): ?*u8
 fn(extern("SDL_GetJoystickType")) GetJoystickType(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): JoystickType
 fn(extern("SDL_GetJoystickGUIDInfo")) GetJoystickGUIDInfo(
   guid: GUID,
-  vendor: optref[Uint16],
-  product: optref[Uint16],
-  version: optref[Uint16],
-  crc16: optref[Uint16],
+  vendor: ?*Uint16,
+  product: ?*Uint16,
+  version: ?*Uint16,
+  crc16: ?*Uint16,
 )
 fn(extern("SDL_JoystickConnected")) JoystickConnected(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): bool
 fn(extern("SDL_GetJoystickID")) GetJoystickID(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): JoystickID
 fn(extern("SDL_GetNumJoystickAxes")) GetNumJoystickAxes(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): i32
 fn(extern("SDL_GetNumJoystickBalls")) GetNumJoystickBalls(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): i32
 fn(extern("SDL_GetNumJoystickHats")) GetNumJoystickHats(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): i32
 fn(extern("SDL_GetNumJoystickButtons")) GetNumJoystickButtons(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): i32
 fn(extern("SDL_SetJoystickEventsEnabled")) SetJoystickEventsEnabled(
   enabled: bool,
@@ -4432,60 +4432,60 @@ fn(extern("SDL_SetJoystickEventsEnabled")) SetJoystickEventsEnabled(
 fn(extern("SDL_JoystickEventsEnabled")) JoystickEventsEnabled(): bool
 fn(extern("SDL_UpdateJoysticks")) UpdateJoysticks()
 fn(extern("SDL_GetJoystickAxis")) GetJoystickAxis(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   axis: i32,
 ): Sint16
 fn(extern("SDL_GetJoystickAxisInitialState")) GetJoystickAxisInitialState(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   axis: i32,
-  state: optref[Sint16],
+  state: ?*Sint16,
 ): bool
 fn(extern("SDL_GetJoystickBall")) GetJoystickBall(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   ball: i32,
-  dx: optref[i32],
-  dy: optref[i32],
+  dx: ?*i32,
+  dy: ?*i32,
 ): bool
 fn(extern("SDL_GetJoystickHat")) GetJoystickHat(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   hat: i32,
 ): Uint8
 fn(extern("SDL_GetJoystickButton")) GetJoystickButton(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   button: i32,
 ): bool
 fn(extern("SDL_RumbleJoystick")) RumbleJoystick(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   low_frequency_rumble: Uint16,
   high_frequency_rumble: Uint16,
   duration_ms: Uint32,
 ): bool
 fn(extern("SDL_RumbleJoystickTriggers")) RumbleJoystickTriggers(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   left_rumble: Uint16,
   right_rumble: Uint16,
   duration_ms: Uint32,
 ): bool
 fn(extern("SDL_SetJoystickLED")) SetJoystickLED(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   red: Uint8,
   green: Uint8,
   blue: Uint8,
 ): bool
 fn(extern("SDL_SendJoystickEffect")) SendJoystickEffect(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
   data: ptr,
   size: i32,
 ): bool
 fn(extern("SDL_CloseJoystick")) CloseJoystick(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 )
 fn(extern("SDL_GetJoystickConnectionState")) GetJoystickConnectionState(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): JoystickConnectionState
 fn(extern("SDL_GetJoystickPowerInfo")) GetJoystickPowerInfo(
-  joystick: optref[Joystick],
-  percent: optref[i32],
+  joystick: ?*Joystick,
+  percent: ?*i32,
 ): PowerState
 type Gamepad = opaque[0, 1]
 type GamepadType = either(u32, partial) {
@@ -4585,42 +4585,42 @@ type GamepadBinding = {
   },
 }
 fn(extern("SDL_AddGamepadMapping")) AddGamepadMapping(
-  mapping: optref[u8],
+  mapping: ?*u8,
 ): i32
 fn(extern("SDL_AddGamepadMappingsFromIO")) AddGamepadMappingsFromIO(
-  src: optref[IOStream],
+  src: ?*IOStream,
   closeio: bool,
 ): i32
 fn(extern("SDL_AddGamepadMappingsFromFile")) AddGamepadMappingsFromFile(
-  file: optref[u8],
+  file: ?*u8,
 ): i32
 fn(extern("SDL_ReloadGamepadMappings")) ReloadGamepadMappings(): bool
 fn(extern("SDL_GetGamepadMappings")) GetGamepadMappings(
-  count: optref[i32],
-): optref[optref[u8]]
+  count: ?*i32,
+): ?*?*u8
 fn(extern("SDL_GetGamepadMappingForGUID")) GetGamepadMappingForGUID(
   guid: GUID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetGamepadMapping")) GetGamepadMapping(
-  gamepad: optref[Gamepad],
-): optref[u8]
+  gamepad: ?*Gamepad,
+): ?*u8
 fn(extern("SDL_SetGamepadMapping")) SetGamepadMapping(
   instance_id: JoystickID,
-  mapping: optref[u8],
+  mapping: ?*u8,
 ): bool
 fn(extern("SDL_HasGamepad")) HasGamepad(): bool
 fn(extern("SDL_GetGamepads")) GetGamepads(
-  count: optref[i32],
-): optref[JoystickID]
+  count: ?*i32,
+): ?*JoystickID
 fn(extern("SDL_IsGamepad")) IsGamepad(
   instance_id: JoystickID,
 ): bool
 fn(extern("SDL_GetGamepadNameForID")) GetGamepadNameForID(
   instance_id: JoystickID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetGamepadPathForID")) GetGamepadPathForID(
   instance_id: JoystickID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetGamepadPlayerIndexForID")) GetGamepadPlayerIndexForID(
   instance_id: JoystickID,
 ): i32
@@ -4644,113 +4644,113 @@ fn(extern("SDL_GetRealGamepadTypeForID")) GetRealGamepadTypeForID(
 ): GamepadType
 fn(extern("SDL_GetGamepadMappingForID")) GetGamepadMappingForID(
   instance_id: JoystickID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_OpenGamepad")) OpenGamepad(
   instance_id: JoystickID,
-): optref[Gamepad]
+): ?*Gamepad
 fn(extern("SDL_GetGamepadFromID")) GetGamepadFromID(
   instance_id: JoystickID,
-): optref[Gamepad]
+): ?*Gamepad
 fn(extern("SDL_GetGamepadFromPlayerIndex")) GetGamepadFromPlayerIndex(
   player_index: i32,
-): optref[Gamepad]
+): ?*Gamepad
 fn(extern("SDL_GetGamepadProperties")) GetGamepadProperties(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): PropertiesID
 fn(extern("SDL_GetGamepadID")) GetGamepadID(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): JoystickID
 fn(extern("SDL_GetGamepadName")) GetGamepadName(
-  gamepad: optref[Gamepad],
-): optref[u8]
+  gamepad: ?*Gamepad,
+): ?*u8
 fn(extern("SDL_GetGamepadPath")) GetGamepadPath(
-  gamepad: optref[Gamepad],
-): optref[u8]
+  gamepad: ?*Gamepad,
+): ?*u8
 fn(extern("SDL_GetGamepadType")) GetGamepadType(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): GamepadType
 fn(extern("SDL_GetRealGamepadType")) GetRealGamepadType(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): GamepadType
 fn(extern("SDL_GetGamepadPlayerIndex")) GetGamepadPlayerIndex(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): i32
 fn(extern("SDL_SetGamepadPlayerIndex")) SetGamepadPlayerIndex(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   player_index: i32,
 ): bool
 fn(extern("SDL_GetGamepadVendor")) GetGamepadVendor(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): Uint16
 fn(extern("SDL_GetGamepadProduct")) GetGamepadProduct(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): Uint16
 fn(extern("SDL_GetGamepadProductVersion")) GetGamepadProductVersion(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): Uint16
 fn(extern("SDL_GetGamepadFirmwareVersion")) GetGamepadFirmwareVersion(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): Uint16
 fn(extern("SDL_GetGamepadSerial")) GetGamepadSerial(
-  gamepad: optref[Gamepad],
-): optref[u8]
+  gamepad: ?*Gamepad,
+): ?*u8
 fn(extern("SDL_GetGamepadSteamHandle")) GetGamepadSteamHandle(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): Uint64
 fn(extern("SDL_GetGamepadConnectionState")) GetGamepadConnectionState(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): JoystickConnectionState
 fn(extern("SDL_GetGamepadPowerInfo")) GetGamepadPowerInfo(
-  gamepad: optref[Gamepad],
-  percent: optref[i32],
+  gamepad: ?*Gamepad,
+  percent: ?*i32,
 ): PowerState
 fn(extern("SDL_GamepadConnected")) GamepadConnected(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): bool
 fn(extern("SDL_GetGamepadJoystick")) GetGamepadJoystick(
-  gamepad: optref[Gamepad],
-): optref[Joystick]
+  gamepad: ?*Gamepad,
+): ?*Joystick
 fn(extern("SDL_SetGamepadEventsEnabled")) SetGamepadEventsEnabled(
   enabled: bool,
 )
 fn(extern("SDL_GamepadEventsEnabled")) GamepadEventsEnabled(): bool
 fn(extern("SDL_GetGamepadBindings")) GetGamepadBindings(
-  gamepad: optref[Gamepad],
-  count: optref[i32],
-): optref[optref[GamepadBinding]]
+  gamepad: ?*Gamepad,
+  count: ?*i32,
+): ?*?*GamepadBinding
 fn(extern("SDL_UpdateGamepads")) UpdateGamepads()
 fn(extern("SDL_GetGamepadTypeFromString")) GetGamepadTypeFromString(
-  str: optref[u8],
+  str: ?*u8,
 ): GamepadType
 fn(extern("SDL_GetGamepadStringForType")) GetGamepadStringForType(
   type: GamepadType,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetGamepadAxisFromString")) GetGamepadAxisFromString(
-  str: optref[u8],
+  str: ?*u8,
 ): GamepadAxis
 fn(extern("SDL_GetGamepadStringForAxis")) GetGamepadStringForAxis(
   axis: GamepadAxis,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GamepadHasAxis")) GamepadHasAxis(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   axis: GamepadAxis,
 ): bool
 fn(extern("SDL_GetGamepadAxis")) GetGamepadAxis(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   axis: GamepadAxis,
 ): Sint16
 fn(extern("SDL_GetGamepadButtonFromString")) GetGamepadButtonFromString(
-  str: optref[u8],
+  str: ?*u8,
 ): GamepadButton
 fn(extern("SDL_GetGamepadStringForButton")) GetGamepadStringForButton(
   button: GamepadButton,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GamepadHasButton")) GamepadHasButton(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   button: GamepadButton,
 ): bool
 fn(extern("SDL_GetGamepadButton")) GetGamepadButton(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   button: GamepadButton,
 ): bool
 fn(extern("SDL_GetGamepadButtonLabelForType")) GetGamepadButtonLabelForType(
@@ -4758,82 +4758,82 @@ fn(extern("SDL_GetGamepadButtonLabelForType")) GetGamepadButtonLabelForType(
   button: GamepadButton,
 ): GamepadButtonLabel
 fn(extern("SDL_GetGamepadButtonLabel")) GetGamepadButtonLabel(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   button: GamepadButton,
 ): GamepadButtonLabel
 fn(extern("SDL_GetNumGamepadTouchpads")) GetNumGamepadTouchpads(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 ): i32
 fn(extern("SDL_GetNumGamepadTouchpadFingers")) GetNumGamepadTouchpadFingers(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   touchpad: i32,
 ): i32
 fn(extern("SDL_GetGamepadTouchpadFinger")) GetGamepadTouchpadFinger(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   touchpad: i32,
   finger: i32,
-  down: optref[bool],
-  x: optref[f32],
-  y: optref[f32],
-  pressure: optref[f32],
+  down: ?*bool,
+  x: ?*f32,
+  y: ?*f32,
+  pressure: ?*f32,
 ): bool
 fn(extern("SDL_GamepadHasSensor")) GamepadHasSensor(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   type: SensorType,
 ): bool
 fn(extern("SDL_SetGamepadSensorEnabled")) SetGamepadSensorEnabled(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   type: SensorType,
   enabled: bool,
 ): bool
 fn(extern("SDL_GamepadSensorEnabled")) GamepadSensorEnabled(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   type: SensorType,
 ): bool
 fn(extern("SDL_GetGamepadSensorDataRate")) GetGamepadSensorDataRate(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   type: SensorType,
 ): f32
 fn(extern("SDL_GetGamepadSensorData")) GetGamepadSensorData(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   type: SensorType,
-  data: optref[f32],
+  data: ?*f32,
   num_values: i32,
 ): bool
 fn(extern("SDL_RumbleGamepad")) RumbleGamepad(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   low_frequency_rumble: Uint16,
   high_frequency_rumble: Uint16,
   duration_ms: Uint32,
 ): bool
 fn(extern("SDL_RumbleGamepadTriggers")) RumbleGamepadTriggers(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   left_rumble: Uint16,
   right_rumble: Uint16,
   duration_ms: Uint32,
 ): bool
 fn(extern("SDL_SetGamepadLED")) SetGamepadLED(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   red: Uint8,
   green: Uint8,
   blue: Uint8,
 ): bool
 fn(extern("SDL_SendGamepadEffect")) SendGamepadEffect(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   data: ptr,
   size: i32,
 ): bool
 fn(extern("SDL_CloseGamepad")) CloseGamepad(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
 )
 fn(extern("SDL_GetGamepadAppleSFSymbolsNameForButton")) GetGamepadAppleSFSymbolsNameForButton(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   button: GamepadButton,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetGamepadAppleSFSymbolsNameForAxis")) GetGamepadAppleSFSymbolsNameForAxis(
-  gamepad: optref[Gamepad],
+  gamepad: ?*Gamepad,
   axis: GamepadAxis,
-): optref[u8]
+): ?*u8
 type Scancode = either(u32, partial) {
   SCANCODE_UNKNOWN = 0,
   SCANCODE_A = 4,
@@ -5090,15 +5090,15 @@ type(alias) Keymod = Uint16
 type(alias) KeyboardID = Uint32
 fn(extern("SDL_HasKeyboard")) HasKeyboard(): bool
 fn(extern("SDL_GetKeyboards")) GetKeyboards(
-  count: optref[i32],
-): optref[KeyboardID]
+  count: ?*i32,
+): ?*KeyboardID
 fn(extern("SDL_GetKeyboardNameForID")) GetKeyboardNameForID(
   instance_id: KeyboardID,
-): optref[u8]
-fn(extern("SDL_GetKeyboardFocus")) GetKeyboardFocus(): optref[Window]
+): ?*u8
+fn(extern("SDL_GetKeyboardFocus")) GetKeyboardFocus(): ?*Window
 fn(extern("SDL_GetKeyboardState")) GetKeyboardState(
-  numkeys: optref[i32],
-): optref[bool]
+  numkeys: ?*i32,
+): ?*bool
 fn(extern("SDL_ResetKeyboard")) ResetKeyboard()
 fn(extern("SDL_GetModState")) GetModState(): Keymod
 fn(extern("SDL_SetModState")) SetModState(
@@ -5111,26 +5111,26 @@ fn(extern("SDL_GetKeyFromScancode")) GetKeyFromScancode(
 ): Keycode
 fn(extern("SDL_GetScancodeFromKey")) GetScancodeFromKey(
   key: Keycode,
-  modstate: optref[Keymod],
+  modstate: ?*Keymod,
 ): Scancode
 fn(extern("SDL_SetScancodeName")) SetScancodeName(
   scancode: Scancode,
-  name: optref[u8],
+  name: ?*u8,
 ): bool
 fn(extern("SDL_GetScancodeName")) GetScancodeName(
   scancode: Scancode,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetScancodeFromName")) GetScancodeFromName(
-  name: optref[u8],
+  name: ?*u8,
 ): Scancode
 fn(extern("SDL_GetKeyName")) GetKeyName(
   key: Keycode,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetKeyFromName")) GetKeyFromName(
-  name: optref[u8],
+  name: ?*u8,
 ): Keycode
 fn(extern("SDL_StartTextInput")) StartTextInput(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 type TextInputType = either(u32, partial) {
   TEXTINPUT_TYPE_TEXT = 0,
@@ -5150,31 +5150,31 @@ type Capitalization = either(u32, partial) {
   CAPITALIZE_LETTERS = 3,
 }
 fn(extern("SDL_StartTextInputWithProperties")) StartTextInputWithProperties(
-  window: optref[Window],
+  window: ?*Window,
   props: PropertiesID,
 ): bool
 fn(extern("SDL_TextInputActive")) TextInputActive(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_StopTextInput")) StopTextInput(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_ClearComposition")) ClearComposition(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_SetTextInputArea")) SetTextInputArea(
-  window: optref[Window],
-  rect: optref[Rect],
+  window: ?*Window,
+  rect: ?*Rect,
   cursor: i32,
 ): bool
 fn(extern("SDL_GetTextInputArea")) GetTextInputArea(
-  window: optref[Window],
-  rect: optref[Rect],
-  cursor: optref[i32],
+  window: ?*Window,
+  rect: ?*Rect,
+  cursor: ?*i32,
 ): bool
 fn(extern("SDL_HasScreenKeyboardSupport")) HasScreenKeyboardSupport(): bool
 fn(extern("SDL_ScreenKeyboardShown")) ScreenKeyboardShown(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 type(alias) MouseID = Uint32
 type Cursor = opaque[0, 1]
@@ -5206,40 +5206,40 @@ type MouseWheelDirection = either(u32, partial) {
   MOUSEWHEEL_FLIPPED = 1,
 }
 type CursorFrameInfo = {
-  surface: optref[Surface],
+  surface: ?*Surface,
   duration: Uint32,
 }
 type(alias) MouseButtonFlags = Uint32
 type(alias) MouseMotionTransformCallback = *fn(
   ptr,
   Uint64,
-  optref[Window],
+  ?*Window,
   MouseID,
-  optref[f32],
-  optref[f32]
+  ?*f32,
+  ?*f32
 )
 fn(extern("SDL_HasMouse")) HasMouse(): bool
 fn(extern("SDL_GetMice")) GetMice(
-  count: optref[i32],
-): optref[MouseID]
+  count: ?*i32,
+): ?*MouseID
 fn(extern("SDL_GetMouseNameForID")) GetMouseNameForID(
   instance_id: MouseID,
-): optref[u8]
-fn(extern("SDL_GetMouseFocus")) GetMouseFocus(): optref[Window]
+): ?*u8
+fn(extern("SDL_GetMouseFocus")) GetMouseFocus(): ?*Window
 fn(extern("SDL_GetMouseState")) GetMouseState(
-  x: optref[f32],
-  y: optref[f32],
+  x: ?*f32,
+  y: ?*f32,
 ): MouseButtonFlags
 fn(extern("SDL_GetGlobalMouseState")) GetGlobalMouseState(
-  x: optref[f32],
-  y: optref[f32],
+  x: ?*f32,
+  y: ?*f32,
 ): MouseButtonFlags
 fn(extern("SDL_GetRelativeMouseState")) GetRelativeMouseState(
-  x: optref[f32],
-  y: optref[f32],
+  x: ?*f32,
+  y: ?*f32,
 ): MouseButtonFlags
 fn(extern("SDL_WarpMouseInWindow")) WarpMouseInWindow(
-  window: optref[Window],
+  window: ?*Window,
   x: f32,
   y: f32,
 )
@@ -5252,44 +5252,44 @@ fn(extern("SDL_SetRelativeMouseTransform")) SetRelativeMouseTransform(
   userdata: ptr,
 ): bool
 fn(extern("SDL_SetWindowRelativeMouseMode")) SetWindowRelativeMouseMode(
-  window: optref[Window],
+  window: ?*Window,
   enabled: bool,
 ): bool
 fn(extern("SDL_GetWindowRelativeMouseMode")) GetWindowRelativeMouseMode(
-  window: optref[Window],
+  window: ?*Window,
 ): bool
 fn(extern("SDL_CaptureMouse")) CaptureMouse(
   enabled: bool,
 ): bool
 fn(extern("SDL_CreateCursor")) CreateCursor(
-  data: optref[Uint8],
-  mask: optref[Uint8],
+  data: ?*Uint8,
+  mask: ?*Uint8,
   w: i32,
   h: i32,
   hot_x: i32,
   hot_y: i32,
-): optref[Cursor]
+): ?*Cursor
 fn(extern("SDL_CreateColorCursor")) CreateColorCursor(
-  surface: optref[Surface],
+  surface: ?*Surface,
   hot_x: i32,
   hot_y: i32,
-): optref[Cursor]
+): ?*Cursor
 fn(extern("SDL_CreateAnimatedCursor")) CreateAnimatedCursor(
-  frames: optref[CursorFrameInfo],
+  frames: ?*CursorFrameInfo,
   frame_count: i32,
   hot_x: i32,
   hot_y: i32,
-): optref[Cursor]
+): ?*Cursor
 fn(extern("SDL_CreateSystemCursor")) CreateSystemCursor(
   id: SystemCursor,
-): optref[Cursor]
+): ?*Cursor
 fn(extern("SDL_SetCursor")) SetCursor(
-  cursor: optref[Cursor],
+  cursor: ?*Cursor,
 ): bool
-fn(extern("SDL_GetCursor")) GetCursor(): optref[Cursor]
-fn(extern("SDL_GetDefaultCursor")) GetDefaultCursor(): optref[Cursor]
+fn(extern("SDL_GetCursor")) GetCursor(): ?*Cursor
+fn(extern("SDL_GetDefaultCursor")) GetDefaultCursor(): ?*Cursor
 fn(extern("SDL_DestroyCursor")) DestroyCursor(
-  cursor: optref[Cursor],
+  cursor: ?*Cursor,
 )
 fn(extern("SDL_ShowCursor")) ShowCursor(): bool
 fn(extern("SDL_HideCursor")) HideCursor(): bool
@@ -5309,18 +5309,18 @@ type Finger = {
   pressure: f32,
 }
 fn(extern("SDL_GetTouchDevices")) GetTouchDevices(
-  count: optref[i32],
-): optref[TouchID]
+  count: ?*i32,
+): ?*TouchID
 fn(extern("SDL_GetTouchDeviceName")) GetTouchDeviceName(
   touchID: TouchID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetTouchDeviceType")) GetTouchDeviceType(
   touchID: TouchID,
 ): TouchDeviceType
 fn(extern("SDL_GetTouchFingers")) GetTouchFingers(
   touchID: TouchID,
-  count: optref[i32],
-): optref[optref[Finger]]
+  count: ?*i32,
+): ?*?*Finger
 type(alias) PenID = Uint32
 type(alias) PenInputFlags = Uint32
 type PenAxis = either(u32, partial) {
@@ -5509,7 +5509,7 @@ type TextEditingEvent = {
   reserved: Uint32,
   timestamp: Uint64,
   windowID: WindowID,
-  text: optref[u8],
+  text: ?*u8,
   start: Sint32,
   length: Sint32,
 }
@@ -5518,7 +5518,7 @@ type TextEditingCandidatesEvent = {
   reserved: Uint32,
   timestamp: Uint64,
   windowID: WindowID,
-  candidates: optref[optref[u8]],
+  candidates: ?*?*u8,
   num_candidates: Sint32,
   selected_candidate: Sint32,
   horizontal: bool,
@@ -5531,7 +5531,7 @@ type TextInputEvent = {
   reserved: Uint32,
   timestamp: Uint64,
   windowID: WindowID,
-  text: optref[u8],
+  text: ?*u8,
 }
 type MouseDeviceEvent = {
   type: EventType,
@@ -5786,8 +5786,8 @@ type DropEvent = {
   windowID: WindowID,
   x: f32,
   y: f32,
-  source: optref[u8],
-  data: optref[u8],
+  source: ?*u8,
+  data: ?*u8,
 }
 type ClipboardEvent = {
   type: EventType,
@@ -5795,7 +5795,7 @@ type ClipboardEvent = {
   timestamp: Uint64,
   owner: bool,
   num_mime_types: Sint32,
-  mime_types: optref[optref[u8]],
+  mime_types: ?*?*u8,
 }
 type SensorEvent = {
   type: EventType,
@@ -5868,7 +5868,7 @@ type EventAction = either(u32, partial) {
   GETEVENT = 2,
 }
 fn(extern("SDL_PeepEvents")) PeepEvents(
-  events: optref[Event],
+  events: ?*Event,
   numevents: i32,
   action: EventAction,
   minType: Uint32,
@@ -5889,29 +5889,29 @@ fn(extern("SDL_FlushEvents")) FlushEvents(
   maxType: Uint32,
 )
 fn(extern("SDL_PollEvent")) PollEvent(
-  event: optref[Event],
+  event: ?*Event,
 ): bool
 fn(extern("SDL_WaitEvent")) WaitEvent(
-  event: optref[Event],
+  event: ?*Event,
 ): bool
 fn(extern("SDL_WaitEventTimeout")) WaitEventTimeout(
-  event: optref[Event],
+  event: ?*Event,
   timeoutMS: Sint32,
 ): bool
 fn(extern("SDL_PushEvent")) PushEvent(
-  event: optref[Event],
+  event: ?*Event,
 ): bool
 type(alias) EventFilter = *fn(
   ptr,
-  optref[Event]
+  ?*Event
 ) -> bool
 fn(extern("SDL_SetEventFilter")) SetEventFilter(
   filter: EventFilter,
   userdata: ptr,
 )
 fn(extern("SDL_GetEventFilter")) GetEventFilter(
-  filter: optref[EventFilter],
-  userdata: optref[ptr],
+  filter: ?*EventFilter,
+  userdata: ?*ptr,
 ): bool
 fn(extern("SDL_AddEventWatch")) AddEventWatch(
   filter: EventFilter,
@@ -5936,18 +5936,18 @@ fn(extern("SDL_RegisterEvents")) RegisterEvents(
   numevents: i32,
 ): Uint32
 fn(extern("SDL_GetWindowFromEvent")) GetWindowFromEvent(
-  event: optref[Event],
-): optref[Window]
+  event: ?*Event,
+): ?*Window
 fn(extern("SDL_GetEventDescription")) GetEventDescription(
-  event: optref[Event],
-  buf: optref[u8],
+  event: ?*Event,
+  buf: ?*u8,
   buflen: i32,
 ): i32
-fn(extern("SDL_GetBasePath")) GetBasePath(): optref[u8]
+fn(extern("SDL_GetBasePath")) GetBasePath(): ?*u8
 fn(extern("SDL_GetPrefPath")) GetPrefPath(
-  org: optref[u8],
-  app: optref[u8],
-): optref[u8]
+  org: ?*u8,
+  app: ?*u8,
+): ?*u8
 type Folder = either(u32, partial) {
   FOLDER_HOME = 0,
   FOLDER_DESKTOP = 1,
@@ -5964,7 +5964,7 @@ type Folder = either(u32, partial) {
 }
 fn(extern("SDL_GetUserFolder")) GetUserFolder(
   folder: Folder,
-): optref[u8]
+): ?*u8
 type PathType = either(u32, partial) {
   PATHTYPE_NONE = 0,
   PATHTYPE_FILE = 1,
@@ -5980,7 +5980,7 @@ type PathInfo = {
 }
 type(alias) GlobFlags = Uint32
 fn(extern("SDL_CreateDirectory")) CreateDirectory(
-  path: optref[u8],
+  path: ?*u8,
 ): bool
 type EnumerationResult = either(u32, partial) {
   ENUM_CONTINUE = 0,
@@ -5989,36 +5989,36 @@ type EnumerationResult = either(u32, partial) {
 }
 type(alias) EnumerateDirectoryCallback = *fn(
   ptr,
-  optref[u8],
-  optref[u8]
+  ?*u8,
+  ?*u8
 ) -> EnumerationResult
 fn(extern("SDL_EnumerateDirectory")) EnumerateDirectory(
-  path: optref[u8],
+  path: ?*u8,
   callback: EnumerateDirectoryCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_RemovePath")) RemovePath(
-  path: optref[u8],
+  path: ?*u8,
 ): bool
 fn(extern("SDL_RenamePath")) RenamePath(
-  oldpath: optref[u8],
-  newpath: optref[u8],
+  oldpath: ?*u8,
+  newpath: ?*u8,
 ): bool
 fn(extern("SDL_CopyFile")) CopyFile(
-  oldpath: optref[u8],
-  newpath: optref[u8],
+  oldpath: ?*u8,
+  newpath: ?*u8,
 ): bool
 fn(extern("SDL_GetPathInfo")) GetPathInfo(
-  path: optref[u8],
-  info: optref[PathInfo],
+  path: ?*u8,
+  info: ?*PathInfo,
 ): bool
 fn(extern("SDL_GlobDirectory")) GlobDirectory(
-  path: optref[u8],
-  pattern: optref[u8],
+  path: ?*u8,
+  pattern: ?*u8,
   flags: GlobFlags,
-  count: optref[i32],
-): optref[optref[u8]]
-fn(extern("SDL_GetCurrentDirectory")) GetCurrentDirectory(): optref[u8]
+  count: ?*i32,
+): ?*?*u8
+fn(extern("SDL_GetCurrentDirectory")) GetCurrentDirectory(): ?*u8
 type GPUDevice = opaque[0, 1]
 type GPUBuffer = opaque[0, 1]
 type GPUTransferBuffer = opaque[0, 1]
@@ -6323,17 +6323,17 @@ type GPUViewport = {
   max_depth: f32,
 }
 type GPUTextureTransferInfo = {
-  transfer_buffer: optref[GPUTransferBuffer],
+  transfer_buffer: ?*GPUTransferBuffer,
   offset: Uint32,
   pixels_per_row: Uint32,
   rows_per_layer: Uint32,
 }
 type GPUTransferBufferLocation = {
-  transfer_buffer: optref[GPUTransferBuffer],
+  transfer_buffer: ?*GPUTransferBuffer,
   offset: Uint32,
 }
 type GPUTextureLocation = {
-  texture: optref[GPUTexture],
+  texture: ?*GPUTexture,
   mip_level: Uint32,
   layer: Uint32,
   x: Uint32,
@@ -6341,7 +6341,7 @@ type GPUTextureLocation = {
   z: Uint32,
 }
 type GPUTextureRegion = {
-  texture: optref[GPUTexture],
+  texture: ?*GPUTexture,
   mip_level: Uint32,
   layer: Uint32,
   x: Uint32,
@@ -6352,7 +6352,7 @@ type GPUTextureRegion = {
   d: Uint32,
 }
 type GPUBlitRegion = {
-  texture: optref[GPUTexture],
+  texture: ?*GPUTexture,
   mip_level: Uint32,
   layer_or_depth_plane: Uint32,
   x: Uint32,
@@ -6361,11 +6361,11 @@ type GPUBlitRegion = {
   h: Uint32,
 }
 type GPUBufferLocation = {
-  buffer: optref[GPUBuffer],
+  buffer: ?*GPUBuffer,
   offset: Uint32,
 }
 type GPUBufferRegion = {
-  buffer: optref[GPUBuffer],
+  buffer: ?*GPUBuffer,
   offset: Uint32,
   size: Uint32,
 }
@@ -6418,9 +6418,9 @@ type GPUVertexAttribute = {
   offset: Uint32,
 }
 type GPUVertexInputState = {
-  vertex_buffer_descriptions: optref[GPUVertexBufferDescription],
+  vertex_buffer_descriptions: ?*GPUVertexBufferDescription,
   num_vertex_buffers: Uint32,
-  vertex_attributes: optref[GPUVertexAttribute],
+  vertex_attributes: ?*GPUVertexAttribute,
   num_vertex_attributes: Uint32,
 }
 type GPUStencilOpState = {
@@ -6444,8 +6444,8 @@ type GPUColorTargetBlendState = {
 }
 type GPUShaderCreateInfo = {
   code_size: size,
-  code: optref[Uint8],
-  entrypoint: optref[u8],
+  code: ?*Uint8,
+  entrypoint: ?*u8,
   format: GPUShaderFormat,
   stage: GPUShaderStage,
   num_samplers: Uint32,
@@ -6513,7 +6513,7 @@ type GPUColorTargetDescription = {
   blend_state: GPUColorTargetBlendState,
 }
 type GPUGraphicsPipelineTargetInfo = {
-  color_target_descriptions: optref[GPUColorTargetDescription],
+  color_target_descriptions: ?*GPUColorTargetDescription,
   num_color_targets: Uint32,
   depth_stencil_format: GPUTextureFormat,
   has_depth_stencil_target: bool,
@@ -6522,8 +6522,8 @@ type GPUGraphicsPipelineTargetInfo = {
   padding3: Uint8,
 }
 type GPUGraphicsPipelineCreateInfo = {
-  vertex_shader: optref[GPUShader],
-  fragment_shader: optref[GPUShader],
+  vertex_shader: ?*GPUShader,
+  fragment_shader: ?*GPUShader,
   vertex_input_state: GPUVertexInputState,
   primitive_type: GPUPrimitiveType,
   rasterizer_state: GPURasterizerState,
@@ -6534,8 +6534,8 @@ type GPUGraphicsPipelineCreateInfo = {
 }
 type GPUComputePipelineCreateInfo = {
   code_size: size,
-  code: optref[Uint8],
-  entrypoint: optref[u8],
+  code: ?*Uint8,
+  entrypoint: ?*u8,
   format: GPUShaderFormat,
   num_samplers: Uint32,
   num_readonly_storage_textures: Uint32,
@@ -6549,13 +6549,13 @@ type GPUComputePipelineCreateInfo = {
   props: PropertiesID,
 }
 type GPUColorTargetInfo = {
-  texture: optref[GPUTexture],
+  texture: ?*GPUTexture,
   mip_level: Uint32,
   layer_or_depth_plane: Uint32,
   clear_color: FColor,
   load_op: GPULoadOp,
   store_op: GPUStoreOp,
-  resolve_texture: optref[GPUTexture],
+  resolve_texture: ?*GPUTexture,
   resolve_mip_level: Uint32,
   resolve_layer: Uint32,
   cycle: bool,
@@ -6564,7 +6564,7 @@ type GPUColorTargetInfo = {
   padding2: Uint8,
 }
 type GPUDepthStencilTargetInfo = {
-  texture: optref[GPUTexture],
+  texture: ?*GPUTexture,
   clear_depth: f32,
   load_op: GPULoadOp,
   store_op: GPUStoreOp,
@@ -6588,22 +6588,22 @@ type GPUBlitInfo = {
   padding3: Uint8,
 }
 type GPUBufferBinding = {
-  buffer: optref[GPUBuffer],
+  buffer: ?*GPUBuffer,
   offset: Uint32,
 }
 type GPUTextureSamplerBinding = {
-  texture: optref[GPUTexture],
-  sampler: optref[GPUSampler],
+  texture: ?*GPUTexture,
+  sampler: ?*GPUSampler,
 }
 type GPUStorageBufferReadWriteBinding = {
-  buffer: optref[GPUBuffer],
+  buffer: ?*GPUBuffer,
   cycle: bool,
   padding1: Uint8,
   padding2: Uint8,
   padding3: Uint8,
 }
 type GPUStorageTextureReadWriteBinding = {
-  texture: optref[GPUTexture],
+  texture: ?*GPUTexture,
   mip_level: Uint32,
   layer: Uint32,
   cycle: bool,
@@ -6613,7 +6613,7 @@ type GPUStorageTextureReadWriteBinding = {
 }
 fn(extern("SDL_GPUSupportsShaderFormats")) GPUSupportsShaderFormats(
   format_flags: GPUShaderFormat,
-  name: optref[u8],
+  name: ?*u8,
 ): bool
 fn(extern("SDL_GPUSupportsProperties")) GPUSupportsProperties(
   props: PropertiesID,
@@ -6621,209 +6621,209 @@ fn(extern("SDL_GPUSupportsProperties")) GPUSupportsProperties(
 fn(extern("SDL_CreateGPUDevice")) CreateGPUDevice(
   format_flags: GPUShaderFormat,
   debug_mode: bool,
-  name: optref[u8],
-): optref[GPUDevice]
+  name: ?*u8,
+): ?*GPUDevice
 fn(extern("SDL_CreateGPUDeviceWithProperties")) CreateGPUDeviceWithProperties(
   props: PropertiesID,
-): optref[GPUDevice]
+): ?*GPUDevice
 type GPUVulkanOptions = {
   vulkan_api_version: Uint32,
   feature_list: ptr,
   vulkan_10_physical_device_features: ptr,
   device_extension_count: Uint32,
-  device_extension_names: optref[optref[u8]],
+  device_extension_names: ?*?*u8,
   instance_extension_count: Uint32,
-  instance_extension_names: optref[optref[u8]],
+  instance_extension_names: ?*?*u8,
 }
 fn(extern("SDL_DestroyGPUDevice")) DestroyGPUDevice(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
 )
 fn(extern("SDL_GetNumGPUDrivers")) GetNumGPUDrivers(): i32
 fn(extern("SDL_GetGPUDriver")) GetGPUDriver(
   index: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_GetGPUDeviceDriver")) GetGPUDeviceDriver(
-  device: optref[GPUDevice],
-): optref[u8]
+  device: ?*GPUDevice,
+): ?*u8
 fn(extern("SDL_GetGPUShaderFormats")) GetGPUShaderFormats(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
 ): GPUShaderFormat
 fn(extern("SDL_GetGPUDeviceProperties")) GetGPUDeviceProperties(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
 ): PropertiesID
 fn(extern("SDL_CreateGPUComputePipeline")) CreateGPUComputePipeline(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUComputePipelineCreateInfo],
-): optref[GPUComputePipeline]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUComputePipelineCreateInfo,
+): ?*GPUComputePipeline
 fn(extern("SDL_CreateGPUGraphicsPipeline")) CreateGPUGraphicsPipeline(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUGraphicsPipelineCreateInfo],
-): optref[GPUGraphicsPipeline]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUGraphicsPipelineCreateInfo,
+): ?*GPUGraphicsPipeline
 fn(extern("SDL_CreateGPUSampler")) CreateGPUSampler(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUSamplerCreateInfo],
-): optref[GPUSampler]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUSamplerCreateInfo,
+): ?*GPUSampler
 fn(extern("SDL_CreateGPUShader")) CreateGPUShader(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUShaderCreateInfo],
-): optref[GPUShader]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUShaderCreateInfo,
+): ?*GPUShader
 fn(extern("SDL_CreateGPUTexture")) CreateGPUTexture(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUTextureCreateInfo],
-): optref[GPUTexture]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUTextureCreateInfo,
+): ?*GPUTexture
 fn(extern("SDL_CreateGPUBuffer")) CreateGPUBuffer(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUBufferCreateInfo],
-): optref[GPUBuffer]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUBufferCreateInfo,
+): ?*GPUBuffer
 fn(extern("SDL_CreateGPUTransferBuffer")) CreateGPUTransferBuffer(
-  device: optref[GPUDevice],
-  createinfo: optref[GPUTransferBufferCreateInfo],
-): optref[GPUTransferBuffer]
+  device: ?*GPUDevice,
+  createinfo: ?*GPUTransferBufferCreateInfo,
+): ?*GPUTransferBuffer
 fn(extern("SDL_SetGPUBufferName")) SetGPUBufferName(
-  device: optref[GPUDevice],
-  buffer: optref[GPUBuffer],
-  text: optref[u8],
+  device: ?*GPUDevice,
+  buffer: ?*GPUBuffer,
+  text: ?*u8,
 )
 fn(extern("SDL_SetGPUTextureName")) SetGPUTextureName(
-  device: optref[GPUDevice],
-  texture: optref[GPUTexture],
-  text: optref[u8],
+  device: ?*GPUDevice,
+  texture: ?*GPUTexture,
+  text: ?*u8,
 )
 fn(extern("SDL_InsertGPUDebugLabel")) InsertGPUDebugLabel(
-  command_buffer: optref[GPUCommandBuffer],
-  text: optref[u8],
+  command_buffer: ?*GPUCommandBuffer,
+  text: ?*u8,
 )
 fn(extern("SDL_PushGPUDebugGroup")) PushGPUDebugGroup(
-  command_buffer: optref[GPUCommandBuffer],
-  name: optref[u8],
+  command_buffer: ?*GPUCommandBuffer,
+  name: ?*u8,
 )
 fn(extern("SDL_PopGPUDebugGroup")) PopGPUDebugGroup(
-  command_buffer: optref[GPUCommandBuffer],
+  command_buffer: ?*GPUCommandBuffer,
 )
 fn(extern("SDL_ReleaseGPUTexture")) ReleaseGPUTexture(
-  device: optref[GPUDevice],
-  texture: optref[GPUTexture],
+  device: ?*GPUDevice,
+  texture: ?*GPUTexture,
 )
 fn(extern("SDL_ReleaseGPUSampler")) ReleaseGPUSampler(
-  device: optref[GPUDevice],
-  sampler: optref[GPUSampler],
+  device: ?*GPUDevice,
+  sampler: ?*GPUSampler,
 )
 fn(extern("SDL_ReleaseGPUBuffer")) ReleaseGPUBuffer(
-  device: optref[GPUDevice],
-  buffer: optref[GPUBuffer],
+  device: ?*GPUDevice,
+  buffer: ?*GPUBuffer,
 )
 fn(extern("SDL_ReleaseGPUTransferBuffer")) ReleaseGPUTransferBuffer(
-  device: optref[GPUDevice],
-  transfer_buffer: optref[GPUTransferBuffer],
+  device: ?*GPUDevice,
+  transfer_buffer: ?*GPUTransferBuffer,
 )
 fn(extern("SDL_ReleaseGPUComputePipeline")) ReleaseGPUComputePipeline(
-  device: optref[GPUDevice],
-  compute_pipeline: optref[GPUComputePipeline],
+  device: ?*GPUDevice,
+  compute_pipeline: ?*GPUComputePipeline,
 )
 fn(extern("SDL_ReleaseGPUShader")) ReleaseGPUShader(
-  device: optref[GPUDevice],
-  shader: optref[GPUShader],
+  device: ?*GPUDevice,
+  shader: ?*GPUShader,
 )
 fn(extern("SDL_ReleaseGPUGraphicsPipeline")) ReleaseGPUGraphicsPipeline(
-  device: optref[GPUDevice],
-  graphics_pipeline: optref[GPUGraphicsPipeline],
+  device: ?*GPUDevice,
+  graphics_pipeline: ?*GPUGraphicsPipeline,
 )
 fn(extern("SDL_AcquireGPUCommandBuffer")) AcquireGPUCommandBuffer(
-  device: optref[GPUDevice],
-): optref[GPUCommandBuffer]
+  device: ?*GPUDevice,
+): ?*GPUCommandBuffer
 fn(extern("SDL_PushGPUVertexUniformData")) PushGPUVertexUniformData(
-  command_buffer: optref[GPUCommandBuffer],
+  command_buffer: ?*GPUCommandBuffer,
   slot_index: Uint32,
   data: ptr,
   length: Uint32,
 )
 fn(extern("SDL_PushGPUFragmentUniformData")) PushGPUFragmentUniformData(
-  command_buffer: optref[GPUCommandBuffer],
+  command_buffer: ?*GPUCommandBuffer,
   slot_index: Uint32,
   data: ptr,
   length: Uint32,
 )
 fn(extern("SDL_PushGPUComputeUniformData")) PushGPUComputeUniformData(
-  command_buffer: optref[GPUCommandBuffer],
+  command_buffer: ?*GPUCommandBuffer,
   slot_index: Uint32,
   data: ptr,
   length: Uint32,
 )
 fn(extern("SDL_BeginGPURenderPass")) BeginGPURenderPass(
-  command_buffer: optref[GPUCommandBuffer],
-  color_target_infos: optref[GPUColorTargetInfo],
+  command_buffer: ?*GPUCommandBuffer,
+  color_target_infos: ?*GPUColorTargetInfo,
   num_color_targets: Uint32,
-  depth_stencil_target_info: optref[GPUDepthStencilTargetInfo],
-): optref[GPURenderPass]
+  depth_stencil_target_info: ?*GPUDepthStencilTargetInfo,
+): ?*GPURenderPass
 fn(extern("SDL_BindGPUGraphicsPipeline")) BindGPUGraphicsPipeline(
-  render_pass: optref[GPURenderPass],
-  graphics_pipeline: optref[GPUGraphicsPipeline],
+  render_pass: ?*GPURenderPass,
+  graphics_pipeline: ?*GPUGraphicsPipeline,
 )
 fn(extern("SDL_SetGPUViewport")) SetGPUViewport(
-  render_pass: optref[GPURenderPass],
-  viewport: optref[GPUViewport],
+  render_pass: ?*GPURenderPass,
+  viewport: ?*GPUViewport,
 )
 fn(extern("SDL_SetGPUScissor")) SetGPUScissor(
-  render_pass: optref[GPURenderPass],
-  scissor: optref[Rect],
+  render_pass: ?*GPURenderPass,
+  scissor: ?*Rect,
 )
 fn(extern("SDL_SetGPUBlendConstants")) SetGPUBlendConstants(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   blend_constants: FColor,
 )
 fn(extern("SDL_SetGPUStencilReference")) SetGPUStencilReference(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   reference: Uint8,
 )
 fn(extern("SDL_BindGPUVertexBuffers")) BindGPUVertexBuffers(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  bindings: optref[GPUBufferBinding],
+  bindings: ?*GPUBufferBinding,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUIndexBuffer")) BindGPUIndexBuffer(
-  render_pass: optref[GPURenderPass],
-  binding: optref[GPUBufferBinding],
+  render_pass: ?*GPURenderPass,
+  binding: ?*GPUBufferBinding,
   index_element_size: GPUIndexElementSize,
 )
 fn(extern("SDL_BindGPUVertexSamplers")) BindGPUVertexSamplers(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  texture_sampler_bindings: optref[GPUTextureSamplerBinding],
+  texture_sampler_bindings: ?*GPUTextureSamplerBinding,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUVertexStorageTextures")) BindGPUVertexStorageTextures(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  storage_textures: optref[optref[GPUTexture]],
+  storage_textures: ?*?*GPUTexture,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUVertexStorageBuffers")) BindGPUVertexStorageBuffers(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  storage_buffers: optref[optref[GPUBuffer]],
+  storage_buffers: ?*?*GPUBuffer,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUFragmentSamplers")) BindGPUFragmentSamplers(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  texture_sampler_bindings: optref[GPUTextureSamplerBinding],
+  texture_sampler_bindings: ?*GPUTextureSamplerBinding,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUFragmentStorageTextures")) BindGPUFragmentStorageTextures(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  storage_textures: optref[optref[GPUTexture]],
+  storage_textures: ?*?*GPUTexture,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUFragmentStorageBuffers")) BindGPUFragmentStorageBuffers(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   first_slot: Uint32,
-  storage_buffers: optref[optref[GPUBuffer]],
+  storage_buffers: ?*?*GPUBuffer,
   num_bindings: Uint32,
 )
 fn(extern("SDL_DrawGPUIndexedPrimitives")) DrawGPUIndexedPrimitives(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   num_indices: Uint32,
   num_instances: Uint32,
   first_index: Uint32,
@@ -6831,218 +6831,218 @@ fn(extern("SDL_DrawGPUIndexedPrimitives")) DrawGPUIndexedPrimitives(
   first_instance: Uint32,
 )
 fn(extern("SDL_DrawGPUPrimitives")) DrawGPUPrimitives(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
   num_vertices: Uint32,
   num_instances: Uint32,
   first_vertex: Uint32,
   first_instance: Uint32,
 )
 fn(extern("SDL_DrawGPUPrimitivesIndirect")) DrawGPUPrimitivesIndirect(
-  render_pass: optref[GPURenderPass],
-  buffer: optref[GPUBuffer],
+  render_pass: ?*GPURenderPass,
+  buffer: ?*GPUBuffer,
   offset: Uint32,
   draw_count: Uint32,
 )
 fn(extern("SDL_DrawGPUIndexedPrimitivesIndirect")) DrawGPUIndexedPrimitivesIndirect(
-  render_pass: optref[GPURenderPass],
-  buffer: optref[GPUBuffer],
+  render_pass: ?*GPURenderPass,
+  buffer: ?*GPUBuffer,
   offset: Uint32,
   draw_count: Uint32,
 )
 fn(extern("SDL_EndGPURenderPass")) EndGPURenderPass(
-  render_pass: optref[GPURenderPass],
+  render_pass: ?*GPURenderPass,
 )
 fn(extern("SDL_BeginGPUComputePass")) BeginGPUComputePass(
-  command_buffer: optref[GPUCommandBuffer],
-  storage_texture_bindings: optref[GPUStorageTextureReadWriteBinding],
+  command_buffer: ?*GPUCommandBuffer,
+  storage_texture_bindings: ?*GPUStorageTextureReadWriteBinding,
   num_storage_texture_bindings: Uint32,
-  storage_buffer_bindings: optref[GPUStorageBufferReadWriteBinding],
+  storage_buffer_bindings: ?*GPUStorageBufferReadWriteBinding,
   num_storage_buffer_bindings: Uint32,
-): optref[GPUComputePass]
+): ?*GPUComputePass
 fn(extern("SDL_BindGPUComputePipeline")) BindGPUComputePipeline(
-  compute_pass: optref[GPUComputePass],
-  compute_pipeline: optref[GPUComputePipeline],
+  compute_pass: ?*GPUComputePass,
+  compute_pipeline: ?*GPUComputePipeline,
 )
 fn(extern("SDL_BindGPUComputeSamplers")) BindGPUComputeSamplers(
-  compute_pass: optref[GPUComputePass],
+  compute_pass: ?*GPUComputePass,
   first_slot: Uint32,
-  texture_sampler_bindings: optref[GPUTextureSamplerBinding],
+  texture_sampler_bindings: ?*GPUTextureSamplerBinding,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUComputeStorageTextures")) BindGPUComputeStorageTextures(
-  compute_pass: optref[GPUComputePass],
+  compute_pass: ?*GPUComputePass,
   first_slot: Uint32,
-  storage_textures: optref[optref[GPUTexture]],
+  storage_textures: ?*?*GPUTexture,
   num_bindings: Uint32,
 )
 fn(extern("SDL_BindGPUComputeStorageBuffers")) BindGPUComputeStorageBuffers(
-  compute_pass: optref[GPUComputePass],
+  compute_pass: ?*GPUComputePass,
   first_slot: Uint32,
-  storage_buffers: optref[optref[GPUBuffer]],
+  storage_buffers: ?*?*GPUBuffer,
   num_bindings: Uint32,
 )
 fn(extern("SDL_DispatchGPUCompute")) DispatchGPUCompute(
-  compute_pass: optref[GPUComputePass],
+  compute_pass: ?*GPUComputePass,
   groupcount_x: Uint32,
   groupcount_y: Uint32,
   groupcount_z: Uint32,
 )
 fn(extern("SDL_DispatchGPUComputeIndirect")) DispatchGPUComputeIndirect(
-  compute_pass: optref[GPUComputePass],
-  buffer: optref[GPUBuffer],
+  compute_pass: ?*GPUComputePass,
+  buffer: ?*GPUBuffer,
   offset: Uint32,
 )
 fn(extern("SDL_EndGPUComputePass")) EndGPUComputePass(
-  compute_pass: optref[GPUComputePass],
+  compute_pass: ?*GPUComputePass,
 )
 fn(extern("SDL_MapGPUTransferBuffer")) MapGPUTransferBuffer(
-  device: optref[GPUDevice],
-  transfer_buffer: optref[GPUTransferBuffer],
+  device: ?*GPUDevice,
+  transfer_buffer: ?*GPUTransferBuffer,
   cycle: bool,
 ): ptr
 fn(extern("SDL_UnmapGPUTransferBuffer")) UnmapGPUTransferBuffer(
-  device: optref[GPUDevice],
-  transfer_buffer: optref[GPUTransferBuffer],
+  device: ?*GPUDevice,
+  transfer_buffer: ?*GPUTransferBuffer,
 )
 fn(extern("SDL_BeginGPUCopyPass")) BeginGPUCopyPass(
-  command_buffer: optref[GPUCommandBuffer],
-): optref[GPUCopyPass]
+  command_buffer: ?*GPUCommandBuffer,
+): ?*GPUCopyPass
 fn(extern("SDL_UploadToGPUTexture")) UploadToGPUTexture(
-  copy_pass: optref[GPUCopyPass],
-  source: optref[GPUTextureTransferInfo],
-  destination: optref[GPUTextureRegion],
+  copy_pass: ?*GPUCopyPass,
+  source: ?*GPUTextureTransferInfo,
+  destination: ?*GPUTextureRegion,
   cycle: bool,
 )
 fn(extern("SDL_UploadToGPUBuffer")) UploadToGPUBuffer(
-  copy_pass: optref[GPUCopyPass],
-  source: optref[GPUTransferBufferLocation],
-  destination: optref[GPUBufferRegion],
+  copy_pass: ?*GPUCopyPass,
+  source: ?*GPUTransferBufferLocation,
+  destination: ?*GPUBufferRegion,
   cycle: bool,
 )
 fn(extern("SDL_CopyGPUTextureToTexture")) CopyGPUTextureToTexture(
-  copy_pass: optref[GPUCopyPass],
-  source: optref[GPUTextureLocation],
-  destination: optref[GPUTextureLocation],
+  copy_pass: ?*GPUCopyPass,
+  source: ?*GPUTextureLocation,
+  destination: ?*GPUTextureLocation,
   w: Uint32,
   h: Uint32,
   d: Uint32,
   cycle: bool,
 )
 fn(extern("SDL_CopyGPUBufferToBuffer")) CopyGPUBufferToBuffer(
-  copy_pass: optref[GPUCopyPass],
-  source: optref[GPUBufferLocation],
-  destination: optref[GPUBufferLocation],
+  copy_pass: ?*GPUCopyPass,
+  source: ?*GPUBufferLocation,
+  destination: ?*GPUBufferLocation,
   size: Uint32,
   cycle: bool,
 )
 fn(extern("SDL_DownloadFromGPUTexture")) DownloadFromGPUTexture(
-  copy_pass: optref[GPUCopyPass],
-  source: optref[GPUTextureRegion],
-  destination: optref[GPUTextureTransferInfo],
+  copy_pass: ?*GPUCopyPass,
+  source: ?*GPUTextureRegion,
+  destination: ?*GPUTextureTransferInfo,
 )
 fn(extern("SDL_DownloadFromGPUBuffer")) DownloadFromGPUBuffer(
-  copy_pass: optref[GPUCopyPass],
-  source: optref[GPUBufferRegion],
-  destination: optref[GPUTransferBufferLocation],
+  copy_pass: ?*GPUCopyPass,
+  source: ?*GPUBufferRegion,
+  destination: ?*GPUTransferBufferLocation,
 )
 fn(extern("SDL_EndGPUCopyPass")) EndGPUCopyPass(
-  copy_pass: optref[GPUCopyPass],
+  copy_pass: ?*GPUCopyPass,
 )
 fn(extern("SDL_GenerateMipmapsForGPUTexture")) GenerateMipmapsForGPUTexture(
-  command_buffer: optref[GPUCommandBuffer],
-  texture: optref[GPUTexture],
+  command_buffer: ?*GPUCommandBuffer,
+  texture: ?*GPUTexture,
 )
 fn(extern("SDL_BlitGPUTexture")) BlitGPUTexture(
-  command_buffer: optref[GPUCommandBuffer],
-  info: optref[GPUBlitInfo],
+  command_buffer: ?*GPUCommandBuffer,
+  info: ?*GPUBlitInfo,
 )
 fn(extern("SDL_WindowSupportsGPUSwapchainComposition")) WindowSupportsGPUSwapchainComposition(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
   swapchain_composition: GPUSwapchainComposition,
 ): bool
 fn(extern("SDL_WindowSupportsGPUPresentMode")) WindowSupportsGPUPresentMode(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
   present_mode: GPUPresentMode,
 ): bool
 fn(extern("SDL_ClaimWindowForGPUDevice")) ClaimWindowForGPUDevice(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
 ): bool
 fn(extern("SDL_ReleaseWindowFromGPUDevice")) ReleaseWindowFromGPUDevice(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
 )
 fn(extern("SDL_SetGPUSwapchainParameters")) SetGPUSwapchainParameters(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
   swapchain_composition: GPUSwapchainComposition,
   present_mode: GPUPresentMode,
 ): bool
 fn(extern("SDL_SetGPUAllowedFramesInFlight")) SetGPUAllowedFramesInFlight(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
   allowed_frames_in_flight: Uint32,
 ): bool
 fn(extern("SDL_GetGPUSwapchainTextureFormat")) GetGPUSwapchainTextureFormat(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
 ): GPUTextureFormat
 fn(extern("SDL_AcquireGPUSwapchainTexture")) AcquireGPUSwapchainTexture(
-  command_buffer: optref[GPUCommandBuffer],
-  window: optref[Window],
-  swapchain_texture: optref[optref[GPUTexture]],
-  swapchain_texture_width: optref[Uint32],
-  swapchain_texture_height: optref[Uint32],
+  command_buffer: ?*GPUCommandBuffer,
+  window: ?*Window,
+  swapchain_texture: ?*?*GPUTexture,
+  swapchain_texture_width: ?*Uint32,
+  swapchain_texture_height: ?*Uint32,
 ): bool
 fn(extern("SDL_WaitForGPUSwapchain")) WaitForGPUSwapchain(
-  device: optref[GPUDevice],
-  window: optref[Window],
+  device: ?*GPUDevice,
+  window: ?*Window,
 ): bool
 fn(extern("SDL_WaitAndAcquireGPUSwapchainTexture")) WaitAndAcquireGPUSwapchainTexture(
-  command_buffer: optref[GPUCommandBuffer],
-  window: optref[Window],
-  swapchain_texture: optref[optref[GPUTexture]],
-  swapchain_texture_width: optref[Uint32],
-  swapchain_texture_height: optref[Uint32],
+  command_buffer: ?*GPUCommandBuffer,
+  window: ?*Window,
+  swapchain_texture: ?*?*GPUTexture,
+  swapchain_texture_width: ?*Uint32,
+  swapchain_texture_height: ?*Uint32,
 ): bool
 fn(extern("SDL_SubmitGPUCommandBuffer")) SubmitGPUCommandBuffer(
-  command_buffer: optref[GPUCommandBuffer],
+  command_buffer: ?*GPUCommandBuffer,
 ): bool
 fn(extern("SDL_SubmitGPUCommandBufferAndAcquireFence")) SubmitGPUCommandBufferAndAcquireFence(
-  command_buffer: optref[GPUCommandBuffer],
-): optref[GPUFence]
+  command_buffer: ?*GPUCommandBuffer,
+): ?*GPUFence
 fn(extern("SDL_CancelGPUCommandBuffer")) CancelGPUCommandBuffer(
-  command_buffer: optref[GPUCommandBuffer],
+  command_buffer: ?*GPUCommandBuffer,
 ): bool
 fn(extern("SDL_WaitForGPUIdle")) WaitForGPUIdle(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
 ): bool
 fn(extern("SDL_WaitForGPUFences")) WaitForGPUFences(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
   wait_all: bool,
-  fences: optref[optref[GPUFence]],
+  fences: ?*?*GPUFence,
   num_fences: Uint32,
 ): bool
 fn(extern("SDL_QueryGPUFence")) QueryGPUFence(
-  device: optref[GPUDevice],
-  fence: optref[GPUFence],
+  device: ?*GPUDevice,
+  fence: ?*GPUFence,
 ): bool
 fn(extern("SDL_ReleaseGPUFence")) ReleaseGPUFence(
-  device: optref[GPUDevice],
-  fence: optref[GPUFence],
+  device: ?*GPUDevice,
+  fence: ?*GPUFence,
 )
 fn(extern("SDL_GPUTextureFormatTexelBlockSize")) GPUTextureFormatTexelBlockSize(
   format: GPUTextureFormat,
 ): Uint32
 fn(extern("SDL_GPUTextureSupportsFormat")) GPUTextureSupportsFormat(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
   format: GPUTextureFormat,
   type: GPUTextureType,
   usage: GPUTextureUsageFlags,
 ): bool
 fn(extern("SDL_GPUTextureSupportsSampleCount")) GPUTextureSupportsSampleCount(
-  device: optref[GPUDevice],
+  device: ?*GPUDevice,
   format: GPUTextureFormat,
   sample_count: GPUSampleCount,
 ): bool
@@ -7139,7 +7139,7 @@ type HapticCustom = {
   channels: Uint8,
   period: Uint16,
   samples: Uint16,
-  data: optref[Uint16],
+  data: ?*Uint16,
   attack_length: Uint16,
   attack_level: Uint16,
   fade_length: Uint16,
@@ -7156,106 +7156,106 @@ type HapticEffect = union {
 }
 type(alias) HapticID = Uint32
 fn(extern("SDL_GetHaptics")) GetHaptics(
-  count: optref[i32],
-): optref[HapticID]
+  count: ?*i32,
+): ?*HapticID
 fn(extern("SDL_GetHapticNameForID")) GetHapticNameForID(
   instance_id: HapticID,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_OpenHaptic")) OpenHaptic(
   instance_id: HapticID,
-): optref[Haptic]
+): ?*Haptic
 fn(extern("SDL_GetHapticFromID")) GetHapticFromID(
   instance_id: HapticID,
-): optref[Haptic]
+): ?*Haptic
 fn(extern("SDL_GetHapticID")) GetHapticID(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): HapticID
 fn(extern("SDL_GetHapticName")) GetHapticName(
-  haptic: optref[Haptic],
-): optref[u8]
+  haptic: ?*Haptic,
+): ?*u8
 fn(extern("SDL_IsMouseHaptic")) IsMouseHaptic(): bool
-fn(extern("SDL_OpenHapticFromMouse")) OpenHapticFromMouse(): optref[Haptic]
+fn(extern("SDL_OpenHapticFromMouse")) OpenHapticFromMouse(): ?*Haptic
 fn(extern("SDL_IsJoystickHaptic")) IsJoystickHaptic(
-  joystick: optref[Joystick],
+  joystick: ?*Joystick,
 ): bool
 fn(extern("SDL_OpenHapticFromJoystick")) OpenHapticFromJoystick(
-  joystick: optref[Joystick],
-): optref[Haptic]
+  joystick: ?*Joystick,
+): ?*Haptic
 fn(extern("SDL_CloseHaptic")) CloseHaptic(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 )
 fn(extern("SDL_GetMaxHapticEffects")) GetMaxHapticEffects(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): i32
 fn(extern("SDL_GetMaxHapticEffectsPlaying")) GetMaxHapticEffectsPlaying(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): i32
 fn(extern("SDL_GetHapticFeatures")) GetHapticFeatures(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): Uint32
 fn(extern("SDL_GetNumHapticAxes")) GetNumHapticAxes(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): i32
 fn(extern("SDL_HapticEffectSupported")) HapticEffectSupported(
-  haptic: optref[Haptic],
-  effect: optref[HapticEffect],
+  haptic: ?*Haptic,
+  effect: ?*HapticEffect,
 ): bool
 fn(extern("SDL_CreateHapticEffect")) CreateHapticEffect(
-  haptic: optref[Haptic],
-  effect: optref[HapticEffect],
+  haptic: ?*Haptic,
+  effect: ?*HapticEffect,
 ): HapticEffectID
 fn(extern("SDL_UpdateHapticEffect")) UpdateHapticEffect(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   effect: HapticEffectID,
-  data: optref[HapticEffect],
+  data: ?*HapticEffect,
 ): bool
 fn(extern("SDL_RunHapticEffect")) RunHapticEffect(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   effect: HapticEffectID,
   iterations: Uint32,
 ): bool
 fn(extern("SDL_StopHapticEffect")) StopHapticEffect(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   effect: HapticEffectID,
 ): bool
 fn(extern("SDL_DestroyHapticEffect")) DestroyHapticEffect(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   effect: HapticEffectID,
 )
 fn(extern("SDL_GetHapticEffectStatus")) GetHapticEffectStatus(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   effect: HapticEffectID,
 ): bool
 fn(extern("SDL_SetHapticGain")) SetHapticGain(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   gain: i32,
 ): bool
 fn(extern("SDL_SetHapticAutocenter")) SetHapticAutocenter(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   autocenter: i32,
 ): bool
 fn(extern("SDL_PauseHaptic")) PauseHaptic(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): bool
 fn(extern("SDL_ResumeHaptic")) ResumeHaptic(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): bool
 fn(extern("SDL_StopHapticEffects")) StopHapticEffects(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): bool
 fn(extern("SDL_HapticRumbleSupported")) HapticRumbleSupported(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): bool
 fn(extern("SDL_InitHapticRumble")) InitHapticRumble(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): bool
 fn(extern("SDL_PlayHapticRumble")) PlayHapticRumble(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
   strength: f32,
   length: Uint32,
 ): bool
 fn(extern("SDL_StopHapticRumble")) StopHapticRumble(
-  haptic: optref[Haptic],
+  haptic: ?*Haptic,
 ): bool
 type hid_device = opaque[0, 1]
 type hid_bus_type = either(u32, partial) {
@@ -7266,13 +7266,13 @@ type hid_bus_type = either(u32, partial) {
   HID_API_BUS_SPI = 4,
 }
 type hid_device_info = {
-  path: optref[u8],
+  path: ?*u8,
   vendor_id: u16,
   product_id: u16,
-  serial_number: optref[i32],
+  serial_number: ?*i32,
   release_number: u16,
-  manufacturer_string: optref[i32],
-  product_string: optref[i32],
+  manufacturer_string: ?*i32,
+  product_string: ?*i32,
   usage_page: u16,
   usage: u16,
   interface_number: i32,
@@ -7280,7 +7280,7 @@ type hid_device_info = {
   interface_subclass: i32,
   interface_protocol: i32,
   bus_type: hid_bus_type,
-  next: optref[hid_device_info],
+  next: ?*hid_device_info,
 }
 fn(extern("SDL_hid_init")) hid_init(): i32
 fn(extern("SDL_hid_exit")) hid_exit(): i32
@@ -7288,86 +7288,86 @@ fn(extern("SDL_hid_device_change_count")) hid_device_change_count(): Uint32
 fn(extern("SDL_hid_enumerate")) hid_enumerate(
   vendor_id: u16,
   product_id: u16,
-): optref[hid_device_info]
+): ?*hid_device_info
 fn(extern("SDL_hid_free_enumeration")) hid_free_enumeration(
-  devs: optref[hid_device_info],
+  devs: ?*hid_device_info,
 )
 fn(extern("SDL_hid_open")) hid_open(
   vendor_id: u16,
   product_id: u16,
-  serial_number: optref[i32],
-): optref[hid_device]
+  serial_number: ?*i32,
+): ?*hid_device
 fn(extern("SDL_hid_open_path")) hid_open_path(
-  path: optref[u8],
-): optref[hid_device]
+  path: ?*u8,
+): ?*hid_device
 fn(extern("SDL_hid_get_properties")) hid_get_properties(
-  dev: optref[hid_device],
+  dev: ?*hid_device,
 ): PropertiesID
 fn(extern("SDL_hid_write")) hid_write(
-  dev: optref[hid_device],
-  data: optref[u8],
+  dev: ?*hid_device,
+  data: ?*u8,
   length: size,
 ): i32
 fn(extern("SDL_hid_read_timeout")) hid_read_timeout(
-  dev: optref[hid_device],
-  data: optref[u8],
+  dev: ?*hid_device,
+  data: ?*u8,
   length: size,
   milliseconds: i32,
 ): i32
 fn(extern("SDL_hid_read")) hid_read(
-  dev: optref[hid_device],
-  data: optref[u8],
+  dev: ?*hid_device,
+  data: ?*u8,
   length: size,
 ): i32
 fn(extern("SDL_hid_set_nonblocking")) hid_set_nonblocking(
-  dev: optref[hid_device],
+  dev: ?*hid_device,
   nonblock: i32,
 ): i32
 fn(extern("SDL_hid_send_feature_report")) hid_send_feature_report(
-  dev: optref[hid_device],
-  data: optref[u8],
+  dev: ?*hid_device,
+  data: ?*u8,
   length: size,
 ): i32
 fn(extern("SDL_hid_get_feature_report")) hid_get_feature_report(
-  dev: optref[hid_device],
-  data: optref[u8],
+  dev: ?*hid_device,
+  data: ?*u8,
   length: size,
 ): i32
 fn(extern("SDL_hid_get_input_report")) hid_get_input_report(
-  dev: optref[hid_device],
-  data: optref[u8],
+  dev: ?*hid_device,
+  data: ?*u8,
   length: size,
 ): i32
 fn(extern("SDL_hid_close")) hid_close(
-  dev: optref[hid_device],
+  dev: ?*hid_device,
 ): i32
 fn(extern("SDL_hid_get_manufacturer_string")) hid_get_manufacturer_string(
-  dev: optref[hid_device],
-  string: optref[i32],
+  dev: ?*hid_device,
+  string: ?*i32,
   maxlen: size,
 ): i32
 fn(extern("SDL_hid_get_product_string")) hid_get_product_string(
-  dev: optref[hid_device],
-  string: optref[i32],
+  dev: ?*hid_device,
+  string: ?*i32,
   maxlen: size,
 ): i32
 fn(extern("SDL_hid_get_serial_number_string")) hid_get_serial_number_string(
-  dev: optref[hid_device],
-  string: optref[i32],
+  dev: ?*hid_device,
+  string: ?*i32,
   maxlen: size,
 ): i32
 fn(extern("SDL_hid_get_indexed_string")) hid_get_indexed_string(
-  dev: optref[hid_device],
+  dev: ?*hid_device,
   string_index: i32,
-  string: optref[i32],
+  string: ?*i32,
   maxlen: size,
 ): i32
 fn(extern("SDL_hid_get_device_info")) hid_get_device_info(
-  dev: optref[hid_device],
-): optref[hid_device_info]
+  dev: ?*hid_device,
+): ?*hid_device_info
 fn(extern("SDL_hid_get_report_descriptor")) hid_get_report_descriptor(
-  dev: optref[hid_device],
-  buf: optref[u8],
+  dev: ?*hid_device,
+  buf: ?*u8,
   buf_size: size,
 ): i32
 fn(extern("SDL_hid_ble_scan")) hid_ble_scan(
@@ -7379,38 +7379,38 @@ type HintPriority = either(u32, partial) {
   HINT_OVERRIDE = 2,
 }
 fn(extern("SDL_SetHintWithPriority")) SetHintWithPriority(
-  name: optref[u8],
-  value: optref[u8],
+  name: ?*u8,
+  value: ?*u8,
   priority: HintPriority,
 ): bool
 fn(extern("SDL_SetHint")) SetHint(
-  name: optref[u8],
-  value: optref[u8],
+  name: ?*u8,
+  value: ?*u8,
 ): bool
 fn(extern("SDL_ResetHint")) ResetHint(
-  name: optref[u8],
+  name: ?*u8,
 ): bool
 fn(extern("SDL_ResetHints")) ResetHints()
 fn(extern("SDL_GetHint")) GetHint(
-  name: optref[u8],
-): optref[u8]
+  name: ?*u8,
+): ?*u8
 fn(extern("SDL_GetHintBoolean")) GetHintBoolean(
-  name: optref[u8],
+  name: ?*u8,
   default_value: bool,
 ): bool
 type(alias) HintCallback = *fn(
   ptr,
-  optref[u8],
-  optref[u8],
-  optref[u8]
+  ?*u8,
+  ?*u8,
+  ?*u8
 )
 fn(extern("SDL_AddHintCallback")) AddHintCallback(
-  name: optref[u8],
+  name: ?*u8,
   callback: HintCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_RemoveHintCallback")) RemoveHintCallback(
-  name: optref[u8],
+  name: ?*u8,
   callback: HintCallback,
   userdata: ptr,
 )
@@ -7421,16 +7421,16 @@ type AppResult = either(u32, partial) {
   APP_FAILURE = 2,
 }
 type(alias) AppInit_func = *fn(
-  optref[ptr],
+  ?*ptr,
   i32,
-  optref[optref[u8]]
+  ?*?*u8
 ) -> AppResult
 type(alias) AppIterate_func = *fn(
   ptr
 ) -> AppResult
 type(alias) AppEvent_func = *fn(
   ptr,
-  optref[Event]
+  ?*Event
 ) -> AppResult
 type(alias) AppQuit_func = *fn(
   ptr,
@@ -7459,35 +7459,35 @@ fn(extern("SDL_RunOnMainThread")) RunOnMainThread(
   wait_complete: bool,
 ): bool
 fn(extern("SDL_SetAppMetadata")) SetAppMetadata(
-  appname: optref[u8],
-  appversion: optref[u8],
-  appidentifier: optref[u8],
+  appname: ?*u8,
+  appversion: ?*u8,
+  appidentifier: ?*u8,
 ): bool
 fn(extern("SDL_SetAppMetadataProperty")) SetAppMetadataProperty(
-  name: optref[u8],
-  value: optref[u8],
+  name: ?*u8,
+  value: ?*u8,
 ): bool
 fn(extern("SDL_GetAppMetadataProperty")) GetAppMetadataProperty(
-  name: optref[u8],
-): optref[u8]
+  name: ?*u8,
+): ?*u8
 type SharedObject = opaque[0, 1]
 fn(extern("SDL_LoadObject")) LoadObject(
-  sofile: optref[u8],
-): optref[SharedObject]
+  sofile: ?*u8,
+): ?*SharedObject
 fn(extern("SDL_LoadFunction")) LoadFunction(
-  handle: optref[SharedObject],
-  name: optref[u8],
+  handle: ?*SharedObject,
+  name: ?*u8,
 ): FunctionPointer
 fn(extern("SDL_UnloadObject")) UnloadObject(
-  handle: optref[SharedObject],
+  handle: ?*SharedObject,
 )
 type Locale = {
-  language: optref[u8],
-  country: optref[u8],
+  language: ?*u8,
+  country: ?*u8,
 }
 fn(extern("SDL_GetPreferredLocales")) GetPreferredLocales(
-  count: optref[i32],
-): optref[optref[Locale]]
+  count: ?*i32,
+): ?*?*Locale
 type LogCategory = either(u32, partial) {
   LOG_CATEGORY_APPLICATION = 0,
   LOG_CATEGORY_ERROR = 1,
@@ -7534,69 +7534,69 @@ fn(extern("SDL_GetLogPriority")) GetLogPriority(
 fn(extern("SDL_ResetLogPriorities")) ResetLogPriorities()
 fn(extern("SDL_SetLogPriorityPrefix")) SetLogPriorityPrefix(
   priority: LogPriority,
-  prefix: optref[u8],
+  prefix: ?*u8,
 ): bool
 fn(extern("SDL_Log")) Log(
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogTrace")) LogTrace(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogVerbose")) LogVerbose(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogDebug")) LogDebug(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogInfo")) LogInfo(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogWarn")) LogWarn(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogError")) LogError(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogCritical")) LogCritical(
   category: i32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogMessage")) LogMessage(
   category: i32,
   priority: LogPriority,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 )
 fn(extern("SDL_LogMessageV")) LogMessageV(
   category: i32,
   priority: LogPriority,
-  fmt: optref[u8],
+  fmt: ?*u8,
   ap: ptr,
 )
 type(alias) LogOutputFunction = *fn(
   ptr,
   i32,
   LogPriority,
-  optref[u8]
+  ?*u8
 )
 fn(extern("SDL_GetDefaultLogOutputFunction")) GetDefaultLogOutputFunction(): LogOutputFunction
 fn(extern("SDL_GetLogOutputFunction")) GetLogOutputFunction(
-  callback: optref[LogOutputFunction],
-  userdata: optref[ptr],
+  callback: ?*LogOutputFunction,
+  userdata: ?*ptr,
 )
 fn(extern("SDL_SetLogOutputFunction")) SetLogOutputFunction(
   callback: LogOutputFunction,
@@ -7607,7 +7607,7 @@ type(alias) MessageBoxButtonFlags = Uint32
 type MessageBoxButtonData = {
   flags: MessageBoxButtonFlags,
   buttonID: i32,
-  text: optref[u8],
+  text: ?*u8,
 }
 type MessageBoxColor = {
   r: Uint8,
@@ -7627,26 +7627,26 @@ type MessageBoxColorScheme = {
 }
 type MessageBoxData = {
   flags: MessageBoxFlags,
-  window: optref[Window],
-  title: optref[u8],
-  message: optref[u8],
+  window: ?*Window,
+  title: ?*u8,
+  message: ?*u8,
   numbuttons: i32,
-  buttons: optref[MessageBoxButtonData],
-  colorScheme: optref[MessageBoxColorScheme],
+  buttons: ?*MessageBoxButtonData,
+  colorScheme: ?*MessageBoxColorScheme,
 }
 fn(extern("SDL_ShowMessageBox")) ShowMessageBox(
-  messageboxdata: optref[MessageBoxData],
-  buttonid: optref[i32],
+  messageboxdata: ?*MessageBoxData,
+  buttonid: ?*i32,
 ): bool
 fn(extern("SDL_ShowSimpleMessageBox")) ShowSimpleMessageBox(
   flags: MessageBoxFlags,
-  title: optref[u8],
-  message: optref[u8],
-  window: optref[Window],
+  title: ?*u8,
+  message: ?*u8,
+  window: ?*Window,
 ): bool
 type(alias) MetalView = ptr
 fn(extern("SDL_Metal_CreateView")) Metal_CreateView(
-  window: optref[Window],
+  window: ?*Window,
 ): MetalView
 fn(extern("SDL_Metal_DestroyView")) Metal_DestroyView(
   view: MetalView,
@@ -7655,14 +7655,14 @@ fn(extern("SDL_Metal_GetLayer")) Metal_GetLayer(
   view: MetalView,
 ): ptr
 fn(extern("SDL_OpenURL")) OpenURL(
-  url: optref[u8],
+  url: ?*u8,
 ): bool
-fn(extern("SDL_GetPlatform")) GetPlatform(): optref[u8]
+fn(extern("SDL_GetPlatform")) GetPlatform(): ?*u8
 type Process = opaque[0, 1]
 fn(extern("SDL_CreateProcess")) CreateProcess(
-  args: optref[optref[u8]],
+  args: ?*?*u8,
   pipe_stdio: bool,
-): optref[Process]
+): ?*Process
 type ProcessIO = either(u32, partial) {
   PROCESS_STDIO_INHERITED = 0,
   PROCESS_STDIO_NULL = 1,
@@ -7671,32 +7671,32 @@ type ProcessIO = either(u32, partial) {
 }
 fn(extern("SDL_CreateProcessWithProperties")) CreateProcessWithProperties(
   props: PropertiesID,
-): optref[Process]
+): ?*Process
 fn(extern("SDL_GetProcessProperties")) GetProcessProperties(
-  process: optref[Process],
+  process: ?*Process,
 ): PropertiesID
 fn(extern("SDL_ReadProcess")) ReadProcess(
-  process: optref[Process],
-  datasize: optref[size],
-  exitcode: optref[i32],
+  process: ?*Process,
+  datasize: ?*size,
+  exitcode: ?*i32,
 ): ptr
 fn(extern("SDL_GetProcessInput")) GetProcessInput(
-  process: optref[Process],
-): optref[IOStream]
+  process: ?*Process,
+): ?*IOStream
 fn(extern("SDL_GetProcessOutput")) GetProcessOutput(
-  process: optref[Process],
-): optref[IOStream]
+  process: ?*Process,
+): ?*IOStream
 fn(extern("SDL_KillProcess")) KillProcess(
-  process: optref[Process],
+  process: ?*Process,
   force: bool,
 ): bool
 fn(extern("SDL_WaitProcess")) WaitProcess(
-  process: optref[Process],
+  process: ?*Process,
   block: bool,
-  exitcode: optref[i32],
+  exitcode: ?*i32,
 ): bool
 fn(extern("SDL_DestroyProcess")) DestroyProcess(
-  process: optref[Process],
+  process: ?*Process,
 )
 type Vertex = {
   position: FPoint,
@@ -7731,414 +7731,414 @@ type Texture = {
 fn(extern("SDL_GetNumRenderDrivers")) GetNumRenderDrivers(): i32
 fn(extern("SDL_GetRenderDriver")) GetRenderDriver(
   index: i32,
-): optref[u8]
+): ?*u8
 fn(extern("SDL_CreateWindowAndRenderer")) CreateWindowAndRenderer(
-  title: optref[u8],
+  title: ?*u8,
   width: i32,
   height: i32,
   window_flags: WindowFlags,
-  window: optref[optref[Window]],
-  renderer: optref[optref[Renderer]],
+  window: ?*?*Window,
+  renderer: ?*?*Renderer,
 ): bool
 fn(extern("SDL_CreateRenderer")) CreateRenderer(
-  window: optref[Window],
-  name: optref[u8],
-): optref[Renderer]
+  window: ?*Window,
+  name: ?*u8,
+): ?*Renderer
 fn(extern("SDL_CreateRendererWithProperties")) CreateRendererWithProperties(
   props: PropertiesID,
-): optref[Renderer]
+): ?*Renderer
 fn(extern("SDL_CreateGPURenderer")) CreateGPURenderer(
-  device: optref[GPUDevice],
-  window: optref[Window],
-): optref[Renderer]
+  device: ?*GPUDevice,
+  window: ?*Window,
+): ?*Renderer
 fn(extern("SDL_GetGPURendererDevice")) GetGPURendererDevice(
-  renderer: optref[Renderer],
-): optref[GPUDevice]
+  renderer: ?*Renderer,
+): ?*GPUDevice
 fn(extern("SDL_CreateSoftwareRenderer")) CreateSoftwareRenderer(
-  surface: optref[Surface],
-): optref[Renderer]
+  surface: ?*Surface,
+): ?*Renderer
 fn(extern("SDL_GetRenderer")) GetRenderer(
-  window: optref[Window],
-): optref[Renderer]
+  window: ?*Window,
+): ?*Renderer
 fn(extern("SDL_GetRenderWindow")) GetRenderWindow(
-  renderer: optref[Renderer],
-): optref[Window]
+  renderer: ?*Renderer,
+): ?*Window
 fn(extern("SDL_GetRendererName")) GetRendererName(
-  renderer: optref[Renderer],
-): optref[u8]
+  renderer: ?*Renderer,
+): ?*u8
 fn(extern("SDL_GetRendererProperties")) GetRendererProperties(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): PropertiesID
 fn(extern("SDL_GetRenderOutputSize")) GetRenderOutputSize(
-  renderer: optref[Renderer],
-  w: optref[i32],
-  h: optref[i32],
+  renderer: ?*Renderer,
+  w: ?*i32,
+  h: ?*i32,
 ): bool
 fn(extern("SDL_GetCurrentRenderOutputSize")) GetCurrentRenderOutputSize(
-  renderer: optref[Renderer],
-  w: optref[i32],
-  h: optref[i32],
+  renderer: ?*Renderer,
+  w: ?*i32,
+  h: ?*i32,
 ): bool
 fn(extern("SDL_CreateTexture")) CreateTexture(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   format: PixelFormat,
   access: TextureAccess,
   w: i32,
   h: i32,
-): optref[Texture]
+): ?*Texture
 fn(extern("SDL_CreateTextureFromSurface")) CreateTextureFromSurface(
-  renderer: optref[Renderer],
-  surface: optref[Surface],
-): optref[Texture]
+  renderer: ?*Renderer,
+  surface: ?*Surface,
+): ?*Texture
 fn(extern("SDL_CreateTextureWithProperties")) CreateTextureWithProperties(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   props: PropertiesID,
-): optref[Texture]
+): ?*Texture
 fn(extern("SDL_GetTextureProperties")) GetTextureProperties(
-  texture: optref[Texture],
+  texture: ?*Texture,
 ): PropertiesID
 fn(extern("SDL_GetRendererFromTexture")) GetRendererFromTexture(
-  texture: optref[Texture],
-): optref[Renderer]
+  texture: ?*Texture,
+): ?*Renderer
 fn(extern("SDL_GetTextureSize")) GetTextureSize(
-  texture: optref[Texture],
-  w: optref[f32],
-  h: optref[f32],
+  texture: ?*Texture,
+  w: ?*f32,
+  h: ?*f32,
 ): bool
 fn(extern("SDL_SetTexturePalette")) SetTexturePalette(
-  texture: optref[Texture],
-  palette: optref[Palette],
+  texture: ?*Texture,
+  palette: ?*Palette,
 ): bool
 fn(extern("SDL_GetTexturePalette")) GetTexturePalette(
-  texture: optref[Texture],
-): optref[Palette]
+  texture: ?*Texture,
+): ?*Palette
 fn(extern("SDL_SetTextureColorMod")) SetTextureColorMod(
-  texture: optref[Texture],
+  texture: ?*Texture,
   r: Uint8,
   g: Uint8,
   b: Uint8,
 ): bool
 fn(extern("SDL_SetTextureColorModFloat")) SetTextureColorModFloat(
-  texture: optref[Texture],
+  texture: ?*Texture,
   r: f32,
   g: f32,
   b: f32,
 ): bool
 fn(extern("SDL_GetTextureColorMod")) GetTextureColorMod(
-  texture: optref[Texture],
-  r: optref[Uint8],
-  g: optref[Uint8],
-  b: optref[Uint8],
+  texture: ?*Texture,
+  r: ?*Uint8,
+  g: ?*Uint8,
+  b: ?*Uint8,
 ): bool
 fn(extern("SDL_GetTextureColorModFloat")) GetTextureColorModFloat(
-  texture: optref[Texture],
-  r: optref[f32],
-  g: optref[f32],
-  b: optref[f32],
+  texture: ?*Texture,
+  r: ?*f32,
+  g: ?*f32,
+  b: ?*f32,
 ): bool
 fn(extern("SDL_SetTextureAlphaMod")) SetTextureAlphaMod(
-  texture: optref[Texture],
+  texture: ?*Texture,
   alpha: Uint8,
 ): bool
 fn(extern("SDL_SetTextureAlphaModFloat")) SetTextureAlphaModFloat(
-  texture: optref[Texture],
+  texture: ?*Texture,
   alpha: f32,
 ): bool
 fn(extern("SDL_GetTextureAlphaMod")) GetTextureAlphaMod(
-  texture: optref[Texture],
-  alpha: optref[Uint8],
+  texture: ?*Texture,
+  alpha: ?*Uint8,
 ): bool
 fn(extern("SDL_GetTextureAlphaModFloat")) GetTextureAlphaModFloat(
-  texture: optref[Texture],
-  alpha: optref[f32],
+  texture: ?*Texture,
+  alpha: ?*f32,
 ): bool
 fn(extern("SDL_SetTextureBlendMode")) SetTextureBlendMode(
-  texture: optref[Texture],
+  texture: ?*Texture,
   blendMode: BlendMode,
 ): bool
 fn(extern("SDL_GetTextureBlendMode")) GetTextureBlendMode(
-  texture: optref[Texture],
-  blendMode: optref[BlendMode],
+  texture: ?*Texture,
+  blendMode: ?*BlendMode,
 ): bool
 fn(extern("SDL_SetTextureScaleMode")) SetTextureScaleMode(
-  texture: optref[Texture],
+  texture: ?*Texture,
   scaleMode: ScaleMode,
 ): bool
 fn(extern("SDL_GetTextureScaleMode")) GetTextureScaleMode(
-  texture: optref[Texture],
-  scaleMode: optref[ScaleMode],
+  texture: ?*Texture,
+  scaleMode: ?*ScaleMode,
 ): bool
 fn(extern("SDL_UpdateTexture")) UpdateTexture(
-  texture: optref[Texture],
-  rect: optref[Rect],
+  texture: ?*Texture,
+  rect: ?*Rect,
   pixels: ptr,
   pitch: i32,
 ): bool
 fn(extern("SDL_UpdateYUVTexture")) UpdateYUVTexture(
-  texture: optref[Texture],
-  rect: optref[Rect],
-  Yplane: optref[Uint8],
+  texture: ?*Texture,
+  rect: ?*Rect,
+  Yplane: ?*Uint8,
   Ypitch: i32,
-  Uplane: optref[Uint8],
+  Uplane: ?*Uint8,
   Upitch: i32,
-  Vplane: optref[Uint8],
+  Vplane: ?*Uint8,
   Vpitch: i32,
 ): bool
 fn(extern("SDL_UpdateNVTexture")) UpdateNVTexture(
-  texture: optref[Texture],
-  rect: optref[Rect],
-  Yplane: optref[Uint8],
+  texture: ?*Texture,
+  rect: ?*Rect,
+  Yplane: ?*Uint8,
   Ypitch: i32,
-  UVplane: optref[Uint8],
+  UVplane: ?*Uint8,
   UVpitch: i32,
 ): bool
 fn(extern("SDL_LockTexture")) LockTexture(
-  texture: optref[Texture],
-  rect: optref[Rect],
-  pixels: optref[ptr],
-  pitch: optref[i32],
+  texture: ?*Texture,
+  rect: ?*Rect,
+  pixels: ?*ptr,
+  pitch: ?*i32,
 ): bool
 fn(extern("SDL_LockTextureToSurface")) LockTextureToSurface(
-  texture: optref[Texture],
-  rect: optref[Rect],
-  surface: optref[optref[Surface]],
+  texture: ?*Texture,
+  rect: ?*Rect,
+  surface: ?*?*Surface,
 ): bool
 fn(extern("SDL_UnlockTexture")) UnlockTexture(
-  texture: optref[Texture],
+  texture: ?*Texture,
 )
 fn(extern("SDL_SetRenderTarget")) SetRenderTarget(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
 ): bool
 fn(extern("SDL_GetRenderTarget")) GetRenderTarget(
-  renderer: optref[Renderer],
-): optref[Texture]
+  renderer: ?*Renderer,
+): ?*Texture
 fn(extern("SDL_SetRenderLogicalPresentation")) SetRenderLogicalPresentation(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   w: i32,
   h: i32,
   mode: RendererLogicalPresentation,
 ): bool
 fn(extern("SDL_GetRenderLogicalPresentation")) GetRenderLogicalPresentation(
-  renderer: optref[Renderer],
-  w: optref[i32],
-  h: optref[i32],
-  mode: optref[RendererLogicalPresentation],
+  renderer: ?*Renderer,
+  w: ?*i32,
+  h: ?*i32,
+  mode: ?*RendererLogicalPresentation,
 ): bool
 fn(extern("SDL_GetRenderLogicalPresentationRect")) GetRenderLogicalPresentationRect(
-  renderer: optref[Renderer],
-  rect: optref[FRect],
+  renderer: ?*Renderer,
+  rect: ?*FRect,
 ): bool
 fn(extern("SDL_RenderCoordinatesFromWindow")) RenderCoordinatesFromWindow(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   window_x: f32,
   window_y: f32,
-  x: optref[f32],
-  y: optref[f32],
+  x: ?*f32,
+  y: ?*f32,
 ): bool
 fn(extern("SDL_RenderCoordinatesToWindow")) RenderCoordinatesToWindow(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   x: f32,
   y: f32,
-  window_x: optref[f32],
-  window_y: optref[f32],
+  window_x: ?*f32,
+  window_y: ?*f32,
 ): bool
 fn(extern("SDL_ConvertEventToRenderCoordinates")) ConvertEventToRenderCoordinates(
-  renderer: optref[Renderer],
-  event: optref[Event],
+  renderer: ?*Renderer,
+  event: ?*Event,
 ): bool
 fn(extern("SDL_SetRenderViewport")) SetRenderViewport(
-  renderer: optref[Renderer],
-  rect: optref[Rect],
+  renderer: ?*Renderer,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_GetRenderViewport")) GetRenderViewport(
-  renderer: optref[Renderer],
-  rect: optref[Rect],
+  renderer: ?*Renderer,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_RenderViewportSet")) RenderViewportSet(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): bool
 fn(extern("SDL_GetRenderSafeArea")) GetRenderSafeArea(
-  renderer: optref[Renderer],
-  rect: optref[Rect],
+  renderer: ?*Renderer,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_SetRenderClipRect")) SetRenderClipRect(
-  renderer: optref[Renderer],
-  rect: optref[Rect],
+  renderer: ?*Renderer,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_GetRenderClipRect")) GetRenderClipRect(
-  renderer: optref[Renderer],
-  rect: optref[Rect],
+  renderer: ?*Renderer,
+  rect: ?*Rect,
 ): bool
 fn(extern("SDL_RenderClipEnabled")) RenderClipEnabled(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): bool
 fn(extern("SDL_SetRenderScale")) SetRenderScale(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   scaleX: f32,
   scaleY: f32,
 ): bool
 fn(extern("SDL_GetRenderScale")) GetRenderScale(
-  renderer: optref[Renderer],
-  scaleX: optref[f32],
-  scaleY: optref[f32],
+  renderer: ?*Renderer,
+  scaleX: ?*f32,
+  scaleY: ?*f32,
 ): bool
 fn(extern("SDL_SetRenderDrawColor")) SetRenderDrawColor(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   r: Uint8,
   g: Uint8,
   b: Uint8,
   a: Uint8,
 ): bool
 fn(extern("SDL_SetRenderDrawColorFloat")) SetRenderDrawColorFloat(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   r: f32,
   g: f32,
   b: f32,
   a: f32,
 ): bool
 fn(extern("SDL_GetRenderDrawColor")) GetRenderDrawColor(
-  renderer: optref[Renderer],
-  r: optref[Uint8],
-  g: optref[Uint8],
-  b: optref[Uint8],
-  a: optref[Uint8],
+  renderer: ?*Renderer,
+  r: ?*Uint8,
+  g: ?*Uint8,
+  b: ?*Uint8,
+  a: ?*Uint8,
 ): bool
 fn(extern("SDL_GetRenderDrawColorFloat")) GetRenderDrawColorFloat(
-  renderer: optref[Renderer],
-  r: optref[f32],
-  g: optref[f32],
-  b: optref[f32],
-  a: optref[f32],
+  renderer: ?*Renderer,
+  r: ?*f32,
+  g: ?*f32,
+  b: ?*f32,
+  a: ?*f32,
 ): bool
 fn(extern("SDL_SetRenderColorScale")) SetRenderColorScale(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   scale: f32,
 ): bool
 fn(extern("SDL_GetRenderColorScale")) GetRenderColorScale(
-  renderer: optref[Renderer],
-  scale: optref[f32],
+  renderer: ?*Renderer,
+  scale: ?*f32,
 ): bool
 fn(extern("SDL_SetRenderDrawBlendMode")) SetRenderDrawBlendMode(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   blendMode: BlendMode,
 ): bool
 fn(extern("SDL_GetRenderDrawBlendMode")) GetRenderDrawBlendMode(
-  renderer: optref[Renderer],
-  blendMode: optref[BlendMode],
+  renderer: ?*Renderer,
+  blendMode: ?*BlendMode,
 ): bool
 fn(extern("SDL_RenderClear")) RenderClear(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): bool
 fn(extern("SDL_RenderPoint")) RenderPoint(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   x: f32,
   y: f32,
 ): bool
 fn(extern("SDL_RenderPoints")) RenderPoints(
-  renderer: optref[Renderer],
-  points: optref[FPoint],
+  renderer: ?*Renderer,
+  points: ?*FPoint,
   count: i32,
 ): bool
 fn(extern("SDL_RenderLine")) RenderLine(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   x1: f32,
   y1: f32,
   x2: f32,
   y2: f32,
 ): bool
 fn(extern("SDL_RenderLines")) RenderLines(
-  renderer: optref[Renderer],
-  points: optref[FPoint],
+  renderer: ?*Renderer,
+  points: ?*FPoint,
   count: i32,
 ): bool
 fn(extern("SDL_RenderRect")) RenderRect(
-  renderer: optref[Renderer],
-  rect: optref[FRect],
+  renderer: ?*Renderer,
+  rect: ?*FRect,
 ): bool
 fn(extern("SDL_RenderRects")) RenderRects(
-  renderer: optref[Renderer],
-  rects: optref[FRect],
+  renderer: ?*Renderer,
+  rects: ?*FRect,
   count: i32,
 ): bool
 fn(extern("SDL_RenderFillRect")) RenderFillRect(
-  renderer: optref[Renderer],
-  rect: optref[FRect],
+  renderer: ?*Renderer,
+  rect: ?*FRect,
 ): bool
 fn(extern("SDL_RenderFillRects")) RenderFillRects(
-  renderer: optref[Renderer],
-  rects: optref[FRect],
+  renderer: ?*Renderer,
+  rects: ?*FRect,
   count: i32,
 ): bool
 fn(extern("SDL_RenderTexture")) RenderTexture(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  srcrect: optref[FRect],
-  dstrect: optref[FRect],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  srcrect: ?*FRect,
+  dstrect: ?*FRect,
 ): bool
 fn(extern("SDL_RenderTextureRotated")) RenderTextureRotated(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  srcrect: optref[FRect],
-  dstrect: optref[FRect],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  srcrect: ?*FRect,
+  dstrect: ?*FRect,
   angle: f64,
-  center: optref[FPoint],
+  center: ?*FPoint,
   flip: FlipMode,
 ): bool
 fn(extern("SDL_RenderTextureAffine")) RenderTextureAffine(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  srcrect: optref[FRect],
-  origin: optref[FPoint],
-  right: optref[FPoint],
-  down: optref[FPoint],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  srcrect: ?*FRect,
+  origin: ?*FPoint,
+  right: ?*FPoint,
+  down: ?*FPoint,
 ): bool
 fn(extern("SDL_RenderTextureTiled")) RenderTextureTiled(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  srcrect: optref[FRect],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  srcrect: ?*FRect,
   scale: f32,
-  dstrect: optref[FRect],
+  dstrect: ?*FRect,
 ): bool
 fn(extern("SDL_RenderTexture9Grid")) RenderTexture9Grid(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  srcrect: optref[FRect],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  srcrect: ?*FRect,
   left_width: f32,
   right_width: f32,
   top_height: f32,
   bottom_height: f32,
   scale: f32,
-  dstrect: optref[FRect],
+  dstrect: ?*FRect,
 ): bool
 fn(extern("SDL_RenderTexture9GridTiled")) RenderTexture9GridTiled(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  srcrect: optref[FRect],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  srcrect: ?*FRect,
   left_width: f32,
   right_width: f32,
   top_height: f32,
   bottom_height: f32,
   scale: f32,
-  dstrect: optref[FRect],
+  dstrect: ?*FRect,
   tileScale: f32,
 ): bool
 fn(extern("SDL_RenderGeometry")) RenderGeometry(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  vertices: optref[Vertex],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  vertices: ?*Vertex,
   num_vertices: i32,
-  indices: optref[i32],
+  indices: ?*i32,
   num_indices: i32,
 ): bool
 fn(extern("SDL_RenderGeometryRaw")) RenderGeometryRaw(
-  renderer: optref[Renderer],
-  texture: optref[Texture],
-  xy: optref[f32],
+  renderer: ?*Renderer,
+  texture: ?*Texture,
+  xy: ?*f32,
   xy_stride: i32,
-  color: optref[FColor],
+  color: ?*FColor,
   color_stride: i32,
-  uv: optref[f32],
+  uv: ?*f32,
   uv_stride: i32,
   num_vertices: i32,
   indices: ptr,
@@ -8146,99 +8146,99 @@ fn(extern("SDL_RenderGeometryRaw")) RenderGeometryRaw(
   size_indices: i32,
 ): bool
 fn(extern("SDL_SetRenderTextureAddressMode")) SetRenderTextureAddressMode(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   u_mode: TextureAddressMode,
   v_mode: TextureAddressMode,
 ): bool
 fn(extern("SDL_GetRenderTextureAddressMode")) GetRenderTextureAddressMode(
-  renderer: optref[Renderer],
-  u_mode: optref[TextureAddressMode],
-  v_mode: optref[TextureAddressMode],
+  renderer: ?*Renderer,
+  u_mode: ?*TextureAddressMode,
+  v_mode: ?*TextureAddressMode,
 ): bool
 fn(extern("SDL_RenderReadPixels")) RenderReadPixels(
-  renderer: optref[Renderer],
-  rect: optref[Rect],
-): optref[Surface]
+  renderer: ?*Renderer,
+  rect: ?*Rect,
+): ?*Surface
 fn(extern("SDL_RenderPresent")) RenderPresent(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): bool
 fn(extern("SDL_DestroyTexture")) DestroyTexture(
-  texture: optref[Texture],
+  texture: ?*Texture,
 )
 fn(extern("SDL_DestroyRenderer")) DestroyRenderer(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 )
 fn(extern("SDL_FlushRenderer")) FlushRenderer(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): bool
 fn(extern("SDL_GetRenderMetalLayer")) GetRenderMetalLayer(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): ptr
 fn(extern("SDL_GetRenderMetalCommandEncoder")) GetRenderMetalCommandEncoder(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
 ): ptr
 fn(extern("SDL_AddVulkanRenderSemaphores")) AddVulkanRenderSemaphores(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   wait_stage_mask: Uint32,
   wait_semaphore: Sint64,
   signal_semaphore: Sint64,
 ): bool
 fn(extern("SDL_SetRenderVSync")) SetRenderVSync(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   vsync: i32,
 ): bool
 fn(extern("SDL_GetRenderVSync")) GetRenderVSync(
-  renderer: optref[Renderer],
-  vsync: optref[i32],
+  renderer: ?*Renderer,
+  vsync: ?*i32,
 ): bool
 fn(extern("SDL_RenderDebugText")) RenderDebugText(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   x: f32,
   y: f32,
-  str: optref[u8],
+  str: ?*u8,
 ): bool
 fn(extern("SDL_RenderDebugTextFormat")) RenderDebugTextFormat(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   x: f32,
   y: f32,
-  fmt: optref[u8],
+  fmt: ?*u8,
   varargs: core/c-varargs,
 ): bool
 fn(extern("SDL_SetDefaultTextureScaleMode")) SetDefaultTextureScaleMode(
-  renderer: optref[Renderer],
+  renderer: ?*Renderer,
   scale_mode: ScaleMode,
 ): bool
 fn(extern("SDL_GetDefaultTextureScaleMode")) GetDefaultTextureScaleMode(
-  renderer: optref[Renderer],
-  scale_mode: optref[ScaleMode],
+  renderer: ?*Renderer,
+  scale_mode: ?*ScaleMode,
 ): bool
 type GPURenderStateCreateInfo = {
-  fragment_shader: optref[GPUShader],
+  fragment_shader: ?*GPUShader,
   num_sampler_bindings: Sint32,
-  sampler_bindings: optref[GPUTextureSamplerBinding],
+  sampler_bindings: ?*GPUTextureSamplerBinding,
   num_storage_textures: Sint32,
-  storage_textures: optref[optref[GPUTexture]],
+  storage_textures: ?*?*GPUTexture,
   num_storage_buffers: Sint32,
-  storage_buffers: optref[optref[GPUBuffer]],
+  storage_buffers: ?*?*GPUBuffer,
   props: PropertiesID,
 }
 type GPURenderState = opaque[0, 1]
 fn(extern("SDL_CreateGPURenderState")) CreateGPURenderState(
-  renderer: optref[Renderer],
-  createinfo: optref[GPURenderStateCreateInfo],
-): optref[GPURenderState]
+  renderer: ?*Renderer,
+  createinfo: ?*GPURenderStateCreateInfo,
+): ?*GPURenderState
 fn(extern("SDL_SetGPURenderStateFragmentUniforms")) SetGPURenderStateFragmentUniforms(
-  state: optref[GPURenderState],
+  state: ?*GPURenderState,
   slot_index: Uint32,
   data: ptr,
   length: Uint32,
 ): bool
 fn(extern("SDL_SetGPURenderState")) SetGPURenderState(
-  renderer: optref[Renderer],
-  state: optref[GPURenderState],
+  renderer: ?*Renderer,
+  state: ?*GPURenderState,
 ): bool
 fn(extern("SDL_DestroyGPURenderState")) DestroyGPURenderState(
-  state: optref[GPURenderState],
+  state: ?*GPURenderState,
 )
 type StorageInterface = {
   version: Uint32,
@@ -8250,44 +8250,44 @@ type StorageInterface = {
   ) -> bool,
   enumerate: *fn(
     ptr,
-    optref[u8],
+    ?*u8,
     EnumerateDirectoryCallback,
     ptr
   ) -> bool,
   info: *fn(
     ptr,
-    optref[u8],
-    optref[PathInfo]
+    ?*u8,
+    ?*PathInfo
   ) -> bool,
   read_file: *fn(
     ptr,
-    optref[u8],
+    ?*u8,
     ptr,
     Uint64
   ) -> bool,
   write_file: *fn(
     ptr,
-    optref[u8],
+    ?*u8,
     ptr,
     Uint64
   ) -> bool,
   mkdir: *fn(
     ptr,
-    optref[u8]
+    ?*u8
   ) -> bool,
   remove: *fn(
     ptr,
-    optref[u8]
+    ?*u8
   ) -> bool,
   rename: *fn(
     ptr,
-    optref[u8],
-    optref[u8]
+    ?*u8,
+    ?*u8
   ) -> bool,
   copy: *fn(
     ptr,
-    optref[u8],
-    optref[u8]
+    ?*u8,
+    ?*u8
   ) -> bool,
   space_remaining: *fn(
     ptr
@@ -8295,88 +8295,88 @@ type StorageInterface = {
 }
 type Storage = opaque[0, 1]
 fn(extern("SDL_OpenTitleStorage")) OpenTitleStorage(
-  override: optref[u8],
+  override: ?*u8,
   props: PropertiesID,
-): optref[Storage]
+): ?*Storage
 fn(extern("SDL_OpenUserStorage")) OpenUserStorage(
-  org: optref[u8],
-  app: optref[u8],
+  org: ?*u8,
+  app: ?*u8,
   props: PropertiesID,
-): optref[Storage]
+): ?*Storage
 fn(extern("SDL_OpenFileStorage")) OpenFileStorage(
-  path: optref[u8],
-): optref[Storage]
+  path: ?*u8,
+): ?*Storage
 fn(extern("SDL_OpenStorage")) OpenStorage(
-  iface: optref[StorageInterface],
+  iface: ?*StorageInterface,
   userdata: ptr,
-): optref[Storage]
+): ?*Storage
 fn(extern("SDL_CloseStorage")) CloseStorage(
-  storage: optref[Storage],
+  storage: ?*Storage,
 ): bool
 fn(extern("SDL_StorageReady")) StorageReady(
-  storage: optref[Storage],
+  storage: ?*Storage,
 ): bool
 fn(extern("SDL_GetStorageFileSize")) GetStorageFileSize(
-  storage: optref[Storage],
-  path: optref[u8],
-  length: optref[Uint64],
+  storage: ?*Storage,
+  path: ?*u8,
+  length: ?*Uint64,
 ): bool
 fn(extern("SDL_ReadStorageFile")) ReadStorageFile(
-  storage: optref[Storage],
-  path: optref[u8],
+  storage: ?*Storage,
+  path: ?*u8,
   destination: ptr,
   length: Uint64,
 ): bool
 fn(extern("SDL_WriteStorageFile")) WriteStorageFile(
-  storage: optref[Storage],
-  path: optref[u8],
+  storage: ?*Storage,
+  path: ?*u8,
   source: ptr,
   length: Uint64,
 ): bool
 fn(extern("SDL_CreateStorageDirectory")) CreateStorageDirectory(
-  storage: optref[Storage],
-  path: optref[u8],
+  storage: ?*Storage,
+  path: ?*u8,
 ): bool
 fn(extern("SDL_EnumerateStorageDirectory")) EnumerateStorageDirectory(
-  storage: optref[Storage],
-  path: optref[u8],
+  storage: ?*Storage,
+  path: ?*u8,
   callback: EnumerateDirectoryCallback,
   userdata: ptr,
 ): bool
 fn(extern("SDL_RemoveStoragePath")) RemoveStoragePath(
-  storage: optref[Storage],
-  path: optref[u8],
+  storage: ?*Storage,
+  path: ?*u8,
 ): bool
 fn(extern("SDL_RenameStoragePath")) RenameStoragePath(
-  storage: optref[Storage],
-  oldpath: optref[u8],
-  newpath: optref[u8],
+  storage: ?*Storage,
+  oldpath: ?*u8,
+  newpath: ?*u8,
 ): bool
 fn(extern("SDL_CopyStorageFile")) CopyStorageFile(
-  storage: optref[Storage],
-  oldpath: optref[u8],
-  newpath: optref[u8],
+  storage: ?*Storage,
+  oldpath: ?*u8,
+  newpath: ?*u8,
 ): bool
 fn(extern("SDL_GetStoragePathInfo")) GetStoragePathInfo(
-  storage: optref[Storage],
-  path: optref[u8],
-  info: optref[PathInfo],
+  storage: ?*Storage,
+  path: ?*u8,
+  info: ?*PathInfo,
 ): bool
 fn(extern("SDL_GetStorageSpaceRemaining")) GetStorageSpaceRemaining(
-  storage: optref[Storage],
+  storage: ?*Storage,
 ): Uint64
 fn(extern("SDL_GlobStorageDirectory")) GlobStorageDirectory(
-  storage: optref[Storage],
-  path: optref[u8],
-  pattern: optref[u8],
+  storage: ?*Storage,
+  path: ?*u8,
+  pattern: ?*u8,
   flags: GlobFlags,
-  count: optref[i32],
-): optref[optref[u8]]
+  count: ?*i32,
+): ?*?*u8
 type _XEvent = opaque[0, 1]
 type(alias) XEvent = _XEvent
 type(alias) X11EventHook = *fn(
   ptr,
-  optref[XEvent]
+  ?*XEvent
 ) -> bool
 fn(extern("SDL_SetX11EventHook")) SetX11EventHook(
   callback: X11EventHook,
@@ -8419,25 +8419,25 @@ type TimeFormat = either(u32, partial) {
   TIME_FORMAT_12HR = 1,
 }
 fn(extern("SDL_GetDateTimeLocalePreferences")) GetDateTimeLocalePreferences(
-  dateFormat: optref[DateFormat],
-  timeFormat: optref[TimeFormat],
+  dateFormat: ?*DateFormat,
+  timeFormat: ?*TimeFormat,
 ): bool
 fn(extern("SDL_GetCurrentTime")) GetCurrentTime(
-  ticks: optref[Time],
+  ticks: ?*Time,
 ): bool
 fn(extern("SDL_TimeToDateTime")) TimeToDateTime(
   ticks: Time,
-  dt: optref[DateTime],
+  dt: ?*DateTime,
   localTime: bool,
 ): bool
 fn(extern("SDL_DateTimeToTime")) DateTimeToTime(
-  dt: optref[DateTime],
-  ticks: optref[Time],
+  dt: ?*DateTime,
+  ticks: ?*Time,
 ): bool
 fn(extern("SDL_TimeToWindows")) TimeToWindows(
   ticks: Time,
-  dwLowDateTime: optref[Uint32],
-  dwHighDateTime: optref[Uint32],
+  dwLowDateTime: ?*Uint32,
+  dwHighDateTime: ?*Uint32,
 )
 fn(extern("SDL_TimeFromWindows")) TimeFromWindows(
   dwLowDateTime: Uint32,
@@ -8500,89 +8500,89 @@ type TrayEntry = opaque[0, 1]
 type(alias) TrayEntryFlags = Uint32
 type(alias) TrayCallback = *fn(
   ptr,
-  optref[TrayEntry]
+  ?*TrayEntry
 )
 fn(extern("SDL_CreateTray")) CreateTray(
-  icon: optref[Surface],
-  tooltip: optref[u8],
-): optref[Tray]
+  icon: ?*Surface,
+  tooltip: ?*u8,
+): ?*Tray
 fn(extern("SDL_SetTrayIcon")) SetTrayIcon(
-  tray: optref[Tray],
-  icon: optref[Surface],
+  tray: ?*Tray,
+  icon: ?*Surface,
 )
 fn(extern("SDL_SetTrayTooltip")) SetTrayTooltip(
-  tray: optref[Tray],
-  tooltip: optref[u8],
+  tray: ?*Tray,
+  tooltip: ?*u8,
 )
 fn(extern("SDL_CreateTrayMenu")) CreateTrayMenu(
-  tray: optref[Tray],
-): optref[TrayMenu]
+  tray: ?*Tray,
+): ?*TrayMenu
 fn(extern("SDL_CreateTraySubmenu")) CreateTraySubmenu(
-  entry: optref[TrayEntry],
-): optref[TrayMenu]
+  entry: ?*TrayEntry,
+): ?*TrayMenu
 fn(extern("SDL_GetTrayMenu")) GetTrayMenu(
-  tray: optref[Tray],
-): optref[TrayMenu]
+  tray: ?*Tray,
+): ?*TrayMenu
 fn(extern("SDL_GetTraySubmenu")) GetTraySubmenu(
-  entry: optref[TrayEntry],
-): optref[TrayMenu]
+  entry: ?*TrayEntry,
+): ?*TrayMenu
 fn(extern("SDL_GetTrayEntries")) GetTrayEntries(
-  menu: optref[TrayMenu],
-  count: optref[i32],
-): optref[optref[TrayEntry]]
+  menu: ?*TrayMenu,
+  count: ?*i32,
+): ?*?*TrayEntry
 fn(extern("SDL_RemoveTrayEntry")) RemoveTrayEntry(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
 )
 fn(extern("SDL_InsertTrayEntryAt")) InsertTrayEntryAt(
-  menu: optref[TrayMenu],
+  menu: ?*TrayMenu,
   pos: i32,
-  label: optref[u8],
+  label: ?*u8,
   flags: TrayEntryFlags,
-): optref[TrayEntry]
+): ?*TrayEntry
 fn(extern("SDL_SetTrayEntryLabel")) SetTrayEntryLabel(
-  entry: optref[TrayEntry],
-  label: optref[u8],
+  entry: ?*TrayEntry,
+  label: ?*u8,
 )
 fn(extern("SDL_GetTrayEntryLabel")) GetTrayEntryLabel(
-  entry: optref[TrayEntry],
-): optref[u8]
+  entry: ?*TrayEntry,
+): ?*u8
 fn(extern("SDL_SetTrayEntryChecked")) SetTrayEntryChecked(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
   checked: bool,
 )
 fn(extern("SDL_GetTrayEntryChecked")) GetTrayEntryChecked(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
 ): bool
 fn(extern("SDL_SetTrayEntryEnabled")) SetTrayEntryEnabled(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
   enabled: bool,
 )
 fn(extern("SDL_GetTrayEntryEnabled")) GetTrayEntryEnabled(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
 ): bool
 fn(extern("SDL_SetTrayEntryCallback")) SetTrayEntryCallback(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
   callback: TrayCallback,
   userdata: ptr,
 )
 fn(extern("SDL_ClickTrayEntry")) ClickTrayEntry(
-  entry: optref[TrayEntry],
+  entry: ?*TrayEntry,
 )
 fn(extern("SDL_DestroyTray")) DestroyTray(
-  tray: optref[Tray],
+  tray: ?*Tray,
 )
 fn(extern("SDL_GetTrayEntryParent")) GetTrayEntryParent(
-  entry: optref[TrayEntry],
-): optref[TrayMenu]
+  entry: ?*TrayEntry,
+): ?*TrayMenu
 fn(extern("SDL_GetTrayMenuParentEntry")) GetTrayMenuParentEntry(
-  menu: optref[TrayMenu],
-): optref[TrayEntry]
+  menu: ?*TrayMenu,
+): ?*TrayEntry
 fn(extern("SDL_GetTrayMenuParentTray")) GetTrayMenuParentTray(
-  menu: optref[TrayMenu],
-): optref[Tray]
+  menu: ?*TrayMenu,
+): ?*Tray
 fn(extern("SDL_UpdateTrays")) UpdateTrays()
 fn(extern("SDL_GetVersion")) GetVersion(): i32
-fn(extern("SDL_GetRevision")) GetRevision(): optref[u8]
+fn(extern("SDL_GetRevision")) GetRevision(): ?*u8
 
 fn(test) c-layouts() {
   assert-layout[Sint8](1, 1, [])

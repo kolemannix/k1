@@ -23,11 +23,11 @@ ns pubsub {
     // both released after dispatch; data is retained per matching subscriber
     topic: rc[string],
     data: rc[t],
-    link: optref[event[t]],
+    link: ?*event[t],
   }
 
   impl[t] mpsc-node for event[t] {
-    fn mpsc-link(self: *event[t]): *optref[event[t]] { self.link.& }
+    fn mpsc-link(self: *event[t]): *?*event[t] { self.link.& }
   }
 
   type bus[t] = {
@@ -60,7 +60,7 @@ ns pubsub {
       self.ingress.send(heap.new[event[t]](.{
         topic = heap-string/cloned(topic).to-rc(),
         data = value,
-        link = null(),
+        link = :none,
       }))
     }
 

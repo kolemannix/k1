@@ -1310,12 +1310,9 @@ impl TypedProgram {
                         let Type::Sum(sum_type) = self.types.get(sp.sum_type_id) else {
                             self.ice_span(sp.span, "Sum pattern over a non-sum type")
                         };
-                        let Some(zero_variant) =
-                            self.mem.getn(sum_type.variants).iter().find(|v| v.tag_value.is_zero())
-                        else {
-                            self.ice_span(sp.span, "Zero value of a sum type with no zero tag")
+                        let Some(zero_variant) = self.get_sum_zero_variant(sum_type) else {
+                            self.ice_span(sp.span, "Zero value of a sum type with no zero variant")
                         };
-                        let zero_variant = *zero_variant;
                         let payload = zero_variant
                             .payload
                             .map(|p| self.static_values.add(StaticValue::Zero(p)));

@@ -88,7 +88,7 @@ fn start(args: span[string]): result[string, string] {
     source_filename = args.in-path.to-c(),
     command_line_args = clang-args-c-strs.data-ptr(),
     command_line_args_len = clang-args-c-strs.len().low[i32],
-    null(), 0,
+    :none, 0,
     clang/tu-flag/DetailedPreprocessingRecord.bit-or(clang/tu-flag/SkipFunctionBodies), unit.&
   )
   if err != 0 {
@@ -264,6 +264,7 @@ type k1-type = either {
   enum({ int-type: string, members: list[{ name: string, explicit-value: string }] }),
   fn-type({ *fn-type }),
   ref({ inner: *k1-type }),
+  fn-pointer({ inner: *k1-type }),
   array({ elem-type: *k1-type, size }),
   opaque({ size, align: size })
 }
@@ -339,14 +340,12 @@ fn write-k1-type(context w: *string-builder, name-config)(k1-type, indent: size)
       }
     },
     :ref ref -> {
-      if ref.inner.* is :fn-type _ {
-        w.write("*")
-        write-k1-type(ref.inner, indent)
-      } else {
-        w.write("optref[")
-        write-k1-type(ref.inner, indent)
-        w.write("]")
-      }
+      w.write("?*")
+      write-k1-type(ref.inner, indent)
+    },
+    :fn-pointer p -> {
+      w.write("*")
+      write-k1-type(p.inner, indent)
     },
     :array a -> {
       w.write("array[")
@@ -572,7 +571,7 @@ fn get-location(cursor: CXCursor): { location: clang/CXSourceLocation, filename:
   }
   let file: clang/CXFile = uninit
   let line: u32 = uninit
-  clang/getFileLocation(location, file.&.as(), line.&.as(), null(), null())
+  clang/getFileLocation(location, file.&.as(), line.&.as(), :none, :none)
   // Compiler-predefined macros have no file
   let filename = if file.is-null() "" else clang/getFileName(file).to-string()
   .{ location, filename, line }
@@ -857,13 +856,18 @@ fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }):
     :Short     -> :k1 "i16",
     :Int       -> :k1 "i32",
     :Pointer   -> {
-      let inner = clang/getPointeeType(cx-type)
-      let inner-mapped = map-type(inner)
-      if inner-mapped is :k1 "{}" {
+      let pointee = clang/getPointeeType(cx-type)
+      let pointee-mapped = map-type(pointee)
+      if pointee-mapped is :k1 "{}" {
         :k1 "ptr"
       } else {
-        let inner: *k1-type = mem/new(inner-mapped)
-        :ref .{ inner }
+        let inner: *k1-type = mem/new(pointee-mapped)
+        let pointee-kind = clang/getCanonicalType(pointee).kind
+        if pointee-kind == :FunctionProto or pointee-kind == :FunctionNoProto {
+          :fn-pointer .{ inner }
+        } else {
+          :ref .{ inner }
+        }
       }
     },
     :Float     -> :k1 "f32",

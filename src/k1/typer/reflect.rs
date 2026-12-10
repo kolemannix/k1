@@ -60,16 +60,24 @@ impl TypedProgram {
             } else {
                 Some(self.type_id_from_raw(desc.payload.payload, span)?)
             };
-            let tag = if desc.tag.tag == 0 {
-                None
-            } else {
-                let int_value = desc.tag.payload;
-                let Some(kind) = IntegerType::from_tag(int_value.kind) else {
-                    kbail!(self, span, "make-either: bad int-value kind {}", int_value.kind as u32);
-                };
-                Some(TypedIntValue::from_u64_bits(kind, int_value.value_bits))
+            let (tag, is_null) = match desc.tag.tag {
+                0 => (None, false),
+                1 => {
+                    let int_value = desc.tag.payload;
+                    let Some(kind) = IntegerType::from_tag(int_value.kind) else {
+                        kbail!(
+                            self,
+                            span,
+                            "make-either: bad int-value kind {}",
+                            int_value.kind as u32
+                        );
+                    };
+                    (Some(TypedIntValue::from_u64_bits(kind, int_value.value_bits)), false)
+                }
+                2 => (None, true),
+                other => kbail!(self, span, "make-either: bad tag-value tag {}", other),
             };
-            variants.push(EitherVariantPart { name, name_span: span, payload, tag });
+            variants.push(EitherVariantPart { name, name_span: span, payload, tag, is_null });
         }
         let new_type_id = self.add_either_type(tag_type, variants.as_slice(), false, span)?;
         self.register_type_metainfo(new_type_id);
@@ -509,10 +517,10 @@ impl TypedProgram {
                 let tag_type_value_id =
                     self.static_values.add(TypedProgram::make_int_kind(int_kind_type_id, tag_type));
                 let payload_offset = match self.get_physical_type(type_id) {
-                    PhysicalTypeResult::Yes(pt) => {
+                    PhysicalTypeResult::Yes(pt) if pt.is_agg() => {
                         self.agg_types.get(pt.expect_agg()).agg_type.expect_sum().payload_offset
                     }
-                    PhysicalTypeResult::No => 0,
+                    PhysicalTypeResult::Yes(_) | PhysicalTypeResult::No => 0,
                 };
                 let payload_offset_value_id =
                     self.static_values.add_size(to_k1_size_usize(payload_offset as usize));
@@ -552,6 +560,8 @@ impl TypedProgram {
                             tag_value_id,
                             // payload: ?type-id,
                             payload_info_value_id,
+                            // null: bool,
+                            StaticValuePool::get_bool_id(variant.is_null),
                         ],
                     ))
                 }

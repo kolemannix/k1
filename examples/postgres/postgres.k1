@@ -5,27 +5,26 @@ ns(lib("pq")) pg {
 
   fn(extern("PQconnectdb")) connectdb(conninfo: *u8): ptr
   fn(extern("PQstatus")) status(conn: ptr): core/c-int
-  fn(extern("PQerrorMessage")) error-message(conn: ptr): optref[u8]
+  fn(extern("PQerrorMessage")) error-message(conn: ptr): ?*u8
   fn(extern("PQfinish")) finish(conn: ptr)
 
   fn(extern("PQexec")) exec(conn: ptr, query: *u8): ptr
   fn(extern("PQresultStatus")) result-status(result: ptr): core/c-int
-  fn(extern("PQresultErrorMessage")) result-error-message(result: ptr): optref[u8]
+  fn(extern("PQresultErrorMessage")) result-error-message(result: ptr): ?*u8
   fn(extern("PQclear")) clear(result: ptr)
 
   fn(extern("PQntuples")) n-tuples(result: ptr): core/c-int
   fn(extern("PQnfields")) n-fields(result: ptr): core/c-int
-  fn(extern("PQfname")) field-name(result: ptr, column: core/c-int): optref[u8]
+  fn(extern("PQfname")) field-name(result: ptr, column: core/c-int): ?*u8
   fn(extern("PQgetisnull")) is-null(result: ptr, row: core/c-int, column: core/c-int): core/c-int
-  fn(extern("PQgetvalue")) get-value(result: ptr, row: core/c-int, column: core/c-int): optref[u8]
+  fn(extern("PQgetvalue")) get-value(result: ptr, row: core/c-int, column: core/c-int): ?*u8
 }
 
 type connection = { raw: ptr }
 type query-result = { raw: ptr }
 
-fn c-string-or-default(c-str: optref[u8], fallback: string): string {
-  if c-str.is-null() fallback
-  else string/from-c(c-str.get())
+fn c-string-or-default(c-str: ?*u8, fallback: string): string {
+  if c-str is :some(c) string/from-c(c) else fallback
 }
 
 fn connect(conninfo: string): result[connection, string] {

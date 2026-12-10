@@ -27,7 +27,7 @@ ns for span {
   }
 
   // A pointer array that ends at its first null entry, like `environ`
-  fn wrap-null-terminated[t](first: *optref[t]): span[*t] {
+  fn wrap-null-terminated[t](first: *?*t): span[*t] {
     let entries = first.as[ptr]
     let len: size = 0
     while not entries.ref-at[ptr](len).*.is-null() { len = len + 1 }

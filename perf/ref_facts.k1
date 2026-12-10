@@ -2,9 +2,9 @@ use std/time
 
 type cell = { value: int, pad: int }
 
-fn(inline) value-or-zero(r: optref[cell]): int { if r.is-null() 0 else r.get().value }
+fn(inline) value-or-zero(r: ?*cell): int { if r is :some(c) c.value else 0 }
 
-fn(noinline) sum-optrefs(cells: span[*cell], start: int): int {
+fn(noinline) sum-optional-refs(cells: span[*cell], start: int): int {
   let sum = start
   for c in cells { sum = sum + value-or-zero(c.as()) }
   sum
@@ -34,8 +34,8 @@ fn main(): i32 {
 
   let start = time/read-cpu-counter()
   let sum = 0
-  for r in 0.until(50000) { sum = sum-optrefs(cells.as-span(), sum.xor(r)) }
-  let optref-ms = time/elapsed-ms(start)
+  for r in 0.until(50000) { sum = sum-optional-refs(cells.as-span(), sum.xor(r)) }
+  let optional-ms = time/elapsed-ms(start)
 
   let start = time/read-cpu-counter()
   for r in 0.until(50000) { sum = sum + count-below-param(xs.as-span(), cells.[r % 64]) }
@@ -45,6 +45,6 @@ fn main(): i32 {
   for r in 0.until(50000) { sum = sum + count-below-loaded(xs.as-span(), cells.as-span(), r % 64) }
   let loaded-ms = time/elapsed-ms(start)
 
-  println("optref ${optref-ms}ms param ${param-ms}ms loaded ${loaded-ms}ms sum $sum")
+  println("optional ${optional-ms}ms param ${param-ms}ms loaded ${loaded-ms}ms sum $sum")
   0
 }

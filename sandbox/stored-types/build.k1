@@ -1,0 +1,6 @@
+fn module(): k1/module {
+  .0 | .{
+    depend = ["sqlite", "../../../outyear/deps/dbx"],
+    submodules = [.{ dir = "stored", depend = ["sqlite", "../../../outyear/deps/dbx"] }],
+  }
+}

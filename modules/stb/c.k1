@@ -7,7 +7,7 @@ let STBTT_MACSTYLE_ITALIC: i64 = 2
 let STBTT_MACSTYLE_UNDERSCORE: i64 = 4
 let STBTT_MACSTYLE_NONE: i64 = 8
 type _buf = {
-  data: optref[u8],
+  data: ?*u8,
   cursor: i32,
   size: i32,
 }
@@ -21,15 +21,15 @@ type bakedchar = {
   xadvance: f32,
 }
 fn(extern("stbtt_BakeFontBitmap")) BakeFontBitmap(
-  data: optref[u8],
+  data: ?*u8,
   offset: i32,
   pixel_height: f32,
-  pixels: optref[u8],
+  pixels: ?*u8,
   pw: i32,
   ph: i32,
   first_char: i32,
   num_chars: i32,
-  chardata: optref[bakedchar],
+  chardata: ?*bakedchar,
 ): i32
 type aligned_quad = {
   x0: f32,
@@ -42,22 +42,22 @@ type aligned_quad = {
   t1: f32,
 }
 fn(extern("stbtt_GetBakedQuad")) GetBakedQuad(
-  chardata: optref[bakedchar],
+  chardata: ?*bakedchar,
   pw: i32,
   ph: i32,
   char_index: i32,
-  xpos: optref[f32],
-  ypos: optref[f32],
-  q: optref[aligned_quad],
+  xpos: ?*f32,
+  ypos: ?*f32,
+  q: ?*aligned_quad,
   opengl_fillrule: i32,
 )
 fn(extern("stbtt_GetScaledFontVMetrics")) GetScaledFontVMetrics(
-  fontdata: optref[u8],
+  fontdata: ?*u8,
   index: i32,
   size: f32,
-  ascent: optref[f32],
-  descent: optref[f32],
-  lineGap: optref[f32],
+  ascent: ?*f32,
+  descent: ?*f32,
+  lineGap: ?*f32,
 )
 type packedchar = {
   x0: u16,
@@ -72,8 +72,8 @@ type packedchar = {
 }
 type stbrp_rect = opaque[0, 1]
 fn(extern("stbtt_PackBegin")) PackBegin(
-  spc: optref[pack_context],
-  pixels: optref[u8],
+  spc: ?*pack_context,
+  pixels: ?*u8,
   width: i32,
   height: i32,
   stride_in_bytes: i32,
@@ -81,70 +81,70 @@ fn(extern("stbtt_PackBegin")) PackBegin(
   alloc_context: ptr,
 ): i32
 fn(extern("stbtt_PackEnd")) PackEnd(
-  spc: optref[pack_context],
+  spc: ?*pack_context,
 )
 fn(extern("stbtt_PackFontRange")) PackFontRange(
-  spc: optref[pack_context],
-  fontdata: optref[u8],
+  spc: ?*pack_context,
+  fontdata: ?*u8,
   font_index: i32,
   font_size: f32,
   first_unicode_char_in_range: i32,
   num_chars_in_range: i32,
-  chardata_for_range: optref[packedchar],
+  chardata_for_range: ?*packedchar,
 ): i32
 type pack_range = {
   font_size: f32,
   first_unicode_codepoint_in_range: i32,
-  array_of_unicode_codepoints: optref[i32],
+  array_of_unicode_codepoints: ?*i32,
   num_chars: i32,
-  chardata_for_range: optref[packedchar],
+  chardata_for_range: ?*packedchar,
   h_oversample: u8,
   v_oversample: u8,
 }
 fn(extern("stbtt_PackFontRanges")) PackFontRanges(
-  spc: optref[pack_context],
-  fontdata: optref[u8],
+  spc: ?*pack_context,
+  fontdata: ?*u8,
   font_index: i32,
-  ranges: optref[pack_range],
+  ranges: ?*pack_range,
   num_ranges: i32,
 ): i32
 fn(extern("stbtt_PackSetOversampling")) PackSetOversampling(
-  spc: optref[pack_context],
+  spc: ?*pack_context,
   h_oversample: u32,
   v_oversample: u32,
 )
 fn(extern("stbtt_PackSetSkipMissingCodepoints")) PackSetSkipMissingCodepoints(
-  spc: optref[pack_context],
+  spc: ?*pack_context,
   skip: i32,
 )
 fn(extern("stbtt_GetPackedQuad")) GetPackedQuad(
-  chardata: optref[packedchar],
+  chardata: ?*packedchar,
   pw: i32,
   ph: i32,
   char_index: i32,
-  xpos: optref[f32],
-  ypos: optref[f32],
-  q: optref[aligned_quad],
+  xpos: ?*f32,
+  ypos: ?*f32,
+  q: ?*aligned_quad,
   align_to_integer: i32,
 )
 fn(extern("stbtt_PackFontRangesGatherRects")) PackFontRangesGatherRects(
-  spc: optref[pack_context],
-  info: optref[fontinfo],
-  ranges: optref[pack_range],
+  spc: ?*pack_context,
+  info: ?*fontinfo,
+  ranges: ?*pack_range,
   num_ranges: i32,
-  rects: optref[stbrp_rect],
+  rects: ?*stbrp_rect,
 ): i32
 fn(extern("stbtt_PackFontRangesPackRects")) PackFontRangesPackRects(
-  spc: optref[pack_context],
-  rects: optref[stbrp_rect],
+  spc: ?*pack_context,
+  rects: ?*stbrp_rect,
   num_rects: i32,
 )
 fn(extern("stbtt_PackFontRangesRenderIntoRects")) PackFontRangesRenderIntoRects(
-  spc: optref[pack_context],
-  info: optref[fontinfo],
-  ranges: optref[pack_range],
+  spc: ?*pack_context,
+  info: ?*fontinfo,
+  ranges: ?*pack_range,
   num_ranges: i32,
-  rects: optref[stbrp_rect],
+  rects: ?*stbrp_rect,
 ): i32
 type pack_context = {
   user_allocator_context: ptr,
@@ -156,19 +156,19 @@ type pack_context = {
   skip_missing: i32,
   h_oversample: u32,
   v_oversample: u32,
-  pixels: optref[u8],
+  pixels: ?*u8,
   nodes: ptr,
 }
 fn(extern("stbtt_GetNumberOfFonts")) GetNumberOfFonts(
-  data: optref[u8],
+  data: ?*u8,
 ): i32
 fn(extern("stbtt_GetFontOffsetForIndex")) GetFontOffsetForIndex(
-  data: optref[u8],
+  data: ?*u8,
   index: i32,
 ): i32
 type fontinfo = {
   userdata: ptr,
-  data: optref[u8],
+  data: ?*u8,
   fontstart: i32,
   numGlyphs: i32,
   loca: i32,
@@ -189,78 +189,78 @@ type fontinfo = {
   fdselect: _buf,
 }
 fn(extern("stbtt_InitFont")) InitFont(
-  info: optref[fontinfo],
-  data: optref[u8],
+  info: ?*fontinfo,
+  data: ?*u8,
   offset: i32,
 ): i32
 fn(extern("stbtt_FindGlyphIndex")) FindGlyphIndex(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   unicode_codepoint: i32,
 ): i32
 fn(extern("stbtt_ScaleForPixelHeight")) ScaleForPixelHeight(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   pixels: f32,
 ): f32
 fn(extern("stbtt_ScaleForMappingEmToPixels")) ScaleForMappingEmToPixels(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   pixels: f32,
 ): f32
 fn(extern("stbtt_GetFontVMetrics")) GetFontVMetrics(
-  info: optref[fontinfo],
-  ascent: optref[i32],
-  descent: optref[i32],
-  lineGap: optref[i32],
+  info: ?*fontinfo,
+  ascent: ?*i32,
+  descent: ?*i32,
+  lineGap: ?*i32,
 )
 fn(extern("stbtt_GetFontVMetricsOS2")) GetFontVMetricsOS2(
-  info: optref[fontinfo],
-  typoAscent: optref[i32],
-  typoDescent: optref[i32],
-  typoLineGap: optref[i32],
+  info: ?*fontinfo,
+  typoAscent: ?*i32,
+  typoDescent: ?*i32,
+  typoLineGap: ?*i32,
 ): i32
 fn(extern("stbtt_GetFontBoundingBox")) GetFontBoundingBox(
-  info: optref[fontinfo],
-  x0: optref[i32],
-  y0: optref[i32],
-  x1: optref[i32],
-  y1: optref[i32],
+  info: ?*fontinfo,
+  x0: ?*i32,
+  y0: ?*i32,
+  x1: ?*i32,
+  y1: ?*i32,
 )
 fn(extern("stbtt_GetCodepointHMetrics")) GetCodepointHMetrics(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   codepoint: i32,
-  advanceWidth: optref[i32],
-  leftSideBearing: optref[i32],
+  advanceWidth: ?*i32,
+  leftSideBearing: ?*i32,
 )
 fn(extern("stbtt_GetCodepointKernAdvance")) GetCodepointKernAdvance(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   ch1: i32,
   ch2: i32,
 ): i32
 fn(extern("stbtt_GetCodepointBox")) GetCodepointBox(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   codepoint: i32,
-  x0: optref[i32],
-  y0: optref[i32],
-  x1: optref[i32],
-  y1: optref[i32],
+  x0: ?*i32,
+  y0: ?*i32,
+  x1: ?*i32,
+  y1: ?*i32,
 ): i32
 fn(extern("stbtt_GetGlyphHMetrics")) GetGlyphHMetrics(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   glyph_index: i32,
-  advanceWidth: optref[i32],
-  leftSideBearing: optref[i32],
+  advanceWidth: ?*i32,
+  leftSideBearing: ?*i32,
 )
 fn(extern("stbtt_GetGlyphKernAdvance")) GetGlyphKernAdvance(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   glyph1: i32,
   glyph2: i32,
 ): i32
 fn(extern("stbtt_GetGlyphBox")) GetGlyphBox(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   glyph_index: i32,
-  x0: optref[i32],
-  y0: optref[i32],
-  x1: optref[i32],
-  y1: optref[i32],
+  x0: ?*i32,
+  y0: ?*i32,
+  x1: ?*i32,
+  y1: ?*i32,
 ): i32
 type kerningentry = {
   glyph1: i32,
@@ -268,11 +268,11 @@ type kerningentry = {
   advance: i32,
 }
 fn(extern("stbtt_GetKerningTableLength")) GetKerningTableLength(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
 ): i32
 fn(extern("stbtt_GetKerningTable")) GetKerningTable(
-  info: optref[fontinfo],
-  table: optref[kerningentry],
+  info: ?*fontinfo,
+  table: ?*kerningentry,
   table_length: i32,
 ): i32
 type vertex = {
@@ -286,66 +286,66 @@ type vertex = {
   padding: u8,
 }
 fn(extern("stbtt_IsGlyphEmpty")) IsGlyphEmpty(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   glyph_index: i32,
 ): i32
 fn(extern("stbtt_GetCodepointShape")) GetCodepointShape(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   unicode_codepoint: i32,
-  vertices: optref[optref[vertex]],
+  vertices: ?*?*vertex,
 ): i32
 fn(extern("stbtt_GetGlyphShape")) GetGlyphShape(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   glyph_index: i32,
-  vertices: optref[optref[vertex]],
+  vertices: ?*?*vertex,
 ): i32
 fn(extern("stbtt_FreeShape")) FreeShape(
-  info: optref[fontinfo],
-  vertices: optref[vertex],
+  info: ?*fontinfo,
+  vertices: ?*vertex,
 )
 fn(extern("stbtt_FindSVGDoc")) FindSVGDoc(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   gl: i32,
-): optref[u8]
+): ?*u8
 fn(extern("stbtt_GetCodepointSVG")) GetCodepointSVG(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   unicode_codepoint: i32,
-  svg: optref[optref[u8]],
+  svg: ?*?*u8,
 ): i32
 fn(extern("stbtt_GetGlyphSVG")) GetGlyphSVG(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   gl: i32,
-  svg: optref[optref[u8]],
+  svg: ?*?*u8,
 ): i32
 fn(extern("stbtt_FreeBitmap")) FreeBitmap(
-  bitmap: optref[u8],
+  bitmap: ?*u8,
   userdata: ptr,
 )
 fn(extern("stbtt_GetCodepointBitmap")) GetCodepointBitmap(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   scale_x: f32,
   scale_y: f32,
   codepoint: i32,
-  width: optref[i32],
-  height: optref[i32],
-  xoff: optref[i32],
-  yoff: optref[i32],
-): optref[u8]
+  width: ?*i32,
+  height: ?*i32,
+  xoff: ?*i32,
+  yoff: ?*i32,
+): ?*u8
 fn(extern("stbtt_GetCodepointBitmapSubpixel")) GetCodepointBitmapSubpixel(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   scale_x: f32,
   scale_y: f32,
   shift_x: f32,
   shift_y: f32,
   codepoint: i32,
-  width: optref[i32],
-  height: optref[i32],
-  xoff: optref[i32],
-  yoff: optref[i32],
-): optref[u8]
+  width: ?*i32,
+  height: ?*i32,
+  xoff: ?*i32,
+  yoff: ?*i32,
+): ?*u8
 fn(extern("stbtt_MakeCodepointBitmap")) MakeCodepointBitmap(
-  info: optref[fontinfo],
-  output: optref[u8],
+  info: ?*fontinfo,
+  output: ?*u8,
   out_w: i32,
   out_h: i32,
   out_stride: i32,
@@ -354,8 +354,8 @@ fn(extern("stbtt_MakeCodepointBitmap")) MakeCodepointBitmap(
   codepoint: i32,
 )
 fn(extern("stbtt_MakeCodepointBitmapSubpixel")) MakeCodepointBitmapSubpixel(
-  info: optref[fontinfo],
-  output: optref[u8],
+  info: ?*fontinfo,
+  output: ?*u8,
   out_w: i32,
   out_h: i32,
   out_stride: i32,
@@ -366,8 +366,8 @@ fn(extern("stbtt_MakeCodepointBitmapSubpixel")) MakeCodepointBitmapSubpixel(
   codepoint: i32,
 )
 fn(extern("stbtt_MakeCodepointBitmapSubpixelPrefilter")) MakeCodepointBitmapSubpixelPrefilter(
-  info: optref[fontinfo],
-  output: optref[u8],
+  info: ?*fontinfo,
+  output: ?*u8,
   out_w: i32,
   out_h: i32,
   out_stride: i32,
@@ -377,57 +377,57 @@ fn(extern("stbtt_MakeCodepointBitmapSubpixelPrefilter")) MakeCodepointBitmapSubp
   shift_y: f32,
   oversample_x: i32,
   oversample_y: i32,
-  sub_x: optref[f32],
-  sub_y: optref[f32],
+  sub_x: ?*f32,
+  sub_y: ?*f32,
   codepoint: i32,
 )
 fn(extern("stbtt_GetCodepointBitmapBox")) GetCodepointBitmapBox(
-  font: optref[fontinfo],
+  font: ?*fontinfo,
   codepoint: i32,
   scale_x: f32,
   scale_y: f32,
-  ix0: optref[i32],
-  iy0: optref[i32],
-  ix1: optref[i32],
-  iy1: optref[i32],
+  ix0: ?*i32,
+  iy0: ?*i32,
+  ix1: ?*i32,
+  iy1: ?*i32,
 )
 fn(extern("stbtt_GetCodepointBitmapBoxSubpixel")) GetCodepointBitmapBoxSubpixel(
-  font: optref[fontinfo],
+  font: ?*fontinfo,
   codepoint: i32,
   scale_x: f32,
   scale_y: f32,
   shift_x: f32,
   shift_y: f32,
-  ix0: optref[i32],
-  iy0: optref[i32],
-  ix1: optref[i32],
-  iy1: optref[i32],
+  ix0: ?*i32,
+  iy0: ?*i32,
+  ix1: ?*i32,
+  iy1: ?*i32,
 )
 fn(extern("stbtt_GetGlyphBitmap")) GetGlyphBitmap(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   scale_x: f32,
   scale_y: f32,
   glyph: i32,
-  width: optref[i32],
-  height: optref[i32],
-  xoff: optref[i32],
-  yoff: optref[i32],
-): optref[u8]
+  width: ?*i32,
+  height: ?*i32,
+  xoff: ?*i32,
+  yoff: ?*i32,
+): ?*u8
 fn(extern("stbtt_GetGlyphBitmapSubpixel")) GetGlyphBitmapSubpixel(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   scale_x: f32,
   scale_y: f32,
   shift_x: f32,
   shift_y: f32,
   glyph: i32,
-  width: optref[i32],
-  height: optref[i32],
-  xoff: optref[i32],
-  yoff: optref[i32],
-): optref[u8]
+  width: ?*i32,
+  height: ?*i32,
+  xoff: ?*i32,
+  yoff: ?*i32,
+): ?*u8
 fn(extern("stbtt_MakeGlyphBitmap")) MakeGlyphBitmap(
-  info: optref[fontinfo],
-  output: optref[u8],
+  info: ?*fontinfo,
+  output: ?*u8,
   out_w: i32,
   out_h: i32,
   out_stride: i32,
@@ -436,8 +436,8 @@ fn(extern("stbtt_MakeGlyphBitmap")) MakeGlyphBitmap(
   glyph: i32,
 )
 fn(extern("stbtt_MakeGlyphBitmapSubpixel")) MakeGlyphBitmapSubpixel(
-  info: optref[fontinfo],
-  output: optref[u8],
+  info: ?*fontinfo,
+  output: ?*u8,
   out_w: i32,
   out_h: i32,
   out_stride: i32,
@@ -448,8 +448,8 @@ fn(extern("stbtt_MakeGlyphBitmapSubpixel")) MakeGlyphBitmapSubpixel(
   glyph: i32,
 )
 fn(extern("stbtt_MakeGlyphBitmapSubpixelPrefilter")) MakeGlyphBitmapSubpixelPrefilter(
-  info: optref[fontinfo],
-  output: optref[u8],
+  info: ?*fontinfo,
+  output: ?*u8,
   out_w: i32,
   out_h: i32,
   out_stride: i32,
@@ -459,42 +459,42 @@ fn(extern("stbtt_MakeGlyphBitmapSubpixelPrefilter")) MakeGlyphBitmapSubpixelPref
   shift_y: f32,
   oversample_x: i32,
   oversample_y: i32,
-  sub_x: optref[f32],
-  sub_y: optref[f32],
+  sub_x: ?*f32,
+  sub_y: ?*f32,
   glyph: i32,
 )
 fn(extern("stbtt_GetGlyphBitmapBox")) GetGlyphBitmapBox(
-  font: optref[fontinfo],
+  font: ?*fontinfo,
   glyph: i32,
   scale_x: f32,
   scale_y: f32,
-  ix0: optref[i32],
-  iy0: optref[i32],
-  ix1: optref[i32],
-  iy1: optref[i32],
+  ix0: ?*i32,
+  iy0: ?*i32,
+  ix1: ?*i32,
+  iy1: ?*i32,
 )
 fn(extern("stbtt_GetGlyphBitmapBoxSubpixel")) GetGlyphBitmapBoxSubpixel(
-  font: optref[fontinfo],
+  font: ?*fontinfo,
   glyph: i32,
   scale_x: f32,
   scale_y: f32,
   shift_x: f32,
   shift_y: f32,
-  ix0: optref[i32],
-  iy0: optref[i32],
-  ix1: optref[i32],
-  iy1: optref[i32],
+  ix0: ?*i32,
+  iy0: ?*i32,
+  ix1: ?*i32,
+  iy1: ?*i32,
 )
 type _bitmap = {
   w: i32,
   h: i32,
   stride: i32,
-  pixels: optref[u8],
+  pixels: ?*u8,
 }
 fn(extern("stbtt_Rasterize")) Rasterize(
-  result: optref[_bitmap],
+  result: ?*_bitmap,
   flatness_in_pixels: f32,
-  vertices: optref[vertex],
+  vertices: ?*vertex,
   num_verts: i32,
   scale_x: f32,
   scale_y: f32,
@@ -506,52 +506,52 @@ fn(extern("stbtt_Rasterize")) Rasterize(
   userdata: ptr,
 )
 fn(extern("stbtt_FreeSDF")) FreeSDF(
-  bitmap: optref[u8],
+  bitmap: ?*u8,
   userdata: ptr,
 )
 fn(extern("stbtt_GetGlyphSDF")) GetGlyphSDF(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   scale: f32,
   glyph: i32,
   padding: i32,
   onedge_value: u8,
   pixel_dist_scale: f32,
-  width: optref[i32],
-  height: optref[i32],
-  xoff: optref[i32],
-  yoff: optref[i32],
-): optref[u8]
+  width: ?*i32,
+  height: ?*i32,
+  xoff: ?*i32,
+  yoff: ?*i32,
+): ?*u8
 fn(extern("stbtt_GetCodepointSDF")) GetCodepointSDF(
-  info: optref[fontinfo],
+  info: ?*fontinfo,
   scale: f32,
   codepoint: i32,
   padding: i32,
   onedge_value: u8,
   pixel_dist_scale: f32,
-  width: optref[i32],
-  height: optref[i32],
-  xoff: optref[i32],
-  yoff: optref[i32],
-): optref[u8]
+  width: ?*i32,
+  height: ?*i32,
+  xoff: ?*i32,
+  yoff: ?*i32,
+): ?*u8
 fn(extern("stbtt_FindMatchingFont")) FindMatchingFont(
-  fontdata: optref[u8],
-  name: optref[u8],
+  fontdata: ?*u8,
+  name: ?*u8,
   flags: i32,
 ): i32
 fn(extern("stbtt_CompareUTF8toUTF16_bigendian")) CompareUTF8toUTF16_bigendian(
-  s1: optref[u8],
+  s1: ?*u8,
   len1: i32,
-  s2: optref[u8],
+  s2: ?*u8,
   len2: i32,
 ): i32
 fn(extern("stbtt_GetFontNameString")) GetFontNameString(
-  font: optref[fontinfo],
-  length: optref[i32],
+  font: ?*fontinfo,
+  length: ?*i32,
   platformID: i32,
   encodingID: i32,
   languageID: i32,
   nameID: i32,
-): optref[u8]
+): ?*u8
 
 fn(test) c-layouts() {
   assert-layout[_buf](16, 8, [0, 8, 12, ])

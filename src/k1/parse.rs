@@ -979,8 +979,14 @@ pub struct ParsedReference {
 pub struct ParsedSumTypeVariant {
     pub tag_name: StringId,
     pub payload: Option<ParsedTypeExprId>,
-    pub explicit_value: Option<ParsedIntLiteral>,
+    pub explicit_value: Option<ParsedVariantValue>,
     pub name_span: Span,
+}
+
+#[derive(Clone, Copy)]
+pub enum ParsedVariantValue {
+    Int(ParsedIntLiteral),
+    Null,
 }
 
 #[derive(Clone, Copy)]
@@ -3423,7 +3429,12 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         } else {
             None
         };
-        let explicit_value = if self.maybe_consume(K::Equals).is_some() {
+        let explicit_value = if self.maybe_consume(K::Equals).is_none() {
+            None
+        } else if let Some((null_token, _)) = self.maybe_consume_ident_chars("null") {
+            self.emit_semantic_token(null_token, SemanticTokenKind::Keyword);
+            Some(ParsedVariantValue::Null)
+        } else {
             let Some(num_result) = self.parse_literal_atom()? else {
                 return Err(
                     self.error("Expected number after equals for member value", self.peek())
@@ -3435,9 +3446,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 return Err(self
                     .error("Expected integer literal after equals for member value", self.peek()));
             };
-            Some(*int_literal)
-        } else {
-            None
+            Some(ParsedVariantValue::Int(*int_literal))
         };
         Ok(ParsedSumTypeVariant {
             tag_name,
@@ -6158,9 +6167,13 @@ impl ParsedProgram {
                         self.display_type_expr_id(*payload, w)?;
                         w.write_str(")")?;
                     }
-                    if let Some(value) = variant.explicit_value {
-                        w.write_str(" = ")?;
-                        self.display_literal(w, &ParsedLiteral::Int(value))?;
+                    match variant.explicit_value {
+                        None => {}
+                        Some(ParsedVariantValue::Int(value)) => {
+                            w.write_str(" = ")?;
+                            self.display_literal(w, &ParsedLiteral::Int(value))?;
+                        }
+                        Some(ParsedVariantValue::Null) => w.write_str(" = null")?,
                     }
                 }
                 w.write_str(" }")

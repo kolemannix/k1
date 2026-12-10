@@ -69,7 +69,7 @@ ns posix {
   fn(extern) sysconf(name: c-int): i64
 
   fn(extern) fork(): i32
-  fn(extern) execve(path: *u8, argv: *optref[u8], envp: optref[optref[u8]]): i32
+  fn(extern) execve(path: *u8, argv: *?*u8, envp: ?*?*u8): i32
   fn(extern) waitpid(pid: i32, status: *i32, options: i32): i32
   let SIGHUP : c-int = 1
   let SIGINT : c-int = 2
@@ -86,7 +86,7 @@ ns posix {
   fn(extern) close(fd: c-int): c-int
   fn(extern) dup2(fd: c-int, fd2: c-int): c-int
 
-  fn(extern) posix_spawn(pid: *i32, path: *u8, file-actions: ptr, attrp: ptr, argv: *optref[u8], envp: optref[optref[u8]]): c-int
+  fn(extern) posix_spawn(pid: *i32, path: *u8, file-actions: ptr, attrp: ptr, argv: *?*u8, envp: ?*?*u8): c-int
   fn(extern) posix_spawn_file_actions_init(file-actions: ptr): c-int
   fn(extern) posix_spawn_file_actions_destroy(file-actions: ptr): c-int
   fn(extern) posix_spawn_file_actions_adddup2(file-actions: ptr, fd: c-int, new-fd: c-int): c-int
@@ -94,10 +94,10 @@ ns posix {
 
   let RTLD_NOW: c-int = 0x2
   fn RTLD_LOCAL(): c-int { k1/select-os(macos = fn. 0x4, linux = fn. 0) }
-  fn(extern) dlopen(path: optref[u8], mode: c-int): ptr
+  fn(extern) dlopen(path: ?*u8, mode: c-int): ptr
   fn(extern) dlsym(handle: ptr, symbol: *u8): ptr
   fn(extern) dlclose(handle: ptr): c-int
-  fn(extern) dlerror(): optref[u8]
+  fn(extern) dlerror(): ?*u8
 
   fn(extern) getentropy(buf: ptr, count: size): c-int
 
@@ -107,9 +107,9 @@ ns posix {
   let X_OK: c-int = 1
   fn(extern) access(path: *u8, mode: c-int): c-int
 
-  fn(extern) _NSGetEnviron(): *optref[optref[u8]]
-  let(extern) environ: optref[optref[u8]]
-  fn environ-ptr(): optref[optref[u8]] {
+  fn(extern) _NSGetEnviron(): *?*?*u8
+  let(extern) environ: ?*?*u8
+  fn environ-ptr(): ?*?*u8 {
     k1/select-os(macos = fn. _NSGetEnviron().*, linux = fn. environ)
   }
 
@@ -155,7 +155,7 @@ ns posix {
     ai_addrlen: socklen_t,
     addr-on-linux: ptr,
     addr-on-macos: ptr,
-    ai_next: optref[addrinfo],
+    ai_next: ?*addrinfo,
   }
 
   ns for sockaddr {
@@ -188,8 +188,8 @@ ns posix {
   fn(extern) setsockopt(fd: c-int, level: c-int, option: c-int, value: ptr, value-len: socklen_t): c-int
   fn(extern) getsockname(fd: c-int, address: ptr, address-len: *socklen_t): c-int
   fn(extern) fcntl(fd: c-int, cmd: c-int, c-varargs): c-int
-  fn(extern) getaddrinfo(host: *u8, service: optref[u8], hints: *addrinfo, addresses: *optref[addrinfo]): c-int
-  fn(extern) freeaddrinfo(addresses: optref[addrinfo])
+  fn(extern) getaddrinfo(host: *u8, service: ?*u8, hints: *addrinfo, addresses: *?*addrinfo): c-int
+  fn(extern) freeaddrinfo(addresses: ?*addrinfo)
   fn(extern) gai_strerror(code: c-int): *u8
 
   // The scalar convention over the bindings above -- bytes moved or -errno,
@@ -253,12 +253,12 @@ ns posix {
 
     fn env-get(name: string): ?string {
       let v = libc/getenv(name.to-c-tmp())
-      if v.is-null() :none else :some(string/wrap-c(v.get()))
+      if v is :some(c) :some(string/wrap-c(c)) else :none
     }
     fn env-list(): list[string] {
       let environ = environ-ptr()
-      if environ.is-null() return list/empty()
-      list/from-mapping(span/wrap-null-terminated(environ.get()), fn entry. string/wrap-c(entry))
+      require environ is :some(entries) else return list/empty()
+      list/from-mapping(span/wrap-null-terminated(entries), fn entry. string/wrap-c(entry))
     }
 
     fn dylib-open(path: string): ptr {
@@ -344,9 +344,9 @@ ns posix {
     fn spawn(path: string, argv: span[string], stdin: ?file-handle, stdout: ?file-handle, stderr: ?file-handle, extra-close: span[file-handle]): result[i32, i32] {
       // argv for exec-family calls: strings, then a null terminator, all in tmp
       mem/push-arena(mem/tmp())
-      let cargv = list/with-capacity[optref[u8]](argv.len() + 1)
+      let cargv = list/with-capacity[?*u8](argv.len() + 1)
       for a in argv { cargv.push(a.to-c().as()) }
-      cargv.push(optref/null())
+      cargv.push(:none)
       mem/pop-arena()
 
       // posix_spawn_file_actions_t is opaque: 8 bytes on darwin, 80 on glibc
@@ -520,7 +520,7 @@ ns posix {
     fn resolve(host: string, port: u16): result[list[net/socket-address], net/resolve-error] {
       let hints: addrinfo = .0
       hints.ai_socktype = SOCK_STREAM
-      let head: optref[addrinfo] = .0
+      let head: ?*addrinfo = .0
       let code = getaddrinfo(host.to-c-tmp(), .0, hints.&, head.&)
       if code != 0 {
         return :err .{ host, code, errno = if code == EAI_SYSTEM() libc/errno() else 0 }
@@ -528,9 +528,9 @@ ns posix {
       defer freeaddrinfo(head)
       let addresses = list/empty[net/socket-address]()
       let node = head
-      while not node.is-null() {
-        addresses.push(read-socket-address(node.get().ai_addr()) | .{ port })
-        node = node.get().ai_next
+      while node is :some(info) {
+        addresses.push(read-socket-address(info.ai_addr()) | .{ port })
+        node = info.ai_next
       }
       :ok addresses
     }

@@ -202,6 +202,7 @@ pub enum IrComment {
     SumPayloadOffset,
     SumPayloadPtr,
     SumTag,
+    SumTagFromNull,
     VecBinopResult,
     VecNotResult,
     VecShiftResult,
@@ -285,6 +286,7 @@ impl IrComment {
             IrComment::SumPayloadOffset => "sum payload offset",
             IrComment::SumPayloadPtr => "sum payload ptr",
             IrComment::SumTag => "sum tag",
+            IrComment::SumTagFromNull => "sum tag from null",
             IrComment::VecBinopResult => "vec binop result",
             IrComment::VecNotResult => "vec not result",
             IrComment::VecShiftResult => "vec shift result",
@@ -2668,50 +2670,78 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
         }
         TypedExpr::SumConstructor(sum_c) => {
             let sum_pt = b.get_physical_type(expr_type)?;
-            let sum_agg_id = sum_pt.expect_agg();
-            let sum_pt_agg = *b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
-            let sum_struct_repr = PhysicalType::agg(sum_pt_agg.struct_repr);
-            let sum_base = match dst {
-                Some(dst) => dst,
-                None => b.push_alloca(sum_pt, IrComment::SumLiteralStorage).as_value(),
-            };
+            if sum_pt.is_scalar() {
+                match sum_c.payload {
+                    Some(payload_expr) => compile_expr(b, dst, payload_expr),
+                    None => Ok(store_scalar_if_dst(b, dst, Value::zero(ScalarType::Pointer))),
+                }
+            } else {
+                let sum_agg_id = sum_pt.expect_agg();
+                let sum_pt_agg = *b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
+                let sum_struct_repr = PhysicalType::agg(sum_pt_agg.struct_repr);
+                let sum_base = match dst {
+                    Some(dst) => dst,
+                    None => b.push_alloca(sum_pt, IrComment::SumLiteralStorage).as_value(),
+                };
 
-            let tag_base = sum_base;
-            if let Some(sum_variant) = b.k1.get_sum_variant_pt(&sum_pt_agg, sum_c.variant_index) {
-                let (tag_t, tag_bits) = sum_variant.tag.scalar_bits();
-                let int_imm = b.push_const(tag_t, tag_bits, IrComment::SumTag);
-                b.push_store(tag_base, int_imm, IrComment::StoreSumLitTag);
+                let tag_base = sum_base;
+                if let Some(sum_variant) = b.k1.get_sum_variant_pt(&sum_pt_agg, sum_c.variant_index)
+                {
+                    let (tag_t, tag_bits) = sum_variant.tag.scalar_bits();
+                    let int_imm = b.push_const(tag_t, tag_bits, IrComment::SumTag);
+                    b.push_store(tag_base, int_imm, IrComment::StoreSumLitTag);
+                }
+
+                if let Some(payload_expr) = &sum_c.payload {
+                    let payload_offset = b.push_struct_offset(
+                        sum_struct_repr,
+                        sum_base,
+                        1,
+                        IrComment::SumPayloadPtr,
+                    );
+                    let _payload_value = compile_expr(b, Some(payload_offset), *payload_expr)?;
+                }
+
+                Ok(sum_base)
             }
-
-            if let Some(payload_expr) = &sum_c.payload {
-                let payload_offset =
-                    b.push_struct_offset(sum_struct_repr, sum_base, 1, IrComment::SumPayloadPtr);
-                let _payload_value = compile_expr(b, Some(payload_offset), *payload_expr)?;
-            }
-
-            Ok(sum_base)
         }
         TypedExpr::SumGetTag(sum_get_tag) => {
-            let (sum_base, _root) = compile_expr_place(b, sum_get_tag.sum_expr)?;
             let sum_type_id = b.k1.exprs.get_type(sum_get_tag.sum_expr);
             let sum_pt = b.get_physical_type(sum_type_id)?;
-            let tag_pt = b.k1.agg_types.get(sum_pt.expect_agg()).agg_type.expect_sum().tag_pt;
-
-            Ok(load_or_copy(b, tag_pt, dst, sum_base, false, IrComment::GetSumTagLoadOrCopyToDst))
+            if sum_pt.is_scalar() {
+                let tag = compile_niched_sum_tag(b, sum_type_id, sum_get_tag.sum_expr)?;
+                Ok(store_scalar_if_dst(b, dst, tag))
+            } else {
+                let (sum_base, _root) = compile_expr_place(b, sum_get_tag.sum_expr)?;
+                let tag_pt = b.k1.agg_types.get(sum_pt.expect_agg()).agg_type.expect_sum().tag_pt;
+                Ok(load_or_copy(
+                    b,
+                    tag_pt,
+                    dst,
+                    sum_base,
+                    false,
+                    IrComment::GetSumTagLoadOrCopyToDst,
+                ))
+            }
         }
-        TypedExpr::SumGetPayload(_sum_get_payload) => {
-            let (payload_place, root) = compile_expr_place(b, expr)?;
-            let result_type = b.get_physical_type(expr_type)?;
-            let make_copy = root != PlaceRoot::Frozen;
-            let copied = load_or_copy(
-                b,
-                result_type,
-                dst,
-                payload_place,
-                make_copy,
-                IrComment::DeliverSumPayload,
-            );
-            Ok(copied)
+        TypedExpr::SumGetPayload(sum_get_payload) => {
+            let sum_type_id = b.k1.exprs.get_type(sum_get_payload.sum_expr);
+            if b.get_physical_type(sum_type_id)?.is_scalar() {
+                compile_expr(b, dst, sum_get_payload.sum_expr)
+            } else {
+                let (payload_place, root) = compile_expr_place(b, expr)?;
+                let result_type = b.get_physical_type(expr_type)?;
+                let make_copy = root != PlaceRoot::Frozen;
+                let copied = load_or_copy(
+                    b,
+                    result_type,
+                    dst,
+                    payload_place,
+                    make_copy,
+                    IrComment::DeliverSumPayload,
+                );
+                Ok(copied)
+            }
         }
         TypedExpr::Enum(e) => {
             let Type::Enum(enum_type) = b.k1.types.get(expr_type) else { unreachable!() };
@@ -2857,12 +2887,17 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, Pl
         TypedExpr::SumGetPayload(sum_get_payload) => {
             let (sum_base, root) = compile_expr_place(b, sum_get_payload.sum_expr)?;
             let sum_type_id = b.k1.exprs.get_type(sum_get_payload.sum_expr);
-            let sum_agg_id = b.k1.get_physical_type(sum_type_id).unwrap().expect_agg();
-            let sum_pt = b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
-            let sum_struct_repr = PhysicalType::agg(sum_pt.struct_repr);
-            let payload_offset =
-                b.push_struct_offset(sum_struct_repr, sum_base, 1, IrComment::SumPayloadOffset);
-            Ok((payload_offset, root))
+            let sum_pt = b.k1.get_physical_type(sum_type_id).unwrap();
+            if sum_pt.is_scalar() {
+                Ok((sum_base, root))
+            } else {
+                let sum_agg_id = sum_pt.expect_agg();
+                let sum_pt = b.k1.agg_types.get(sum_agg_id).agg_type.expect_sum();
+                let sum_struct_repr = PhysicalType::agg(sum_pt.struct_repr);
+                let payload_offset =
+                    b.push_struct_offset(sum_struct_repr, sum_base, 1, IrComment::SumPayloadOffset);
+                Ok((payload_offset, root))
+            }
         }
         TypedExpr::AddressOf(_address_of_expr) => {
             b_ice!(b, "AddressOf is not a place expression; it produces an address, not a place");
@@ -2880,6 +2915,29 @@ fn get_place_address(place: Value) -> Value {
         Value::Empty => Value::imm32(ScalarType::Pointer, EMPTY_PLACE_ADDR),
         place => place,
     }
+}
+
+fn compile_niched_sum_tag(
+    b: &mut Builder,
+    sum_type_id: TypeId,
+    sum_expr: TypedExprId,
+) -> K1Result<Value> {
+    let niched = b.k1.get_sum_as_niched(b.k1.types.get(sum_type_id).expect_sum()).unwrap();
+    let pointer = compile_expr(b, None, sum_expr)?;
+    let address =
+        b.push_value(Inst::PtrToWord { v: pointer, to: WORD_SIZED_INT }, IrComment::SumTagFromNull);
+    let is_null = b.push_value(
+        Inst::IntCmp { lhs: address, rhs: Value::zero(WORD_SIZED_INT), pred: IntCmpPred::Eq },
+        IrComment::SumTagFromNull,
+    );
+    let (tag_t, null_bits) = niched.null_variant.tag_value.scalar_bits();
+    let (_, pointer_bits) = niched.pointer_variant.tag_value.scalar_bits();
+    let null_tag = b.push_const(tag_t, null_bits, IrComment::SumTag);
+    let pointer_tag = b.push_const(tag_t, pointer_bits, IrComment::SumTag);
+    Ok(b.push_value(
+        Inst::Select { cond: is_null, cons: null_tag, alt: pointer_tag, t: tag_t },
+        IrComment::SumTagFromNull,
+    ))
 }
 
 fn compile_zero(b: &mut Builder, type_id: TypeId, dst: Option<Value>) -> K1Result<Value> {
@@ -2922,6 +2980,7 @@ fn compile_static_value(b: &mut Builder, value_id: StaticValueId, pt: PhysicalTy
             let field = *b.k1.static_values.mem.get_nth(s.fields, 0);
             compile_static_value(b, field, pt)
         }
+        StaticValue::Zero(_) if let PhysicalTypeEnum::Scalar(st) = pt.as_enum() => Value::zero(st),
         StaticValue::String(_)
         | StaticValue::Zero(_)
         | StaticValue::Struct(_)

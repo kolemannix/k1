@@ -1,0 +1,320 @@
+use sqlite/sqlite3
+use std/codec
+use std/msgpack
+
+type table[t] = {}
+
+type conn = { db: dbx/conn, stmts: span[optref[sqlite3/stmt]] }
+
+macro define[t]() { emit/store(types/id[t]) }
+
+// Opening, loading, saving
+
+fn open(ddl: string, sqls: span[string], image: ?span[u8]): result[*conn, dbx/db-error] {
+  let conn = mem/alloc-t[conn]
+  defer r. if r is :err _ conn.db.close()
+  let open-flags = (sqlite3/OPEN_READWRITE | sqlite3/OPEN_CREATE | sqlite3/OPEN_NOMUTEX).low[i32]
+  let status = sqlite3/open_v2("store\0".data-ref-byte().as(), conn.db.handle.&.as(), open-flags, "memdb\0".data-ref-byte().as())
+  if status != 0 return :err (.0 | .{ sqlite-code = status, message = string/wrap-c(sqlite3/errstr(status).get()) })
+  conn.db.exec-script("", "pragma foreign_keys = on").try
+  if image is :some bytes {
+    let copy = sqlite3/malloc64(bytes.len().u())
+    if copy is null return :err (.0 | .{ sqlite-code = sqlite3/NOMEM.low[i32], message = "out of memory" })
+    mem/copy(copy, bytes.data-ptr(), bytes.len())
+    let flags = (sqlite3/DESERIALIZE_FREEONCLOSE | sqlite3/DESERIALIZE_RESIZEABLE).low[u32]
+    if sqlite3/deserialize(conn.db.handle, null(), copy.narrow(), bytes.len(), bytes.len(), flags) != 0 return :err conn.db.make-sqlite-error("", "", "deserialize")
+  } else conn.db.exec-script("", ddl).try
+  conn.prepare-all(sqls).try
+  :ok conn
+}
+
+ns for conn {
+  fn prepare-all(*self, sqls: span[string]): result[empty, dbx/db-error] {
+    let stmts: list[optref[sqlite3/stmt]] = list/with-capacity(sqls.len())
+    for sql in sqls {
+      let stmt: optref[sqlite3/stmt] = null()
+      let flags = sqlite3/PREPARE_PERSISTENT.low[u32]
+      if sqlite3/prepare_v3(self.db.handle, sql.data-ref-byte().as(), sql.len().low(), flags, stmt.&.as(), null()) != 0 return :err self.db.make-sqlite-error("", sql, "prepare")
+      stmts.push(stmt)
+    }
+    self.stmts = stmts.as-span()
+    :ok
+  }
+
+  fn as-image(*self): span[u8] {
+    let size: i64 = 0
+    let data = sqlite3/serialize(self.db.handle, null(), size.&.as(), sqlite3/SERIALIZE_NOCOPY.low[u32])
+    require data.as-opt() is :some bytes else return span/empty()
+    span/wrap-ref(bytes, size)
+  }
+}
+
+// Accessors: generated code names a statement slot and the row type
+
+fn write[t](*conn, slot: i64, parent: ?i64, row: t): result[i64, dbx/db-error] {
+  let stmt = conn.stmts.[slot]
+  defer { sqlite3/reset(stmt) }
+  let first: i32 = if parent is :some id { sqlite3/bind_int64(stmt, 1, id); 2 } else 1
+  let status = bind[t](stmt, first, row)
+  if status == 0 { status = sqlite3/step(stmt) }
+  if status != sqlite3/DONE.low[i32] return :err conn.db.make-sqlite-error("", "", "step")
+  :ok sqlite3/last_insert_rowid(conn.db.handle)
+}
+
+fn get[t](*conn, slot: i64, key: i64): result[?t, dbx/db-error] {
+  let stmt = conn.stmts.[slot]
+  defer { sqlite3/reset(stmt) }
+  sqlite3/bind_int64(stmt, 1, key)
+  let status = sqlite3/step(stmt)
+  if status == sqlite3/ROW.low[i32] return :ok :some read-owned[t](stmt, 0)
+  if status != sqlite3/DONE.low[i32] return :err conn.db.make-sqlite-error("", "", "step")
+  :ok :none
+}
+
+type cursor[t] = { *conn, stmt: optref[sqlite3/stmt] }
+
+fn scan[t](*conn, slot: i64, parent: ?i64): cursor[t] {
+  let stmt = conn.stmts.[slot]
+  sqlite3/reset(stmt)
+  if parent is :some id { sqlite3/bind_int64(stmt, 1, id) }
+  .{ conn, stmt }
+}
+
+impl[t] iterator[item = t] for cursor[t] {
+  fn next(*self): ?item {
+    let status = sqlite3/step(self.stmt)
+    if status == sqlite3/ROW.low[i32] return :some read-view[t](self.stmt, 0)
+    if status != sqlite3/DONE.low[i32] crash("stored: scan: ${self.conn.db.make-sqlite-error("", "", "step")}")
+    sqlite3/reset(self.stmt)
+    :none
+  }
+}
+
+// Typed column slots: the read and bind for each field are picked at comptime
+
+fn read-view[t](stmt: optref[sqlite3/stmt], col: i32): t { #meta emit/read-body(types/id[t], "read-view") }
+fn read-owned[t](stmt: optref[sqlite3/stmt], col: i32): t { #meta emit/read-body(types/id[t], "read-owned") }
+fn bind[t](stmt: optref[sqlite3/stmt], col: i32, v: t): i32 { #meta emit/bind-body(types/id[t]) }
+
+fn read-view-text(stmt: optref[sqlite3/stmt], col: i32): string {
+  let text = sqlite3/column_text(stmt, col)
+  let len = sqlite3/column_bytes(stmt, col)
+  if len == 0 "" else string/wrap-raw(text.inner, len.as[size])
+}
+fn read-owned-text(stmt: optref[sqlite3/stmt], col: i32): string { read-view-text(stmt, col).cloned() }
+
+fn read-view-inline[t](stmt: optref[sqlite3/stmt], col: i32): t { decode-inline[t](read-blob(stmt, col)) }
+fn read-owned-inline[t](stmt: optref[sqlite3/stmt], col: i32): t { decode-inline[t](read-blob(stmt, col).cloned()) }
+
+fn read-blob(stmt: optref[sqlite3/stmt], col: i32): span[u8] {
+  let data = sqlite3/column_blob(stmt, col)
+  let len = sqlite3/column_bytes(stmt, col)
+  if len == 0 span/empty() else span/wrap-raw[u8](data, len.as[size])
+}
+
+fn decode-inline[t](bytes: span[u8]): t {
+  if msgpack/parse[t](bytes) is { :ok v -> v, :err e -> crash("stored: inline ${types/name[t]}: ${e.to-string()}") }
+}
+
+fn bind-text(stmt: optref[sqlite3/stmt], col: i32, s: string): i32 {
+  let bytes = if s.is-empty() " " else s
+  sqlite3/bind_text64(stmt, col, bytes.data-ref-byte().as(), s.len().u(), ptr/null.narrow(), sqlite3/UTF8.low[u8])
+}
+
+fn bind-inline[t](stmt: optref[sqlite3/stmt], col: i32, v: t): i32 {
+  let bytes = msgpack/to-bytes(v)
+  sqlite3/bind_blob64(stmt, col, bytes.data-ptr(), bytes.len().u(), ptr/null.narrow())
+}
+
+// Generation
+
+ns emit {
+  type storage = either {
+    integer,
+    boolean,
+    real,
+    text,
+    inline,
+    optional(types/type-id),
+    fields(span[{ name: string, types/type-id, offset: size }]),
+  }
+
+  fn get-storage(id: types/type-id): storage {
+    if codec/get-shape(id) is {
+      :string -> :text,
+      :opt inner -> :optional inner,
+      :seq _ -> :inline,
+      :bool -> :boolean,
+      :int _ if id == types/id[i64] -> :integer,
+      :float _ if id == types/id[f64] -> :real,
+      :struct fields -> :fields fields,
+      _ -> crash("stored: ${id.name()} has no storage in the prototype"),
+    }
+  }
+
+  fn count-columns(id: types/type-id): i32 {
+    if get-storage(id) is {
+      :optional inner -> {
+        if count-columns(inner) != 1 crash("stored: ?${inner.name()}: nullable column groups aren't in the prototype")
+        1
+      },
+      :fields fields -> {
+        let n: i32 = 0
+        for fields { n = n + count-columns(it.type-id) }
+        n
+      },
+      _ -> 1,
+    }
+  }
+
+  fn read-body(id: types/type-id, reader: string): code {
+    let cb = code-builder/new()
+    if get-storage(id) is {
+      :integer -> cb.write("sqlite3/column_int64(stmt, col)"),
+      :boolean -> cb.write("sqlite3/column_int64(stmt, col) != 0"),
+      :real -> cb.write("sqlite3/column_double(stmt, col)"),
+      :text -> cb.write("${reader}-text(stmt, col)"),
+      :inline -> cb.write("${reader}-inline[${id.spell()}](stmt, col)"),
+      :optional inner -> {
+        cb.write("if sqlite3/column_type(stmt, col) == sqlite3/NULL.low[i32] :none else :some $reader[${inner.spell()}](stmt, col)")
+      },
+      :fields fields -> {
+        cb.write(".{ ")
+        let offset: i32 = 0
+        for f in fields {
+          cb.write("${f.name} = $reader[${f.type-id.spell()}](stmt, col + $offset), ")
+          offset = offset + count-columns(f.type-id)
+        }
+        cb.write("}")
+      },
+    }
+    cb.build()
+  }
+
+  fn bind-body(id: types/type-id): code {
+    let cb = code-builder/new()
+    if get-storage(id) is {
+      :integer -> cb.write("sqlite3/bind_int64(stmt, col, v)"),
+      :boolean -> cb.write("sqlite3/bind_int64(stmt, col, if v 1 else 0)"),
+      :real -> cb.write("sqlite3/bind_double(stmt, col, v)"),
+      :text -> cb.write("bind-text(stmt, col, v)"),
+      :inline -> cb.write("bind-inline[${id.spell()}](stmt, col, v)"),
+      :optional inner -> cb.write("if v is :some x bind[${inner.spell()}](stmt, col, x) else sqlite3/bind_null(stmt, col)"),
+      :fields fields -> {
+        let offset: i32 = 0
+        for f in fields {
+          cb.writeln("let status-$offset = bind[${f.type-id.spell()}](stmt, col + $offset, v.${f.name})")
+          cb.writeln("if status-$offset != 0 return status-$offset")
+          offset = offset + count-columns(f.type-id)
+        }
+        cb.write("0")
+      },
+    }
+    cb.build()
+  }
+
+  let sql-names: codec/opts = .0 | .{ key-case = :snake }
+
+  type column = { name: string, sql-type: string, is-nullable: bool }
+
+  fn add-columns(columns: *list[column], id: types/type-id, prefix: string, is-nullable: bool) {
+    if get-storage(id) is {
+      :integer or :boolean -> columns.push(.{ name = prefix, sql-type = "integer", is-nullable }),
+      :real -> columns.push(.{ name = prefix, sql-type = "real", is-nullable }),
+      :text -> columns.push(.{ name = prefix, sql-type = "text", is-nullable }),
+      :inline -> columns.push(.{ name = prefix, sql-type = "blob", is-nullable }),
+      :optional inner -> add-columns(columns, inner, prefix, true),
+      :fields fields -> {
+        for f in fields {
+          let name = sql-names.get-field-key(f.name)
+          add-columns(columns, f.type-id, if prefix.is-empty() name else "${prefix}_$name", is-nullable)
+        }
+      },
+    }
+  }
+
+  type table-plan = { name: string, field: string, row: types/type-id, parent: ?types/type-id, columns: list[column] }
+
+  fn add-tables(tables: *list[table-plan], field: string, row: types/type-id, parent: ?types/type-id) {
+    let is-root = tables.is-empty()
+    require row.schema() is :struct s else crash("stored: a table's rows are a struct, and ${row.name()} isn't")
+    let name = sql-names.apply-key-case(row.name())
+    for tables { if it.name == name crash("stored: two tables would be named `$name`") }
+    let columns: list[column] = list/empty()
+    add-columns(columns.&, row, "", false)
+    tables.push(.{ name, field, row, parent, columns })
+    for f in s.fields {
+      if f.type-id.elem-of[table] is :some child { add-tables(tables, f.name, child, if is-root :none else :some row) }
+    }
+  }
+
+  fn store(root: types/type-id): code {
+    let tables: list[table-plan] = list/empty()
+    add-tables(tables.&, "", root, :none)
+    let root-name = root.name()
+    let store-type = "${root-name}-store"
+    let ddl-name = "${root-name}-ddl"
+    let sqls-name = "${root-name}-sqls"
+    let ddl = string-builder/new()
+    let sqls: list[string] = list/empty()
+    let cb = code-builder/new()
+    cb.writeln("type $store-type = { *stored/conn }")
+    for t in tables {
+      let names = string-builder/new()
+      names.join-with(t.columns, ", ", fn[names.&] c. names.write("\"${c.name}\""))
+      let holes = string-builder/new()
+      holes.join-with(t.columns, ", ", fn[holes.&] _c. holes.write("?"))
+      let column-defs = string-builder/new()
+      for t.columns { column-defs.write(", \"${it.name}\" ${it.sql-type}${if it.is-nullable "" else " not null"}") }
+      let selected = names.build()
+      let row-type = t.row.spell()
+      let slot = sqls.len()
+      if t.columns.is-empty() crash("stored: ${t.row.name()} has no columns")
+      sqls.push("select $selected from \"${t.name}\" where \"id\" = ?")
+      if it-index == 0 {
+        ddl.writeln("create table \"${t.name}\" (\"id\" integer primary key check (\"id\" = 1)${column-defs.build()}) strict;")
+        sqls.push("insert or replace into \"${t.name}\" (\"id\", $selected) values (1, ${holes.build()})")
+        cb.writeln("ns for $store-type {")
+        cb.writeln("  fn create(): result[$store-type, dbx/db-error] { :ok .{ conn = stored/open($ddl-name, $sqls-name, :none).try } }")
+        cb.writeln("  fn load(image: span[u8]): result[$store-type, dbx/db-error] { :ok .{ conn = stored/open($ddl-name, $sqls-name, :some image).try } }")
+        cb.writeln("  fn as-image(self): span[u8] { self.conn.as-image() }")
+        cb.writeln("  fn close(self) { self.conn.db.close() }")
+        cb.writeln("  fn get-root(self): result[$row-type, dbx/db-error] { :ok (stored/get[$row-type](self.conn, $slot, 1).try ? .0) }")
+        cb.writeln("  fn put-root(self, root: $row-type): result[empty, dbx/db-error] { let _ = stored/write[$row-type](self.conn, ${slot + 1}, :none, root).try; :ok }")
+        cb.writeln("}")
+        continue
+      }
+      let view = "${root-name}-${t.field}"
+      cb.writeln("ns for $view {")
+      cb.writeln("  fn get(self, id: i64): result[?$row-type, dbx/db-error] { stored/get[$row-type](self.conn, $slot, id) }")
+      cb.writeln("  fn insert(self, row: $row-type): result[i64, dbx/db-error] { stored/write[$row-type](self.conn, ${slot + 1}, ${if t.parent is :some _ ":some self.parent" else ":none"}, row) }")
+      cb.writeln("  fn scan(self): stored/cursor[$row-type] { stored/scan[$row-type](self.conn, ${slot + 2}, ${if t.parent is :some _ ":some self.parent" else ":none"}) }")
+      cb.writeln("}")
+      if t.parent is {
+        :none -> {
+          ddl.writeln("create table \"${t.name}\" (\"id\" integer primary key${column-defs.build()}) strict;")
+          sqls.push("insert into \"${t.name}\" ($selected) values (${holes.build()})")
+          sqls.push("select $selected from \"${t.name}\"")
+          cb.writeln("type $view = { *stored/conn }")
+          cb.writeln("ns for $store-type { fn ${t.field}(self): $view { .{ conn = self.conn } } }")
+        },
+        :some parent-row -> {
+          let parent = sql-names.apply-key-case(parent-row.name())
+          let key = "${parent}_id"
+          let key-param = "${parent-row.name()}-id"
+          ddl.writeln("create table \"${t.name}\" (\"id\" integer primary key, \"$key\" integer not null references \"$parent\" (\"id\") on delete cascade${column-defs.build()}) strict;")
+          ddl.writeln("create index \"${t.name}_$key\" on \"${t.name}\" (\"$key\");")
+          sqls.push("insert into \"${t.name}\" (\"$key\", $selected) values (?, ${holes.build()})")
+          sqls.push("select $selected from \"${t.name}\" where \"$key\" = ?")
+          cb.writeln("type $view = { *stored/conn, parent: i64 }")
+          cb.writeln("ns for $store-type { fn ${t.field}(self, $key-param: i64): $view { .{ conn = self.conn, parent = $key-param } } }")
+        },
+      }
+    }
+    cb.writeln("let $ddl-name: string = ${meta/str-lit(ddl.build())}")
+    cb.write("let $sqls-name: span[string] = [")
+    cb.join-with(sqls, ", ", fn[cb.&] sql. cb.write(meta/str-lit(sql)))
+    cb.writeln("]")
+    cb.build()
+  }
+}

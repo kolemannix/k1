@@ -13,7 +13,7 @@ ns libc {
   use(expose) core/platform/impls/posix/c/realloc
 
   fn(extern) strlen(c-str: *u8): size
-  fn(extern) getenv(name: *u8): optref[u8]
+  fn(extern) getenv(name: *u8): ?*u8
 
   use(expose) core/platform/impls/posix/errno-now as errno
   use(expose) core/platform/impls/posix/c/EINTR
@@ -21,7 +21,7 @@ ns libc {
   fn EINPROGRESS(): c-int { k1/select-os(macos = fn. 36, linux = fn. 115) }
   fn ETIMEDOUT(): c-int { k1/select-os(macos = fn. 60, linux = fn. 110) }
   fn(extern) strerror(errno: c-int): *u8
-  fn(extern) perror(msg: optref[u8])
+  fn(extern) perror(msg: ?*u8)
   fn strerror-string(code: c-int): string {
     string/wrap-c(strerror(code))
   }
@@ -34,12 +34,12 @@ ns libc {
   ns files {
     let SEEK_END: i32 = 2
     let SEEK_SET: i32 = 0
-    fn(extern) fopen(path: *u8, mode: *u8): optref[FILE]
-    fn(extern) fseek(stream: optref[FILE], offset: i64, whence: i32): i32
-    fn(extern) fread(buffer: ptr, size, num: size, stream: optref[FILE]): size
-    fn(extern) fclose(stream: optref[FILE]): c-int
-    fn(extern) ftell(stream: optref[FILE]): c-long
-    fn(extern) fwrite(data-ptr: ptr, item-size: size, item-count: size, stream: optref[FILE]): size
+    fn(extern) fopen(path: *u8, mode: *u8): ?*FILE
+    fn(extern) fseek(stream: ?*FILE, offset: i64, whence: i32): i32
+    fn(extern) fread(buffer: ptr, size, num: size, stream: ?*FILE): size
+    fn(extern) fclose(stream: ?*FILE): c-int
+    fn(extern) ftell(stream: ?*FILE): c-long
+    fn(extern) fwrite(data-ptr: ptr, item-size: size, item-count: size, stream: ?*FILE): size
   }
 
   fn(extern) strtod(nptr: *u8, endptr: *ptr): f64

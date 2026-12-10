@@ -134,7 +134,7 @@ type(alias) Fast = i32
 type(alias) UFast = u32
 type(alias) Int64 = i64
 type(alias) UInt64 = u64
-type(alias) Memory = optref[MemoryRec_]
+type(alias) Memory = ?*MemoryRec_
 type(alias) Alloc_Func = *fn(
   Memory,
   i64
@@ -155,7 +155,7 @@ type MemoryRec_ = {
   free: Free_Func,
   realloc: Realloc_Func,
 }
-type(alias) Stream = optref[StreamRec_]
+type(alias) Stream = ?*StreamRec_
 type StreamDesc_ = union {
   value: i64,
   pointer: ptr,
@@ -164,14 +164,14 @@ type(alias) StreamDesc = StreamDesc_
 type(alias) Stream_IoFunc = *fn(
   Stream,
   u64,
-  optref[u8],
+  ?*u8,
   u64
 ) -> u64
 type(alias) Stream_CloseFunc = *fn(
   Stream
 )
 type StreamRec_ = {
-  base: optref[u8],
+  base: ?*u8,
   size: u64,
   pos: u64,
   descriptor: StreamDesc,
@@ -179,8 +179,8 @@ type StreamRec_ = {
   read: Stream_IoFunc,
   close: Stream_CloseFunc,
   memory: Memory,
-  cursor: optref[u8],
-  limit: optref[u8],
+  cursor: ?*u8,
+  limit: ?*u8,
 }
 type(alias) StreamRec = StreamRec_
 type(alias) Pos = i64
@@ -212,7 +212,7 @@ type Bitmap_ = {
   rows: u32,
   width: u32,
   pitch: i32,
-  buffer: optref[u8],
+  buffer: ?*u8,
   num_grays: u16,
   pixel_mode: u8,
   palette_mode: u8,
@@ -222,29 +222,29 @@ type(alias) Bitmap = Bitmap_
 type Outline_ = {
   n_contours: u16,
   n_points: u16,
-  points: optref[Vector],
-  tags: optref[u8],
-  contours: optref[u16],
+  points: ?*Vector,
+  tags: ?*u8,
+  contours: ?*u16,
   flags: i32,
 }
 type(alias) Outline = Outline_
 type(alias) Outline_MoveToFunc = *fn(
-  optref[Vector],
+  ?*Vector,
   ptr
 ) -> i32
 type(alias) Outline_LineToFunc = *fn(
-  optref[Vector],
+  ?*Vector,
   ptr
 ) -> i32
 type(alias) Outline_ConicToFunc = *fn(
-  optref[Vector],
-  optref[Vector],
+  ?*Vector,
+  ?*Vector,
   ptr
 ) -> i32
 type(alias) Outline_CubicToFunc = *fn(
-  optref[Vector],
-  optref[Vector],
-  optref[Vector],
+  ?*Vector,
+  ?*Vector,
+  ?*Vector,
   ptr
 ) -> i32
 type Outline_Funcs_ = {
@@ -274,7 +274,7 @@ type(alias) Span = Span_
 type(alias) SpanFunc = *fn(
   i32,
   i32,
-  optref[Span],
+  ?*Span,
   ptr
 )
 type(alias) Raster_BitTest_Func = *fn(
@@ -288,7 +288,7 @@ type(alias) Raster_BitSet_Func = *fn(
   ptr
 )
 type Raster_Params_ = {
-  target: optref[Bitmap],
+  target: ?*Bitmap,
   source: ptr,
   flags: i32,
   gray_spans: SpanFunc,
@@ -300,17 +300,17 @@ type Raster_Params_ = {
 }
 type(alias) Raster_Params = Raster_Params_
 type RasterRec_ = opaque[0, 1]
-type(alias) Raster = optref[RasterRec_]
+type(alias) Raster = ?*RasterRec_
 type(alias) Raster_NewFunc = *fn(
   ptr,
-  optref[Raster]
+  ?*Raster
 ) -> i32
 type(alias) Raster_DoneFunc = *fn(
   Raster
 )
 type(alias) Raster_ResetFunc = *fn(
   Raster,
-  optref[u8],
+  ?*u8,
   u64
 )
 type(alias) Raster_SetModeFunc = *fn(
@@ -320,7 +320,7 @@ type(alias) Raster_SetModeFunc = *fn(
 ) -> i32
 type(alias) Raster_RenderFunc = *fn(
   Raster,
-  optref[Raster_Params]
+  ?*Raster_Params
 ) -> i32
 type Raster_Funcs_ = {
   glyph_format: Glyph_Format,
@@ -336,7 +336,7 @@ type(alias) FWord = i16
 type(alias) UFWord = u16
 type(alias) Char = i8
 type(alias) Byte = u8
-type(alias) Bytes = optref[Byte]
+type(alias) Bytes = ?*Byte
 type(alias) Tag = UInt32
 type(alias) String = u8
 type(alias) Short = i16
@@ -365,7 +365,7 @@ type Matrix_ = {
 }
 type(alias) Matrix = Matrix_
 type Data_ = {
-  pointer: optref[Byte],
+  pointer: ?*Byte,
   length: UInt,
 }
 type(alias) Data = Data_
@@ -377,8 +377,8 @@ type Generic_ = {
   finalizer: Generic_Finalizer,
 }
 type(alias) Generic = Generic_
-type(alias) ListNode = optref[ListNodeRec_]
-type(alias) List = optref[ListRec_]
+type(alias) ListNode = ?*ListNodeRec_
+type(alias) List = ?*ListRec_
 type ListNodeRec_ = {
   prev: ListNode,
   next: ListNode,
@@ -392,7 +392,7 @@ type ListRec_ = {
 type(alias) ListRec = ListRec_
 fn(extern("FT_Error_String")) Error_String(
   error_code: Error,
-): optref[u8]
+): ?*u8
 type Glyph_Metrics_ = {
   width: Pos,
   height: Pos,
@@ -413,17 +413,17 @@ type Bitmap_Size_ = {
 }
 type(alias) Bitmap_Size = Bitmap_Size_
 type LibraryRec_ = opaque[0, 1]
-type(alias) Library = optref[LibraryRec_]
+type(alias) Library = ?*LibraryRec_
 type ModuleRec_ = opaque[0, 1]
-type(alias) Module = optref[ModuleRec_]
+type(alias) Module = ?*ModuleRec_
 type DriverRec_ = opaque[0, 1]
-type(alias) Driver = optref[DriverRec_]
+type(alias) Driver = ?*DriverRec_
 type RendererRec_ = opaque[0, 1]
-type(alias) Renderer = optref[RendererRec_]
-type(alias) Face = optref[FaceRec_]
-type(alias) Size = optref[SizeRec_]
-type(alias) GlyphSlot = optref[GlyphSlotRec_]
-type(alias) CharMap = optref[CharMapRec_]
+type(alias) Renderer = ?*RendererRec_
+type(alias) Face = ?*FaceRec_
+type(alias) Size = ?*SizeRec_
+type(alias) GlyphSlot = ?*GlyphSlotRec_
+type(alias) CharMap = ?*CharMapRec_
 type Encoding_ = either(u32, partial) {
   ENCODING_NONE = 0,
   ENCODING_MS_SYMBOL = 1937337698,
@@ -449,19 +449,19 @@ type CharMapRec_ = {
 }
 type(alias) CharMapRec = CharMapRec_
 type Face_InternalRec_ = opaque[0, 1]
-type(alias) Face_Internal = optref[Face_InternalRec_]
+type(alias) Face_Internal = ?*Face_InternalRec_
 type FaceRec_ = {
   num_faces: Long,
   face_index: Long,
   face_flags: Long,
   style_flags: Long,
   num_glyphs: Long,
-  family_name: optref[String],
-  style_name: optref[String],
+  family_name: ?*String,
+  style_name: ?*String,
   num_fixed_sizes: Int,
-  available_sizes: optref[Bitmap_Size],
+  available_sizes: ?*Bitmap_Size,
   num_charmaps: Int,
-  charmaps: optref[CharMap],
+  charmaps: ?*CharMap,
   generic: Generic,
   bbox: BBox,
   units_per_EM: UShort,
@@ -485,7 +485,7 @@ type FaceRec_ = {
 }
 type(alias) FaceRec = FaceRec_
 type Size_InternalRec_ = opaque[0, 1]
-type(alias) Size_Internal = optref[Size_InternalRec_]
+type(alias) Size_Internal = ?*Size_InternalRec_
 type Size_Metrics_ = {
   x_ppem: UShort,
   y_ppem: UShort,
@@ -505,9 +505,9 @@ type SizeRec_ = {
 }
 type(alias) SizeRec = SizeRec_
 type SubGlyphRec_ = opaque[0, 1]
-type(alias) SubGlyph = optref[SubGlyphRec_]
+type(alias) SubGlyph = ?*SubGlyphRec_
 type Slot_InternalRec_ = opaque[0, 1]
-type(alias) Slot_Internal = optref[Slot_InternalRec_]
+type(alias) Slot_Internal = ?*Slot_InternalRec_
 type GlyphSlotRec_ = {
   library: Library,
   face: Face,
@@ -534,7 +534,7 @@ type GlyphSlotRec_ = {
 }
 type(alias) GlyphSlotRec = GlyphSlotRec_
 fn(extern("FT_Init_FreeType")) Init_FreeType(
-  alibrary: optref[Library],
+  alibrary: ?*Library,
 ): Error
 fn(extern("FT_Done_FreeType")) Done_FreeType(
   library: Library,
@@ -546,41 +546,41 @@ type Parameter_ = {
 type(alias) Parameter = Parameter_
 type Open_Args_ = {
   flags: UInt,
-  memory_base: optref[Byte],
+  memory_base: ?*Byte,
   memory_size: Long,
-  pathname: optref[String],
+  pathname: ?*String,
   stream: Stream,
   driver: Module,
   num_params: Int,
-  params: optref[Parameter],
+  params: ?*Parameter,
 }
 type(alias) Open_Args = Open_Args_
 fn(extern("FT_New_Face")) New_Face(
   library: Library,
-  filepathname: optref[u8],
+  filepathname: ?*u8,
   face_index: Long,
-  aface: optref[Face],
+  aface: ?*Face,
 ): Error
 fn(extern("FT_New_Memory_Face")) New_Memory_Face(
   library: Library,
-  file_base: optref[Byte],
+  file_base: ?*Byte,
   file_size: Long,
   face_index: Long,
-  aface: optref[Face],
+  aface: ?*Face,
 ): Error
 fn(extern("FT_Open_Face")) Open_Face(
   library: Library,
-  args: optref[Open_Args],
+  args: ?*Open_Args,
   face_index: Long,
-  aface: optref[Face],
+  aface: ?*Face,
 ): Error
 fn(extern("FT_Attach_File")) Attach_File(
   face: Face,
-  filepathname: optref[u8],
+  filepathname: ?*u8,
 ): Error
 fn(extern("FT_Attach_Stream")) Attach_Stream(
   face: Face,
-  parameters: optref[Open_Args],
+  parameters: ?*Open_Args,
 ): Error
 fn(extern("FT_Reference_Face")) Reference_Face(
   face: Face,
@@ -609,7 +609,7 @@ type Size_RequestRec_ = {
   vertResolution: UInt,
 }
 type(alias) Size_RequestRec = Size_RequestRec_
-type(alias) Size_Request = optref[Size_RequestRec_]
+type(alias) Size_Request = ?*Size_RequestRec_
 fn(extern("FT_Request_Size")) Request_Size(
   face: Face,
   req: Size_Request,
@@ -638,13 +638,13 @@ fn(extern("FT_Load_Char")) Load_Char(
 ): Error
 fn(extern("FT_Set_Transform")) Set_Transform(
   face: Face,
-  matrix: optref[Matrix],
-  delta: optref[Vector],
+  matrix: ?*Matrix,
+  delta: ?*Vector,
 )
 fn(extern("FT_Get_Transform")) Get_Transform(
   face: Face,
-  matrix: optref[Matrix],
-  delta: optref[Vector],
+  matrix: ?*Matrix,
+  delta: ?*Vector,
 )
 type Render_Mode_ = either(u32, partial) {
   RENDER_MODE_NORMAL = 0,
@@ -671,13 +671,13 @@ fn(extern("FT_Get_Kerning")) Get_Kerning(
   left_glyph: UInt,
   right_glyph: UInt,
   kern_mode: UInt,
-  akerning: optref[Vector],
+  akerning: ?*Vector,
 ): Error
 fn(extern("FT_Get_Track_Kerning")) Get_Track_Kerning(
   face: Face,
   point_size: Fixed,
   degree: Int,
-  akerning: optref[Fixed],
+  akerning: ?*Fixed,
 ): Error
 fn(extern("FT_Select_Charmap")) Select_Charmap(
   face: Face,
@@ -696,21 +696,21 @@ fn(extern("FT_Get_Char_Index")) Get_Char_Index(
 ): UInt
 fn(extern("FT_Get_First_Char")) Get_First_Char(
   face: Face,
-  agindex: optref[UInt],
+  agindex: ?*UInt,
 ): ULong
 fn(extern("FT_Get_Next_Char")) Get_Next_Char(
   face: Face,
   char_code: ULong,
-  agindex: optref[UInt],
+  agindex: ?*UInt,
 ): ULong
 fn(extern("FT_Face_Properties")) Face_Properties(
   face: Face,
   num_properties: UInt,
-  properties: optref[Parameter],
+  properties: ?*Parameter,
 ): Error
 fn(extern("FT_Get_Name_Index")) Get_Name_Index(
   face: Face,
-  glyph_name: optref[String],
+  glyph_name: ?*String,
 ): UInt
 fn(extern("FT_Get_Glyph_Name")) Get_Glyph_Name(
   face: Face,
@@ -720,15 +720,15 @@ fn(extern("FT_Get_Glyph_Name")) Get_Glyph_Name(
 ): Error
 fn(extern("FT_Get_Postscript_Name")) Get_Postscript_Name(
   face: Face,
-): optref[u8]
+): ?*u8
 fn(extern("FT_Get_SubGlyph_Info")) Get_SubGlyph_Info(
   glyph: GlyphSlot,
   sub_index: UInt,
-  p_index: optref[Int],
-  p_flags: optref[UInt],
-  p_arg1: optref[Int],
-  p_arg2: optref[Int],
-  p_transform: optref[Matrix],
+  p_index: ?*Int,
+  p_flags: ?*UInt,
+  p_arg1: ?*Int,
+  p_arg2: ?*Int,
+  p_transform: ?*Matrix,
 ): Error
 fn(extern("FT_Get_FSType_Flags")) Get_FSType_Flags(
   face: Face,
@@ -745,15 +745,15 @@ fn(extern("FT_Face_GetCharVariantIsDefault")) Face_GetCharVariantIsDefault(
 ): Int
 fn(extern("FT_Face_GetVariantSelectors")) Face_GetVariantSelectors(
   face: Face,
-): optref[UInt32]
+): ?*UInt32
 fn(extern("FT_Face_GetVariantsOfChar")) Face_GetVariantsOfChar(
   face: Face,
   charcode: ULong,
-): optref[UInt32]
+): ?*UInt32
 fn(extern("FT_Face_GetCharsOfVariant")) Face_GetCharsOfVariant(
   face: Face,
   variantSelector: ULong,
-): optref[UInt32]
+): ?*UInt32
 fn(extern("FT_MulDiv")) MulDiv(
   a: Long,
   b: Long,
@@ -777,14 +777,14 @@ fn(extern("FT_FloorFix")) FloorFix(
   a: Fixed,
 ): Fixed
 fn(extern("FT_Vector_Transform")) Vector_Transform(
-  vector: optref[Vector],
-  matrix: optref[Matrix],
+  vector: ?*Vector,
+  matrix: ?*Matrix,
 )
 fn(extern("FT_Library_Version")) Library_Version(
   library: Library,
-  amajor: optref[Int],
-  aminor: optref[Int],
-  apatch: optref[Int],
+  amajor: ?*Int,
+  aminor: ?*Int,
+  apatch: ?*Int,
 )
 fn(extern("FT_Face_CheckTrueTypePatents")) Face_CheckTrueTypePatents(
   face: Face,
@@ -794,61 +794,61 @@ fn(extern("FT_Face_SetUnpatentedHinting")) Face_SetUnpatentedHinting(
   value: Bool,
 ): Bool
 fn(extern("FT_Outline_Decompose")) Outline_Decompose(
-  outline: optref[Outline],
-  func_interface: optref[Outline_Funcs],
+  outline: ?*Outline,
+  func_interface: ?*Outline_Funcs,
   user: ptr,
 ): Error
 fn(extern("FT_Outline_New")) Outline_New(
   library: Library,
   numPoints: UInt,
   numContours: Int,
-  anoutline: optref[Outline],
+  anoutline: ?*Outline,
 ): Error
 fn(extern("FT_Outline_Done")) Outline_Done(
   library: Library,
-  outline: optref[Outline],
+  outline: ?*Outline,
 ): Error
 fn(extern("FT_Outline_Check")) Outline_Check(
-  outline: optref[Outline],
+  outline: ?*Outline,
 ): Error
 fn(extern("FT_Outline_Get_CBox")) Outline_Get_CBox(
-  outline: optref[Outline],
-  acbox: optref[BBox],
+  outline: ?*Outline,
+  acbox: ?*BBox,
 )
 fn(extern("FT_Outline_Translate")) Outline_Translate(
-  outline: optref[Outline],
+  outline: ?*Outline,
   xOffset: Pos,
   yOffset: Pos,
 )
 fn(extern("FT_Outline_Copy")) Outline_Copy(
-  source: optref[Outline],
-  target: optref[Outline],
+  source: ?*Outline,
+  target: ?*Outline,
 ): Error
 fn(extern("FT_Outline_Transform")) Outline_Transform(
-  outline: optref[Outline],
-  matrix: optref[Matrix],
+  outline: ?*Outline,
+  matrix: ?*Matrix,
 )
 fn(extern("FT_Outline_Embolden")) Outline_Embolden(
-  outline: optref[Outline],
+  outline: ?*Outline,
   strength: Pos,
 ): Error
 fn(extern("FT_Outline_EmboldenXY")) Outline_EmboldenXY(
-  outline: optref[Outline],
+  outline: ?*Outline,
   xstrength: Pos,
   ystrength: Pos,
 ): Error
 fn(extern("FT_Outline_Reverse")) Outline_Reverse(
-  outline: optref[Outline],
+  outline: ?*Outline,
 )
 fn(extern("FT_Outline_Get_Bitmap")) Outline_Get_Bitmap(
   library: Library,
-  outline: optref[Outline],
-  abitmap: optref[Bitmap],
+  outline: ?*Outline,
+  abitmap: ?*Bitmap,
 ): Error
 fn(extern("FT_Outline_Render")) Outline_Render(
   library: Library,
-  outline: optref[Outline],
-  params: optref[Raster_Params],
+  outline: ?*Outline,
+  params: ?*Raster_Params,
 ): Error
 type Orientation_ = either(u32, partial) {
   ORIENTATION_TRUETYPE = 0,
@@ -857,7 +857,7 @@ type Orientation_ = either(u32, partial) {
 }
 type(alias) Orientation = Orientation_
 fn(extern("FT_Outline_Get_Orientation")) Outline_Get_Orientation(
-  outline: optref[Outline],
+  outline: ?*Outline,
 ): Orientation
 
 fn(test) c-layouts() {

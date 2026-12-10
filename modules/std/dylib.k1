@@ -56,6 +56,6 @@ ns dylib {
         :wasi -> crash("dylibs are not supported on wasi"),
         :bare -> bare/dylib-error()
       }
-    if e.is-null() :none else :some(string/wrap-c(e.get()))
+    if e is :some(c) :some(string/wrap-c(c)) else :none
   }
 }

@@ -90,10 +90,10 @@ fn main() {
 
 ## either
 
-`either`s let us say 'or' at the typelevel. Together with structs, we can 'and' and 'or' our way to any shape of data. This combination is often called "Algebraic Data Types". `k1` will construct a bare integer enum at runtime, or a tagged union, depending on whether any of your variants have payloads. Core types like `result` and `opt` will be familiar to Rust users, and are defined as simply as this. `?u8` is shorthand for `opt[u8]` and is a 2 byte struct at runtime
+`either`s let us say 'or' at the typelevel. Together with structs, we can 'and' and 'or' our way to any shape of data. This combination is often called "Algebraic Data Types". `k1` will construct a bare integer enum at runtime, or a tagged union, depending on whether any of your variants have payloads. Core types like `result` and `opt` will be familiar to Rust users, and are defined as simply as this. `?u8` is shorthand for `opt[u8]` and is a 2 byte struct at runtime; `none = null` makes `?*t` a single pointer, with null as `:none`
 
 ```k1 path=modules/core/builtin.k1
-type opt[t] = either { none, some(t) }
+type opt[t] = either { none = null, some(t) }
 ```
 
 ```k1 path=modules/core/builtin.k1

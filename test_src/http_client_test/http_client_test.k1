@@ -20,17 +20,17 @@ type served = { accept-count: u32, requests: list[string] }
 fn answer(bytes: string): reply { .{ bytes, then = :keep-open } }
 fn answer-and-close(bytes: string): reply { .{ bytes, then = :close } }
 
-type peer = { stream: net/tcp-stream, session: optref[mbedtls/ssl_context] }
+type peer = { stream: net/tcp-stream, session: ?*mbedtls/ssl_context }
 
 ns for peer {
   fn read(self: peer, buffer: ptr, count: size): i64 {
-    if self.session.as-opt() is :some session mbedtls/ssl_read(session.as(), buffer.narrow(), count).as[i64]
+    if self.session is :some session mbedtls/ssl_read(session.as(), buffer.narrow(), count).as[i64]
     else fd/read(self.stream.file, buffer, count).raw
   }
 
   fn write(self: peer, bytes: string) {
     if bytes.is-empty() return
-    if self.session.as-opt() is :some session {
+    if self.session is :some session {
       let _ = mbedtls/ssl_write(session.as(), bytes.data-ptr().narrow(), bytes.len())
     } else {
       let _ = self.stream.write-all(bytes.span-bytes())
@@ -58,7 +58,7 @@ fn find-content-length(head-text: string): size {
   0
 }
 
-fn serve(listener: net/tcp-listener, secure-config: optref[mbedtls/ssl_config], replies: span[reply]): served {
+fn serve(listener: net/tcp-listener, secure-config: ?*mbedtls/ssl_config, replies: span[reply]): served {
   let accept-count: u32 = 0
   let requests = list/empty[string]()
   let next: size = 0
@@ -76,11 +76,11 @@ fn serve(listener: net/tcp-listener, secure-config: optref[mbedtls/ssl_config], 
     accept-count = accept-count + 1
 
     let ssl-session: mbedtls/ssl_context = .0
-    let session: optref[mbedtls/ssl_context] = null()
-    if secure-config.as-opt() is :some ssl-config {
+    let session: ?*mbedtls/ssl_context = :none
+    if secure-config is :some ssl-config {
       mbedtls/ssl_init(ssl-session.&.as())
       assert-equals(mbedtls/ssl_setup(ssl-session.&.as(), ssl-config.as()), 0)
-      mbedtls/ssl_set_bio(ssl-session.&.as(), stream.&.as(), tls_test/server-send.&.as(), tls_test/server-receive.&.as(), null())
+      mbedtls/ssl_set_bio(ssl-session.&.as(), stream.&.as(), tls_test/server-send.&, tls_test/server-receive.&, ptr/null.narrow())
       if mbedtls/ssl_handshake(ssl-session.&.as()) != 0 break
       session = ssl-session.&.as()
     }
@@ -93,7 +93,7 @@ fn serve(listener: net/tcp-listener, secure-config: optref[mbedtls/ssl_config], 
       peer.write(reply.bytes)
       if reply.then is :keep-open continue
       if reply.then is :hold { let _ = peer.read-request() }
-      if reply.then is :close and not session.is-null() { let _ = mbedtls/ssl_close_notify(ssl-session.&.as()) }
+      if reply.then is :close and session is :some _ { let _ = mbedtls/ssl_close_notify(ssl-session.&.as()) }
       break
     }
   }
@@ -109,7 +109,7 @@ type script-server = {
 fn start-server(replies: span[reply]): script-server {
   let listener = net/listen(net/socket-address/parse("127.0.0.1:0").!, 8).!
   let port = listener.local-address().!.port
-  let task = thread/task/spawn(fn[listener, replies]() serve(listener, null(), replies))
+  let task = thread/task/spawn(fn[listener, replies]() serve(listener, :none, replies))
   .{ listener, base-url = "http://127.0.0.1:$port", task }
 }
 
@@ -117,7 +117,7 @@ fn start-secure-server(certificate: string, replies: span[reply]): script-server
   let secure = tls_test/start-server(certificate)
   let listener = secure.listener
   let port = listener.local-address().!.port
-  let ssl-config: optref[mbedtls/ssl_config] = secure.ssl-config.&.as()
+  let ssl-config: ?*mbedtls/ssl_config = secure.ssl-config.&.as()
   let task = thread/task/spawn(fn[listener, ssl-config, replies]() serve(listener, ssl-config, replies))
   .{ listener, base-url = "https://localhost:$port", task }
 }
@@ -502,7 +502,7 @@ fn(test-runtime) client-is-shared-across-threads() {
   let secure = tls_test/start-server("server.pem")
   let listener = secure.listener
   let url = "https://localhost:${listener.local-address().!.port}"
-  let ssl-config: optref[mbedtls/ssl_config] = secure.ssl-config.&.as()
+  let ssl-config: ?*mbedtls/ssl_config = secure.ssl-config.&.as()
   let replies = list/empty[reply]()
   for 0.until(THREADS * REQUESTS) { replies.push(answer(OK-HELLO)) }
   let http = secure-client("ca.pem")

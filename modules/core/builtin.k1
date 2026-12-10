@@ -35,7 +35,7 @@ type span[t] = { buffer[t] }
 type list[t] = { buffer[t], len: size }
 type string = { span[char] }
 
-type opt[t] = either { none, some(t) }
+type opt[t] = either { none = null, some(t) }
 
 
 type(alias) c-int    = i32
@@ -146,6 +146,8 @@ ns types {
   }
 
   type int-kind = int-value.tag-enum
+
+  type tag-value = either { none, some(int-value), null }
   ns for int-kind {
     fn(inline) bit-width(self: int-kind): size {
       if self is {
@@ -183,7 +185,7 @@ ns types {
 
   fn(builtin) make-either(
     tag-type: ?type-id,
-    variants: span[{ name: string, payload: ?type-id, tag: ?int-value }]
+    variants: span[{ name: string, payload: ?type-id, tag: tag-value }]
   ): type-id
   fn make-either-default(variants: make-either.variants): type-id { make-either(:none, variants) }
 
@@ -240,7 +242,8 @@ ns types {
       variants: span[{
         name: string,
         tag: int-value,
-        payload: ?type-id
+        payload: ?type-id,
+        null: bool
       }],
     }),
     never,
@@ -1063,7 +1066,7 @@ ns for ptr {
     bitcast[ptr, *t](self)
   }
 
-  fn(inline) opt[t](self: ptr): optref[t] { .{ inner = self } }
+  fn(inline) opt[t](self: ptr): ?*t { self.narrow() }
 
   fn(inline) to-int(self: ptr): i64 { bitcast[ptr, i64](self) }
   fn(inline) to-uint(self: ptr): u64 { bitcast[ptr, u64](self) }

@@ -161,7 +161,8 @@ ns pre { macro make-point(name: code) { "type $name = { x: i32, y: i32 }" } }
   `.param-0` (spelling provisional).
 - Synthesis: `types/make-struct(:struct|:union|:packed, [types/field[i64]("x")])`,
   `make-either(tag-type: ?type-id, variants)` / `make-either-default`
-  (`variant-data[t]("a")`, `variant-empty("b")`), `make-reference`, `make-array`,
+  (`variant-data[t]("a")`, `variant-empty("b")`; a variant's `tag` is `:none`,
+  `:some int-value` or `:null`), `make-reference`, `make-array`,
   `make-fn`, `make-instance`. Use with `type(alias) p = #type types/make-...`.
   On a struct, packed or union `id`, keeping its kind: `id.map-struct(fn t. ...)`
   remaps each field's type, `id.remove-fields(["a"])` drops fields (an absent name
