@@ -7,7 +7,7 @@ ns for ring {
     init-from-buffer(buffer/allocate-in[t, a](alloc, count))
   }
 
-  fn init[t](count: size): ring[t] { init-in[t, *core/arena](mem/current-arena(), count) }
+  fn init[t](count: size): ring[t] { init-in[t, *arena](mem/current-arena(), count) }
 
   fn free-in[t, a: allocator](self: *ring[t], alloc: a) { self.slots.free-in(alloc) }
 
@@ -56,10 +56,10 @@ ns for ring {
   }
 }
 
-type ring-iterator[t] = { ring: *ring[t], index: size }
+type ring-iterator[t] = { *ring[t], index: size }
 
 impl[t] iterator[item = t] for ring-iterator[t] {
-  fn next(self: *self): ?item {
+  fn next(*self): ?item {
     if self.index == self.ring.len return :none
     self.index = self.index + 1
     :some self.ring._slot(self.index - 1).*

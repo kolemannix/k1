@@ -13619,7 +13619,7 @@ impl TypedProgram {
 
     /// Computes the slot function type an ability function gets inside a dyn object,
     /// or the reason it is excluded from dynamic dispatch. Two shapes are accepted:
-    /// a `self` or `self: *self` receiver, whose slot replaces self with an opaque
+    /// a `self` or `*self` receiver, whose slot replaces self with an opaque
     /// state pointer in lambda-env position; or a function mentioning self nowhere,
     /// whose slot is just the substituted signature (the object acts as a type
     /// witness and no state is passed). A `*self` receiver or no receiver is
@@ -16810,6 +16810,7 @@ impl TypedProgram {
             core!("meta"),
             core!("mem"),
             core!("allocator"),
+            core!("arena"),
             core!("heap"),
             core!("atomic"),
             core!("vector"),

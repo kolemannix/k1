@@ -1,7 +1,7 @@
 let RB-SLACK: size = 7
 
 type ring-buffer = {
-  size: size,
+  size,
   mask: size,
   tail-size: size,
   total-size: size,

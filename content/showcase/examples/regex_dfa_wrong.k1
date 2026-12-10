@@ -10,7 +10,7 @@ fn main(): i32 {
 ns pre { ns regex {
 
 type edge = { lo: size, hi: size, next: size }
-type nstate = { eps: list[size], edge: ?edge }
+type nstate = { eps: list[size], ?edge }
 type frag = { start: size, end: size }
 type parser = { pat: string, pos: size, nfa: list[nstate] }
 

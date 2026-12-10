@@ -66,7 +66,7 @@ fn server-receive(user-data: ptr, data: optref[u8], len: size): i32 {
 }
 
 fn with-connection(
-  certificate-name: string, outcome: server-outcome, trust: tls/trust, hostname: string,
+  certificate-name: string, outcome: server-outcome, tls/trust, hostname: string,
   check-result: some fn(result[*tls/client, tls/error])
 ) {
   let server = start-server(certificate-name)
@@ -82,7 +82,7 @@ fn with-connection(
   let _ = serving.join()
 }
 
-fn assert-rejected(certificate: string, trust: tls/trust, hostname: string, flag: i64) {
+fn assert-rejected(certificate: string, tls/trust, hostname: string, flag: i64) {
   with-connection(certificate, :close-cleanly, trust, hostname, fn[flag](connected: result[*tls/client, tls/error]) {
     if connected is {
       :err(:verification(flags)) -> assert(flags.as[u64].i() & flag != 0),
@@ -92,7 +92,7 @@ fn assert-rejected(certificate: string, trust: tls/trust, hostname: string, flag
   })
 }
 
-fn exchange(client: *tls/client): string {
+fn exchange(*tls/client): string {
   client.write-all(REQUEST.span-bytes()).!
   let buffer: array[u8, 16] = .0
   let n = client.read(buffer.data-ptr(), buffer.len()).!

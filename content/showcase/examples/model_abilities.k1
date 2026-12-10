@@ -1,8 +1,8 @@
 ability shape {
-  fn area(self: *self): f64
-  fn name(self: *self): string
+  fn area(*self): f64
+  fn name(*self): string
   fn sides(): int
-  fn describe(self: *self): string {
+  fn describe(*self): string {
     "${self.name()} area=${self.area()} sides=${shape@(self)/sides()}"
   }
 }
@@ -34,7 +34,7 @@ fn bigger[t: shape](a: *t, b: *t): *t {
 }
 
 ability loud {
-  fn shout(self: *self): string
+  fn shout(*self): string
 }
 
 impl[t: shape] loud for t {
@@ -42,8 +42,8 @@ impl[t: shape] loud for t {
 }
 
 ability accumulator[impl t] {
-  fn add(self: *self, x: t)
-  fn total(self: *self): t
+  fn add(*self, x: t)
+  fn total(*self): t
 }
 
 type summer = { n: int }

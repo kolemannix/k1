@@ -13,16 +13,16 @@ ns(lib("raylib")) rl {
 
   fn(extern("BeginDrawing")) begin-drawing()
   fn(extern("EndDrawing")) end-drawing()
-  fn(extern("ClearBackground")) clear-background(color: color)
+  fn(extern("ClearBackground")) clear-background(color)
 
-  fn(extern("DrawText")) draw-text(text: *u8, pos-x: i32, pos-y: i32, font-size: i32, color: color)
+  fn(extern("DrawText")) draw-text(text: *u8, pos-x: i32, pos-y: i32, font-size: i32, color)
   fn(extern("MeasureText")) measure-text(text: *u8, font-size: i32): i32
-  fn(extern("DrawCircle")) draw-circle(center-x: i32, center-y: i32, radius: f32, color: color)
-  fn(extern("DrawCircleLines")) draw-circle-lines(center-x: i32, center-y: i32, radius: f32, color: color)
-  fn(extern("DrawRectangle")) draw-rectangle(x: i32, y: i32, w: i32, h: i32, color: color)
-  fn(extern("DrawRectangleLines")) draw-rectangle-lines(x: i32, y: i32, w: i32, h: i32, color: color)
-  fn(extern("DrawPoly")) draw-poly(center: vec2, sides: i32, radius: f32, rotation: f32, color: color)
-  fn(extern("DrawLineEx")) draw-line-ex(start: vec2, end: vec2, thick: f32, color: color)
+  fn(extern("DrawCircle")) draw-circle(center-x: i32, center-y: i32, radius: f32, color)
+  fn(extern("DrawCircleLines")) draw-circle-lines(center-x: i32, center-y: i32, radius: f32, color)
+  fn(extern("DrawRectangle")) draw-rectangle(x: i32, y: i32, w: i32, h: i32, color)
+  fn(extern("DrawRectangleLines")) draw-rectangle-lines(x: i32, y: i32, w: i32, h: i32, color)
+  fn(extern("DrawPoly")) draw-poly(center: vec2, sides: i32, radius: f32, rotation: f32, color)
+  fn(extern("DrawLineEx")) draw-line-ex(start: vec2, end: vec2, thick: f32, color)
 
   fn(extern("TakeScreenshot")) take-screenshot(name: *u8)
   fn(extern("SetTargetFPS")) set-target-fps(fps: i32)
@@ -203,7 +203,7 @@ let LEVELS: array[level, 40] = [
 ]
 
 type game = {
-  perm: *core/arena,
+  perm: *arena,
   level: size,
   active: u8,
   view: u8,
@@ -2461,7 +2461,7 @@ fn solve-by-name(context g: *game)(name: string): bool {
 }
 
 fn main(): i32 {
-  let perm = core/arena/init-default()
+  let perm = arena/init-default()
   let st: game = .{
     perm,
     level = 0,
@@ -2516,7 +2516,7 @@ fn main(): i32 {
   rl/init(W, H, "gengame".to-c-tmp())
   rl/set-target-fps(60)
 
-  let frame = core/arena/init-default()
+  let frame = arena/init-default()
   mem/push-arena(frame)
   let tap-env = sys/env("GENGAME_TAP")
   let frames = 0

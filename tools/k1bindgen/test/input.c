@@ -45,6 +45,7 @@ int cinput_sum(int lhs, unsigned int rhs) {
 }
 
 int cinput_unnamed_param(int, unsigned int named, float loop);
+size_t cinput_copy(void *ptr, size_t size, cinput_i2 i2);
 
 int cinput_format(char *out, const char *fmt, ...);
 typedef int (*cinput_logger)(int level, const char *fmt, ...);

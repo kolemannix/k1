@@ -4,7 +4,7 @@ type u = union { a: u32, b: f32, c: i32 }
 type holder = { tag: u8, payload: u, trailer: u16 }
 type wide = union { small: u32, big: u64 }
 
-fn identity-u(u: u): u { u }
+fn identity-u(u): u { u }
 
 fn(test) union-fields-share-storage() {
   assert-equals(types/size[u], 4)

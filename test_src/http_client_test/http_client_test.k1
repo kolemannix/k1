@@ -103,7 +103,7 @@ fn serve(listener: net/tcp-listener, secure-config: optref[mbedtls/ssl_config], 
 type script-server = {
   listener: net/tcp-listener,
   base-url: string,
-  task: thread/task[served],
+  thread/task[served],
 }
 
 fn start-server(replies: span[reply]): script-server {
@@ -134,13 +134,13 @@ fn test-config(): config { config/default() | .{ read-timeout-ms = :some 3000, w
 
 fn make-client(): *client { client/new(test-config()).! }
 
-fn request-to(method: http/llhttp/method, url: string): http/request { http/request/new(method, url/parse(url).!) }
+fn request-to(http/llhttp/method, url: string): http/request { http/request/new(method, url/parse(url).!) }
 
 fn get(url: string): http/request { request-to(:GET, url) }
 
 fn body-from(r: http-client/response): string { string/wrap-bytes(r.body) }
 
-fn assert-fetches(replies: span[reply], method: http/llhttp/method, status: u16, body: string) {
+fn assert-fetches(replies: span[reply], http/llhttp/method, status: u16, body: string) {
   let server = start-server(replies)
   let http = make-client()
   defer http.close()

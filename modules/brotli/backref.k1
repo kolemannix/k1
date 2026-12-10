@@ -25,7 +25,7 @@ fn compute-distance-code(distance: size, max-distance: size, dist-cache: buffer[
   distance + NUM-DISTANCE-SHORT-CODES - 1
 }
 
-fn create-backward-references(num-bytes: size, position: size, ringbuffer: ptr, ringbuffer-mask: size, params: *encoder-params, hasher: *hasher, dist-cache: buffer[i32], last-insert-len: *size, commands: *list[command], num-literals: *size) {
+fn create-backward-references(num-bytes: size, position: size, ringbuffer: ptr, ringbuffer-mask: size, params: *encoder-params, *hasher, dist-cache: buffer[i32], last-insert-len: *size, commands: *list[command], num-literals: *size) {
   let max-backward-limit = params.max-backward-limit()
   let hash-type-length = hasher.hash-type-length()
   let store-lookahead = hasher.store-lookahead()

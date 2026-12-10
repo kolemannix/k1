@@ -27,7 +27,7 @@ ns for pool {
   }
 
   fn init[t](capacity: size): pool[t] {
-    init-in[t, *core/arena](mem/current-arena(), capacity)
+    init-in[t, *arena](mem/current-arena(), capacity)
   }
 
   fn cap[t](self: *pool[t]): size { self.values.len - 1 }
@@ -42,17 +42,17 @@ ns for pool {
     self.first-free == 0 and self.last-touched.as-size() == self.cap()
   }
 
-  fn(inline) is-live[t](self: *pool[t], handle: handle[t]): bool {
+  fn(inline) is-live[t](self: *pool[t], handle[t]): bool {
     handle.index - 1 < self.last-touched
       and (handle.gen & 1) == 1
       and self.gens.index-unchecked(handle.index.as-size()).* == handle.gen
   }
 
-  fn(inline) get[t](self: *pool[t], handle: handle[t]): *t {
+  fn(inline) get[t](self: *pool[t], handle[t]): *t {
     if self.is-live(handle) self.values.index-unchecked(handle.index.as-size()) else self._nil(handle)
   }
 
-  fn(cold) _nil[t](self: *pool[t], handle: handle[t]): *t {
+  fn(cold) _nil[t](self: *pool[t], handle[t]): *t {
     #if types/is-zero-safe[t] {
       let nil = self.values.index-unchecked(0)
       let bytes = nil.as[ptr]
@@ -86,7 +86,7 @@ ns for pool {
     .{ index, gen }
   }
 
-  fn release[t](self: *pool[t], handle: handle[t]) {
+  fn release[t](self: *pool[t], handle[t]) {
     if not self.is-live(handle) return
     let gen = handle.gen + 1
     self.gens.[handle.index.as-size()] = gen
@@ -125,7 +125,7 @@ ns for pool {
 type pool-iterator[t] = { gens: buffer[u32], index: u32, last-touched: u32 }
 
 impl[t] iterator[item = pool/handle[t]] for pool-iterator[t] {
-  fn next(self: *self): ?item {
+  fn next(*self): ?item {
     while self.index < self.last-touched {
       self.index = self.index + 1
       let gen = self.gens.index-unchecked(self.index.as-size()).*

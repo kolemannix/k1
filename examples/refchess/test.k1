@@ -1,5 +1,3 @@
-use core/arena
-
 type perft-case = { fen: string, depth: u32, nodes: i64, shallow-nodes: i64 }
 
 let SHALLOW_DEPTH: u32 = 2

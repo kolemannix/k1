@@ -2,7 +2,7 @@ ns abi-odd-size-struct
 
 type inner = either { first(u8), second(u8), third }
 type act = either { wrap(inner), bare, other }
-type odd = { x: i32, y: i32, act: act }
+type odd = { x: i32, y: i32, act }
 
 fn make(x: i32, a: act): odd {
   .{ x, y = x * 2, act = a }

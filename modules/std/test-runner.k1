@@ -8,7 +8,7 @@ ns test-runner {
 
   type tally = { passed: size, failed: size, skipped: size }
 
-  fn run(suite: suite): i32 {
+  fn run(suite): i32 {
     let start = time/read-cpu-counter()
     let tally = tally.0
     #if k1/platform is {
@@ -69,7 +69,7 @@ ns test-runner {
 
   type outcome-header = { elapsed: u64, has-failure: bool, failure-len: size, captured-len: size }
 
-  fn start-worker(suite: suite, first: size, stride: size): worker {
+  fn start-worker(suite, first: size, stride: size): worker {
     let results = fd/pipe().!
     let pid = process/fork(
       child-fn = fn[suite, first, stride, results]. {
@@ -89,7 +89,7 @@ ns test-runner {
     .{ pid, results = results.read }
   }
 
-  fn send-outcome(file: file-handle, outcome: outcome, show-output: bool) {
+  fn send-outcome(file: file-handle, outcome, show-output: bool) {
     let failure = if outcome.failure is :some message message else ""
     let captured = if show-output or outcome.failure.is-some() outcome.captured else ""
     let header: outcome-header = .{

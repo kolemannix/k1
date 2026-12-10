@@ -5,7 +5,7 @@ fn render(id: int): string {
 }
 
 fn main(): i32 {
-  let scratch = core/arena/init(64 * core/arena/kb)
+  let scratch = arena/init(64 * arena/kb)
   for id in 0.until(3) {
     let response = mem/with-arena(scratch, render(id))
     println("$response  used=${scratch.used-bytes()}")

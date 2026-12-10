@@ -16,8 +16,8 @@ use sqlite/sqlite3
 use uv/libuv
 
 type deps = {
-  db: db,
-  bus: *pubsub/bus[span[u8]],
+  db,
+  *pubsub/bus[span[u8]],
 }
 
 let(mutable) db-path: string = "httpapp.sqlite"
@@ -81,7 +81,7 @@ $http/routing/define(route) {
   post game-poke   "/game/{id: u64}/poke"
 }
 
-fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): response {
+fn handle(req: http/request, *pubsub/bus[span[u8]]): response {
   if worker-deps.is-null() {
     worker-deps = heap.new(app/deps.{ db = db/open(db-path), bus }).as[ptr]
   }
@@ -101,7 +101,7 @@ fn handle(req: http/request, bus: *pubsub/bus[span[u8]]): response {
   }
 }
 
-fn visits(deps: *deps, req: http/request, who: ?string): response {
+fn visits(*deps, req: http/request, who: ?string): response {
   let n = deps.db.record-visit(req.head.url.path())
   let name = who ? (req.cookie("who") ? "stranger")
   response/text(:ok, "hello $name, visit number $n\n")
@@ -130,15 +130,15 @@ ns datastar {
   }
 }
 
-fn global-events(deps: *deps): response {
+fn global-events(*deps): response {
   datastar/patch-signals(source/through(deps.bus.subscribe(global-topic), rc-byte-stream/new()))
 }
 
-fn game-events(deps: *deps, id: u64): response {
+fn game-events(*deps, id: u64): response {
   datastar/patch-signals(source/through(deps.bus.subscribe(game-topic(id)), rc-byte-stream/new()))
 }
 
-fn game-poke(deps: *deps, id: u64): response {
+fn game-poke(*deps, id: u64): response {
   publish-text(deps.bus, game-topic(id), "poked\nover http")
   response/text(:ok, "poked; events at ${route:game-events .{ id }}\n")
 }
@@ -200,12 +200,12 @@ fn render-big-json(out: *string-builder, rows: size) {
 
 // The bus takes rc'd payloads; text publishers copy to the heap once here.
 // A publisher already holding heap-bytes would .to-rc() them directly.
-fn publish-text(bus: *pubsub/bus[span[u8]], topic: string, data: string) {
+fn publish-text(*pubsub/bus[span[u8]], topic: string, data: string) {
   bus.publish(topic, heap-bytes/cloned(data.span-bytes()).to-rc())
 }
 
 let(mutable) game-tick: u64 = 0
-fn spawn-tick-publisher-thread(bus: *pubsub/bus[span[u8]]) {
+fn spawn-tick-publisher-thread(*pubsub/bus[span[u8]]) {
   let thread-id: *libuv/thread = heap.alloc-t()
   uv/check(libuv/thread_create(thread-id.as(), fn arg. {
     libuv/thread_setname("publisher\0".data-ref-byte().as())

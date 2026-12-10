@@ -9,7 +9,7 @@ ns for opt {
     }
   }
 
-  fn contains[t: equals](self: ?t, t: t): bool {
+  fn contains[t: equals](self: ?t, t): bool {
     if self is {
       :none -> false,
       :some v -> v == t

@@ -13,13 +13,13 @@ fn some-fn-param2(i: int, f: some fn int -> int, g: some fn int -> int): int {
   f(i) + g(i)
 }
 
-fn some-fn-param-gen[t](t: t, f: some fn t -> t, g: some fn t -> ?t): ?t {
+fn some-fn-param-gen[t](t, f: some fn t -> t, g: some fn t -> ?t): ?t {
   t || f || g
 }
 
 fn takes-string(s: string): int { s.len() }
 
-fn forward-generic[t](t: t, f: some fn t -> t): t { some-fn-param-gen(t, f, fn x. :some(x)).! }
+fn forward-generic[t](t, f: some fn t -> t): t { some-fn-param-gen(t, f, fn x. :some(x)).! }
 
 fn count-where[t](xs: list[t], f: some fn t -> bool): int {
   let n = 0

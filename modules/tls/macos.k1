@@ -43,7 +43,7 @@ fn create-certificate-array(chain: optref[mbedtls/x509_crt]): ptr {
   certificates
 }
 
-fn evaluate-trust(client: *client, chain: optref[mbedtls/x509_crt]): u32 {
+fn evaluate-trust(*client, chain: optref[mbedtls/x509_crt]): u32 {
   let certificates = create-certificate-array(chain)
   if certificates.is-null() return mbedtls/X509_BADCERT_OTHER.low[u32]
   defer CFRelease(certificates)

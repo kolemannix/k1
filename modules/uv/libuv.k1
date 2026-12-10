@@ -267,10 +267,10 @@ type(alias) free_func = *fn(
 )
 fn(extern("uv_library_shutdown")) library_shutdown()
 fn(extern("uv_replace_allocator")) replace_allocator(
-  malloc_func: malloc_func,
-  realloc_func: realloc_func,
-  calloc_func: calloc_func,
-  free_func: free_func,
+  malloc_func,
+  realloc_func,
+  calloc_func,
+  free_func,
 ): i32
 fn(extern("uv_default_loop")) default_loop(): optref[uv-loop]
 fn(extern("uv_loop_init")) loop_init(
@@ -530,7 +530,7 @@ fn(extern("uv_is_active")) is_active(
 ): i32
 fn(extern("uv_walk")) walk(
   loop_c: optref[uv-loop],
-  walk_cb: walk_cb,
+  walk_cb,
   arg: ptr,
 )
 fn(extern("uv_print_all_handles")) print_all_handles(
@@ -543,7 +543,7 @@ fn(extern("uv_print_active_handles")) print_active_handles(
 )
 fn(extern("uv_close")) close(
   handle: optref[handle],
-  close_cb: close_cb,
+  close_cb,
 )
 fn(extern("uv_send_buffer_size")) send_buffer_size(
   handle: optref[handle],
@@ -587,8 +587,8 @@ fn(extern("uv_accept")) accept(
 ): i32
 fn(extern("uv_read_start")) read_start(
   p0: optref[stream],
-  alloc_cb: alloc_cb,
-  read_cb: read_cb,
+  alloc_cb,
+  read_cb,
 ): i32
 fn(extern("uv_read_stop")) read_stop(
   p0: optref[stream],
@@ -686,7 +686,7 @@ fn(extern("uv_tcp_getpeername")) tcp_getpeername(
 ): i32
 fn(extern("uv_tcp_close_reset")) tcp_close_reset(
   handle: optref[tcp],
-  close_cb: close_cb,
+  close_cb,
 ): i32
 fn(extern("uv_tcp_connect")) tcp_connect(
   req: optref[connect],
@@ -756,14 +756,14 @@ fn(extern("uv_udp_set_membership")) udp_set_membership(
   handle: optref[udp],
   multicast_addr: optref[u8],
   interface_addr: optref[u8],
-  membership: membership,
+  membership,
 ): i32
 fn(extern("uv_udp_set_source_membership")) udp_set_source_membership(
   handle: optref[udp],
   multicast_addr: optref[u8],
   interface_addr: optref[u8],
   source_addr: optref[u8],
-  membership: membership,
+  membership,
 ): i32
 fn(extern("uv_udp_set_multicast_loop")) udp_set_multicast_loop(
   handle: optref[udp],
@@ -809,7 +809,7 @@ fn(extern("uv_udp_try_send2")) udp_try_send2(
 ): i32
 fn(extern("uv_udp_recv_start")) udp_recv_start(
   handle: optref[udp],
-  alloc_cb: alloc_cb,
+  alloc_cb,
   recv_cb: udp_recv_cb,
 ): i32
 fn(extern("uv_udp_using_recvmmsg")) udp_using_recvmmsg(
@@ -857,7 +857,7 @@ fn(extern("uv_tty_get_vterm_state")) tty_get_vterm_state(
   state: optref[tty_vtermstate],
 ): i32
 fn(extern("uv_guess_handle")) guess_handle(
-  file: file,
+  file,
 ): handle_type
 fn(extern("uv_pipe_init")) pipe_init(
   p0: optref[uv-loop],
@@ -866,7 +866,7 @@ fn(extern("uv_pipe_init")) pipe_init(
 ): i32
 fn(extern("uv_pipe_open")) pipe_open(
   p0: optref[pipe],
-  file: file,
+  file,
 ): i32
 fn(extern("uv_pipe_bind")) pipe_bind(
   handle: optref[pipe],
@@ -976,7 +976,7 @@ fn(extern("uv_idle_stop")) idle_stop(
 fn(extern("uv_async_init")) async_init(
   p0: optref[uv-loop],
   async: optref[async],
-  async_cb: async_cb,
+  async_cb,
 ): i32
 fn(extern("uv_async_send")) async_send(
   async: optref[async],
@@ -1010,7 +1010,7 @@ fn(extern("uv_timer_get_due_in")) timer_get_due_in(
 fn(extern("uv_getaddrinfo")) getaddrinfo(
   loop_c: optref[uv-loop],
   req: optref[getaddrinfo],
-  getaddrinfo_cb: getaddrinfo_cb,
+  getaddrinfo_cb,
   node: optref[u8],
   service: optref[u8],
   hints: optref[addrinfo],
@@ -1021,7 +1021,7 @@ fn(extern("uv_freeaddrinfo")) freeaddrinfo(
 fn(extern("uv_getnameinfo")) getnameinfo(
   loop_c: optref[uv-loop],
   req: optref[getnameinfo],
-  getnameinfo_cb: getnameinfo_cb,
+  getnameinfo_cb,
   addr: optref[sockaddr],
   flags: i32,
 ): i32
@@ -1043,7 +1043,7 @@ type stdio_container_s = {
 }
 type(alias) stdio_container = stdio_container_s
 type process_options_s = {
-  exit_cb: exit_cb,
+  exit_cb,
   file: optref[u8],
   args: optref[optref[u8]],
   env: optref[optref[u8]],
@@ -1051,8 +1051,8 @@ type process_options_s = {
   flags: u32,
   stdio_count: i32,
   stdio: optref[stdio_container],
-  uid: uid,
-  gid: gid,
+  uid,
+  gid,
 }
 type(alias) process_options = process_options_s
 type process_flags = either(u32, partial) {
@@ -1084,8 +1084,8 @@ fn(extern("uv_process_get_pid")) process_get_pid(
 fn(extern("uv_queue_work")) queue_work(
   loop_c: optref[uv-loop],
   req: optref[work],
-  work_cb: work_cb,
-  after_work_cb: after_work_cb,
+  work_cb,
+  after_work_cb,
 ): i32
 fn(extern("uv_cancel")) cancel(
   req: optref[req],
@@ -1164,7 +1164,7 @@ fn(extern("uv_setup_args")) setup_args(
 ): optref[optref[u8]]
 fn(extern("uv_get_process_title")) get_process_title(
   buffer: optref[u8],
-  size: size,
+  size,
 ): i32
 fn(extern("uv_set_process_title")) set_process_title(
   title: optref[u8],
@@ -1179,7 +1179,7 @@ fn(extern("uv_get_osfhandle")) get_osfhandle(
   fd: i32,
 ): os_fd
 fn(extern("uv_open_osfhandle")) open_osfhandle(
-  os_fd: os_fd,
+  os_fd,
 ): i32
 type rusage = {
   ru_utime: timeval,
@@ -1221,7 +1221,7 @@ fn(extern("uv_os_free_passwd")) os_free_passwd(
 )
 fn(extern("uv_os_get_passwd2")) os_get_passwd2(
   pwd: optref[passwd],
-  uid: uid,
+  uid,
 ): i32
 fn(extern("uv_os_get_group")) os_get_group(
   grp: optref[group],
@@ -1233,11 +1233,11 @@ fn(extern("uv_os_free_group")) os_free_group(
 fn(extern("uv_os_getpid")) os_getpid(): pid
 fn(extern("uv_os_getppid")) os_getppid(): pid
 fn(extern("uv_os_getpriority")) os_getpriority(
-  pid: pid,
+  pid,
   priority: optref[i32],
 ): i32
 fn(extern("uv_os_setpriority")) os_setpriority(
-  pid: pid,
+  pid,
   priority: i32,
 ): i32
 fn(extern("uv_thread_getpriority")) thread_getpriority(
@@ -1374,7 +1374,7 @@ fn(extern("uv_fs_req_cleanup")) fs_req_cleanup(
 fn(extern("uv_fs_close")) fs_close(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_open")) fs_open(
@@ -1388,7 +1388,7 @@ fn(extern("uv_fs_open")) fs_open(
 fn(extern("uv_fs_read")) fs_read(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   bufs: optref[buf],
   nbufs: u32,
   offset: i64,
@@ -1403,7 +1403,7 @@ fn(extern("uv_fs_unlink")) fs_unlink(
 fn(extern("uv_fs_write")) fs_write(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   bufs: optref[buf],
   nbufs: u32,
   offset: i64,
@@ -1480,7 +1480,7 @@ fn(extern("uv_fs_stat")) fs_stat(
 fn(extern("uv_fs_fstat")) fs_fstat(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_rename")) fs_rename(
@@ -1493,19 +1493,19 @@ fn(extern("uv_fs_rename")) fs_rename(
 fn(extern("uv_fs_fsync")) fs_fsync(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_fdatasync")) fs_fdatasync(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_ftruncate")) fs_ftruncate(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   offset: i64,
   cb: fs_cb,
 ): i32
@@ -1543,7 +1543,7 @@ fn(extern("uv_fs_utime")) fs_utime(
 fn(extern("uv_fs_futime")) fs_futime(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   atime: f64,
   mtime: f64,
   cb: fs_cb,
@@ -1592,7 +1592,7 @@ fn(extern("uv_fs_realpath")) fs_realpath(
 fn(extern("uv_fs_fchmod")) fs_fchmod(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
+  file,
   mode: i32,
   cb: fs_cb,
 ): i32
@@ -1600,24 +1600,24 @@ fn(extern("uv_fs_chown")) fs_chown(
   loop_c: optref[uv-loop],
   req: optref[fs],
   path: optref[u8],
-  uid: uid,
-  gid: gid,
+  uid,
+  gid,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_fchown")) fs_fchown(
   loop_c: optref[uv-loop],
   req: optref[fs],
-  file: file,
-  uid: uid,
-  gid: gid,
+  file,
+  uid,
+  gid,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_lchown")) fs_lchown(
   loop_c: optref[uv-loop],
   req: optref[fs],
   path: optref[u8],
-  uid: uid,
-  gid: gid,
+  uid,
+  gid,
   cb: fs_cb,
 ): i32
 fn(extern("uv_fs_statfs")) fs_statfs(
@@ -1654,12 +1654,12 @@ fn(extern("uv_signal_init")) signal_init(
 ): i32
 fn(extern("uv_signal_start")) signal_start(
   handle: optref[signal],
-  signal_cb: signal_cb,
+  signal_cb,
   signum: i32,
 ): i32
 fn(extern("uv_signal_start_oneshot")) signal_start_oneshot(
   handle: optref[signal],
-  signal_cb: signal_cb,
+  signal_cb,
   signum: i32,
 ): i32
 fn(extern("uv_signal_stop")) signal_stop(
@@ -1704,23 +1704,23 @@ fn(extern("uv_ip6_addr")) ip6_addr(
 fn(extern("uv_ip4_name")) ip4_name(
   src: optref[sockaddr_in],
   dst: optref[u8],
-  size: size,
+  size,
 ): i32
 fn(extern("uv_ip6_name")) ip6_name(
   src: optref[sockaddr_in6],
   dst: optref[u8],
-  size: size,
+  size,
 ): i32
 fn(extern("uv_ip_name")) ip_name(
   src: optref[sockaddr],
   dst: optref[u8],
-  size: size,
+  size,
 ): i32
 fn(extern("uv_inet_ntop")) inet_ntop(
   af: i32,
   src: ptr,
   dst: optref[u8],
-  size: size,
+  size,
 ): i32
 fn(extern("uv_inet_pton")) inet_pton(
   af: i32,
@@ -1761,7 +1761,7 @@ fn(extern("uv_get_total_memory")) get_total_memory(): u64
 fn(extern("uv_get_constrained_memory")) get_constrained_memory(): u64
 fn(extern("uv_get_available_memory")) get_available_memory(): u64
 fn(extern("uv_clock_gettime")) clock_gettime(
-  clock_id: clock_id,
+  clock_id,
   ts: optref[timespec64],
 ): i32
 fn(extern("uv_hrtime")) hrtime(): u64
@@ -1947,7 +1947,7 @@ fn(extern("uv_thread_setname")) thread_setname(
 fn(extern("uv_thread_getname")) thread_getname(
   tid: optref[thread],
   name: optref[u8],
-  size: size,
+  size,
 ): i32
 type any_handle = opaque[344, 8]
 type any_req = opaque[1320, 8]

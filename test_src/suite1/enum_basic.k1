@@ -6,7 +6,7 @@ use core/types/enum/enum-from-value-unchecked
 type enum-abc = either(u8) { a, b, c }
 type custom-enum-tags = either { a = 10, b = 11, c = 12 }
 
-fn get-enum-value[i, e: types/enum[v = i]](e: e): i {
+fn get-enum-value[i, e: types/enum[v = i]](e): i {
   e.enum-value()
 }
 

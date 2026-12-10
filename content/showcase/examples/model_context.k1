@@ -27,7 +27,7 @@ fn main(): i32 {
   check(1 + 1 == 2, "arithmetic")
   check(1 + 1 == 3, "wishful thinking")
 
-  let a = core/arena/init(64 * core/arena/kb)
+  let a = arena/init(64 * arena/kb)
   let words = mem/with-arena(a, collect-words(3))
   println("$words live in the scoped arena: ${a.used-bytes()} bytes")
   0

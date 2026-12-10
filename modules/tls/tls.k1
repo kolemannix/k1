@@ -88,7 +88,7 @@ type config = {
 }
 
 ns for config {
-  fn new(trust: trust, alpn: string): result[*config, error] {
+  fn new(trust, alpn: string): result[*config, error] {
     let self = heap.alloc-t[config]
     mbedtls/ssl_config_init(self.ssl.&.as())
     mbedtls/x509_crt_init(self.roots.&.as())
@@ -132,13 +132,13 @@ ns for config {
 
 type client = {
   ssl: mbedtls/ssl_context,
-  config: *config,
+  *config,
   stream: net/tcp-stream,
   hostname: string,
   transport-error: i32,
 }
 
-fn record-transport-result(client: *client, result: io-result, would-block: i64, failed: i64): i32 {
+fn record-transport-result(*client, result: io-result, would-block: i64, failed: i64): i32 {
   if result.is-ok() return result.get-value().low[i32]
   client.transport-error = result.get-error()
   if net/is-timeout(client.transport-error) would-block.low[i32] else failed.low[i32]
@@ -154,7 +154,7 @@ fn receive-from-stream(user-data: ptr, data: optref[u8], len: size): i32 {
   record-transport-result(client, fd/read(client.stream.file, data.as(), len), mbedtls/ERR_SSL_WANT_READ, mbedtls/ERR_NET_RECV_FAILED)
 }
 
-fn connect(config: *config, stream: net/tcp-stream, hostname: string): result[*client, error] {
+fn connect(*config, stream: net/tcp-stream, hostname: string): result[*client, error] {
   if hostname.is-empty() or hostname.contains('\0') return :err(:invalid-hostname)
   let self = heap.alloc-t[client]
   self.config = config

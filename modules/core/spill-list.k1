@@ -1,6 +1,6 @@
 type spill-list[t, n: static size] = union {
   inline: fixlist[t, n],
-  spilled: { marker: u32, list: list[t] },
+  spilled: { marker: u32, list[t] },
 }
 
 ns for spill-list {
@@ -32,7 +32,7 @@ ns for spill-list {
     self.spilled = .{ marker = SPILLED, list }
   }
 
-  fn push[t, n](self: *spill-list[t, n], t: t) {
+  fn push[t, n](self: *spill-list[t, n], t) {
     if self.is-spilled() {
       self.spilled.list.push(t)
     } else if self.inline.try-push(t) is :err {

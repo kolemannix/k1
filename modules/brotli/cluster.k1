@@ -136,7 +136,7 @@ fn histogram-combine[n: static size](
   num-clusters
 }
 
-fn histogram-bit-cost-distance[n: static size](histogram: *histogram[n], candidate: *histogram[n], tmp: *histogram[n]): f64 {
+fn histogram-bit-cost-distance[n: static size](*histogram[n], candidate: *histogram[n], tmp: *histogram[n]): f64 {
   if histogram.total-count == 0 {
     0.0
   } else {

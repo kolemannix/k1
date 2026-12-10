@@ -16,7 +16,7 @@ ns for buffer {
 
   fn(inline) len[t](self: buffer[t]): size { self.len }
 
-  fn(inline) raw-parts[t](self: buffer[t]): { ptr: ptr, len: size } { .{ ptr = self.data, len = self.len } }
+  fn(inline) raw-parts[t](self: buffer[t]): { ptr, len: size } { .{ ptr = self.data, len = self.len } }
 
   fn(inline) grown-cap(cap: size, elem-size: size): size {
     if cap == 0 { if elem-size >= 1024 1 else 8 } else cap * 2
@@ -29,11 +29,11 @@ ns for buffer {
   fn(inline) wrap-raw[t](ptr, count: size): buffer[t] { .{ len = count, data = ptr } }
   fn(inline) wrap-ref[t](data: *t, len: size): buffer[t] { .{ len, data = data.as[ptr] } }
 
-  fn(inline) from-array[t, n: static size](array: *array[t, n]): buffer[t] {
+  fn(inline) from-array[t, n: static size](*array[t, n]): buffer[t] {
     array.as-span().inner-buffer().cloned()
   }
 
-  fn(inline) from-span[t](span: span[t]): buffer[t] { span.inner-buffer().cloned() }
+  fn(inline) from-span[t](span[t]): buffer[t] { span.inner-buffer().cloned() }
 
   fn(inline) cloned[t](self: buffer[t]): buffer[t] { self._enlarged-clone(new-count = self.len) }
 
@@ -52,13 +52,13 @@ ns for buffer {
     }
   }
 
-  fn(inline) filled-in[t, a: allocator](alloc: a, size: size, value: t): buffer[t] {
+  fn(inline) filled-in[t, a: allocator](alloc: a, size, value: t): buffer[t] {
     let buf: buffer[t] = allocate-in(alloc, size)
     buf.fill(value)
     buf
   }
 
-  fn(inline) filled[t](size: size, value: t): buffer[t] {
+  fn(inline) filled[t](size, value: t): buffer[t] {
     buffer/filled-in(mem/current-arena(), size, value)
   }
 
@@ -249,7 +249,7 @@ ns for buffer {
     if self.len == other.len :none else :some n
   }
 
-  fn chunks[t](self: buffer[t], size: size): span[buffer[t]] {
+  fn chunks[t](self: buffer[t], size): span[buffer[t]] {
     if size == 0 return span/empty()
     let rem = self.len() % size != 0
     let div = self.len() / size
@@ -445,21 +445,21 @@ ns for buffer-iterator {
 }
 
 impl[t] iterator[item = t] for buffer-iterator[t] {
-  fn(inline) next(self: *self): ?item {
+  fn(inline) next(*self): ?item {
     if self.pos < self.buf.len {
       let item = self.buf.data.ref-at[t](self.pos).*
       self.pos = self.pos + 1
       :some item
     } else :none
   }
-  fn size-hint(self: *self): { at-least: size, at-most: ?size } {
+  fn size-hint(*self): { at-least: size, at-most: ?size } {
     let rem = if self.pos < self.buf.len self.buf.len - self.pos else 0
     .{ at-least = rem, at-most = :some rem }
   }
-  fn advance-by(self: *self, n: size): empty {
+  fn advance-by(*self, n: size): empty {
     self.pos = self.pos + n
   }
-  fn seek(self: *self, needle: item): ?size {
+  fn seek(*self, needle: item): ?size {
     let base = self.buf.data-ptr().ref-at[t](self.pos).as[ptr]
     let len = self.buf.len - self.pos
     let found: ?size = #if types/schema[t] is {
@@ -513,18 +513,18 @@ ns for buffer-ref-iterator {
 }
 
 impl[t] iterator[item = *t] for buffer-ref-iterator[t] {
-  fn(inline) next(self: *self): ?item {
+  fn(inline) next(*self): ?item {
     if self.pos < self.buf.len {
       let item = self.buf.data.ref-at[t](self.pos)
       self.pos = self.pos + 1
       :some item
     } else :none
   }
-  fn size-hint(self: *self): { at-least: size, at-most: ?size } {
+  fn size-hint(*self): { at-least: size, at-most: ?size } {
     let rem = if self.pos < self.buf.len self.buf.len - self.pos else 0
     .{ at-least = rem, at-most = :some(rem) }
   }
-  fn advance-by(self: *self, n: size): empty {
+  fn advance-by(*self, n: size): empty {
     self.pos = self.pos + n
   }
 }

@@ -70,7 +70,7 @@ ns for sha256 {
     state.[7] = state.[7] + h
   }
 
-  fn update(self: *self, data: span[u8]) {
+  fn update(*self, data: span[u8]) {
     self.total-len = self.total-len + data.len()
     let rest = data
     if self.block.non-empty() {
@@ -88,7 +88,7 @@ ns for sha256 {
     self.block.push-n(rest)
   }
 
-  fn finish(self: *self): array[u8, 32] {
+  fn finish(*self): array[u8, 32] {
     let bit-len = self.total-len * 8
     self.block.push(0x80)
     if self.block.len() > 56 {
@@ -139,9 +139,9 @@ ns for hmac-sha256 {
     .{ inner, okey }
   }
 
-  fn update(self: *self, data: span[u8]) { self.inner.update(data) }
+  fn update(*self, data: span[u8]) { self.inner.update(data) }
 
-  fn finish(self: *self): array[u8, 32] {
+  fn finish(*self): array[u8, 32] {
     let inner-digest = self.inner.finish()
     let outer = sha256/new()
     outer.update(self.okey.&.as-span())

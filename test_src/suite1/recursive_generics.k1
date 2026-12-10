@@ -46,7 +46,7 @@ ns recursive_generics {
   // pointer cycle between plain structs; same walk overflow (wart 3b)
   type q[t] = { head: *node[t] }
   type bus = { ingress: *q[int], subscribers: list[*subscription] }
-  type subscription = { bus: *bus }
+  type subscription = { *bus }
 
   // common pattern in c definitions
   type(alias) lnode = *lnode-rec

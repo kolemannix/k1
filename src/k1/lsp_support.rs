@@ -824,7 +824,7 @@ ns for point {
 }
 
 ability describe {
-  fn describe(self: self): int
+  fn describe(self): int
 }
 
 impl describe for point {
@@ -832,7 +832,7 @@ impl describe for point {
 }
 
 ability bump {
-  fn bump(self: *self): int
+  fn bump(*self): int
 }
 
 impl bump for point {
@@ -882,7 +882,7 @@ fn use-it(): int {
 ns completion-unfinished
 
 ability describe {
-  fn describe(self: self): int
+  fn describe(self): int
 }
 fn check(a: int, b: int): bool { a > b }
 
@@ -1189,7 +1189,7 @@ ns for sym-point {
   fn sym-length(self: sym-point): int { self.x + self.y }
 }
 ability sym-describe {
-  fn sym-describe(self: self): int
+  fn sym-describe(self): int
 }
 let sym-limit: int = 10
 ns sym-inner {
@@ -1237,7 +1237,7 @@ fn sym-main(): int { sym-helper() }
 ns lsp-ability
 
 ability greet {
-  fn greet(self: self): int
+  fn greet(self): int
 }
 impl greet for int {
   fn greet(self: int): int { self }

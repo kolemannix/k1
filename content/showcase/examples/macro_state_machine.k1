@@ -56,7 +56,7 @@ fn define-impl(name: string, table: span[transition]): code {
     cb.line("type state = either { ${string/join(n.states, ", ")} }")
     cb.line("type event = either { ${string/join(n.events, ", ")} }")
     cb.block("ns for state", fn[cb, table]. {
-      cb.block("fn step(self: state, event: event): ?state", fn[cb, table]. {
+      cb.block("fn step(self: state, event): ?state", fn[cb, table]. {
         cb.block("if .{ s = self, e = event } is", fn[cb, table]. {
           for tr in table {
             cb.line(".{ s = :${tr.from}, e = :${tr.event} } -> :some :${tr.to},")

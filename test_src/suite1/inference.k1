@@ -9,7 +9,7 @@ fn some[u](value: u): opt[u] { opt[u]:some value }
 fn get[UU](value: opt[UU]): UU { if value is :some(u) u else sys/exit(1) }
 fn identity[t](value: t): t { value }
 
-fn identity-nested[t](t: t): t {
+fn identity-nested[t](t): t {
   identity(t)
 }
 

@@ -170,7 +170,7 @@ fn payload-type(e: entry): ?code {
   }
 }
 
-fn struct-fields(id: types/type-id): span[{ name: string, type-id: types/type-id, offset: size }] {
+fn struct-fields(id: types/type-id): span[{ name: string, types/type-id, offset: size }] {
   if id.schema().as-struct() is :some st st.fields else span/empty()
 }
 
@@ -233,7 +233,7 @@ fn payload-code(payload-id: types/type-id, n: size): code {
   cb.build()
 }
 
-fn write-query[t, n: static size, w: writer](v: t, w: w) {
+fn write-query[t, n: static size, w: writer](v: t, w) {
   #meta query-print-code(types/id[t], n)
 }
 
@@ -364,7 +364,7 @@ fn emit-node(context cb: *code-builder)(entries: span[entry], group: list[size],
 
 fn emit-parse-fn(context cb: *code-builder)(name: code, entries: span[entry]) {
   cb.line("fn parse-request(head: http/request-head): result[$name, http/routing/route-error] { parse(head.method, head.url) }")
-  cb.block("fn parse(method: http/llhttp/method, u: std/url/url): result[$name, http/routing/route-error]", fn[cb, entries]. {
+  cb.block("fn parse(http/llhttp/method, u: std/url/url): result[$name, http/routing/route-error]", fn[cb, entries]. {
     cb.line(`let path = u.path()`)
     cb.line(`if not path.starts-with("/") { return :err :not-found }`)
     cb.line(`let segs = http/routing/split-path(path)`)

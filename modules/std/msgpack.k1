@@ -39,7 +39,7 @@ ns tag {
 let byte-bits: size = 8
 let ext-type-size: size = types/size[i8]
 
-type encoder[w] = { w: w }
+type encoder[w] = { w }
 
 ns for encoder {
   fn write-be[w: writer](self: encoder[w], tag: u8, v: u64, bytes: size) {

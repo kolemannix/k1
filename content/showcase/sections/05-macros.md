@@ -458,7 +458,7 @@ fn define-impl(name: string, table: span[transition]): code {
     cb.line("type state = either { ${string/join(n.states, ", ")} }")
     cb.line("type event = either { ${string/join(n.events, ", ")} }")
     cb.block("ns for state", fn[cb, table]. {
-      cb.block("fn step(self: state, event: event): ?state", fn[cb, table]. {
+      cb.block("fn step(self: state, event): ?state", fn[cb, table]. {
         cb.block("if .{ s = self, e = event } is", fn[cb, table]. {
           for tr in table {
             cb.line(".{ s = :${tr.from}, e = :${tr.event} } -> :some :${tr.to},")
@@ -488,7 +488,7 @@ ns door {
   type state = either { closed, opened, locked }
   type event = either { open, close, lock, unlock }
   ns for state {
-    fn step(self: state, event: event): ?state {
+    fn step(self: state, event): ?state {
       if .{ s = self, e = event } is {
         .{ s = :closed, e = :open } -> :some :opened,
         .{ s = :opened, e = :close } -> :some :closed,

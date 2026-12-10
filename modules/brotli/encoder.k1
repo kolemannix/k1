@@ -1,5 +1,3 @@
-use core/arena
-
 type encoder = {
   params: encoder-params,
   *arena,
@@ -10,7 +8,7 @@ type encoder = {
   table: buffer[i32],
   storage: buffer[u8],
   ringbuffer: ring-buffer,
-  hasher: ?*hasher,
+  ?*hasher,
   commands: list[command],
   num-literals: size,
   last-insert-len: size,

@@ -1,4 +1,3 @@
-use core/arena
 use std/url
 use std/url/pair
 
@@ -18,14 +17,14 @@ ns for header-field {
 }
 
 type request-head = {
-  url: url/url,
+  url/url,
   headers: list[header-field],
-  method: llhttp/method,
+  llhttp/method,
   keep-alive: bool,
 }
 
 ns for request-head {
-  fn new(method: llhttp/method, url: url/url): request-head { .0 | .{ url, method, keep-alive = true } }
+  fn new(llhttp/method, url/url): request-head { .0 | .{ url, method, keep-alive = true } }
   fn find-header(self: request-head, name: string): ?string { header-field/find(self.headers.as-span(), name) }
 
   fn accepts-encoding(self: request-head, coding: string): bool {
@@ -113,7 +112,7 @@ type request = {
 }
 
 ns for request {
-  fn new(method: llhttp/method, url: url/url): request { .0 | .{ head = request-head/new(method, url) } }
+  fn new(llhttp/method, url/url): request { .0 | .{ head = request-head/new(method, url) } }
 
   fn accepts-encoding(self: request, coding: string): bool { self.head.accepts-encoding(coding) }
   fn cookies(self: request): span[pair] { self.head.cookies() }
@@ -133,7 +132,7 @@ ns for request {
 type request-parser = {
   collector: part-collector,
   parser: llhttp/t,
-  settings: llhttp/settings,
+  llhttp/settings,
   head: ?request-head,
   max-url-size: size,
   max-body-size: size,
@@ -295,7 +294,7 @@ ns for response-head {
 type response-parser = {
   collector: part-collector,
   parser: llhttp/t,
-  settings: llhttp/settings,
+  llhttp/settings,
   head: ?response-head,
   is-head-request: bool,
   body-parts: list[span[u8]],
@@ -320,7 +319,7 @@ ns for response-parser {
     self.collector.max-header-size = max-header-size
   }
 
-  fn begin(self: *response-parser, arena: *arena, is-head-request: bool) {
+  fn begin(self: *response-parser, *arena, is-head-request: bool) {
     llhttp/reset(self.parser.&.as())
     self.collector.begin(arena)
     self.head = :none

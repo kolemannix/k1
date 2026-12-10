@@ -1,4 +1,4 @@
-type string-builder = { list: list[u8] }
+type string-builder = { list[u8] }
 ns for string-builder {
   fn new(): string-builder { .0 }
 

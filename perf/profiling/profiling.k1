@@ -108,7 +108,7 @@ fn end_and_print_profile() {
     print_anchor_data(total_tsc_elapsed)
 }
 
-fn time_block[label: static string](label: label, anchor_index: u32): profile-block {
+fn time_block[label: static string](label, anchor_index: u32): profile-block {
   let anchor_index = anchor_index
   begin_profile_block(label, anchor_index)
 }

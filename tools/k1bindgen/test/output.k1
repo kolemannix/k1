@@ -64,6 +64,11 @@ fn(extern("cinput_unnamed_param")) unnamed_param(
   named: u32,
   loop_c: f32,
 ): i32
+fn(extern("cinput_copy")) copy(
+  ptr,
+  size,
+  i2,
+): size
 fn(extern("cinput_format")) format(
   out: optref[u8],
   fmt: optref[u8],

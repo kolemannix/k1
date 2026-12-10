@@ -21,7 +21,7 @@ fn unwrap-b[
   x,
   y,
   t: as-pair[AA=x, BB=y] and as-pair[AA=y, BB=x]
-](t: t): y {
+](t): y {
   // Ability call resolution picks the implementation that results in the call working!
   let y: ?y = t.get-b()
   y.!

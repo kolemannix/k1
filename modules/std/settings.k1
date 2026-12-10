@@ -69,7 +69,7 @@ fn from-args-c[t](arg-count: u32, args: ptr): result[t, string] { from-args[t](s
 ns internal {
   type field-source = either { args, env }
 
-  fn get-field-kind(type-id: type-id): { shape: either { required, optional, list }, value-type: type-id } {
+  fn get-field-kind(type-id): { shape: either { required, optional, list }, value-type: type-id } {
     if type-id.elem-of[opt]() is :some value-type .{ shape = :optional, value-type }
     else if type-id.elem-of[list]() is :some value-type .{ shape = :list, value-type }
     else .{ shape = :required, value-type = type-id }

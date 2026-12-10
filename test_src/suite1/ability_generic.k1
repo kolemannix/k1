@@ -1,7 +1,7 @@
 ns ability_generic {
 
   impl g-add[rhs = i32, output = i32] for i32 {
-    fn gadd(self, rhs: rhs): i32 { self + rhs }
+    fn gadd(self, rhs): i32 { self + rhs }
   }
 
   impl g-add[rhs = i64, output = i64] for i32 {
@@ -18,7 +18,7 @@ ns ability_generic {
 
   type generic-point[t] = { x: t, y: t }
   ability g-add[rhs, impl output] {
-    fn gadd(self, rhs: rhs): output
+    fn gadd(self, rhs): output
   }
   impl[t: g-add[rhs = t, output = t] and to-string]
     g-add[rhs = generic-point[t], output = generic-point[t]]
@@ -38,7 +38,7 @@ ns ability_generic {
   }
 
   impl[u, t: to[to = u]] from[f = t] for u {
-    fn from(t: t): u { t.to() }
+    fn from(t): u { t.to() }
   }
 
   impl to[to = string] for i32 {
@@ -122,8 +122,8 @@ ns ability_generic {
     assert-equals(sealed/conv/conv(7: i64), 7)
   }
 
-  ability same-as[impl o] { fn same-as(self, o: o): bool }
-  ability keyed[k, impl v: same-as[o = self]] { fn keyed-value(self, k: k): v }
+  ability same-as[impl o] { fn same-as(self, o): bool }
+  ability keyed[k, impl v: same-as[o = self]] { fn keyed-value(self, k): v }
   type keyholder = { x: int }
   impl same-as[o = keyholder] for int { fn same-as(self, o: keyholder): bool { self == o.x } }
   impl keyed[bool, int] for keyholder { fn keyed-value(self, _k: bool): int { self.x } }

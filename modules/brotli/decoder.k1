@@ -1,5 +1,3 @@
-use core/arena
-
 let HUFFMAN-TABLE-BITS: size = 8
 let HUFFMAN-MAX-CODE-LENGTH: size = 15
 let HUFFMAN-MAX-SIZE-26: size = 396

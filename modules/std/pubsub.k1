@@ -121,7 +121,7 @@ ns pubsub {
       stream/source@(channel[rc[t]])/pull(self.chan)
     }
 
-    fn start(self: *subscription[t], waker: stream/waker) {
+    fn start(self: *subscription[t], stream/waker) {
       stream/source@(channel[rc[t]])/start(self.chan, waker)
       self.bus.subscribers.push-in(heap, self)
     }

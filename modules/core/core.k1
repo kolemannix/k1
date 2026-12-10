@@ -342,8 +342,8 @@ impl print for int {
 }
 
 impl[s, f: print] try[t = s, e = f] for result[s, f] {
-  fn(inline) error(e: e): self { :err e }
-  fn(inline) value(t: t): self    { :ok t }
+  fn(inline) error(e): self { :err e }
+  fn(inline) value(t): self    { :ok t }
 
   fn(inline) is-ok(self): bool { self is :ok _ }
   fn get-value(context locn: k1/source-location)(self): t {
@@ -361,8 +361,8 @@ impl[s, f: print] try[t = s, e = f] for result[s, f] {
 }
 
 impl[s, f] try[t = s, e = f] for result[s, f] {
-  fn(inline) error(e: e): self { :err e }
-  fn(inline) value(t: t): self    { :ok t }
+  fn(inline) error(e): self { :err e }
+  fn(inline) value(t): self    { :ok t }
 
   fn(inline) is-ok(self): bool { self is :ok _ }
   fn get-value(context locn: k1/source-location)(self): t {
@@ -590,8 +590,8 @@ ns for u64 {
 ns(lib("k1rt")) k1rt {
   fn(extern) _k1_print_backtrace(frame_count: c-int)
 
-  fn(extern("_k1_snprintf_f32")) snprintf_f32(buf: ptr, size: size, float: f32, places: i32): i32
-  fn(extern("_k1_snprintf_f64")) snprintf_f64(buf: ptr, size: size, float: f64, places: i32): i32
+  fn(extern("_k1_snprintf_f32")) snprintf_f32(buf: ptr, size, float: f32, places: i32): i32
+  fn(extern("_k1_snprintf_f64")) snprintf_f64(buf: ptr, size, float: f64, places: i32): i32
 
 }
 

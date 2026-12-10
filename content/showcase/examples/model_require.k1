@@ -6,7 +6,7 @@ type auth = either {
 type request = {
   method: string,
   path: string,
-  auth: auth,
+  auth,
   body: ?string,
 }
 

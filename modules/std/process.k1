@@ -247,7 +247,7 @@ ns process {
     }
   }
 
-  fn child-close-pipes(child: *child) {
+  fn child-close-pipes(*child) {
     if child.stdin.raw >= 0 {
       fd/close(child.stdin)
       child.stdin = .{ raw = -1 }

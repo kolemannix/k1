@@ -1,5 +1,5 @@
 ability a-source[impl t] {
-  fn next(self: *self): ?t
+  fn next(*self): ?t
 }
 
 type repeats[t] = { data: t }

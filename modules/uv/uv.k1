@@ -2,43 +2,43 @@ use std/pubsub
 use std/rc
 
 ability handle {
-  fn as-handle(self: *self): optref[libuv/handle]
-  fn set-data[t](self: *self, data: *t) { libuv/handle_set_data(self.as-handle(), data.as[ptr]) }
-  fn get-data[t](self: *self): *t { libuv/handle_get_data(self.as-handle()).narrow[*t] }
+  fn as-handle(*self): optref[libuv/handle]
+  fn set-data[t](*self, data: *t) { libuv/handle_set_data(self.as-handle(), data.as[ptr]) }
+  fn get-data[t](*self): *t { libuv/handle_get_data(self.as-handle()).narrow[*t] }
 }
 
-impl handle for libuv/handle { fn as-handle(self: *self): optref[libuv/handle] { self.as() } }
-impl handle for libuv/tcp { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/async { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/timer { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/signal { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/prepare { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
-impl handle for libuv/stream { fn as-handle(self: *self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/handle { fn as-handle(*self): optref[libuv/handle] { self.as() } }
+impl handle for libuv/tcp { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/async { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/timer { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/signal { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/prepare { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
+impl handle for libuv/stream { fn as-handle(*self): optref[libuv/handle] { self.narrow() } }
 
 ability req {
-  fn as-req(self: *self): optref[libuv/req]
-  fn set-data[t](self: *self, data: *t) { libuv/req_set_data(self.as-req(), data.as[ptr]) }
-  fn get-data[t](self: *self): *t { libuv/req_get_data(self.as-req()).narrow[*t] }
+  fn as-req(*self): optref[libuv/req]
+  fn set-data[t](*self, data: *t) { libuv/req_set_data(self.as-req(), data.as[ptr]) }
+  fn get-data[t](*self): *t { libuv/req_get_data(self.as-req()).narrow[*t] }
 }
 
-impl req for libuv/fs { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
-impl req for libuv/work { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
-impl req for libuv/write { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
-impl req for libuv/connect { fn as-req(self: *self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/fs { fn as-req(*self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/work { fn as-req(*self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/write { fn as-req(*self): optref[libuv/req] { self.narrow() } }
+impl req for libuv/connect { fn as-req(*self): optref[libuv/req] { self.narrow() } }
 
 ability stream {
-  fn as-stream(self: *self): optref[libuv/stream]
-  fn read-start(self: *self, alloc-cb: libuv/alloc_cb, read-cb: libuv/read_cb): result[empty, libuv/errno] {
+  fn as-stream(*self): optref[libuv/stream]
+  fn read-start(*self, alloc-cb: libuv/alloc_cb, read-cb: libuv/read_cb): result[empty, libuv/errno] {
     check(libuv/read_start(self.as-stream(), alloc-cb, read-cb))
   }
-  fn read-stop(self: *self) { check(libuv/read_stop(self.as-stream())).! }
-  fn write(self: *self, req: *libuv/write, bufs: span[span[u8]], cb: libuv/write_cb): result[empty, libuv/errno] {
+  fn read-stop(*self) { check(libuv/read_stop(self.as-stream())).! }
+  fn write(*self, req: *libuv/write, bufs: span[span[u8]], cb: libuv/write_cb): result[empty, libuv/errno] {
     check(libuv/write(req.as(), self.as-stream(), bufs.data-ptr().opt(), bufs.len().low[u32], cb))
   }
 }
 
-impl stream for libuv/stream { fn as-stream(self: *self): optref[libuv/stream] { self.as() } }
-impl stream for libuv/tcp { fn as-stream(self: *self): optref[libuv/stream] { self.narrow() } }
+impl stream for libuv/stream { fn as-stream(*self): optref[libuv/stream] { self.as() } }
+impl stream for libuv/tcp { fn as-stream(*self): optref[libuv/stream] { self.narrow() } }
 
 ns libuv {
   ns for buf {
@@ -46,11 +46,11 @@ ns libuv {
       buffer/wrap-raw(self.base.inner, self.len)
     }
 
-    fn wrap-buffer(buffer: buffer[u8]): buf {
+    fn wrap-buffer(buffer[u8]): buf {
       buf_init(buffer.data.opt(), buffer.len.low[u32])
     }
 
-    fn wrap-span(span: span[u8]): buf {
+    fn wrap-span(span[u8]): buf {
       wrap-buffer(span.inner-buffer())
     }
   }
@@ -107,62 +107,62 @@ type mutex[t] = { raw: libuv/mutex, value: t }
 type guard[t] = { raw: *libuv/mutex, value: *t }
 
 ns for mutex {
-  fn init[t](self: *self[t], value: t) {
+  fn init[t](*self[t], value: t) {
     self.value = value
     check(libuv/mutex_init(self.raw.&.as())).!
   }
-  fn init-recursive[t](self: *self[t], value: t) {
+  fn init-recursive[t](*self[t], value: t) {
     self.value = value
     check(libuv/mutex_init_recursive(self.raw.&.as())).!
   }
-  fn destroy-lock[t](self: *self[t]) { libuv/mutex_destroy(self.raw.&.as()) }
-  fn lock[t](self: *self[t]): guard[t] {
+  fn destroy-lock[t](*self[t]) { libuv/mutex_destroy(self.raw.&.as()) }
+  fn lock[t](*self[t]): guard[t] {
     libuv/mutex_lock(self.raw.&.as())
     .{ raw = self.raw.&, value = self.value.& }
   }
-  fn try-lock[t](self: *self[t]): ?guard[t] {
+  fn try-lock[t](*self[t]): ?guard[t] {
     if libuv/mutex_trylock(self.raw.&.as()) != 0 return :none
     :some .{ raw = self.raw.&, value = self.value.& }
   }
 }
 
 ns for guard {
-  fn unlock[t](self: self[t]) { libuv/mutex_unlock(self.raw.as()) }
+  fn unlock[t](self[t]) { libuv/mutex_unlock(self.raw.as()) }
 }
 
 type cond = { raw: libuv/cond }
 
 ns for cond {
-  fn init(self: *self) { check(libuv/cond_init(self.raw.&.as())).! }
-  fn destroy(self: *self) { libuv/cond_destroy(self.raw.&.as()) }
-  fn signal(self: *self) { libuv/cond_signal(self.raw.&.as()) }
-  fn broadcast(self: *self) { libuv/cond_broadcast(self.raw.&.as()) }
+  fn init(*self) { check(libuv/cond_init(self.raw.&.as())).! }
+  fn destroy(*self) { libuv/cond_destroy(self.raw.&.as()) }
+  fn signal(*self) { libuv/cond_signal(self.raw.&.as()) }
+  fn broadcast(*self) { libuv/cond_broadcast(self.raw.&.as()) }
 }
 
-type monitor[t] = { mutex: mutex[t], cond: cond }
+type monitor[t] = { mutex[t], cond }
 
-type monitor-guard[t] = { raw: *libuv/mutex, value: *t, cond: *cond }
+type monitor-guard[t] = { raw: *libuv/mutex, value: *t, *cond }
 
 ns for monitor {
-  fn init[t](self: *self[t], value: t) {
+  fn init[t](*self[t], value: t) {
     self.mutex.init(value)
     self.cond.init()
   }
-  fn destroy[t](self: *self[t]) {
+  fn destroy[t](*self[t]) {
     self.cond.destroy()
     self.mutex.destroy-lock()
   }
-  fn lock[t](self: *self[t]): monitor-guard[t] {
+  fn lock[t](*self[t]): monitor-guard[t] {
     let guard = self.mutex.lock()
     .{ raw = guard.raw, value = guard.value, cond = self.cond.& }
   }
 }
 
 ns for monitor-guard {
-  fn wait[t](self: self[t]) { libuv/cond_wait(self.cond.raw.&.as(), self.raw.as()) }
-  fn signal[t](self: self[t]) { self.cond.signal() }
-  fn broadcast[t](self: self[t]) { self.cond.broadcast() }
-  fn unlock[t](self: self[t]) { libuv/mutex_unlock(self.raw.as()) }
+  fn wait[t](self[t]) { libuv/cond_wait(self.cond.raw.&.as(), self.raw.as()) }
+  fn signal[t](self[t]) { self.cond.signal() }
+  fn broadcast[t](self[t]) { self.cond.broadcast() }
+  fn unlock[t](self[t]) { libuv/mutex_unlock(self.raw.as()) }
 }
 
 macro locked(target: code, name: code, body: code) {
@@ -180,7 +180,7 @@ fn async-waker(handle: *libuv/async): std/stream/waker {
 
 ns bus {
   fn create[t](
-    uv-loop: *libuv/uv-loop,
+    *libuv/uv-loop,
     subscriber-cap-count: size,
     subscriber-cap-weight: size,
     weight-fn: *fn(rc[t]) -> size,

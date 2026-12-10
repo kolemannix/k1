@@ -1,6 +1,6 @@
 ns generic_struct
 
-type au-pair[t, u] = { t: ?t, u: ?u }
+type au-pair[t, u] = { ?t, ?u }
 ns for au-pair {
   fn t[t, u](self: au-pair[t, u]): ?t {
     self.t

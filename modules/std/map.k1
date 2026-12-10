@@ -319,7 +319,7 @@ type map-iterator[k, v] = {
 }
 
 impl[k, v] iterator[item = { key: k, value: v }] for map-iterator[k, v] {
-  fn next(self: *self): ?item {
+  fn next(*self): ?item {
     if self.remaining == 0 return :none
     let i = self.pos
     while i < self.entries.len and not map/_is-full(self.ctrl.index-unchecked(i).*) {
@@ -330,7 +330,7 @@ impl[k, v] iterator[item = { key: k, value: v }] for map-iterator[k, v] {
     self.remaining = self.remaining - 1
     :some self.entries.index-unchecked(i).*
   }
-  fn size-hint(self: *self): { at-least: size, at-most: ?size } {
+  fn size-hint(*self): { at-least: size, at-most: ?size } {
     .{ at-least = self.remaining, at-most = :some self.remaining }
   }
 }
@@ -422,13 +422,13 @@ ns for set {
 type set-iterator[t] = { inner: map-iterator[t, empty] }
 
 impl[t] iterator[item = t] for set-iterator[t] {
-  fn next(self: *self): ?item {
+  fn next(*self): ?item {
     if self.inner.next() is {
       :some kv -> :some kv.key,
       :none -> :none
     }
   }
-  fn size-hint(self: *self): { at-least: size, at-most: ?size } {
+  fn size-hint(*self): { at-least: size, at-most: ?size } {
     self.inner.size-hint()
   }
 }

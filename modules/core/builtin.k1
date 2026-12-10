@@ -30,10 +30,10 @@ type f64 = builtin
 
 type buffer[t] = { data: ptr, len: size }
 
-type span[t] = { buffer: buffer[t] }
+type span[t] = { buffer[t] }
 
-type list[t] = { buffer: buffer[t], len: size }
-type string = { span: span[char] }
+type list[t] = { buffer[t], len: size }
+type string = { span[char] }
 
 type opt[t] = either { none, some(t) }
 
@@ -54,12 +54,12 @@ ns types {
 
   type type-id = { inner: u64 }
   type instance-info = { parent: type-id, args: span[type-id] }
-  type layout = { size: size, align: size }
+  type layout = { size, align: size }
   type type-info = {
     name: string,
     schema: type-schema,
     instance: ?instance-info,
-    layout: layout,
+    layout,
     zero-safe: bool,
   }
   type impl-kind = either { direct, blanket, compiler }
@@ -558,8 +558,8 @@ impl comparable for i32 { fn(builtin) compare(self, other: self): ordering }
 impl comparable for i64 { fn(builtin) compare(self, other: self): ordering }
 
 ability try[impl t, impl e] {
-  fn error(e: e): self
-  fn value(t: t): self
+  fn error(e): self
+  fn value(t): self
 
   fn is-ok(self): bool
   fn get-error(context locn: k1/source-location)(self): e
@@ -571,22 +571,22 @@ ability try[impl t, impl e] {
 }
 
 ability iterator[impl item] {
-  fn next(self: *self): ?item
-  fn size-hint(self: *self): { at-least: size, at-most: ?size } {
+  fn next(*self): ?item
+  fn size-hint(*self): { at-least: size, at-most: ?size } {
     .{ at-least = 0, at-most = :none }
   }
-  fn advance-by(self: *self, n: size) {
+  fn advance-by(*self, n: size) {
     let i: size = 0
     while i < n {
       if self.next() is :none { break }
       i = i + 1
     }
   }
-  fn nth(self: *self, n: size): ?item {
+  fn nth(*self, n: size): ?item {
     self.advance-by(n)
     self.next()
   }
-  fn seek(self: *self, needle: item): ?size where item: equals {
+  fn seek(*self, needle: item): ?size where item: equals {
     let i: size = 0
     while self.next() is :some x {
       if x == needle return :some i
@@ -677,7 +677,7 @@ ability zero { fn zero(): self }
 ability one { fn one(): self }
 
 ability index[impl key, impl t] {
-  fn index-ref(self, key: key): *t
+  fn index-ref(self, key): *t
 }
 
 ability as-buffer[impl t] {
@@ -760,7 +760,7 @@ ability as-span[impl t] {
   fn(inline) drop-right(self, count: size): span[t] {
     span/wrap-buffer(self.as-span().inner-buffer().drop-right(count))
   }
-  fn chunks(self, size: size): span[span[t]] {
+  fn chunks(self, size): span[span[t]] {
     bitcast(self.as-span().inner-buffer().chunks(size))
   }
   fn starts-with(self, other: span[t]): bool where t: equals {
@@ -996,7 +996,7 @@ ns k1 {
   type command = either(u8) { check, build, run, test, server }
 
   type build-config = {
-    target: target,
+    target,
     cpu: string,
     features: string,
     optimize: bool,
@@ -1008,7 +1008,7 @@ ns k1 {
 
   type build-request = {
     default: build-config,
-    command: command,
+    command,
     host: opt[target],
     editor: bool,
   }
@@ -1103,7 +1103,7 @@ ns for ptr {
 
   fn(inline) write-unaligned[t](self: ptr, value: t) { bitcast[ptr, *_unaligned[t]](self).value = value }
 
-  fn get-align-offset(size: size, alignment: size): size {
+  fn get-align-offset(size, alignment: size): size {
     (alignment - size) & (alignment - 1)
   }
 
@@ -1177,10 +1177,10 @@ fn(cold) enum-unknown-name[v: print](type-name: string, value: v): string { "${t
 fn phony[t](): t { crash("phony") }
 
 ns array {
-  fn(inline) data-ref[t, n](array: *array[t, n]): *t where n: static size {
+  fn(inline) data-ref[t, n](*array[t, n]): *t where n: static size {
     array.[0].&
   }
-  fn(inline) data-ptr[t, n](array: *array[t, n]): ptr where n: static size {
+  fn(inline) data-ptr[t, n](*array[t, n]): ptr where n: static size {
     array.as[ptr]
   }
   fn(inline) size-bytes[t, n](_array: *array[t, n]): int where n: static size {
@@ -1195,11 +1195,11 @@ ns array {
     alloc.alloc-t[array[t, n]]
   }
 
-  fn memset[t, n](array: *array[t, n], value: u8) where n: static size {
+  fn memset[t, n](*array[t, n], value: u8) where n: static size {
     mem/set(dst = array.data-ptr(), value = value, count = array.size-bytes())
   }
 
-  fn filled-in[t, n: static size, a: allocator](alloc: a, t: t, n: n): *array[t, n] {
+  fn filled-in[t, n: static size, a: allocator](alloc: a, t, n): *array[t, n] {
     let array-uninit = allocate[t = t, n = n](alloc)
     let i = 0
     while i < n.from-static() {
@@ -1209,7 +1209,7 @@ ns array {
     array-uninit
   }
 
-  fn from-buffer[t, n: static size](buffer: buffer[t]): array[t, n] {
+  fn from-buffer[t, n: static size](buffer[t]): array[t, n] {
     let(returned) array: array[t, n] = uninit
     if buffer.len() != array.len() crash("array.from-buffer with mismatching length")
 
@@ -1279,7 +1279,7 @@ fn crash(context locn: k1/source-location)(msg: string): never {
   }
 }
 
-fn crash-bounds(context locn: k1/source-location)(size: size, index: size, msg: string): never {
+fn crash-bounds(context locn: k1/source-location)(size, index: size, msg: string): never {
   crash("$msg: $index >= $size")
 }
 

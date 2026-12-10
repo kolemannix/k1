@@ -54,7 +54,7 @@ ns atomic {
 
   ns for cell {
 
-    fn new[t](t: t): cell[t] { .{ raw = t } }
+    fn new[t](t): cell[t] { .{ raw = t } }
 
     fn load[t](self: *cell[t], ord: ordering): t {
       let p = self.raw.&

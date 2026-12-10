@@ -343,7 +343,7 @@ impl print for url {
 type segment-iterator = { rest: ?string }
 
 impl iterator[item = string] for segment-iterator {
-  fn next(self: *self): ?item {
+  fn next(*self): ?item {
     let parts = self.rest.try.split-once("/")
     self.rest = parts.after
     :some(percent/decode(parts.before))

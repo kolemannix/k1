@@ -194,9 +194,7 @@ fn start(args: span[string]): result[string, string] {
             for function.fn-type.params {
               if it-index > 0 out.writeln("")
               out.write("  ")
-              out.write(if it.name is :some(name) mangle-name(name) else "p$it-index")
-              out.write(": ")
-              write-k1-type(it.type, indent = 1)
+              write-named-type(if it.name is :some(name) name else "p$it-index", it.type, indent = 1)
               out.write(",")
             }
             out.writeln("")
@@ -226,7 +224,7 @@ fn start(args: span[string]): result[string, string] {
   :ok s
 }
 
-fn write-layout-assertion(w: *string-builder, name: string, type: k1-type, layout: ?layout) {
+fn write-layout-assertion(w: *string-builder, name: string, type: k1-type, ?layout) {
   if layout is :some layout {
     w.write("  assert-layout[$name](${layout.size}, ${layout.align}, [")
     if type is :struct .{ fields, kind = :struct } {
@@ -249,7 +247,7 @@ type k1-defn = {
     typedef({ type: k1-type, alias: bool }),
     constant({ type: k1-type, value: string }),
     global({ type: k1-type, mutable: bool, tls: bool }),
-    function({ fn-type: fn-type })
+    function({ fn-type })
   },
   error: ?string,
   ?layout,
@@ -264,10 +262,10 @@ type k1-type = either {
   name(string),
   struct({ fields: list[{ name: string, type: k1-type, offset: ?size }], kind: either { struct, union } }),
   enum({ int-type: string, members: list[{ name: string, explicit-value: string }] }),
-  fn-type({ fn-type: *fn-type }),
+  fn-type({ *fn-type }),
   ref({ inner: *k1-type }),
-  array({ elem-type: *k1-type, size: size }),
-  opaque({ size: size, align: size })
+  array({ elem-type: *k1-type, size }),
+  opaque({ size, align: size })
 }
 
 let k1-keywords: span[string] = [
@@ -283,7 +281,13 @@ fn mangle-name(name: string): string {
 }
 
 fn write-named-type(context w: *string-builder, name-config)(name: string, k1-type, indent: size) {
-  w.write("${}: ", mangle-name(name))
+  let name = mangle-name(name)
+  let supplies-name = if k1-type is {
+    :k1 s -> s == name,
+    :name type-name -> name-config.transformed-name(type-name) == name,
+    _ -> false,
+  }
+  if not supplies-name w.write("$name: ")
   write-k1-type(k1-type, indent)
 }
 
@@ -756,7 +760,7 @@ fn push-opaque(bg: *bindgen-state, name: string, type: k1-type) {
   })
 }
 
-fn map-fn-decl(cursor: CXCursor): { fn-type: fn-type, error: ?string } {
+fn map-fn-decl(cursor: CXCursor): { fn-type, error: ?string } {
   let(returned) result = {
     let cx-type = clang/getCursorType(cursor)
     let ret-cx-type = clang/getResultType(cx-type)

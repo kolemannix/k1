@@ -176,7 +176,7 @@ fn bench-one(name: string, input: span[u8], r: run) {
   use std/time
 
   let cap = c-out-capacity(input.len())
-  let encoder-arena = core/arena/init(core/arena/mb)
+  let encoder-arena = arena/init(arena/mb)
   defer encoder-arena.release()
   let e = brotli/encoder/new-in(encoder-arena, r.quality, r.lgwin)
   let encoder-start = encoder-arena.mark()

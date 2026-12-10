@@ -3,7 +3,7 @@ ns packed-basic
 type wire = packed { a: u8, b: u64, c: u16 }
 
 type inner = { x: u32, y: u8 }
-type mixed = packed { tag: u8, inner: inner, tail: u8 }
+type mixed = packed { tag: u8, inner, tail: u8 }
 type holder = { lead: u8, p: packed { x: u32, y: u8 }, trail: u16 }
 
 let WIRE_STATIC: wire = .{ a = 7, b = 0xAABBCCDDEEFF1122, c = 999 }

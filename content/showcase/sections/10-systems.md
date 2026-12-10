@@ -246,7 +246,7 @@ argument.
 ```k1 path=modules/std/thread.k1
 type task-state[f, t] = { body: f, result: *t }
 
-type task[t] = { thread: thread, result: *t }
+type task[t] = { thread, result: *t }
 
 ns for task {
 

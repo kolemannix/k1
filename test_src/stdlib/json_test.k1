@@ -17,7 +17,7 @@ type person = {
   age: u32,
   score: f64,
   active: bool,
-  role: role,
+  role,
   nickname: ?string,
   contacts: list[contact],
   scores: array[i32, 3],

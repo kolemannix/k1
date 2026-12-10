@@ -16,11 +16,11 @@ ns for list {
   fn(inline) data-ptr[t](self: list[t]): ptr { self.buffer.data-ptr() }
   fn(inline) data-ref[t](self: list[t]): *t { self.buffer.data-ref() }
 
-  fn(inline) filled[t](size: size, value: t): list[t] {
+  fn(inline) filled[t](size, value: t): list[t] {
     .{ len = size, buffer = buffer/filled(size, value) }
   }
 
-  fn(inline) filled-in[t, a: allocator](alloc: a, size: size, value: t): list[t] {
+  fn(inline) filled-in[t, a: allocator](alloc: a, size, value: t): list[t] {
     .{ len = size, buffer = buffer/filled-in(alloc, size, value) }
   }
 
@@ -42,8 +42,8 @@ ns for list {
   }
 
   fn(inline) single[t](value: t): list[t] { filled[t](1, value) }
-  fn(inline) wrap-buffer[t](buffer: buffer[t]): list[t] { .{ len = buffer.len, buffer } }
-  fn(inline) from-span[t](span: span[t]): list[t] { .{ len = span.len(), buffer = span.buffer.cloned() } }
+  fn(inline) wrap-buffer[t](buffer[t]): list[t] { .{ len = buffer.len, buffer } }
+  fn(inline) from-span[t](span[t]): list[t] { .{ len = span.len(), buffer = span.buffer.cloned() } }
   fn(inline) to-buffer[t](self: list[t]): buffer[t] { self.as-buffer().cloned() }
 
   fn to-array[t, n: static size](self: list[t], count: n): *array[t, n] {

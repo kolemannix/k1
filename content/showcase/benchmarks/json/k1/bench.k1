@@ -2,7 +2,7 @@ use std/json
 use std/time
 
 type user = { id: u64, screen_name: string, followers_count: u32, friends_count: u32, verified: bool }
-type status = { id: u64, text: string, user: user, retweet_count: u32, favorite_count: u32, lang: string }
+type status = { id: u64, text: string, user, retweet_count: u32, favorite_count: u32, lang: string }
 type twitter = { statuses: list[status] }
 type canada = { features: list[{ geometry: { coordinates: list[list[array[f64, 2]]] } }] }
 
@@ -29,7 +29,7 @@ fn main(argc: u32, argv: ptr): i32 {
   let dir = string/wrap-c(argv.ref-at[*u8](1).*)
   let only = if argc > 2 string/wrap-c(argv.ref-at[*u8](2).*) else ""
   let iters: size = if only == "" 20 else 2000
-  let scratch = core/arena/init(1 << 30)
+  let scratch = arena/init(1 << 30)
   for ["twitter", "canada", "citm_catalog"] {
     if only != "" and only != it { continue }
     let text = std/files/read-to-string("$dir/${it}.json").!

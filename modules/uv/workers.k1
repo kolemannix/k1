@@ -1,4 +1,3 @@
-use core/arena
 use std/pool
 
 type job-state = either { backlogged, ready, running }
@@ -7,7 +6,7 @@ type job = {
   run-fn: *fn(ptr),
   data: ptr,
   group: *job-group,
-  handle: pool/handle[job],
+  pool/handle[job],
   state: job-state,
   next: optref[job],
 }
@@ -23,7 +22,7 @@ type job-group = {
 type worker = {
   pool: *worker-pool,
   index: u32,
-  thread: libuv/thread,
+  libuv/thread,
   scratch: *arena,
   is-blocked: bool,
   next: optref[worker],
@@ -53,7 +52,7 @@ let(mutable, tls) current-worker: optref[worker] = null()
 ns for worker-pool {
   fn start(target-free-count: u32, max-worker-count: u32, capacity: size): *worker-pool {
     assert(target-free-count > 0 and target-free-count <= max-worker-count)
-    let arena = core/arena/init(64 * 1024)
+    let arena = arena/init(64 * 1024)
     arena.set-name("worker-pool")
     let pool: *worker-pool = arena.push(.{
       arena,
@@ -120,7 +119,7 @@ ns for worker-pool {
     :some handle
   }
 
-  fn cancel(*self, handle: pool/handle[job]): bool {
+  fn cancel(*self, pool/handle[job]): bool {
     let guard = self.shared.lock()
     let cancelled = if not guard.value.jobs.is-live(handle) false else {
       let job = guard.value.jobs.get(handle)
@@ -164,7 +163,7 @@ ns for worker-pool {
     self.arena.release()
   }
 
-  fn try-run-inline(*self, handle: pool/handle[job]): bool {
+  fn try-run-inline(*self, pool/handle[job]): bool {
     require current-worker.as-opt() is :some w and w.pool.as[ptr] == self.as[ptr] else return false
     let guard = self.shared.lock()
     require guard.value.jobs.is-live(handle) and guard.value.jobs.get(handle).state is :ready else {
@@ -201,7 +200,7 @@ fn add-workers(pool: *worker-pool, guard: monitor-guard[worker-pool-shared]) {
       check(libuv/thread_join(w.thread.&.as())).!
       w
     } else {
-      let scratch = core/arena/init(8 * core/arena/mb)
+      let scratch = arena/init(8 * arena/mb)
       scratch.set-name("worker-scratch")
       let index = s.created-worker-count
       s.created-worker-count = index + 1
@@ -222,7 +221,7 @@ fn exit-blocked(guard: monitor-guard[worker-pool-shared], w: *worker) {
   guard.value.blocked = guard.value.blocked - 1
 }
 
-fn run-job(guard: monitor-guard[worker-pool-shared], w: *worker, job: *job) {
+fn run-job(guard: monitor-guard[worker-pool-shared], w: *worker, *job) {
   job.state = :running
   let is-blocking = job.group.is-blocking and not w.is-blocked
   if is-blocking { enter-blocked(guard, w) }
@@ -234,7 +233,7 @@ fn run-job(guard: monitor-guard[worker-pool-shared], w: *worker, job: *job) {
   guard.unlock()
 }
 
-fn release-job(guard: monitor-guard[worker-pool-shared], job: *job) {
+fn release-job(guard: monitor-guard[worker-pool-shared], *job) {
   let group = job.group
   guard.value.jobs.release(job.handle)
   if group.backlog.pop() is :some promoted {
@@ -275,7 +274,7 @@ fn worker-fn(arg: ptr) {
 
 type job-queue = { head: optref[job], tail: optref[job] }
 ns for job-queue {
-  fn push(self: *job-queue, job: *job) {
+  fn push(self: *job-queue, *job) {
     job.next = null()
     if self.tail.as-opt() is :some tail { tail.next = job.as() } else { self.head = job.as() }
     self.tail = job.as()
@@ -289,7 +288,7 @@ ns for job-queue {
     :some job
   }
 
-  fn remove(self: *job-queue, job: *job): bool {
+  fn remove(self: *job-queue, *job): bool {
     let prev: optref[job] = null()
     let at = self.head
     while at.as-opt() is :some candidate {

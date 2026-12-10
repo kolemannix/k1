@@ -28,7 +28,7 @@ $http/routing/define(route) {
   get  grade-rate "/cmd/grade-rate/{who: string}" ?{ plan-id: int, item-id: u64, note: ?string }
 }
 
-fn route-from(method: http/llhttp/method, target: string): result[route, http/routing/route-error] {
+fn route-from(http/llhttp/method, target: string): result[route, http/routing/route-error] {
   route/parse(method, url/parse(target).!)
 }
 
@@ -169,10 +169,10 @@ fn(test) test-encoders() {
   assert-equals(sse(source/once(["a\rb\r".span-bytes(), "\nc\r\n".span-bytes()]), "e", "p"), "event: e\ndata: p a\ndata: p b\ndata: p c\n\n")
 }
 
-type worker-woken = { pool: *worker-pool, waker: waker, state: uv/mutex[{ stopped: bool, ready: bool }], sent: bool }
+type worker-woken = { pool: *worker-pool, waker, state: uv/mutex[{ stopped: bool, ready: bool }], sent: bool }
 
 impl source[t = u8] for worker-woken {
-  fn start(self: *worker-woken, waker: waker) {
+  fn start(self: *worker-woken, waker) {
     self.waker = waker
     self.state.init(.{ stopped = false, ready = false })
     let _ = self.pool.submit(self, fn(src: *worker-woken) {
@@ -194,7 +194,7 @@ impl source[t = u8] for worker-woken {
   fn stop(self: *worker-woken) { uv/locked(self.state, state, { state.stopped = true }) }
 }
 
-fn handle(req: http/request, bus: *pubsub/bus[span[u8]], pool: *worker-pool): response {
+fn handle(req: http/request, *pubsub/bus[span[u8]], pool: *worker-pool): response {
   let url = req.head.url.text
   if url == "/hello" response/text(:ok, "hi")
   else if url == "/slow" { libuv/sleep(300); response/text(:ok, "slow-done") }
@@ -211,12 +211,12 @@ fn handle(req: http/request, bus: *pubsub/bus[span[u8]], pool: *worker-pool): re
 }
 
 type client = {
-  tcp: libuv/tcp,
+  libuv/tcp,
   connect-req: libuv/connect,
   write-req: libuv/write,
   rest-req: libuv/write,
   rest-timer: libuv/timer,
-  buf: libuv/buf,
+  libuv/buf,
   read-buf: array[u8, 4096],
   send: string,
   rest: string,

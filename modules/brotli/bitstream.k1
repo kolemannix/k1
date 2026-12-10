@@ -365,7 +365,7 @@ type block-encoder = {
   block-types: buffer[u8],
   block-lengths: buffer[u32],
   num-blocks: size,
-  block-split-code: block-split-code,
+  block-split-code,
   block-ix: size,
   block-len: size,
   entropy-ix: size,

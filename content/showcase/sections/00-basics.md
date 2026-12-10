@@ -31,15 +31,15 @@ Name a better duo than `ptr` and `len`, I'll wait. `list` in `k1` is the growabl
 `buffer[t]` is the raw construct that means 'this is memory that holds `t`s'. `span[t]` is your read-only, typically borrowed view of a buffer often called a slice, but I don't like how that implies cutting or partiality. Those closures disappear at runtime, by the way
 
 ```k1 path=modules/core/builtin.k1
-type list[t] = { buffer: buffer[t], len: size }
+type list[t] = { buffer[t], len: size }
 ```
 
 ```k1 path=modules/core/builtin.k1
-type span[t] = { buffer: buffer[t] }
+type span[t] = { buffer[t] }
 ```
 
 ```k1 path=modules/core/builtin.k1
-type string = { span: span[char] }
+type string = { span[char] }
 ```
 
 ```k1
@@ -253,7 +253,7 @@ k1 uses `ability` to define and implement interfaces, and do all kinds of ad-hoc
 ```k1
 ns ours {
   ability greet {
-    fn greet(self: *self): string
+    fn greet(*self): string
     fn is-best-friend(): bool
   }
 }
@@ -264,13 +264,13 @@ ns theirs {
 }
 
 impl ours/greet for theirs/dog {
-  fn greet(self: *self): string { "woof, I am ${self.name}" }
+  fn greet(*self): string { "woof, I am ${self.name}" }
   // a java interface cannot express this
   fn is-best-friend(): bool { true }
 }
 
 impl ours/greet for theirs/cat {
-  fn greet(self: *self): string { "meow, I am ${self.name}" }
+  fn greet(*self): string { "meow, I am ${self.name}" }
   fn is-best-friend(): bool { false }
 }
 

@@ -88,7 +88,7 @@ ns for status {
 }
 
 type response = {
-  status: status,
+  status,
   content-type: string,
   other-headers: list[header-field],
   body: either { complete(span[span[u8]]), stream(byte-source) },
@@ -96,15 +96,15 @@ type response = {
 }
 
 ns for response {
-  fn new(status: status): response { .0 | .{ status } }
+  fn new(status): response { .0 | .{ status } }
   fn add-header(self: *response, name: string, value: string) { self.other-headers.push(.{ name, value }) }
 
-  fn from-string(status: status, content-type: string, body: string): response {
+  fn from-string(status, content-type: string, body: string): response {
     new(status) | .{ content-type, body = :complete span/single(body.span-bytes()) }
   }
   fn(inline) html(body: string): response { from-string(:ok, "text/html", body) }
   fn(inline) json(body: string): response { from-string(:ok, "application/json", body) }
-  fn(inline) text(status: status, body: string): response { from-string(status, "text/plain", body) }
+  fn(inline) text(status, body: string): response { from-string(status, "text/plain", body) }
   fn(inline) not-found(): response { text(:not-found, "Not Found\n") }
   fn(inline) no-content(): response { new(:no-content) }
   fn method-not-allowed(allowed: span[string]): response {
@@ -112,7 +112,7 @@ ns for response {
     refused.add-header("Allow", string/join(allowed, ", "))
     refused
   }
-  fn redirect(status: status, location: string): response {
+  fn redirect(status, location: string): response {
     let moved = new(status)
     moved.add-header("Location", location)
     moved

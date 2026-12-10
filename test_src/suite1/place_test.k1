@@ -1,7 +1,7 @@
 ns place_test
 
 type inner = { a: int, b: int }
-type outer = { name: string, inner: inner }
+type outer = { name: string, inner }
 type shape = either { circle({ radius: int, filled: bool }), point }
 
 ns for inner {

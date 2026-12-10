@@ -5,7 +5,7 @@ ns json {
     sb.build()
   }
 
-  fn write-escaped[w: writer](w: w, s: string) {
+  fn write-escaped[w: writer](w, s: string) {
     w.write-char('"')
     for c in s {
       if c == '"' w.write("\\\"")
@@ -18,7 +18,7 @@ ns json {
     w.write-char('"')
   }
 
-  fn write[t, w: writer](w: w, v: t) {
+  fn write[t, w: writer](w, v: t) {
     #meta {
       let id = types/id[t]
       let cb = code-builder/new()
@@ -70,7 +70,7 @@ ns json {
 }
 
 type contact = either { email(string), phone(string), unreachable }
-type person = { name: string, age: u32, nickname: ?string, contact: contact }
+type person = { name: string, age: u32, nickname: ?string, contact }
 
 fn main(): i32 {
   let ada: person = .{ name = "Ada Lovelace", age = 36, nickname = :none, contact = :email("ada@example.com") }

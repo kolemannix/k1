@@ -73,7 +73,7 @@ A generic function whose body is a `#meta` block: each new `t` runs the block
 at compile time, and the `code` it returns becomes the body for that `t`.
 
 ```k1
-  fn write[t, w: writer](w: w, v: t) {
+  fn write[t, w: writer](w, v: t) {
     #meta {
       let id = types/id[t]
       let cb = code-builder/new()
@@ -128,7 +128,7 @@ None of these types mention JSON:
 
 ```k1
 type contact = either { email(string), phone(string), unreachable }
-type person = { name: string, age: u32, nickname: ?string, contact: contact }
+type person = { name: string, age: u32, nickname: ?string, contact }
 ```
 
 ```k1
@@ -191,7 +191,7 @@ fn show[t](v: t): string {
   sb.build()
 }
 
-fn show-to[t, w: writer](w: w, v: t, depth: size) {
+fn show-to[t, w: writer](w, v: t, depth: size) {
   #meta {
     let id = types/id[t]
     let cb = code-builder/new()
@@ -248,7 +248,7 @@ type shape = either { circle(f64), rect({ w: f64, h: f64 }), dot }
 type person = {
   name: string,
   age: u32,
-  role: role,
+  role,
   home: ?address,
   friends: list[string],
   favorite: shape,
@@ -533,7 +533,7 @@ The VM's stack trace leads back to `main`:
 ┌────────────────────────────────────────╴
 /Users/knix/dev/k1/modules/core/types.k1:118:2: error
 ├─────
-│   fn assert-layout[t](size: size, align: size, struct-fields: span[size]) {
+│   fn assert-layout[t](size, align: size, struct-fields: span[size]) {
 │     let actual-size = types/stride[t]
 │     let actual-align = types/align[t]
 │ ->  assert-equals(size, actual-size)

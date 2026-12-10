@@ -20,7 +20,7 @@ let SAMPLE: string = `
 ns log {
   type level = either(u8) { debug, info, warn, error }
 
-  type entry = { ms: int, level: level, service: string, bytes: int, msg: string }
+  type entry = { ms: int, level, service: string, bytes: int, msg: string }
 
   fn parse-level(text: string): ?level {
     if text == "DEBUG" :some :debug

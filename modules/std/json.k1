@@ -34,7 +34,7 @@ ns for json {
   }
 }
 
-type text-encoder[w, o: static codec/opts] = { w: w, indent: size, depth: size, just-opened: bool }
+type text-encoder[w, o: static codec/opts] = { w, indent: size, depth: size, just-opened: bool }
 
 ns for text-encoder {
   fn new[w: writer, o: static codec/opts](w, indent: size): text-encoder[w, o] { .{ w, indent, depth = 0, just-opened = false } }
@@ -602,7 +602,7 @@ impl codec/decoder for *tree-decoder {
 }
 
 ns internal {
-  fn decode-value[d: codec/decoder](d, arena: *core/arena, scratch: *list[json], members: *list[{ key: string, value: json }]): result[json, codec/error] {
+  fn decode-value[d: codec/decoder](d, *arena, scratch: *list[json], members: *list[{ key: string, value: json }]): result[json, codec/error] {
     if d.peek-kind().try is {
       :null -> { d.read-null().try; :ok :null },
       :bool -> { :ok :bool d.read-bool().try },

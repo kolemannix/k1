@@ -1004,15 +1004,15 @@ type DUMMY_ENUM = either(u32, partial) {
   DUMMY_ENUM_VALUE = 0,
 }
 fn(extern("SDL_malloc")) malloc(
-  size: size,
+  size,
 ): ptr
 fn(extern("SDL_calloc")) calloc(
   nmemb: size,
-  size: size,
+  size,
 ): ptr
 fn(extern("SDL_realloc")) realloc(
   mem: ptr,
-  size: size,
+  size,
 ): ptr
 fn(extern("SDL_free")) free(
   mem: ptr,
@@ -1044,14 +1044,14 @@ fn(extern("SDL_GetMemoryFunctions")) GetMemoryFunctions(
   free_func: optref[free_func],
 )
 fn(extern("SDL_SetMemoryFunctions")) SetMemoryFunctions(
-  malloc_func: malloc_func,
-  calloc_func: calloc_func,
-  realloc_func: realloc_func,
-  free_func: free_func,
+  malloc_func,
+  calloc_func,
+  realloc_func,
+  free_func,
 ): bool
 fn(extern("SDL_aligned_alloc")) aligned_alloc(
   alignment: size,
-  size: size,
+  size,
 ): ptr
 fn(extern("SDL_aligned_free")) aligned_free(
   mem: ptr,
@@ -1103,14 +1103,14 @@ type(alias) CompareCallback = *fn(
 fn(extern("SDL_qsort")) qsort(
   base: ptr,
   nmemb: size,
-  size: size,
+  size,
   compare: CompareCallback,
 )
 fn(extern("SDL_bsearch")) bsearch(
   key: ptr,
   base: ptr,
   nmemb: size,
-  size: size,
+  size,
   compare: CompareCallback,
 ): ptr
 type(alias) CompareCallback_r = *fn(
@@ -1121,7 +1121,7 @@ type(alias) CompareCallback_r = *fn(
 fn(extern("SDL_qsort_r")) qsort_r(
   base: ptr,
   nmemb: size,
-  size: size,
+  size,
   compare: CompareCallback_r,
   userdata: ptr,
 )
@@ -1129,7 +1129,7 @@ fn(extern("SDL_bsearch_r")) bsearch_r(
   key: ptr,
   base: ptr,
   nmemb: size,
-  size: size,
+  size,
   compare: CompareCallback_r,
   userdata: ptr,
 ): ptr
@@ -1765,7 +1765,7 @@ fn(extern("SDL_GetAsyncIOSize")) GetAsyncIOSize(
 ): Sint64
 fn(extern("SDL_ReadAsyncIO")) ReadAsyncIO(
   asyncio: optref[AsyncIO],
-  ptr: ptr,
+  ptr,
   offset: Uint64,
   size: Uint64,
   queue: optref[AsyncIOQueue],
@@ -1773,7 +1773,7 @@ fn(extern("SDL_ReadAsyncIO")) ReadAsyncIO(
 ): bool
 fn(extern("SDL_WriteAsyncIO")) WriteAsyncIO(
   asyncio: optref[AsyncIO],
-  ptr: ptr,
+  ptr,
   offset: Uint64,
   size: Uint64,
   queue: optref[AsyncIOQueue],
@@ -2199,11 +2199,11 @@ fn(extern("SDL_IOFromFile")) IOFromFile(
 ): optref[IOStream]
 fn(extern("SDL_IOFromMem")) IOFromMem(
   mem: ptr,
-  size: size,
+  size,
 ): optref[IOStream]
 fn(extern("SDL_IOFromConstMem")) IOFromConstMem(
   mem: ptr,
-  size: size,
+  size,
 ): optref[IOStream]
 fn(extern("SDL_IOFromDynamicMem")) IOFromDynamicMem(): optref[IOStream]
 fn(extern("SDL_OpenIO")) OpenIO(
@@ -2232,13 +2232,13 @@ fn(extern("SDL_TellIO")) TellIO(
 ): Sint64
 fn(extern("SDL_ReadIO")) ReadIO(
   context_c: optref[IOStream],
-  ptr: ptr,
-  size: size,
+  ptr,
+  size,
 ): size
 fn(extern("SDL_WriteIO")) WriteIO(
   context_c: optref[IOStream],
-  ptr: ptr,
-  size: size,
+  ptr,
+  size,
 ): size
 fn(extern("SDL_IOprintf")) IOprintf(
   context_c: optref[IOStream],

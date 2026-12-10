@@ -10,10 +10,10 @@ Typeclasses. Functions over `self`, optionally with a default body:
 
 ```k1
 ability shape {
-  fn area(self: *self): f64
-  fn name(self: *self): string
+  fn area(*self): f64
+  fn name(*self): string
   fn sides(): int
-  fn describe(self: *self): string {
+  fn describe(*self): string {
     "${self.name()} area=${self.area()} sides=${shape@(self)/sides()}"
   }
 }
@@ -55,7 +55,7 @@ fn bigger[t: shape](a: *t, b: *t): *t {
 }
 
 ability loud {
-  fn shout(self: *self): string
+  fn shout(*self): string
 }
 
 impl[t: shape] loud for t {
@@ -97,8 +97,8 @@ Abilities take type parameters too. `[impl t]` means the impl picks `t`:
 
 ```k1
 ability accumulator[impl t] {
-  fn add(self: *self, x: t)
-  fn total(self: *self): t
+  fn add(*self, x: t)
+  fn total(*self): t
 }
 
 type summer = { n: int }
@@ -314,7 +314,7 @@ fn collect-words(n: int): list[string] {
 ```
 
 ```k1
-  let a = core/arena/init(64 * core/arena/kb)
+  let a = arena/init(64 * arena/kb)
   let words = mem/with-arena(a, collect-words(3))
   println("$words live in the scoped arena: ${a.used-bytes()} bytes")
 ```
@@ -469,7 +469,7 @@ fn render(id: int): string {
 ```
 
 ```k1
-  let scratch = core/arena/init(64 * core/arena/kb)
+  let scratch = arena/init(64 * arena/kb)
   for id in 0.until(3) {
     let response = mem/with-arena(scratch, render(id))
     println("$response  used=${scratch.used-bytes()}")
@@ -657,7 +657,7 @@ type auth = either {
 type request = {
   method: string,
   path: string,
-  auth: auth,
+  auth,
   body: ?string,
 }
 ```

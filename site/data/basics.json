@@ -22,7 +22,7 @@
       {
         "label": "in core",
         "kind": "k1",
-        "code": "type list[t] = { buffer: buffer[t], len: size }\ntype span[t] = { buffer: buffer[t] }\ntype string = { span: span[char] }"
+        "code": "type list[t] = { buffer[t], len: size }\ntype span[t] = { buffer[t] }\ntype string = { span[char] }"
       },
       {
         "label": "program",
@@ -128,7 +128,7 @@
       {
         "label": "program",
         "kind": "k1",
-        "code": "ns ours {\n  ability greet {\n    fn greet(self: *self): string\n    fn is-best-friend(): bool\n  }\n}\n\nns theirs {\n  type dog = { name: string }\n  type cat = { name: string }\n}\n\nimpl ours/greet for theirs/dog {\n  fn greet(self: *self): string { \"woof, I am ${self.name}\" }\n  // a java interface cannot express this\n  fn is-best-friend(): bool { true }\n}\n\nimpl ours/greet for theirs/cat {\n  fn greet(self: *self): string { \"meow, I am ${self.name}\" }\n  fn is-best-friend(): bool { false }\n}\n\nfn introduce[t: ours/greet](x: *t) {\n  let standing = if ours/greet@(t)/is-best-friend() \"best friend\" else \"roommate\"\n  println(\"${x.greet()}, your $standing\")\n}\n\nfn main() {\n  let d = theirs/dog.{ name = \"Rex\" }\n  introduce(d.&)\n  let c = theirs/cat.{ name = \"Ada\" }\n  introduce(c.&)\n}",
+        "code": "ns ours {\n  ability greet {\n    fn greet(*self): string\n    fn is-best-friend(): bool\n  }\n}\n\nns theirs {\n  type dog = { name: string }\n  type cat = { name: string }\n}\n\nimpl ours/greet for theirs/dog {\n  fn greet(*self): string { \"woof, I am ${self.name}\" }\n  // a java interface cannot express this\n  fn is-best-friend(): bool { true }\n}\n\nimpl ours/greet for theirs/cat {\n  fn greet(*self): string { \"meow, I am ${self.name}\" }\n  fn is-best-friend(): bool { false }\n}\n\nfn introduce[t: ours/greet](x: *t) {\n  let standing = if ours/greet@(t)/is-best-friend() \"best friend\" else \"roommate\"\n  println(\"${x.greet()}, your $standing\")\n}\n\nfn main() {\n  let d = theirs/dog.{ name = \"Rex\" }\n  introduce(d.&)\n  let c = theirs/cat.{ name = \"Ada\" }\n  introduce(c.&)\n}",
         "alt": {
           "label": "llvm ir",
           "kind": "text",

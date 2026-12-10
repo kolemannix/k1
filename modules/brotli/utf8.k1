@@ -1,6 +1,6 @@
 let MIN-UTF8-RATIO: f64 = 0.75
 
-fn parse-as-utf8(input: ptr, size: size): { symbol: i32, bytes-read: size } {
+fn parse-as-utf8(input: ptr, size): { symbol: i32, bytes-read: size } {
   let b0 = byte-at(input, 0)
   if (b0 & 0x80) == 0 {
     let symbol = b0.as[i32]

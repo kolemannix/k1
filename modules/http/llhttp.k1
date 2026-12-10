@@ -298,11 +298,11 @@ type settings_s = {
 }
 fn(extern("llhttp_init")) init(
   parser: optref[t],
-  type: type,
+  type,
   settings: optref[settings],
 )
 fn(extern("llhttp_alloc")) alloc(
-  type: type,
+  type,
 ): optref[t]
 fn(extern("llhttp_free")) free(
   parser: optref[t],
@@ -371,10 +371,10 @@ fn(extern("llhttp_errno_name")) errno_name(
   err: errno,
 ): optref[u8]
 fn(extern("llhttp_method_name")) method_name(
-  method: method,
+  method,
 ): optref[u8]
 fn(extern("llhttp_status_name")) status_name(
-  status: status,
+  status,
 ): optref[u8]
 fn(extern("llhttp_set_lenient_headers")) set_lenient_headers(
   parser: optref[t],

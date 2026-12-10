@@ -1,6 +1,6 @@
 // Disclaimer: This is a temporary, ai-generated utility to test the compiler and push the http project forward
 ability mpsc-node {
-  fn mpsc-link(self: *self): *optref[self]
+  fn mpsc-link(*self): *optref[self]
 }
 
 type mpsc[t] = { head: ptr, on-send: stream/waker }
@@ -119,7 +119,7 @@ ns for channel {
 }
 
 impl[t] stream/source[t = t] for channel[t] {
-  fn start(self: *channel[t], waker: stream/waker) { self.waker = :some waker }
+  fn start(self: *channel[t], stream/waker) { self.waker = :some waker }
   fn pull(self: *channel[t]): stream/pull[t] {
     if self.failure is :some message { return :fail message }
     require self.queue.pop-front() is :some item else { return :pending }

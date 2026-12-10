@@ -1,6 +1,5 @@
 // jkn original author
 // ai iteration for conn pool, worker pool, timers; code needs a pass for taste as of 11-08-2026
-use core/arena
 use uv/libuv
 use uv/libuv/uv-loop
 use uv/req
@@ -27,7 +26,7 @@ type server = {
   scratch-prepare: libuv/prepare,
   port: u16,
   handler: dyn[fn(http/request) -> response],
-  worker-pool: *worker-pool,
+  *worker-pool,
   handled: mpsc[server/http-handler-work],
   woken: mpsc[server/connection],
   on-loop-event: libuv/async,
@@ -76,13 +75,13 @@ ns for config {
 }
 
 fn start(
-  config: config,
-  worker-pool: *worker-pool,
+  config,
+  *worker-pool,
   handler: dyn[fn(http/request) -> response]
 ): result[*server, libuv/errno] {
   let l = libuv/default_loop()
   libuv/thread_setname("mainthread\0".data-ref-byte().as())
-  let scratch = core/arena/init(8 * core/arena/mb)
+  let scratch = arena/init(8 * arena/mb)
   scratch.set-name("loop-scratch")
 
   let s: *server = heap.new(.{
@@ -198,11 +197,11 @@ type connection = {
   pending-closes: u32,
   wake-queued: bool,
   wake-link: optref[connection],
-  phase: phase,
+  phase,
 
   request-arena: *arena,
   request-start: core/arena-mark,
-  request-parser: http/request-parser,
+  http/request-parser,
   request-read-buffer: buffer[u8],
 
   active-stream: ?byte-source,
@@ -211,7 +210,7 @@ type connection = {
 
 ns for connection {
   fn new(s: *server): *connection {
-    let request-arena: *arena = core/arena/init(8 * core/arena/mb)
+    let request-arena: *arena = arena/init(8 * arena/mb)
     request-arena.set-name("request")
     s.conn-serial = s.conn-serial + 1
     let slot = s.connections.acquire(.{
@@ -231,7 +230,7 @@ ns for connection {
       request-start = .0,
       active-stream = :none,
       request-parser = uninit,
-      request-read-buffer = request-arena.alloc-buffer(64 * core/arena/kb),
+      request-read-buffer = request-arena.alloc-buffer(64 * arena/kb),
       closes-after-response = false,
     })
     let conn = s.connections.get(slot)
@@ -443,7 +442,7 @@ fn on-handle-closed(h: optref[libuv/handle]) {
 
 type http-handler-work = {
   *connection,
-  request: http/request,
+  http/request,
   ?response,
   link: optref[http-handler-work],
 }

@@ -4,7 +4,7 @@ fn show[t](v: t): string {
   sb.build()
 }
 
-fn show-to[t, w: writer](w: w, v: t, depth: size) {
+fn show-to[t, w: writer](w, v: t, depth: size) {
   #meta {
     let id = types/id[t]
     let cb = code-builder/new()
@@ -53,7 +53,7 @@ type shape = either { circle(f64), rect({ w: f64, h: f64 }), dot }
 type person = {
   name: string,
   age: u32,
-  role: role,
+  role,
   home: ?address,
   friends: list[string],
   favorite: shape,

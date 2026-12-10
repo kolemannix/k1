@@ -6,8 +6,8 @@ ns libc {
   use(expose) core/platform/impls/posix/c/exit
   use(expose) core/platform/impls/posix/c/abort
 
-  fn(extern) memcmp(s1: ptr, s2: ptr, size: size): i32
-  fn(extern) malloc(size: size): ptr
+  fn(extern) memcmp(s1: ptr, s2: ptr, size): i32
+  fn(extern) malloc(size): ptr
   use(expose) core/platform/impls/posix/c/calloc
   use(expose) core/platform/impls/posix/c/free
   use(expose) core/platform/impls/posix/c/realloc
@@ -36,7 +36,7 @@ ns libc {
     let SEEK_SET: i32 = 0
     fn(extern) fopen(path: *u8, mode: *u8): optref[FILE]
     fn(extern) fseek(stream: optref[FILE], offset: i64, whence: i32): i32
-    fn(extern) fread(buffer: ptr, size: size, num: size, stream: optref[FILE]): size
+    fn(extern) fread(buffer: ptr, size, num: size, stream: optref[FILE]): size
     fn(extern) fclose(stream: optref[FILE]): c-int
     fn(extern) ftell(stream: optref[FILE]): c-long
     fn(extern) fwrite(data-ptr: ptr, item-size: size, item-count: size, stream: optref[FILE]): size

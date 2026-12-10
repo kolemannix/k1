@@ -6,7 +6,7 @@ fn fnv1a(seed: u32, s: string): u32 {
   h
 }
 
-fn write-json-template(code: *string-builder, scope: string, name: string, type-id: types/type-id) {
+fn write-json-template(code: *string-builder, scope: string, name: string, types/type-id) {
   if type-id.is-string() {
     code.write(`\\"\${$scope$name}\\"`)
     return
@@ -31,7 +31,7 @@ fn write-json-template(code: *string-builder, scope: string, name: string, type-
   }
 }
 
-fn write-json-code(type-id: types/type-id): code {
+fn write-json-code(types/type-id): code {
   let code = string-builder/new()
   code.write("w.write(\"")
   write-json-template(code.&, "", "t", type-id)
@@ -39,11 +39,11 @@ fn write-json-code(type-id: types/type-id): code {
   code/from-string(code.build())
 }
 
-fn write-json[t, w: writer](w: w, t: t) {
+fn write-json[t, w: writer](w, t) {
   #meta write-json-code(types/id[t])
 }
 
-fn to-json[t](t: t): string {
+fn to-json[t](t): string {
   let sb = string-builder/new()
   write-json(sb.&, t)
   sb.build()

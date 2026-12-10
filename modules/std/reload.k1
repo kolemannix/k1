@@ -45,7 +45,7 @@ ns reload {
     }
   }
 
-  fn artifact-path(descriptor: *descriptor): string {
+  fn artifact-path(*descriptor): string {
     "${files/dir-of(sys/exe-path())}/${string/wrap-c(descriptor.dylib-file-name)}"
   }
 

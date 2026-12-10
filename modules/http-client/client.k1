@@ -9,7 +9,7 @@ use std/time
 use std/url
 
 type config = {
-  trust: tls/trust,
+  tls/trust,
   connect-timeout-ms: u64,
   read-timeout-ms: ?u64,
   write-timeout-ms: ?u64,
@@ -86,7 +86,7 @@ ns for error {
 }
 
 type client = {
-  config: config,
+  config,
   tls-config: *tls/config,
   lock: sleep-poll-mutex,
   idle: ring[*client/connection],
@@ -95,7 +95,7 @@ type client = {
 
 ns for client {
 
-fn new(config: config): result[*client, error] {
+fn new(config): result[*client, error] {
   let tls-config = tls/config/new(config.trust, "http/1.1").map-err(error/from-tls).try
   let idle = ring/init-in[*connection, heap](heap, config.max-idle-total.as[size])
   :ok heap.new(.{ config, tls-config, lock = sleep-poll-mutex/new(), idle, open-bodies = .0 })
@@ -110,9 +110,9 @@ fn close(self: *client) {
   heap.free-t(self)
 }
 
-fn fetch(self: *client, request: http/request): result[response, error] { self.stream(request).try.read-all() }
+fn fetch(self: *client, http/request): result[response, error] { self.stream(request).try.read-all() }
 
-fn stream(self: *client, request: http/request): result[stream-response, error] {
+fn stream(self: *client, http/request): result[stream-response, error] {
   // Validate the request headers
   for h in request.head.headers {
     if not http/header-field/is-valid-name(h.name) {
@@ -177,7 +177,7 @@ type target = {
 }
 
 ns for target {
-  fn from-url(url: url/url): result[target, error] {
+  fn from-url(url/url): result[target, error] {
     require url.scheme() is :some scheme else return :err(:invalid-request("`$url` has no scheme"))
     let is-https = scheme.equals-ignore-ascii-case("https")
     if (not is-https) and not scheme.equals-ignore-ascii-case("http") {
@@ -212,7 +212,7 @@ type connection = {
 }
 
 ns for connection {
-  fn open(target: target, client: *client): result[*connection, error] {
+  fn open(target, *client): result[*connection, error] {
     let addresses = net/resolve(target.hostname, target.port).map-err(fn(e: net/resolve-error) error:resolve(e)).try
     let config = client.config
     let connected: ?net/tcp-stream = :none
@@ -278,7 +278,7 @@ ns for connection {
     }
   }
 
-  fn send-request(self: *connection, request: http/request, head-text: string): result[empty, error] {
+  fn send-request(self: *connection, http/request, head-text: string): result[empty, error] {
     self.parser.begin(mem/current-arena(), request.head.method is :HEAD)
     self.has-received = false
     self.keeps-alive = request.head.keep-alive
@@ -288,7 +288,7 @@ ns for connection {
     :ok
   }
 
-  fn exchange(client: *client, request: http/request, target: target): result[*connection, error] {
+  fn exchange(*client, http/request, target): result[*connection, error] {
     // Format the request head
     let method = request.head.method
     let out = string-builder/with-capacity(512)
@@ -317,7 +317,7 @@ ns for connection {
     :ok connection
   }
 
-  fn take-idle(client: *client, origin: string): ?*connection {
+  fn take-idle(*client, origin: string): ?*connection {
     loop {
       let expired = list/empty[*connection]()
       let found: ?*connection = :none
@@ -340,7 +340,7 @@ ns for connection {
     }
   }
 
-  fn check-in(self: *connection, client: *client) {
+  fn check-in(self: *connection, *client) {
     if not (self.keeps-alive and self.parser.is-reusable) {
       self.close()
       return
@@ -362,7 +362,7 @@ ns for connection {
     for evicted { it.close() }
   }
 
-  fn move-expired(client: *client, expired: *list[*connection]) {
+  fn move-expired(*client, expired: *list[*connection]) {
     let idle = client.idle.&
     while idle.non-empty() and time/elapsed-ms(idle.[0].idle-since) >= client.config.idle-timeout-ms {
       expired.push(idle.pop-front().!)
@@ -373,8 +373,8 @@ ns for connection {
 }
 
 type body-reader = {
-  client: *client,
-  connection: ?*client/connection,
+  *client,
+  ?*client/connection,
   failure: ?error,
   has-delivered: bool,
 }

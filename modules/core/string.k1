@@ -14,36 +14,36 @@ ns for string {
     wrap-span(self.span.cloned-in(alloc))
   }
 
-  fn wrap-span(span: span[char]): string {
+  fn wrap-span(span[char]): string {
     .{ span }
   }
 
-  fn wrap-raw(ptr: ptr, len: size): string {
+  fn wrap-raw(ptr, len: size): string {
     wrap-span(span/wrap-raw(ptr, len))
   }
 
-  fn wrap-bytes(span: span[byte]): string {
+  fn wrap-bytes(span[byte]): string {
     .{ span = span.as-char-span() }
   }
 
-  fn wrap-list(list: list[char]): string {
+  fn wrap-list(list[char]): string {
     .{ span = list.as-span() }
   }
 
-  fn wrap-buffer(buffer: buffer[char]): string {
+  fn wrap-buffer(buffer[char]): string {
     .{ span = span/wrap-buffer(buffer) }
   }
 
-  fn wrap-byte-buffer(buffer: buffer[byte]): string {
+  fn wrap-byte-buffer(buffer[byte]): string {
     .{ span = span/wrap-buffer(buffer.as-char-buffer()) }
   }
 
-  fn from-bytes(buffer: buffer[byte]): string {
+  fn from-bytes(buffer[byte]): string {
     let copied: buffer[byte] = buffer.cloned()
     wrap-byte-buffer(copied)
   }
 
-  fn from-buffer(buffer: buffer[char]): string {
+  fn from-buffer(buffer[char]): string {
     let copied = buffer.cloned()
     wrap-buffer(copied)
   }
@@ -94,7 +94,7 @@ ns for string {
   type split-iterator = { rest: string, separator: string }
 
   impl iterator[item = string] for split-iterator {
-    fn next(self: *self): ?item {
+    fn next(*self): ?item {
       if self.rest.is-empty() return :none
       let parts = self.rest.split-once(self.separator)
       self.rest = parts.after ? ""
@@ -157,7 +157,7 @@ ns for string {
     self.span.ends-with(other.span)
   }
 
-  fn chunks(self: string, size: size): span[string] {
+  fn chunks(self: string, size): span[string] {
     let char-spans: span[span[char]] = self.span.chunks(size)
     bitcast[span[span[char]], span[string]](char-spans)
   }
@@ -170,8 +170,8 @@ ns for string {
   fn to-c(self: string): *u8 { self.to-c-ext().ptr.ref[u8] }
   fn to-c-tmp(self: string): *u8 { self.to-c-ext-in(mem/tmp()).ptr.ref[u8] }
 
-  fn to-c-ext(self: string): { ptr: ptr, len: size } { to-c-ext-in(self, mem/current-arena()) }
-  fn to-c-ext-in[allocator: allocator](self: string, allocator): { ptr: ptr, len: size } {
+  fn to-c-ext(self: string): { ptr, len: size } { to-c-ext-in(self, mem/current-arena()) }
+  fn to-c-ext-in[allocator: allocator](self: string, allocator): { ptr, len: size } {
     if self.is-empty()                  .{ ptr = "\0".data-ptr(), len = 0 }
     else if self.last() is :some('\0') .{ ptr = self.data-ptr(), len = self.len() - 1 }
     else                               .{ ptr = self.concat-char-in(allocator, '\0').data-ptr(), len = self.len() }

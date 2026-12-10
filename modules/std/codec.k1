@@ -77,10 +77,10 @@ type error-kind = either {
   unknown-variant(string),
 }
 type location = { pos: size, input: string }
-type error-info = { kind: error-kind, location: ?location }
+type error-info = { kind: error-kind, ?location }
 type(alias) error = *error-info
 
-fn new-error(kind: error-kind, location: ?location): error { mem/new[error-info](.{ kind, location }) }
+fn new-error(kind: error-kind, ?location): error { mem/new[error-info](.{ kind, location }) }
 
 impl print for error {
   fn print-to[w: writer](self, w) {
@@ -185,7 +185,7 @@ type shape = either {
   opt(types/type-id),
   seq({ elem: types/type-id, kind: either { list, span, array(int) } }),
   reference(types/type-id),
-  struct(span[{ name: string, type-id: types/type-id, offset: size }]),
+  struct(span[{ name: string, types/type-id, offset: size }]),
   either(span[{ name: string, tag: types/int-value, payload: ?types/type-id }]),
 }
 

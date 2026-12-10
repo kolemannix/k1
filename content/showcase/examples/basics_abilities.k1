@@ -1,6 +1,6 @@
 ns ours {
   ability greet {
-    fn greet(self: *self): string
+    fn greet(*self): string
     fn is-best-friend(): bool
   }
 }
@@ -11,13 +11,13 @@ ns theirs {
 }
 
 impl ours/greet for theirs/dog {
-  fn greet(self: *self): string { "woof, I am ${self.name}" }
+  fn greet(*self): string { "woof, I am ${self.name}" }
   // a java interface cannot express this
   fn is-best-friend(): bool { true }
 }
 
 impl ours/greet for theirs/cat {
-  fn greet(self: *self): string { "meow, I am ${self.name}" }
+  fn greet(*self): string { "meow, I am ${self.name}" }
   fn is-best-friend(): bool { false }
 }
 

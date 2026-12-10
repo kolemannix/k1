@@ -22,7 +22,7 @@ fn start-detached[t](function: *fn(*t) -> ptr, input: *t) {
 
 type task-state[f, t] = { body: f, result: *t }
 
-type task[t] = { thread: thread, result: *t }
+type task[t] = { thread, result: *t }
 
 ns for task {
 
@@ -82,10 +82,10 @@ ns for sleep-poll-mutex {
 
 }
 
-fn join(thread: thread): ptr {
+fn join(thread): ptr {
   k1/only-posix("threads are not supported on this platform", fn[thread]. posix/port/thread-join(thread))
 }
 
-fn detach(thread: thread) {
+fn detach(thread) {
   k1/only-posix("threads are not supported on this platform", fn[thread]. posix/port/thread-detach(thread))
 }

@@ -50,7 +50,7 @@ ns platform {
   // heap delegates to whoever owns an allocator: libc on posix, the linking
   // consumer on bare; wasi has no one to ask, so it gets the bump heap
   ns heap {
-    fn alloc(size: size): ptr {
+    fn alloc(size): ptr {
       if k1/is-static impls/posix/alloc(size)
       else #if k1/platform is {
         :posix-macos or :posix-linux -> impls/posix/alloc(size),
@@ -196,9 +196,9 @@ ns platform {
         fn(extern) mprotect(addr: ptr, len: size, prot: c-int): i32
         fn(extern) getpagesize(): c-int
 
-        fn(extern) calloc(count: int, size: size): ptr
-        fn(extern) realloc(ptr: ptr, size: size): ptr
-        fn(extern) free(ptr: ptr)
+        fn(extern) calloc(count: int, size): ptr
+        fn(extern) realloc(ptr, size): ptr
+        fn(extern) free(ptr)
 
         fn(extern) write(file-no: c-int, data: ptr, count: size): i64
         fn(extern) isatty(fd: c-int): c-int
@@ -247,7 +247,7 @@ ns platform {
         if result == -1 crash("munmap of region at ${r.base} x ${r.len} failed")
       }
 
-      fn alloc(size: size): ptr { c/calloc(1, size) }
+      fn alloc(size): ptr { c/calloc(1, size) }
       fn realloc(old-ptr: ptr, new-size: size): ptr { c/realloc(old-ptr, new-size) }
       fn free(p: ptr) { c/free(p) }
 
@@ -363,7 +363,7 @@ ns platform {
       fn(extern("k1_platform_mem_reserve")) reserve-bytes(min-size: size): ptr
       fn(extern("k1_platform_mem_commit")) commit(base: ptr, len: size)
       fn(extern("k1_platform_mem_release")) release-bytes(base: ptr, len: size)
-      fn(extern("k1_platform_heap_alloc")) alloc(size: size): ptr
+      fn(extern("k1_platform_heap_alloc")) alloc(size): ptr
       fn(extern("k1_platform_heap_realloc")) realloc(old-ptr: ptr, new-size: size): ptr
       fn(extern("k1_platform_heap_free")) free(p: ptr)
       fn(extern("k1_platform_io_write")) write(file-no: i32, data: ptr, count: size): i64

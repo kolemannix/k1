@@ -4,7 +4,7 @@ use std/fd
 use std/posix
 use std/process
 
-fn write-line(child: *process/child, line: string) {
+fn write-line(*process/child, line: string) {
   fd/write-all(child.stdin, "${line}\n".span-bytes()).!
 }
 

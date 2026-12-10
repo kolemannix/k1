@@ -14,7 +14,7 @@ ns for span {
   // Constructor functions
 
   // Only safe if you have exclusive access to buffer
-  fn(inline) wrap-buffer[t](buffer: buffer[t]): span[t] {
+  fn(inline) wrap-buffer[t](buffer[t]): span[t] {
     .{ buffer }
   }
 
@@ -47,7 +47,7 @@ ns for span {
 
   fn(inline) empty[t](): span[t] { .0 }
 
-  fn from-array[t, n: static size](array: *array[t, n]): span[t] {
+  fn from-array[t, n: static size](*array[t, n]): span[t] {
     let buffer = buffer/from-array[t, n](array)
     .{ buffer }
   }

@@ -16,7 +16,7 @@ fn id-of(name: string): ?string {
 
 type tally = { renamed: int, skipped: int, failed: int, files: int, bytes: size }
 
-fn count-files(path: string, tally: *tally) {
+fn count-files(path: string, *tally) {
   if files/list-dir(path) is :ok(names) {
     for name in names { count-files("$path/$name", tally) }
     return
@@ -28,7 +28,7 @@ fn count-files(path: string, tally: *tally) {
   }
 }
 
-fn strip-names-in(parent: string, apply: bool, tally: *tally) {
+fn strip-names-in(parent: string, apply: bool, *tally) {
   let names = if files/list-dir(parent) is {
     :ok(names) -> names,
     :err(e) -> {

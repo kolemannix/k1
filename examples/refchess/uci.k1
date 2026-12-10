@@ -1,11 +1,10 @@
-use core/arena
 use core/platform/io
 
 let DEFAULT_HASH_MB: size = 16
 let MAX_HASH_MB: size = 1024
 
 type engine = {
-  input: input,
+  input,
   session: *arena,
   game: *arena,
   command: *arena,

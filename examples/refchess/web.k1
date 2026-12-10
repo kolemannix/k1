@@ -1,6 +1,4 @@
 #if k1/platform-wasi ns web {
-  use core/arena
-
   ns(lib("host")) host {
     fn(extern) progress(nodes: i64, board: u32, from: square, to: square)
   }

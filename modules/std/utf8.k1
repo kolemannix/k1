@@ -2,7 +2,7 @@ ns utf8
 
 let BOM: span[u8] = [0xEF, 0xBB, 0xBF]
 
-fn write-codepoint[w: writer](w: w, cp: u32) {
+fn write-codepoint[w: writer](w, cp: u32) {
   if cp < 0x80 {
     w.write-byte(cp.low[u8])
   } else if cp < 0x800 {
@@ -27,7 +27,7 @@ type code-point-iterator = { bytes: span[u8], pos: size }
 fn code-points(text: string): code-point-iterator { .{ bytes = text.span-bytes(), pos = 0 } }
 
 impl iterator[item = u32] for code-point-iterator {
-  fn next(self: *self): ?u32 {
+  fn next(*self): ?u32 {
     let n = self.bytes.len()
     if self.pos >= n return :none
     let lead = self.bytes.[self.pos]

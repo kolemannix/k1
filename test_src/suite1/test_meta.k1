@@ -64,7 +64,7 @@ fn simple-increment(): i32 {
 use core/writer
 use types/type-schema
 
-fn _write-json-from-schema(code: *string-builder, name: string, type-id: types/type-id) {
+fn _write-json-from-schema(code: *string-builder, name: string, types/type-id) {
   if type-id.elem-of[list] is :some elem {
     code.writeln("w.write-char('[');")
     code.writeln(`w.join-with($name, ",", fn[w] it. {`)
@@ -103,7 +103,7 @@ w.write("\"${f.name}\":");
   }
 }
 
-fn write-json[t, w: writer](w: w, t: t) {
+fn write-json[t, w: writer](w, t) {
   #meta {
     let type-id = types/id[t]()
     let code = string-builder/new()
@@ -112,7 +112,7 @@ fn write-json[t, w: writer](w: w, t: t) {
   }
 }
 
-fn to-json[t](t: t): string {
+fn to-json[t](t): string {
   let w = list/empty[char]()
   write-json(w.&, t)
   let s = string/wrap-list(w)

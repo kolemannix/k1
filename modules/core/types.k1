@@ -37,7 +37,7 @@ type any = {
   value: ptr
 }
 
-fn make-any[t](t: *t): any {
+fn make-any[t](*t): any {
   .{ type-id = id[t], value = t.as[ptr] }
 }
 
@@ -112,7 +112,7 @@ fn combine-structs[a, b](context locn: k1/source-location)(): type-id { id[a].co
 
 fn type-eq[a, b](): bool { types/id[a] == types/id[b] }
 
-fn assert-layout[t](size: size, align: size, struct-fields: span[size]) {
+fn assert-layout[t](size, align: size, struct-fields: span[size]) {
   let actual-size = types/stride[t]
   let actual-align = types/align[t]
   assert-equals(size, actual-size)

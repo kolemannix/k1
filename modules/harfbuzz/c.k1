@@ -16,8 +16,8 @@ type(alias) codepoint_t = u32
 type(alias) position_t = i32
 type(alias) mask_t = u32
 type _hb_var_int_t = union {
-  u32: u32,
-  i32: i32,
+  u32,
+  i32,
   u16: array[u16, 2],
   i16: array[i16, 2],
   u8: array[u8, 4],
@@ -26,8 +26,8 @@ type _hb_var_int_t = union {
 type(alias) var_int_t = _hb_var_int_t
 type _hb_var_num_t = union {
   f: f32,
-  u32: u32,
-  i32: i32,
+  u32,
+  i32,
   u16: array[u16, 2],
   i16: array[i16, 2],
   u8: array[u8, 4],
@@ -324,18 +324,18 @@ type glyph_extents_t = {
 }
 type font_t = opaque[0, 1]
 fn(extern("hb_malloc")) malloc(
-  size: size,
+  size,
 ): ptr
 fn(extern("hb_calloc")) calloc(
   nmemb: size,
-  size: size,
+  size,
 ): ptr
 fn(extern("hb_realloc")) realloc(
-  ptr: ptr,
-  size: size,
+  ptr,
+  size,
 ): ptr
 fn(extern("hb_free")) free(
-  ptr: ptr,
+  ptr,
 )
 type memory_mode_t = either(u32, partial) {
   HB_MEMORY_MODE_DUPLICATE = 0,

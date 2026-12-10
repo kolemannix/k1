@@ -17,21 +17,21 @@ type(alias) byte-source = dyn[source[t = u8]]
 // `stop` (which must release everything the source owns).
 // Erase to a storable handle with `.to-dyn()`.
 ability source[impl t] {
-  fn start(self: *self, waker: waker) {}
-  fn pull(self: *self): pull[t]
-  fn stop(self: *self) {}
+  fn start(*self, waker) {}
+  fn pull(*self): pull[t]
+  fn stop(*self) {}
 }
 
 // Consumes a stream chunk by chunk, then yields a single result value.
 ability sink[impl t, impl out] {
-  fn receive(self: *self, chunk: span[t])
-  fn finish(self: *self): out
+  fn receive(*self, chunk: span[t])
+  fn finish(*self): out
 }
 
 ability pipe[impl t, impl out] {
-  fn map(self: *self, group: span[span[t]], out: *list[span[out]])
-  fn finish(self: *self, out: *list[span[out]]) {}
-  fn retire(self: *self) {}
+  fn map(*self, group: span[span[t]], out: *list[span[out]])
+  fn finish(*self, out: *list[span[out]]) {}
+  fn retire(*self) {}
 }
 
 fn run-to[t, out, k](src: dyn[source[t = t]], into: *k): out where k: sink[t = t, out = out] {
@@ -116,7 +116,7 @@ type piped[t, out, p] = {
 }
 
 impl[t, out, p: pipe[t = t, out = out]] source[t = out] for piped[t, out, p] {
-  fn start(self: *piped[t, out, p], waker: waker) { self.upstream.start(waker) }
+  fn start(self: *piped[t, out, p], waker) { self.upstream.start(waker) }
   fn stop(self: *piped[t, out, p]) {
     pipe@(p)/retire(self.stage.&)
     self.upstream.stop()

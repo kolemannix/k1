@@ -1,5 +1,3 @@
-use core/arena
-
 type node = { left: optref[node], right: optref[node] }
 
 fn make(a: *arena, depth: i64): *node {
