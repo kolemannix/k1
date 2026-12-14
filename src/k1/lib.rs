@@ -25,6 +25,9 @@ mod vecpool;
 pub mod vm;
 mod vpool;
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 pub const BUILD_ID: &str = env!("K1_BUILD_ID");
 
 pub const KILOBYTE: usize = 1024;

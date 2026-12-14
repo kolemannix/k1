@@ -81,7 +81,7 @@
       {
         "label": "std/settings: help text from a struct",
         "kind": "k1",
-        "code": "fn help-text[t](summary: string): string {\n  require types/schema[t] is :struct s else crash(\"need a struct\")\n  let sb = string-builder/new()\n  if summary.non-empty() sb.writeln(summary)\n  sb.writeln(`supported command line arguments`)\n  for s.fields {\n    let shape = if internal/get-field-kind(it.type-id).shape is {\n      :required -> \"required\",\n      :optional -> \"optional\",\n      :list     -> \"list, repeat to add\",\n    }\n    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`) // (thank you rexim https://rexim.github.io/)\n  }\n  sb.build()\n}",
+        "code": "fn help-text[t](summary: string): string {\n  require types/schema[t] is :struct s else crash(\"need a struct\")\n  let sb = string-builder/new()\n  if summary.non-empty() sb.writeln(summary)\n  sb.writeln(`supported command line arguments`)\n  for s.fields {\n    let shape = internal/get-field-kind(it.type-id).shape\n    let name = internal/spell-entry-name(:args, it.name)\n    let entry = if (shape is :flag) name else \"$name=value\"\n    let label = if shape is {\n      :required -> \"required\",\n      :optional -> \"optional\",\n      :list     -> \"list, repeat to add\",\n      :flag     -> \"flag\",\n    }\n    sb.writeln(`  $entry - $label. (/$entry to comment out)`) // (thank you rexim https://rexim.github.io/)\n  }\n  sb.build()\n}",
         "path": "modules/std/settings.k1"
       },
       {

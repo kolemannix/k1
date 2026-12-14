@@ -126,7 +126,7 @@ out.append(
 )
 out.append("Build flags:\n")
 out.append("```text")
-out.append("k1     k1 --optimize --no-cache build <file>.k1   (the default-build row is plain `k1 --no-cache build`)")
+out.append("k1     k1 build --optimize --no-cache <file>.k1   (the default-build row is plain `k1 build --no-cache`)")
 out.append("c      clang -O2")
 out.append("rust   rustc --edition 2021 -C opt-level=3")
 out.append("go     go build")

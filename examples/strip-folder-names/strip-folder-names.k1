@@ -1,6 +1,7 @@
 use std/fd
 use std/files
 use std/set
+use std/settings
 
 fn is-dir(path: string): bool {
   if files/dir-open(path) is {
@@ -72,21 +73,24 @@ fn strip-names-in(parent: string, apply: bool, *tally) {
   }
 }
 
+type args = { dir: list[string], apply: bool }
+
 fn main(argc: u32, argv: ptr): i32 {
-  let args = std/sys/parse-main-args(argc, argv)
-  let apply = false
-  let parents = list/empty[string]()
-  for i in 1.until(args.len()) {
-    if args.[i] == "--apply" { apply = true } else { parents.push(args.[i]) }
+  let usage = `
+    renames each child folder \`1902_Some Name\` of every dir to \`1902\`, and totals the files under it
+    a dry run without -apply: strip-folder-names -dir=/data/transfer/mdl-3026-nec /-apply
+    `
+  let args = if settings/from-args-c[args](argc, argv) is {
+    :ok a -> a,
+    :err msg -> { eprintln(msg); eprintln(settings/help-text[args](usage)); return 2 },
   }
-  if parents.is-empty() {
-    eprintln("usage: ${args.[0]} <parent-dir>... [--apply]")
-    eprintln("  renames each child folder `1902_Some Name` to `1902`; without --apply it only prints")
+  if args.dir.is-empty() {
+    eprintln(settings/help-text[args](usage))
     return 2
   }
   let tally: tally = .0
-  for parent in parents { strip-names-in(parent, apply, tally.&) }
-  let verb = if apply "renamed" else "to rename"
+  for parent in args.dir { strip-names-in(parent, args.apply, tally.&) }
+  let verb = if args.apply "renamed" else "to rename"
   println("${tally.renamed} $verb, ${tally.skipped} skipped, ${tally.failed} failed, ${tally.files} files in total")
   println("${tally.bytes} bytes (${tally.bytes.to-f64() / 1073741824.0:.2} GiB)")
   if tally.failed > 0 or tally.skipped > 0 1 else 0

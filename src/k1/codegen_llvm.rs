@@ -31,7 +31,7 @@ use inkwell::{
 use llvm_sys::debuginfo::LLVMDIBuilderInsertDbgValueRecordAtEnd;
 use llvm_sys::debuginfo::LLVMDIBuilderInsertDeclareRecordAtEnd;
 
-use log::{debug, trace};
+use log::debug;
 
 use crate::arith::{
     Cmp3Op, FloatCmpPred, FloatOp, FloatUnop, IntCmpPred, IntOp, IntUnop, OverflowOp,
@@ -55,10 +55,6 @@ use crate::typer::{
     StaticValueId, TypedGlobal, TypedGlobalId, TypedProgram,
 };
 use crate::{SV4, SV8, ir, kbail, kmem};
-
-fn llvm_size_info(td: &TargetData, typ: &dyn AnyType) -> Layout {
-    Layout { size: td.get_abi_size(typ) as u32, align: td.get_abi_alignment(typ) }
-}
 
 fn llvm_int_type(ctx: &Context, width_bits: u32) -> IntType<'_> {
     ctx.custom_width_int_type(NonZeroU32::new(width_bits).unwrap()).unwrap()
@@ -87,8 +83,6 @@ fn llvm_scalar_constant<'ctx>(
     .into()
 }
 
-/// llvm::CallingConv::Fast
-const LLVM_CALL_CONV_FAST: u32 = 8;
 const LLVM_CAPTURES_ADDRESS: u64 = (0b11 << 4) | 0b11;
 
 #[derive(Clone, Copy)]
@@ -99,6 +93,8 @@ pub struct CgFunctionType<'ctx> {
 
     // Does not include sret
     param_abi_mappings: MSlice<AbiParamMapping, CgPerm>,
+    param_part_counts: MSlice<u32, CgPerm>,
+    abi_attributes: MSlice<(AttributeLoc, Attribute), CgPerm>,
     // Each param's index among the function's typed params. zero-sized params have been dropped by now
     param_original_indices: MSlice<Option<u16>, CgPerm>,
     return_logical_cg_type: CgType<'ctx>,
@@ -391,6 +387,7 @@ pub struct Cg<'ctx, 'k1> {
     has_reload_nss: bool,
     llvm_module: LlvmModule<'ctx>,
     llvm_machine: TargetMachine,
+    target_data: TargetData,
     builder: Builder<'ctx>,
     pub llvm_functions: FxHashMap<FunctionId, CgFunction<'ctx>>,
     functions_pending_body_compilation: Vec<FunctionId>,
@@ -513,7 +510,7 @@ pub fn run_passes(module: &LlvmModule, machine: &TargetMachine, pipeline: Pipeli
         Pipeline::ThinLtoPreLink => "thinlto-pre-link<O3>",
         // Default builds, not optimized but not debug
         Pipeline::Dev => {
-            "always-inline,function(sroa,instcombine<no-verify-fixpoint;max-iterations=1>,simplifycfg),mergefunc"
+            "always-inline,function(sroa,instcombine<no-verify-fixpoint;max-iterations=1>,simplifycfg),mergefunc,globaldce"
         }
     };
     module.run_passes(text, machine, options).unwrap();
@@ -740,6 +737,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             has_reload_nss,
             llvm_module,
             llvm_machine: machine,
+            target_data,
             builder,
             globals: FxHashMap::new(),
             //lambda_functions: FxHashMap::new(),
@@ -819,7 +817,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let mut inst_mappings = IdMap::default();
         let mut body_count = 0;
         while let Some(fn_id) = self.functions_pending_body_compilation.pop() {
+            let tmp_mark = self.tmp.mark();
             self.codegen_function_body(&mut inst_mappings, fn_id)?;
+            self.tmp.reset_to(tmp_mark);
             body_count += 1;
         }
 
@@ -1455,9 +1455,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         callee: FunctionValue<'ctx>,
         args: &[BasicMetadataValueEnum<'ctx>],
     ) -> CallSiteValue<'ctx> {
-        let call = self.builder.build_call(callee, args, "").unwrap();
-        call.set_call_convention(callee.get_call_conventions());
-        call
+        self.builder.build_call(callee, args, "").unwrap()
     }
 
     fn build_div_check(
@@ -1623,10 +1621,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let cg_fn = self.llvm_functions.get(&function_id).unwrap();
         let function_value = cg_fn.function_value;
         let llvm_fn_type = cg_fn.function_type.llvm_function_type;
-        let is_sret = cg_fn.function_type.is_sret;
-        let return_cg_type = cg_fn.function_type.return_logical_cg_type;
-        let param_abi_mappings = cg_fn.function_type.param_abi_mappings;
-        let param_k1_types = cg_fn.function_type.param_k1_types;
+        let abi_attributes = cg_fn.function_type.abi_attributes;
         let di_subprogram = cg_fn.debug_info;
         let di_file = cg_fn.debug_file;
 
@@ -1675,20 +1670,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let call = self.builder.build_indirect_call(llvm_fn_type, impl_ptr, &args, "").unwrap();
         call.set_tail_call(true);
         call.add_attribute(AttributeLoc::Function, self.make_enum_attribute("nounwind", 0));
-        if is_sret {
-            for attr in self.make_sret_attributes(&return_cg_type) {
-                call.add_attribute(AttributeLoc::Param(0), attr);
-            }
-        }
-        let param_offset = if is_sret { 1 } else { 0 };
-        for i in 0..param_abi_mappings.len() as usize {
-            let abi_mapping = *self.mem.get_nth_lt(param_abi_mappings, i);
-            if matches!(abi_mapping, AbiParamMapping::BigStructByPtrToCopy { byval_attr: true }) {
-                let k1_type = *self.mem.get_nth_lt(param_k1_types, i);
-                for attr in self.make_byval_attributes(&k1_type) {
-                    call.add_attribute(AttributeLoc::Param((i + param_offset) as u32), attr);
-                }
-            }
+        for (loc, attr) in self.mem.getn(abi_attributes) {
+            call.add_attribute(*loc, *attr);
         }
         match call.try_as_basic_value() {
             ValueKind::Basic(v) => self.builder.build_return(Some(&v)).unwrap(),
@@ -1707,7 +1690,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             .unwrap()
             .get_declaration(&self.llvm_module, &[self.builtin_types.ptr.as_basic_type_enum()])
             .unwrap();
-        let call = self.builder.build_call(threadlocal_address, &[addr.into()], "").unwrap();
+        let call = self.build_call(threadlocal_address, &[addr.into()]);
         match call.try_as_basic_value() {
             ValueKind::Basic(v) => Ok(v),
             ValueKind::Instruction(_) => unreachable!("llvm.threadlocal.address returns ptr"),
@@ -1789,10 +1772,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         Ok(llvm_global)
     }
 
-    #[allow(unused)]
     fn layout_per_llvm(&self, typ: &dyn AnyType) -> Layout {
-        let td = self.llvm_machine.get_target_data();
-        llvm_size_info(&td, typ)
+        let td = &self.target_data;
+        Layout { size: td.get_abi_size(typ) as u32, align: td.get_abi_alignment(typ) }
     }
 
     fn padding_type(&self, size_bytes: u32) -> ArrayType<'ctx> {
@@ -1939,10 +1921,11 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         let cg_field_types = cg_field_types.to_slice();
                         let struct_type = self.ctx.struct_type(&field_rich_types, packed);
                         if cfg!(debug_assertions) {
-                            let td = self.llvm_machine.get_target_data();
                             for (i, phys_field) in self.k1.mem.getn(fields).iter().enumerate() {
-                                let llvm_offset =
-                                    td.offset_of_element(&struct_type, i as u32).unwrap();
+                                let llvm_offset = self
+                                    .target_data
+                                    .offset_of_element(&struct_type, i as u32)
+                                    .unwrap();
                                 assert_eq!(
                                     llvm_offset,
                                     phys_field.offset as u64,
@@ -2454,27 +2437,58 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         // Foreach k1 param above, describe how to map it to LLVM params
         let mut param_abi_mappings: List<AbiParamMapping, _> = self.mem.new_list(param_count);
         let mut param_original_indices: List<Option<u16>, _> = self.mem.new_list(param_count);
+        let mut param_part_counts: List<u32, _> = self.mem.new_list(param_count);
 
-        // The physical LLVM params; the ones the function will have.
-        // For now this is 1:1 in count with the logical params, as I choose to pass the int pairs
-        // in a struct, but it need not be; that is, 1 k1 param could result in n llvm params,
-        // where n could even be 0 for a ZST or uninhabited type
+        // The physical LLVM params; the ones the function will have
         let mut function_final_params: List<BasicMetadataTypeEnum<'ctx>, _> =
-            self.mem.new_list(param_count + is_sret as u32);
+            self.tmp.new_list(param_count + is_sret as u32);
+        let mut abi_attributes: List<(AttributeLoc, Attribute), _> =
+            self.tmp.new_list(4 + 2 * param_count + 2);
 
         if is_sret {
-            function_final_params.push(self.builtin_types.ptr.into())
+            function_final_params.push(self.builtin_types.ptr.into());
+            for attr in self.make_sret_attributes(&return_logical_cg_type) {
+                abi_attributes.push((AttributeLoc::Param(0), attr));
+            }
         }
 
+        let split_params = abi == AbiMode::Internal;
         for param in self.k1.ir.mem.getn(param_types) {
             let param_cg_type = self.codegen_type(param.pt);
             let abi_mapping = self.get_abi_mapping_for_type(param.pt, false, abi);
             param_abi_mappings.push(abi_mapping);
             param_original_indices.push(param.original_index);
             param_llvm_types.push(param_cg_type);
-            let mapped_type = self.mapped_abi_type_param(param.pt, abi_mapping);
-            function_final_params.push(mapped_type.into());
+            let first_part = AttributeLoc::Param(function_final_params.len() as u32);
+            // Without the byval attribute, X86 (System V) big struct calls don't work
+            if let AbiParamMapping::BigStructByPtrToCopy { byval_attr: true } = abi_mapping {
+                for attr in self.make_byval_attributes(&param_cg_type) {
+                    abi_attributes.push((first_part, attr));
+                }
+            }
+            for attr in
+                Self::scalar_abi_attributes(abi, abi_mapping, &param_cg_type).into_iter().flatten()
+            {
+                abi_attributes.push((first_part, attr));
+            }
+            let abi_type = self.mapped_abi_type_param(param.pt, abi_mapping);
+            let part_count = Self::get_abi_part_count(abi_type, split_params);
+            param_part_counts.push(part_count);
+            for part in 0..part_count {
+                let (part_type, _) = self.get_abi_part(abi_type, split_params, part);
+                function_final_params.push_grow(&mut self.tmp, part_type.into());
+            }
         }
+
+        for attr in
+            Self::scalar_abi_attributes(abi, return_type_abi_mapping, &return_logical_cg_type)
+                .into_iter()
+                .flatten()
+        {
+            abi_attributes.push((AttributeLoc::Return, attr));
+        }
+        let mut perm_abi_attributes = self.mem.new_list(abi_attributes.len() as u32);
+        perm_abi_attributes.extend(&abi_attributes);
 
         let is_variadic = phys_fn_type.is_variadic;
         let fn_type = match physical_return_mapped_type {
@@ -2486,6 +2500,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             llvm_function_type: fn_type,
             param_k1_types: param_llvm_types.to_slice(),
             param_abi_mappings: param_abi_mappings.to_slice(),
+            param_part_counts: param_part_counts.to_slice(),
+            abi_attributes: perm_abi_attributes.to_slice(),
             param_original_indices: param_original_indices.to_slice(),
             return_logical_cg_type,
             return_abi_mapping: return_type_abi_mapping,
@@ -2572,14 +2588,16 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
     }
 
-    /// Takes a value either passed to or returned from a function and converts it back
-    /// to how the compiler expects that type to be represented
+    /// Takes a value either passed to or returned from a function, as its ABI parts, and
+    /// converts it back to how the compiler expects that type to be represented
     fn canonicalize_abi_param_value(
         &mut self,
         mapping: AbiParamMapping,
         cg_ty: &CgType<'ctx>,
-        abi_value: BasicValueEnum<'ctx>,
+        parts: &[BasicValueEnum<'ctx>],
+        split: bool,
     ) -> BasicValueEnum<'ctx> {
+        let abi_value = parts[0];
         debug!("canonicalizing {} to {} via {:?}", abi_value, cg_ty.rich_type(), mapping);
         match mapping {
             AbiParamMapping::VoidReturnEmpty => {
@@ -2606,26 +2624,27 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 self.store_at_k1_align(ptr, abi_value, cg_ty);
                 ptr.as_basic_value_enum()
             }
-            AbiParamMapping::InVectorRegisters { .. } => {
-                let ptr = self.build_k1_alloca(cg_ty, "in_vector_registers_storage");
-                self.store_at_k1_align(ptr, abi_value, cg_ty);
-                ptr.as_basic_value_enum()
-            }
-            AbiParamMapping::StructByEightbytePair { .. }
+            AbiParamMapping::InVectorRegisters { .. }
+            | AbiParamMapping::StructByEightbytePair { .. }
             | AbiParamMapping::StructByIntPairArray => {
                 // The ABI value's fields can extend past the struct's own size (a
                 // 12-byte struct arrives as [2 x i64], an 11-byte one as {i64, i32}),
                 // so spill into a slot sized for the ABI type, not the struct; the
                 // struct occupies its leading bytes
-                let abi_ty = abi_value.get_type();
-                let dst_ptr = self.build_alloca(abi_ty, "abi_pair_storage");
-                let abi_align = self.llvm_machine.get_target_data().get_abi_alignment(&abi_ty);
+                let abi_ty = self.mapped_abi_type_param(cg_ty.pt(), mapping);
+                let dst_ptr = self.build_alloca(abi_ty, "abi_parts_storage");
+                let abi_align = self.target_data.get_abi_alignment(&abi_ty);
                 let align = abi_align.max(cg_ty.rich_repr_layout().align);
                 dst_ptr.as_instruction().unwrap().set_alignment(align).unwrap();
                 if self.k1.plan.config.filc && self.pt_has_pointer_in_union(cg_ty.pt()) {
                     self.build_zhas_union_marker(dst_ptr);
                 }
-                self.builder.build_store(dst_ptr, abi_value).unwrap();
+                for (index, part) in parts.iter().enumerate() {
+                    let (part_type, offset) = self.get_abi_part(abi_ty, split, index as u32);
+                    let part_ptr = self.build_byte_gep(dst_ptr, offset);
+                    let store = self.builder.build_store(part_ptr, *part).unwrap();
+                    store.set_alignment(self.target_data.get_abi_alignment(&part_type)).unwrap();
+                }
                 dst_ptr.as_basic_value_enum()
             }
             AbiParamMapping::BigStructByPtrToCopy { .. } | AbiParamMapping::BigStructByPtr => {
@@ -2636,89 +2655,54 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
     }
 
-    fn marshal_abi_return_value(
+    fn get_abi_part_count(abi_type: BasicTypeEnum<'ctx>, split: bool) -> u32 {
+        match abi_type {
+            BasicTypeEnum::StructType(st) if split => st.count_fields(),
+            BasicTypeEnum::ArrayType(at) if split => at.len(),
+            _ => 1,
+        }
+    }
+
+    fn get_abi_part(
+        &self,
+        abi_type: BasicTypeEnum<'ctx>,
+        split: bool,
+        index: u32,
+    ) -> (BasicTypeEnum<'ctx>, u64) {
+        match abi_type {
+            BasicTypeEnum::StructType(st) if split => {
+                let offset = self.target_data.offset_of_element(&st, index).unwrap();
+                (st.get_field_type_at_index(index).unwrap(), offset)
+            }
+            BasicTypeEnum::ArrayType(at) if split => {
+                let element = at.get_element_type();
+                (element, index as u64 * self.target_data.get_abi_size(&element))
+            }
+            _ => (abi_type, 0),
+        }
+    }
+
+    fn build_byte_gep(&self, ptr: PointerValue<'ctx>, offset: u64) -> PointerValue<'ctx> {
+        if offset == 0 {
+            return ptr;
+        }
+        let offset = self.ctx.i64_type().const_int(offset, false);
+        unsafe { self.builder.build_in_bounds_gep(self.ctx.i8_type(), ptr, &[offset], "").unwrap() }
+    }
+
+    /// Takes a canonical k1 value to pass to or return from a function and pushes it
+    /// to `parts` in the ABI format
+    fn marshal_abi_param_value<T: From<BasicValueEnum<'ctx>>>(
         &mut self,
         mapping: AbiParamMapping,
         cg_ty: &CgType<'ctx>,
         k1_value: BasicValueEnum<'ctx>,
-    ) -> Option<BasicValueEnum<'ctx>> {
-        match mapping {
-            AbiParamMapping::VoidReturnEmpty | AbiParamMapping::BigStructByPtrToCopy { .. } => None,
-            _ => {
-                let value = self.marshal_abi_param_value(mapping, cg_ty, k1_value, true);
-                Some(value)
-            }
-        }
-    }
-
-    fn branch_to_return_block(&mut self, abi_value: BasicValueEnum<'ctx>) {
-        let from_block = self.builder.get_insert_block().unwrap();
-        let mut parts: SV4<BasicValueEnum<'ctx>> = smallvec::smallvec![];
-        match abi_value {
-            BasicValueEnum::StructValue(s) => {
-                for i in 0..s.get_type().count_fields() {
-                    parts.push(self.builder.build_extract_value(s, i, "").unwrap());
-                }
-            }
-            BasicValueEnum::ArrayValue(a) => {
-                for i in 0..a.get_type().len() {
-                    parts.push(self.builder.build_extract_value(a, i, "").unwrap());
-                }
-            }
-            other => parts.push(other),
-        }
-        if self.get_current_function().return_block.is_none() {
-            let block =
-                self.ctx.append_basic_block(self.get_current_function().function_value, "ret");
-            self.builder.position_at_end(block);
-            let mut phis: SV4<PhiValue<'ctx>> = smallvec::smallvec![];
-            for part in &parts {
-                debug_assert!(!part.is_struct_value() && !part.is_array_value());
-                phis.push(self.builder.build_phi(part.get_type(), "").unwrap());
-            }
-            self.builder.position_at_end(from_block);
-            self.get_current_function_mut().return_block = Some((block, phis));
-        }
-        let (block, phis) = self.get_current_function().return_block.as_ref().unwrap();
-        for (phi, part) in phis.iter().zip(parts.iter()) {
-            phi.add_incoming(&[(part, from_block)]);
-        }
-        self.builder.build_unconditional_branch(*block).unwrap();
-    }
-
-    fn codegen_return_block(&mut self, function_span: Span) {
-        let Some((block, phis)) = self.get_current_function_mut().return_block.take() else {
-            return;
-        };
-        self.builder.position_at_end(block);
-        self.set_debug_location_from_span(function_span);
-        let abi_type = self.get_current_function().function_value.get_type().get_return_type();
-        let mut agg = match abi_type {
-            Some(BasicTypeEnum::StructType(st)) => st.get_poison().as_aggregate_value_enum(),
-            Some(BasicTypeEnum::ArrayType(at)) => at.get_poison().as_aggregate_value_enum(),
-            _ => {
-                self.builder.build_return(Some(&phis[0].as_basic_value())).unwrap();
-                return;
-            }
-        };
-        for (i, phi) in phis.iter().enumerate() {
-            agg = self.builder.build_insert_value(agg, phi.as_basic_value(), i as u32, "").unwrap();
-        }
-        self.builder.build_return(Some(&agg)).unwrap();
-    }
-
-    /// Takes a canonical k1 value to pass to or return from a function and converts it
-    /// to the ABI format
-    fn marshal_abi_param_value(
-        &mut self,
-        mapping: AbiParamMapping,
-        cg_ty: &CgType<'ctx>,
-        k1_value: BasicValueEnum<'ctx>,
-        is_return: bool,
-    ) -> BasicValueEnum<'ctx> {
+        split: bool,
+        parts: &mut List<T, CgTmp>,
+    ) {
         let pt = cg_ty.pt();
         debug!("marshalling k1 {}: {} with {:?}", k1_value, self.k1.pt_to_string(pt), mapping);
-        match mapping {
+        let value = match mapping {
             AbiParamMapping::VoidReturnEmpty => panic!("VoidReturnEmpty should be handled"),
             AbiParamMapping::ScalarInRegister => k1_value,
             AbiParamMapping::StructInInteger { active_width, .. } => {
@@ -2728,8 +2712,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 // 3-byte struct, i40/i48/i56 for 5-7); bit_width/8 is then
                 // not a legal alignment. Use the type's ABI alignment, which
                 // is also exactly what the alloca below gets.
-                let td = self.llvm_machine.get_target_data();
-                let dst_int_align = td.get_abi_alignment(&dst_int_type);
+                let dst_int_align = self.target_data.get_abi_alignment(&dst_int_type);
                 let integer_ptr = self.build_alloca(dst_int_type, "abi_struct_int");
                 self.emit_lifetime_marker(true, integer_ptr);
                 self.builder.build_store(integer_ptr, dst_int_type.const_zero()).unwrap();
@@ -2759,28 +2742,21 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             AbiParamMapping::StructAsPointer => {
                 self.load_at_k1_align(self.builtin_types.ptr, k1_value.into_pointer_value(), cg_ty)
             }
-            AbiParamMapping::InVectorRegisters { .. } => {
-                let abi_type = self.mapped_abi_type_param(pt, mapping);
-                self.load_at_k1_align(abi_type, k1_value.into_pointer_value(), cg_ty)
-            }
-            AbiParamMapping::StructByEightbytePair { .. }
+            AbiParamMapping::InVectorRegisters { .. }
+            | AbiParamMapping::StructByEightbytePair { .. }
             | AbiParamMapping::StructByIntPairArray => {
                 // The ABI type's fields can extend past the struct's own size (a
                 // 12-byte struct becomes [2 x i64], an 11-byte one {i64, i32});
                 // loading it straight off the struct would read out of bounds, so
-                // undersized or under-aligned structs stage through a zeroed
-                // ABI-sized slot (clang's pattern, as in StructInInteger above)
+                // undersized structs stage through a zeroed ABI-sized slot (clang's
+                // pattern, as in StructInInteger above)
                 let abi_type = self.mapped_abi_type_param(pt, mapping);
                 let src_layout = self.k1.get_pt_layout(pt);
-                let td = self.llvm_machine.get_target_data();
-                let abi_store_size = td.get_store_size(&abi_type);
-                let abi_align = td.get_abi_alignment(&abi_type);
-                let src_ptr = k1_value.into_pointer_value();
-                if abi_store_size <= src_layout.size as u64 && src_layout.align >= abi_align {
-                    self.builder.build_load(abi_type, src_ptr, "").unwrap()
-                } else {
-                    let tmp = self.build_alloca(abi_type, "abi_pair_tmp");
-                    let abi_alloc_size = td.get_abi_size(&abi_type);
+                let abi_align = self.target_data.get_abi_alignment(&abi_type);
+                let staged = self.target_data.get_store_size(&abi_type) > src_layout.size as u64;
+                let (src_ptr, src_align) = if staged {
+                    let tmp = self.build_alloca(abi_type, "abi_parts_tmp");
+                    let abi_alloc_size = self.target_data.get_abi_size(&abi_type);
                     self.emit_lifetime_marker(true, tmp);
                     self.builder
                         .build_memset(
@@ -2794,17 +2770,29 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         .build_memcpy(
                             tmp,
                             abi_align,
-                            src_ptr,
+                            k1_value.into_pointer_value(),
                             src_layout.align,
                             self.builtin_types
                                 .ptr_sized_int
                                 .const_int(src_layout.size as u64, false),
                         )
                         .unwrap();
-                    let abi_value = self.builder.build_load(abi_type, tmp, "").unwrap();
-                    self.emit_lifetime_marker(false, tmp);
-                    abi_value
+                    (tmp, abi_align)
+                } else {
+                    (k1_value.into_pointer_value(), src_layout.align)
+                };
+                for part in 0..Self::get_abi_part_count(abi_type, split) {
+                    let (part_type, offset) = self.get_abi_part(abi_type, split, part);
+                    let part_ptr = self.build_byte_gep(src_ptr, offset);
+                    let value = self.builder.build_load(part_type, part_ptr, "").unwrap();
+                    let align = src_align.min(self.target_data.get_abi_alignment(&part_type));
+                    value.as_instruction_value().unwrap().set_alignment(align).unwrap();
+                    parts.push(value.into());
                 }
+                if staged {
+                    self.emit_lifetime_marker(false, src_ptr);
+                }
+                return;
             }
             AbiParamMapping::BigStructByPtrToCopy { byval_attr } => {
                 // Our canonical representation of all aggregates is an llvm ptr
@@ -2812,27 +2800,22 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 //
                 // But, if this is truly the 'value' getting passed to the C code, then
                 // this would allow mutation incorrectly, and we do have to make a copy
-                // So, if this is not a return, but a param marshal, we'd make a copy
-                if is_return {
-                    // For returns its moot, the ptr is already a caller-owned slot
+                if byval_attr {
+                    // We don't need to do an extra copy because byval lowering will do it
                     k1_value
                 } else {
-                    if byval_attr {
-                        // We don't need to do an extra copy because byval lowering will do it
-                        k1_value
-                    } else {
-                        // Just a pointer parameter; we take responsibility for making the copy.
-                        // The callee may only read it during the call, so the caller
-                        // (codegen_function_call) ends its lifetime after the callsite
-                        let callers_copy = self.build_k1_alloca(cg_ty, "abi_caller_copy");
-                        self.emit_lifetime_marker(true, callers_copy);
-                        self.memcpy_k1_value(callers_copy, k1_value.into_pointer_value(), cg_ty);
-                        callers_copy.as_basic_value_enum()
-                    }
+                    // Just a pointer parameter; we take responsibility for making the copy.
+                    // The callee may only read it during the call, so the caller
+                    // (codegen_function_call) ends its lifetime after the callsite
+                    let callers_copy = self.build_k1_alloca(cg_ty, "abi_caller_copy");
+                    self.emit_lifetime_marker(true, callers_copy);
+                    self.memcpy_k1_value(callers_copy, k1_value.into_pointer_value(), cg_ty);
+                    callers_copy.as_basic_value_enum()
                 }
             }
             AbiParamMapping::BigStructByPtr => k1_value,
-        }
+        };
+        parts.push(value.into());
     }
 
     /// Loads `llvm_type` from `ptr` at the k1 type's alignment, which can be
@@ -3138,8 +3121,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             }
         };
 
+        let variadic_count = call_args.len() - cg_fn_type.param_k1_types.len();
         let mut args: List<BasicMetadataValueEnum<'ctx>, _> =
-            self.mem.new_list(cg_fn_type.is_sret as u32 + call_args.len());
+            self.tmp.new_list(cg_fn_type.llvm_function_type.count_param_types() + variadic_count);
 
         let sret_dst = if cg_fn_type.is_sret {
             match call_dst {
@@ -3158,10 +3142,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         };
 
         if let Some(sret_dst) = sret_dst {
-            args.push(sret_dst.into())
+            args.push(sret_dst.into());
         }
 
-        let mut byval_args = self.tmp.new_list(0);
         let mut caller_copies = self.tmp.new_list(0);
         for (index, arg_ir_value) in self.cur_unit.args(call_args).iter().enumerate() {
             let arg_value = self.resolve_value(inst_mappings, *arg_ir_value)?;
@@ -3172,21 +3155,19 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
 
             let param_k1_ty = *self.mem.get_nth_lt(cg_fn_type.param_k1_types, index);
             let abi_mapping = *self.mem.get_nth_lt(cg_fn_type.param_abi_mappings, index);
-            let value_marshalled =
-                self.marshal_abi_param_value(abi_mapping, &param_k1_ty, arg_value, false);
-            trace!("codegen function call arg type: {}", value_marshalled);
-            match abi_mapping {
-                AbiParamMapping::BigStructByPtrToCopy { byval_attr: true } => {
-                    byval_args.push_grow(&mut self.tmp, (args.len(), param_k1_ty));
-                }
-                // marshal made a fresh caller-owned copy; the callee may only
-                // read it during the call, so it dies at the callsite
-                AbiParamMapping::BigStructByPtrToCopy { byval_attr: false } => {
-                    caller_copies.push_grow(&mut self.tmp, value_marshalled.into_pointer_value());
-                }
-                _ => {}
-            };
-            args.push(value_marshalled.into())
+            let first_part = args.len();
+            self.marshal_abi_param_value(
+                abi_mapping,
+                &param_k1_ty,
+                arg_value,
+                cg_fn_type.abi == AbiMode::Internal,
+                &mut args,
+            );
+            // marshal made a fresh caller-owned copy; the callee may only
+            // read it during the call, so it dies at the callsite
+            if let AbiParamMapping::BigStructByPtrToCopy { byval_attr: false } = abi_mapping {
+                caller_copies.push_grow(&mut self.tmp, args[first_part].into_pointer_value());
+            }
         }
 
         let callsite_value = match llvm_callee {
@@ -3207,36 +3188,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 call_site_value
             }
         };
-        for (byval_param_index, param_k1_ty) in byval_args.as_slice() {
-            for attr in self.make_byval_attributes(param_k1_ty) {
-                callsite_value.add_attribute(AttributeLoc::Param(*byval_param_index as u32), attr);
-            }
-        }
-
-        if cg_fn_type.is_sret {
-            for attr in self.make_sret_attributes(&cg_fn_type.return_logical_cg_type) {
-                callsite_value.add_attribute(AttributeLoc::Param(0), attr);
-            }
-        };
-        let param_offset = cg_fn_type.is_sret as u32;
-        for index in 0..cg_fn_type.param_k1_types.len() {
-            let k1_type = self.mem.get_nth_lt(cg_fn_type.param_k1_types, index as usize);
-            let mapping = *self.mem.get_nth_lt(cg_fn_type.param_abi_mappings, index as usize);
-            for attr in
-                Self::scalar_abi_attributes(cg_fn_type.abi, mapping, k1_type).into_iter().flatten()
-            {
-                callsite_value.add_attribute(AttributeLoc::Param(index + param_offset), attr);
-            }
-        }
-        for attr in Self::scalar_abi_attributes(
-            cg_fn_type.abi,
-            cg_fn_type.return_abi_mapping,
-            &cg_fn_type.return_logical_cg_type,
-        )
-        .into_iter()
-        .flatten()
-        {
-            callsite_value.add_attribute(AttributeLoc::Return, attr);
+        for (loc, attr) in self.mem.getn(cg_fn_type.abi_attributes) {
+            callsite_value.add_attribute(*loc, *attr);
         }
         for copy_ptr in caller_copies.as_slice() {
             self.emit_lifetime_marker(false, *copy_ptr);
@@ -3246,7 +3199,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 let canonical_value = self.canonicalize_abi_param_value(
                     cg_fn_type.return_abi_mapping,
                     &cg_fn_type.return_logical_cg_type,
-                    returned_value,
+                    &[returned_value],
+                    false,
                 );
                 match call_dst {
                     None => Ok(Some(canonical_value)),
@@ -3868,7 +3822,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                     .unwrap()
                     .get_declaration(&self.llvm_module, overloads)
                     .unwrap();
-                let call = self.builder.build_call(f, &[table.into(), idx.into()], "").unwrap();
+                let call = self.build_call(f, &[table.into(), idx.into()]);
                 let result = match call.try_as_basic_value() {
                     ValueKind::Basic(v) => v.into_vector_value(),
                     ValueKind::Instruction(_) => unreachable!("byte shuffle returns a vector"),
@@ -3915,7 +3869,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                     .unwrap()
                     .get_declaration(&self.llvm_module, &[l.get_type().as_basic_type_enum()])
                     .unwrap();
-                let call = self.builder.build_call(f, &[l.into()], "").unwrap();
+                let call = self.build_call(f, &[l.into()]);
                 let result = match call.try_as_basic_value() {
                     ValueKind::Basic(v) => v,
                     ValueKind::Instruction(_) => unreachable!("reduce-or returns a scalar"),
@@ -4143,12 +4097,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 let ok_i1 = self.builder.build_extract_value(pair, 1, "").unwrap().into_int_value();
                 let ok_bool = self.i1_to_bool(ok_i1, "");
                 self.builder.build_store(result_ptr, prev).unwrap();
-                let ok_offset = self.ctx.i32_type().const_int(cas.ok_vm_offset as u64, false);
-                let ok_ptr = unsafe {
-                    self.builder
-                        .build_in_bounds_gep(self.ctx.i8_type(), result_ptr, &[ok_offset], "")
-                        .unwrap()
-                };
+                let ok_ptr = self.build_byte_gep(result_ptr, cas.ok_vm_offset as u64);
                 self.builder.build_store(ok_ptr, ok_bool).unwrap();
                 Ok(())
             }
@@ -4178,14 +4127,10 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                     )
                     .unwrap();
                 let is_volatile = self.builtin_types.i1.const_int(volatile as u64, false);
-                let call = self
-                    .builder
-                    .build_call(
-                        memcpy,
-                        &[dst_value.into(), src_value.into(), bytes.into(), is_volatile.into()],
-                        "",
-                    )
-                    .unwrap();
+                let call = self.build_call(
+                    memcpy,
+                    &[dst_value.into(), src_value.into(), bytes.into(), is_volatile.into()],
+                );
                 let align_attr = self.make_enum_attribute("align", align as u64);
                 call.add_attribute(AttributeLoc::Param(0), align_attr);
                 call.add_attribute(AttributeLoc::Param(1), align_attr);
@@ -4301,16 +4246,44 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         self.builder.build_return(None).unwrap();
                     }
                 } else {
-                    let ret_value_marshalled = self.marshal_abi_return_value(
-                        current_fn_ty.return_abi_mapping,
-                        &current_fn_ty.return_logical_cg_type,
-                        ret_value,
-                    );
-                    match ret_value_marshalled {
-                        None => {
+                    match current_fn_ty.return_abi_mapping {
+                        AbiParamMapping::VoidReturnEmpty => {
                             self.builder.build_return(None).unwrap();
                         }
-                        Some(v) => self.branch_to_return_block(v),
+                        mapping => {
+                            // Branch to the return block, feeding its phis this return's parts
+                            let function_value = current_fn.function_value;
+                            let return_type = function_value.get_type().get_return_type().unwrap();
+                            let mut parts: List<BasicValueEnum<'ctx>, _> =
+                                self.tmp.new_list(Self::get_abi_part_count(return_type, true));
+                            self.marshal_abi_param_value(
+                                mapping,
+                                &current_fn_ty.return_logical_cg_type,
+                                ret_value,
+                                true,
+                                &mut parts,
+                            );
+                            let from_block = self.builder.get_insert_block().unwrap();
+                            if self.get_current_function().return_block.is_none() {
+                                let block = self.ctx.append_basic_block(function_value, "ret");
+                                self.builder.position_at_end(block);
+                                let mut phis: SV4<PhiValue<'ctx>> = smallvec::smallvec![];
+                                for part in parts.iter() {
+                                    debug_assert!(
+                                        !part.is_struct_value() && !part.is_array_value()
+                                    );
+                                    phis.push(self.builder.build_phi(part.get_type(), "").unwrap());
+                                }
+                                self.builder.position_at_end(from_block);
+                                self.get_current_function_mut().return_block = Some((block, phis));
+                            }
+                            let (block, phis) =
+                                self.get_current_function().return_block.as_ref().unwrap();
+                            for (phi, part) in phis.iter().zip(parts.iter()) {
+                                phi.add_incoming(&[(part, from_block)]);
+                            }
+                            self.builder.build_unconditional_branch(*block).unwrap();
+                        }
                     };
                 }
                 Ok(())
@@ -4789,9 +4762,6 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             llvm_function_type.llvm_function_type,
             Some(llvm_linkage),
         );
-        if abi_mode == AbiMode::Internal {
-            function_value.set_call_conventions(LLVM_CALL_CONV_FAST);
-        }
         if is_private && llvm_linkage == LlvmLinkage::External {
             function_value.as_global_value().set_visibility(inkwell::GlobalVisibility::Hidden);
         }
@@ -4848,62 +4818,35 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 );
             }
         }
+        for (loc, attr) in self.mem.getn(llvm_function_type.abi_attributes) {
+            function_value.add_attribute(*loc, *attr);
+        }
+
+        // Param names and borrowed-pointer attributes
         if is_sret {
-            for attr in self.make_sret_attributes(&llvm_function_type.return_logical_cg_type) {
-                function_value.add_attribute(AttributeLoc::Param(0), attr);
-            }
+            function_value.get_first_param().unwrap().set_name("sret");
         }
-
-        // We have to make another pass, now that we've actually made an llvm function value,
-        // to set some parameter attributes: names and byval, currently
-        for (i, param) in function_value.get_param_iter().enumerate() {
-            if is_sret && i == 0 {
-                param.set_name("sret")
-            } else {
-                let offset = if is_sret { 1 } else { 0 };
-                let original_index =
-                    *self.mem.get_nth_lt(llvm_function_type.param_original_indices, i - offset);
-                if let Some(original_index) = original_index {
-                    let typed_param =
-                        self.k1.mem.get_nth(typed_function_params, original_index as usize);
-                    let v = self.k1.variables.get(typed_param.variable_id);
-                    param.set_name(self.k1.ident_str(v.name));
-                }
-
-                // Without the byval attribute, X86 (System V) big struct calls don't work
-                let abi_mapping =
-                    self.mem.get_nth_lt(llvm_function_type.param_abi_mappings, i - offset);
-                let k1_type = *self.mem.get_nth_lt(llvm_function_type.param_k1_types, i - offset);
-                match abi_mapping {
-                    AbiParamMapping::BigStructByPtrToCopy { byval_attr: true } => {
-                        for attr in self.make_byval_attributes(&k1_type) {
-                            function_value.add_attribute(AttributeLoc::Param(i as u32), attr);
-                        }
-                    }
-                    AbiParamMapping::BigStructByPtr => {
-                        for attr in self.make_borrowed_ptr_attributes(&k1_type) {
-                            function_value.add_attribute(AttributeLoc::Param(i as u32), attr);
-                        }
-                    }
-                    _ => {}
-                }
-                for attr in Self::scalar_abi_attributes(abi_mode, *abi_mapping, &k1_type)
-                    .into_iter()
-                    .flatten()
-                {
-                    function_value.add_attribute(AttributeLoc::Param(i as u32), attr);
+        let mut llvm_index = is_sret as u32;
+        for k1_index in 0..llvm_function_type.param_k1_types.len() as usize {
+            let abi_mapping = *self.mem.get_nth_lt(llvm_function_type.param_abi_mappings, k1_index);
+            let k1_type = *self.mem.get_nth_lt(llvm_function_type.param_k1_types, k1_index);
+            let part_count = *self.mem.get_nth_lt(llvm_function_type.param_part_counts, k1_index);
+            let original_index =
+                *self.mem.get_nth_lt(llvm_function_type.param_original_indices, k1_index);
+            if let Some(original_index) = original_index {
+                let typed_param =
+                    self.k1.mem.get_nth(typed_function_params, original_index as usize);
+                let name = self.k1.ident_str(self.k1.variables.get(typed_param.variable_id).name);
+                for part in 0..part_count {
+                    function_value.get_nth_param(llvm_index + part).unwrap().set_name(name);
                 }
             }
-        }
-        for attr in Self::scalar_abi_attributes(
-            abi_mode,
-            llvm_function_type.return_abi_mapping,
-            &llvm_function_type.return_logical_cg_type,
-        )
-        .into_iter()
-        .flatten()
-        {
-            function_value.add_attribute(AttributeLoc::Return, attr);
+            if let AbiParamMapping::BigStructByPtr = abi_mapping {
+                for attr in self.make_borrowed_ptr_attributes(&k1_type) {
+                    function_value.add_attribute(AttributeLoc::Param(llvm_index), attr);
+                }
+            }
+            llvm_index += part_count;
         }
 
         if should_define_here {
@@ -5069,8 +5012,10 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let codegened_function = self.llvm_functions.get(&function_id).unwrap();
         let cg_function_type = &codegened_function.function_type;
         let is_sret = cg_function_type.is_sret;
+        let split_params = cg_function_type.abi == AbiMode::Internal;
         let param_k1_types = cg_function_type.param_k1_types;
         let param_abi_mappings = cg_function_type.param_abi_mappings;
+        let param_part_counts = cg_function_type.param_part_counts;
         let param_original_indices = cg_function_type.param_original_indices;
         let function_value = codegened_function.function_value;
 
@@ -5084,18 +5029,23 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
 
         let prelude_block = self.ctx.append_basic_block(function_value, "prelude");
         self.builder.position_at_end(prelude_block);
-        for (i, param) in function_value.get_param_iter().enumerate() {
-            let is_sret_param = i == 0 && is_sret;
-            if is_sret_param {
-                continue;
-            }
-
-            let logical_param_index = i - if is_sret { 1 } else { 0 };
+        let mut llvm_index = is_sret as u32;
+        for logical_param_index in 0..param_k1_types.len() as usize {
             let param_k1_type = *self.mem.get_nth_lt(param_k1_types, logical_param_index);
             let param_abi_mapping = *self.mem.get_nth_lt(param_abi_mappings, logical_param_index);
+            let part_count = *self.mem.get_nth_lt(param_part_counts, logical_param_index);
+            let mut parts = self.tmp.new_list(part_count);
+            for _ in 0..part_count {
+                parts.push(function_value.get_nth_param(llvm_index).unwrap());
+                llvm_index += 1;
+            }
 
-            let mapped_value =
-                self.canonicalize_abi_param_value(param_abi_mapping, &param_k1_type, param);
+            let mapped_value = self.canonicalize_abi_param_value(
+                param_abi_mapping,
+                &param_k1_type,
+                &parts,
+                split_params,
+            );
 
             self.set_debug_location_from_span(function_span);
             let ps = &mut self.llvm_functions.get_mut(&function_id).unwrap().param_values;
@@ -5198,7 +5148,34 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             self.codegen_phi_incomings(inst_mappings, *phi, *block_id, *inst_id, *debug_locn)?;
         }
         self.buffers.pending_phis = pending_phis;
-        self.codegen_return_block(self.k1.get_function_span(function_id));
+        // Return block: reassemble the phis into the ABI return value
+        if let Some((block, phis)) = self.get_current_function_mut().return_block.take() {
+            self.builder.position_at_end(block);
+            self.set_debug_location_from_span(self.k1.get_function_span(function_id));
+            let poison = match llvm_function.get_type().get_return_type() {
+                Some(BasicTypeEnum::StructType(st)) => {
+                    Some(st.get_poison().as_aggregate_value_enum())
+                }
+                Some(BasicTypeEnum::ArrayType(at)) => {
+                    Some(at.get_poison().as_aggregate_value_enum())
+                }
+                _ => None,
+            };
+            match poison {
+                None => {
+                    self.builder.build_return(Some(&phis[0].as_basic_value())).unwrap();
+                }
+                Some(mut aggregate) => {
+                    for (i, phi) in phis.iter().enumerate() {
+                        aggregate = self
+                            .builder
+                            .build_insert_value(aggregate, phi.as_basic_value(), i as u32, "")
+                            .unwrap();
+                    }
+                    self.builder.build_return(Some(&aggregate)).unwrap();
+                }
+            }
+        }
         {
             blocks_rpo.clear();
             seen.clear();

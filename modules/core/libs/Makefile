@@ -48,7 +48,7 @@ k1rt-freestanding.o: k1rt.c $(HEADERS)
 libk1rt-freestanding.a: k1rt-freestanding.o
 	ar rcs libk1rt-freestanding.a k1rt-freestanding.o
 
-# wasm64 variant for `k1 --target wasm64` builds; needs the repo LLVM's clang
+# wasm64 variant for `k1 build --target wasm64-*` builds; needs the repo LLVM's clang
 wasm: libk1rt-wasm.a
 
 k1rt-wasm.o: k1rt.c $(HEADERS)
@@ -95,7 +95,7 @@ k1rt-core-nocrt.o: k1rt.c $(HEADERS)
 libk1rt-nocrt.a: k1rt-core-nocrt.o
 	$(LLVM_BIN)/llvm-ar rcs libk1rt-nocrt.a k1rt-core-nocrt.o
 
-# Fil-C variant for `k1 --filc` builds; requires K1_FILC pointing at a Fil-C
+# Fil-C variant for `k1 build --filc` builds; requires K1_FILC pointing at a Fil-C
 # installation (Linux/x86_64 only)
 filc: libk1rt-linux-filc.a
 

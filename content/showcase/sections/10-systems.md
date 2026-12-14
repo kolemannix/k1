@@ -542,7 +542,7 @@ extern int32_t klib_answer;
 linked with every static lib, k1rt included), and C links either one:
 
 ```text
-$ k1 --no-cache build examples/klib
+$ k1 build --no-cache examples/klib
 $ make -C examples/klib/consumer clean run
 rm -f consumer_static.a consumer_dylib.dylib out_static.txt out_dylib.txt
 clang consumer.c ../.k1-out/libklib.a  -o consumer_static.a
@@ -670,7 +670,7 @@ reload_test ok
 example, unchanged:
 
 ```text
-$ k1 --optimize --no-cache --target wasm64-wasi run content/showcase/examples/sys_simd.k1
+$ k1 run --optimize --no-cache --target wasm64-wasi content/showcase/examples/sys_simd.k1
 compile-time scan found 4 delimiters
 simd width: 16 bytes; buffer: 8 MB
 scalar scan: 145794 found, 2874 MB/s
@@ -683,7 +683,7 @@ The whole language test suite runs this way in `test.sh`, in process, since
 wasi has no fork; the tests that expect a crash are skipped:
 
 ```text
-$ k1 --optimize --no-cache --target wasm64-wasi test --skip-static test_src/suite1
+$ k1 test --optimize --no-cache --target wasm64-wasi --skip-static test_src/suite1
 running suite1/zero_test/bitcasts
 running suite1/zero_test/zero-literals
 running suite1/zero_test/zero-unaligned-sizes
@@ -702,7 +702,7 @@ fn(export("k1_frame")) frame-address(width: i32, height: i32): u32 {
 ```
 
 ```text
-$ k1 --optimize --no-cache --target wasm64-wasi run examples/fractal
+$ k1 run --optimize --no-cache --target wasm64-wasi examples/fractal
 [INFO  k1] run executable: fractal
 k1 escape-time fractals, one binary for terminal and canvas
   mandelbrot at -0.65, 0.0 span 2.4
@@ -750,7 +750,7 @@ Cross-built from macOS, the undefined symbols are the entire platform
 contract:
 
 ```text
-$ k1 --no-cache build examples/freestanding_lib
+$ k1 build --no-cache examples/freestanding_lib
 $ llvm-nm --undefined-only examples/freestanding_lib/.k1-out/freestanding_lib.o
                  U k1_platform_io_is_tty
                  U k1_platform_io_write

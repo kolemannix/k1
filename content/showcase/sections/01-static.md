@@ -500,9 +500,9 @@ the binary, and `oklch`, `quantize` and the gamma curve never make it there:
 
 ```text
 $ k1 build palette_oklch.k1 --emit-llvm && grep '^define.*palette_oklch' .k1-out/palette_oklch.ll
-define internal fastcc [2 x i64] @"palette_oklch/hex"(i64 %c) #0 !dbg !372 {
-define internal fastcc float @"palette_oklch/luminance"(i64 %c) #0 !dbg !381 {
-define internal i32 @"palette_oklch/main"() #0 !dbg !389 {
+define internal [2 x i64] @"palette_oklch/hex"(i64 %c) #0 !dbg !366 {
+define internal float @"palette_oklch/luminance"(i64 %c) #0 !dbg !375 {
+define internal i32 @"palette_oklch/main"() #0 !dbg !383 {
 ```
 
 ### Elsewhere

@@ -57,8 +57,8 @@ hf() {
 k1mode() {
   case $1 in
     check) echo "check" ;;
-    debug) echo "--debug build" ;;
-    opt) echo "--optimize build" ;;
+    debug) echo "build --debug" ;;
+    opt) echo "build --optimize" ;;
   esac
 }
 
@@ -89,7 +89,7 @@ srcof() {
 cmd() {
   local src=$3 out=$4
   case "$1-$2" in
-    k1-*) echo "k1 --no-cache $(k1mode "$2") $src" ;;
+    k1-*) echo "k1 $(k1mode "$2") --no-cache $src" ;;
     k1warm-*) echo "k1 $(k1mode "$2") $src" ;;
     c-check) echo "clang -fsyntax-only $src" ;;
     c-debug) echo "clang -g -O0 -o ${out}_c $src" ;;
@@ -156,11 +156,11 @@ done
 
 big=${SIZES##* }
 for mode in $MODES; do
-  k1 --no-cache --chatty $(k1mode "$mode") "gen/n$big/stress.k1" 2> "$RES/k1-chatty-$mode-$big.txt" > /dev/null
+  k1 $(k1mode "$mode") --no-cache --chatty "gen/n$big/stress.k1" 2> "$RES/k1-chatty-$mode-$big.txt" > /dev/null
 done
 
 for mode in $MODES; do
-  hf "brotli-k1-$mode" true "k1 --no-cache $(k1mode "$mode") $REPO/examples/brotli_parity"
+  hf "brotli-k1-$mode" true "k1 $(k1mode "$mode") --no-cache $REPO/examples/brotli_parity"
 done
 (
   cd gen/brotli-c
@@ -170,7 +170,7 @@ done
   done
 )
 last=${MODES##* }
-k1 --no-cache --chatty $(k1mode "$last") "$REPO/examples/brotli_parity" 2> "$RES/k1-chatty-brotli-$last.txt" > /dev/null
+k1 $(k1mode "$last") --no-cache --chatty "$REPO/examples/brotli_parity" 2> "$RES/k1-chatty-brotli-$last.txt" > /dev/null
 for f in $BRO_SRC; do clang -M $BRO_INC "$f"; done | tr ' \\' '\n\n' | grep -E '\.(h|c)$' | sed "s|^$REPO/||" | grep -v '^/' | sort -u > "$RES/brotli-c-inputs.txt"
 
 echo "load-end: $(uptime | sed 's/.*load averages: //')" >> "$RES/versions.txt"

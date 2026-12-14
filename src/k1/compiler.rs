@@ -316,6 +316,7 @@ impl BuildRequest {
 }
 
 pub const LIBS_DIR_NAME: &str = "libs";
+pub const OUT_DIR_NAME: &str = ".k1-out";
 
 fn logical_name_to_lib_filename(
     idents: &IdentPool,
@@ -365,7 +366,6 @@ pub enum Command {
     Test,
     Server,
     Setup { force: bool },
-    Clean,
 }
 
 impl Command {
@@ -374,12 +374,12 @@ impl Command {
     }
 
     pub fn codegens(&self) -> bool {
-        !matches!(self, Command::Check | Command::Setup { .. })
+        matches!(self, Command::Build | Command::Run | Command::Test)
     }
 
     pub fn request_name(&self) -> &'static str {
         match self {
-            Command::Check | Command::Setup { .. } | Command::Clean => "check",
+            Command::Check | Command::Setup { .. } => "check",
             Command::Build => "build",
             Command::Run => "run",
             Command::Test => "test",
@@ -396,7 +396,6 @@ impl Command {
             Command::Server => 4,
             Command::Setup { force: false } => 5,
             Command::Setup { force: true } => 6,
-            Command::Clean => 7,
         }
     }
 }
@@ -566,18 +565,41 @@ impl Drop for CwdGuard {
     }
 }
 
+fn resolve_src_path(
+    path: &Path,
+    overlay: &fxhash::FxHashMap<String, String>,
+) -> std::result::Result<(String, Option<String>), String> {
+    let requested = kpath::canonicalize_owned(path).map_err(|e| e.to_string())?;
+    if !Path::new(&requested).exists() && !overlay.contains_key(&requested) {
+        return Err(format!("No such file or directory: {requested}"));
+    }
+    if !Path::new(&requested).is_dir() || has_build_file(&requested, overlay) {
+        return Ok((requested, None));
+    }
+    match find_build_dir(&requested, None, overlay) {
+        Some(submodule_owner) => Ok((submodule_owner.to_string(), Some(requested))),
+        None => Err(format!("{requested} has no {}", crate::plan::BUILD_FILE_NAME)),
+    }
+}
+
 /// Requires a canonicalized src_path
-pub fn module_home_from_src_path(
-    idents: &IdentPool,
-    src_path: StringId,
-) -> (bool, StringId, StringId) {
-    let src_path_str = idents.get_string(src_path);
-    if Path::new(src_path_str).is_dir() {
-        let module_name = idents.intern(kpath::file_name(src_path_str));
-        (true, src_path, module_name)
+fn module_home_from_src_path(src_path: &str) -> (bool, &str, &str) {
+    if Path::new(src_path).is_dir() {
+        (true, src_path, kpath::file_name(src_path))
     } else {
-        let module_name = idents.intern(kpath::file_stem(src_path_str));
-        (false, idents.intern(kpath::parent(src_path_str)), module_name)
+        (false, kpath::parent(src_path), kpath::file_stem(src_path))
+    }
+}
+
+pub fn clean_module(path: &Path) -> std::result::Result<(), String> {
+    let (src_path, _) = resolve_src_path(path, &fxhash::FxHashMap::default())?;
+    let (_, home_dir, _) = module_home_from_src_path(&src_path);
+    let out_dir = Path::new(home_dir).join(OUT_DIR_NAME);
+    match fs::remove_dir_all(&out_dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("cannot delete {}: {e}", out_dir.display()))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -921,7 +943,7 @@ pub fn start_setup<Tag>(
     if !req.force && check_setup(idents, req, scratch)?.0 {
         return Ok(None);
     }
-    let setup_out_dir = kpath::join_tmp(scratch, idents, req.module_dir, (".k1-out", "setup"));
+    let setup_out_dir = kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, "setup"));
     fs::create_dir_all(Path::new(setup_out_dir.as_str()))?;
     let lock_path = kpath::join_tmp(scratch, idents, setup_out_dir.as_str(), "lock");
     let lock = SetupLock::acquire(lock_path.as_str())?;
@@ -954,7 +976,7 @@ pub fn finish_setup<Tag>(
     let outputs = collect_output_files_for_setup(idents, req, scratch, None)
         .map_err(|e| anyhow::anyhow!("fn setup for module '{module_name}' completed but {e}"))?;
     let stamp_path =
-        kpath::join_tmp(scratch, idents, req.module_dir, (".k1-out", ("setup", "stamp")));
+        kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, ("setup", "stamp")));
     let stamp_content = generate_stamp_text(&started.header, &started.inputs, &outputs);
     fs::write(Path::new(stamp_path.as_str()), stamp_content)?;
     Ok(())
@@ -1201,7 +1223,7 @@ fn check_setup<Tag>(
     scratch: &mut Mem<Tag>,
 ) -> Result<(bool, String, Vec<StampFile>)> {
     let stamp_path =
-        kpath::join_tmp(scratch, idents, req.module_dir, (".k1-out", ("setup", "stamp")));
+        kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, ("setup", "stamp")));
     let existing = SetupStamp::read(stamp_path.as_str());
     let (header, inputs) = compute_setup_fingerprint(idents, req, scratch, existing.as_ref())?;
     let fresh =
@@ -1465,35 +1487,15 @@ pub fn compile_program(
     let clock_start = crate::clock::Clock::new().raw();
 
     let mut ast = crate::parse::ParsedProgram::make();
+    let (src_path, submodule_dir) =
+        resolve_src_path(&path, &lsp.source_overlay).map_err(CompileProgramError::Build)?;
+    let (is_dir, home_dir, module_name) = module_home_from_src_path(&src_path);
     let idents = &ast.idents;
-    let requested_path = kpath::canonicalize_string_id(idents, &path)
-        .map_err(|e| CompileProgramError::Build(e.to_string()))?;
-    let requested_str = idents.get_string(requested_path);
-    if !Path::new(requested_str).exists() && !lsp.source_overlay.contains_key(requested_str) {
-        return Err(CompileProgramError::Build(format!(
-            "No such file or directory: {requested_str}"
-        )));
-    }
-    let is_submodule_dir =
-        Path::new(requested_str).is_dir() && !has_build_file(requested_str, &lsp.source_overlay);
-    let src_path = if is_submodule_dir {
-        match find_build_dir(requested_str, None, &lsp.source_overlay) {
-            Some(submodule_owner) => idents.intern(submodule_owner),
-            None => {
-                return Err(CompileProgramError::Build(format!(
-                    "{requested_str} has no {}",
-                    crate::plan::BUILD_FILE_NAME
-                )));
-            }
-        }
-    } else {
-        requested_path
-    };
-
-    let (is_dir, home_dir, module_name) = module_home_from_src_path(idents, src_path);
+    let (home_dir, module_name) = (idents.intern(home_dir), idents.intern(module_name));
+    let src_path = idents.intern(&src_path);
     ast.name_id = module_name;
 
-    let out_dir = kpath::join_id(&ast.idents, &mut ast.mem, home_dir, ".k1-out");
+    let out_dir = kpath::join_id(&ast.idents, &mut ast.mem, home_dir, OUT_DIR_NAME);
     let out_dir_generated =
         kpath::join_id(&ast.idents, &mut ast.mem, out_dir, ("generated", module_name));
     let cache_dir = kpath::join_id(&ast.idents, &mut ast.mem, out_dir, crate::snap::CACHE_DIR_NAME);
@@ -1525,16 +1527,15 @@ pub fn compile_program(
             Planned::Setup(host) => return Ok(*host),
         };
     let plan_end = crate::clock::Clock::new().raw();
-    if is_submodule_dir {
+    if let Some(requested) = submodule_dir {
         let primary = plan.primary_id();
-        let requested_str = ast.idents.get_string(requested_path);
         let is_submodule = plan
             .modules()
             .iter()
-            .any(|m| m.submodule_owner == Some(primary) && plan.get(m.path) == requested_str);
+            .any(|m| m.submodule_owner == Some(primary) && plan.get(m.path) == requested);
         if !is_submodule {
             return Err(CompileProgramError::Build(format!(
-                "{requested_str} has no {} and is not a submodule of {}",
+                "{requested} has no {} and is not a submodule of {}",
                 crate::plan::BUILD_FILE_NAME,
                 ast.idents.get_string(src_path)
             )));

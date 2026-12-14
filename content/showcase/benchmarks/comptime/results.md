@@ -24,13 +24,13 @@ Generated 2026-11-16 13:18 by `run.sh`. Load average at start 4.0, at end 4.0 (a
   so that n runs fit in about 45 s, down to a single run; cells with fewer than 5 runs are
   marked † and results.json records the count. A compile that exceeds 300 s is a timeout;
   larger sizes of that language are then not attempted.
-- Full-build commands: k1 `k1 --no-cache build <file>`; Zig `zig build-exe -O Debug`
+- Full-build commands: k1 `k1 build --no-cache <file>`; Zig `zig build-exe -O Debug`
   with the local cache dir deleted before every run (the global cache keeps compiler_rt);
   C++ `clang++ -std=c++23 -O0 -fconstexpr-steps=2000000000`; Rust `rustc -C opt-level=0`
   (`#![allow(long_running_const_eval)]` in the source, `--cfg comptime` selects the comptime variant);
   Rust reflect `cargo build` with `CARGO_INCREMENTAL=0`, dependencies prebuilt and `src/main.rs` touched before every run;
   C++26 `g++-16 -std=c++26 -freflection -O0`.
-- reflect-serialize front-end commands: k1 `k1 --no-cache check <file>` (typechecks every
+- reflect-serialize front-end commands: k1 `k1 check --no-cache <file>` (typechecks every
   requested generic instance, which runs the serializers' `#meta` and the VM; no IR is built); Zig `zig build-exe -O Debug -fno-emit-bin` with the local cache
   dir deleted before every run (semantic analysis of everything reachable from `main`, including the
   `inline for` expansions, no codegen); C++26 `-fsyntax-only` (parsing, semantic analysis and
@@ -67,7 +67,7 @@ Sieve of Eratosthenes below N at compile time, collecting the primes into an arr
 | 1,000,000 | C++ | 6.806 ± 1.205 | 0.114 ± 0.007 | 6.692 | 466.6 k sieve steps/s | `78498 999983` |
 | 1,000,000 | Rust | 3.089 ± 0.014 | 0.110 ± 0.004 | 2.979 | 1.0 M sieve steps/s | `78498 999983` |
 
-k1 compile-time VM, as reported by `k1 --chatty` for the comptime variant:
+k1 compile-time VM, as reported by k1's `--chatty` for the comptime variant:
 
 | N | VM run (ms) | VM instructions | VM instr/s | typecheck (ms) | IR optimization (ms) | whole compile (ms) |
 |---|---|---|---|---|---|---|
@@ -94,7 +94,7 @@ Generate the CRC-32 table (polynomial 0xEDB88320), generate B pseudo-random byte
 | 8 MB | C++ | 55.677 ± 0.000 † | 0.107 ± 0.005 | 55.570 | 151.0 k bytes/s | `1790965047` |
 | 8 MB | Rust | 49.694 ± 0.000 † | 0.122 ± 0.008 | 49.573 | 169.2 k bytes/s | `1790965047` |
 
-k1 compile-time VM, as reported by `k1 --chatty` for the comptime variant:
+k1 compile-time VM, as reported by k1's `--chatty` for the comptime variant:
 
 | N | VM run (ms) | VM instructions | VM instr/s | typecheck (ms) | IR optimization (ms) | whole compile (ms) |
 |---|---|---|---|---|---|---|
@@ -121,7 +121,7 @@ Format the integers 0..N in decimal with `,` separators into one string at compi
 | 1,000,000 | C++ | 193.613 ± 0.000 † | 0.167 ± 0.008 | 193.446 | 5.2 k numbers/s | `6888889 3396009285` |
 | 1,000,000 | Rust | 40.587 ± 0.000 † | 0.121 ± 0.005 | 40.466 | 24.7 k numbers/s | `6888889 3396009285` |
 
-k1 compile-time VM, as reported by `k1 --chatty` for the comptime variant:
+k1 compile-time VM, as reported by k1's `--chatty` for the comptime variant:
 
 | N | VM run (ms) | VM instructions | VM instr/s | typecheck (ms) | IR optimization (ms) | whole compile (ms) |
 |---|---|---|---|---|---|---|

@@ -21,7 +21,7 @@ cargo build --profile release --bin k1 --bin k1_test --features=llvm-sys/force-s
 cargo build --profile lsp --bin lsp --features=lsp,llvm-sys/force-static
 make -C modules/core/libs clean build wasm nocrt linux
 make -C test_src/ffi_abi_test/libs clean build
-K1_HOME=$PWD target/release/k1 --optimize build tools/k1bindgen
+K1_HOME=$PWD target/release/k1 build --optimize tools/k1bindgen
 
 rm -rf $DST
 mkdir -p $DST

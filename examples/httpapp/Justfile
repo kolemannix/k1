@@ -1,8 +1,8 @@
 build:
-  k1 --optimize b .
+  k1 b --optimize .
 
 run:
-  k1 --optimize r .
+  k1 r --optimize .
 
 serve:
   cd web && caddy run --config Caddyfile --watch

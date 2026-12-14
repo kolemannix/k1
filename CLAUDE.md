@@ -59,8 +59,9 @@ They are agent notes: fix a wrong line on sight, never report it or ask.
 - `K1_HOME` locates `modules/`; only `target/debug` binaries default it to the cwd.
 - `--features single-thread`: no threads; `--optimize` is whole-module O3, not ThinLTO.
 - `k1 <check|build|run|test|...> [path] [flags] [-- args | test filters]`: path is a
-  file or module dir, flags go anywhere, `-D [module.]name[=expr]` sets a module
-  param. `k1 parse <file>` prints highlight tokens. Output: `<module>/.k1-out/`.
+  file or module dir, flags follow the command and each takes only its own, `-D
+  [module.]name[=expr]` sets a module param. `k1 parse <file>` prints highlight
+  tokens. Output: `<module>/.k1-out/`.
 - `just ts1`: suite1 plain and `--optimize`, the fast check. `just a`:
   `sandbox/sandbox.k1`.
   Rust unit tests: `cargo test --lib --features=llvm-sys/prefer-dynamic,lsp`.
@@ -109,7 +110,7 @@ or codegen_llvm (binaries).
   on the `Copy` `IrUnit`; readers take a `UnitView`. `ir/fold.rs` folds as
   `push_value` emits. `ir/iropt/promote.rs`: allocas to SSA keyed by (alloca, offset,
   scalar type); the `Builder` records accesses (`LocalUses`) while emitting,
-  `finalize_unit` promotes between unreachable-block removal and block merging,
+  `finalize_unit` promotes between unreachable-block removal and block simplification,
   post-inline rescans only where inlining exposed a local.
 - `arith.rs`: op semantics shared by the VM and `fold`. `bc/`: bytecode and VM.
   `vm/vm_ffi.rs`: libffi and dlsym'd externs. `perfect_hash.rs`: the runtime

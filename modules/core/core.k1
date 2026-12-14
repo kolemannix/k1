@@ -251,27 +251,26 @@ let DECIMAL_PAIRS: array[u16, 100] = {
 
 fn(inline) _load-byte(p: ptr, i: size): size { p.ref-at[u8](i).*.as-size() }
 
-fn(inline) _write-decimal-pair(digits: *array[u8, 64], at: size, pair: u64) {
-  let dst = checked-index(at, 63)
-  ptr/write-unaligned(digits.as[ptr].add-bytes(dst), DECIMAL_PAIRS.[pair.i()])
-}
-
 fn format-uint[w: writer](w, value: u64, base: u64, min-digits: size) {
   let digits: array[u8, 64] = uninit
   let start: size = 64
   let remaining = value
   if base == 10 {
+    let out = digits.&.as[ptr]
+    let pairs = DECIMAL_PAIRS.&.as[ptr]
     while remaining >= 100 {
-      start = start - 2
-      _write-decimal-pair(digits.&, start, remaining % 100)
+      let pair = (remaining % 100).i()
       remaining = remaining / 100
+      start = start - 2
+      out.add-bytes(start).write-unaligned(pairs.ref-at[u16](pair).*)
     }
     if remaining >= 10 {
+      let pair = remaining.i()
       start = start - 2
-      _write-decimal-pair(digits.&, start, remaining)
+      out.add-bytes(start).write-unaligned(pairs.ref-at[u16](pair).*)
     } else {
       start = start - 1
-      digits.[start] = remaining.low[u8] + '0'.as-u8()
+      out.ref-at[u8](start).* = remaining.low[u8] + '0'.as-u8()
     }
   } else {
     loop {
@@ -564,13 +563,18 @@ ns for u64 {
 
   fn from-string(s: string): result[u64, string] {
     if s.is-empty() return :err "empty string"
+    let data = s.data-ptr()
+    let len = s.len()
     let o: u64 = 0
-    for c in s {
-      require c.to-ascii-digit() is :some d else { return :err "not a digit" }
+    let i: size = 0
+    while i < len {
+      let d = data.ref-at[u8](i).* - '0'.as-u8()
+      if d > 9 return :err "not a digit"
       let tens = o.mul-overflow(10)
       let next = tens.value.add-overflow(d.as[u64])
       if tens.overflowed or next.overflowed return :err "u64 overflow"
       o = next.value
+      i = i + 1
     }
     :ok o
   }

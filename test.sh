@@ -30,7 +30,7 @@ wait $single_thread_build || { cat $logs/single-thread-build.log; exit 1; }
 wait $c_libs_build || { cat $logs/c-libs.log; exit 1; }
 
 export PATH="$(pwd)/tools/k1bindgen/.k1-out:$PATH"
-$k1 --no-cache build tools/k1bindgen
+$k1 build --no-cache tools/k1bindgen
 
 unit() {
     cargo test --lib --features=llvm-sys/prefer-dynamic,lsp
@@ -44,33 +44,33 @@ test_src() {
     $k1 test test_src/module_test -D verbose -D cfglib.backlog=7 -- cli-params | grep -q '1 passed, 0 failed'
     $k1 test test_src/module_test | grep -q '4 passed, 0 failed'
     $k1 check test_src/module_test -D bogus 2>&1 | grep -q "unexpected field 'bogus'"
-    $k1 --optimize --no-cache test --skip-static test_src/suite1
-    $k1 --debug --no-cache test --skip-static test_src/suite1
-    $k1_single_thread --optimize --no-cache test test_src/suite1
+    $k1 test --optimize --no-cache --skip-static test_src/suite1
+    $k1 test --debug --no-cache --skip-static test_src/suite1
+    $k1_single_thread test --optimize --no-cache test_src/suite1
     if [ -n "$wasmtime" ]; then
-        $k1 --optimize --no-cache --target wasm64-wasi test --skip-static test_src/suite1
+        $k1 test --optimize --no-cache --target wasm64-wasi --skip-static test_src/suite1
     fi
 }
 
 httpapp() {
     rm -rf examples/httpapp/.k1-out/cache
-    $k1 --no-cache build examples/httpapp
+    $k1 build --no-cache examples/httpapp
     $k1 build examples/httpapp
 }
 
 refchess() {
-    $k1 --optimize --no-cache test examples/refchess
+    $k1 test --optimize --no-cache examples/refchess
     if [ -n "$wasmtime" ]; then
-        $k1 --optimize --no-cache --target wasm64-wasi test --skip-static examples/refchess
+        $k1 test --optimize --no-cache --target wasm64-wasi --skip-static examples/refchess
     fi
 }
 
 fractal() {
-    $k1 --no-cache run examples/fractal > /dev/null
+    $k1 run --no-cache examples/fractal > /dev/null
 }
 
 klib() {
-    $k1 --no-cache build examples/klib
+    $k1 build --no-cache examples/klib
     make -C examples/klib/consumer clean run
 }
 
@@ -87,17 +87,17 @@ lane() {
 lane unit unit
 lane test_src test_src
 lane refchess refchess
-lane k1bindgen $k1 --no-cache test tools/k1bindgen
-lane uv $k1 --no-cache test modules/uv
-lane http $k1 --no-cache test modules/http
+lane k1bindgen $k1 test --no-cache tools/k1bindgen
+lane uv $k1 test --no-cache modules/uv
+lane http $k1 test --no-cache modules/http
 lane httpapp httpapp
-lane sqlite $k1 --no-cache test modules/sqlite
-lane tls $k1 --no-cache test modules/tls
-lane profiling $k1 --no-cache build perf/profiling
-lane logreport $k1 --no-cache run examples/logreport
-lane brotli $k1 --optimize --no-cache run examples/brotli_parity
+lane sqlite $k1 test --no-cache modules/sqlite
+lane tls $k1 test --no-cache modules/tls
+lane profiling $k1 build --no-cache perf/profiling
+lane logreport $k1 run --no-cache examples/logreport
+lane brotli $k1 run --optimize --no-cache examples/brotli_parity
 if [ "$(uname -s)" = Darwin ]; then
-    lane gengame $k1 --no-cache build examples/gengame
+    lane gengame $k1 build --no-cache examples/gengame
 fi
 lane fractal fractal
 lane klib klib

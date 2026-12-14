@@ -81,7 +81,7 @@ impl[n: static size] writer for *spill-string[n] {
 Compiling the benchmark, optimized, wall time including the link (hyperfine, same M3 Max):
 
 - `clang++ -O3`: 321 ms
-- `k1 --optimize`: 85 ms
+- `k1 build --optimize`: 85 ms
 
 3.8x faster. Most of clang's time goes to parsing `<string>`, `<chrono>` and `<cstdio>`; k1 compiles the program and links it, with `core` and `std` coming from its module cache.
 

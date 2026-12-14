@@ -29,7 +29,7 @@ For Java and C# that whole-process number also includes JVM/CLR startup and JIT 
 Build flags:
 
 ```text
-k1     k1 --optimize --no-cache build <file>.k1   (the default-build row is plain `k1 --no-cache build`)
+k1     k1 build --optimize --no-cache <file>.k1   (the default-build row is plain `k1 build --no-cache`)
 c      clang -O2
 rust   rustc --edition 2021 -C opt-level=3
 go     go build

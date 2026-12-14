@@ -1,5 +1,5 @@
 // Parses command line arguments, or environment entries, into a given struct type.
-// A field is `t`, `?t` or `list[t]`, where `t` implements from-string. Also generates a help string
+// A field is `t`, `?t` or `list[t]`, where `t` implements from-string; a `bool` field is a flag, false when absent. Also generates a help string
 
 ns settings
 
@@ -9,17 +9,21 @@ fn help-text[t](summary: string): string {
   if summary.non-empty() sb.writeln(summary)
   sb.writeln(`supported command line arguments`)
   for s.fields {
-    let shape = if internal/get-field-kind(it.type-id).shape is {
+    let shape = internal/get-field-kind(it.type-id).shape
+    let name = internal/spell-entry-name(:args, it.name)
+    let entry = if (shape is :flag) name else "$name=value"
+    let label = if shape is {
       :required -> "required",
       :optional -> "optional",
       :list     -> "list, repeat to add",
+      :flag     -> "flag",
     }
-    sb.writeln(`  ${it.name}=value - $shape. (/${it.name}=value to comment out)`) // (thank you rexim https://rexim.github.io/)
+    sb.writeln(`  $entry - $label. (/$entry to comment out)`) // (thank you rexim https://rexim.github.io/)
   }
   sb.build()
 }
 
-// Each argument after the program name is `name=value`; one starting with `/` is skipped, and a list field takes one item per mention
+// Each argument after the program name is `-name=value`, or `-name` to set a flag; one starting with `/` is skipped, and a list field takes one item per mention
 fn from-args[t](args: span[string]): result[t, string] {
   #meta {
     require types/schema[t] is :struct s else crash("need a struct")
@@ -28,15 +32,13 @@ fn from-args[t](args: span[string]): result[t, string] {
     internal/emit-field-locals(s)
     cb.block("for entry in args.drop(1)", fn[cb, s]. {
       cb.block(`if not entry.starts-with("/")`, fn[cb, s]. {
-        cb.line(`require entry.split-once("=") is .{ before = name, after = :some value } else return :err "expected name=value, got \$entry"`)
-        cb.block("if name is", fn[cb, s]. {
+        cb.block(`if entry.split-once("=") is`, fn[cb, s]. {
           internal/emit-field-arms(context cb)(s, :args)
-          cb.line(`_ -> return :err "unrecognized argument \$name",`)
+          cb.line(`_ -> return :err "unrecognized argument \$entry",`)
         })
       })
     })
-    internal/emit-field-validate(s, :args)
-    internal/emit-field-construct(s)
+    internal/emit-field-construct(s, :args)
     cb.build()
   }
 }
@@ -58,8 +60,7 @@ fn from-env[t](entries: span[string], prefix: string): result[t, string] {
         })
       })
     })
-    internal/emit-field-validate(s, :env)
-    internal/emit-field-construct(s)
+    internal/emit-field-construct(s, :env)
     cb.build()
   }
 }
@@ -69,20 +70,21 @@ fn from-args-c[t](arg-count: u32, args: ptr): result[t, string] { from-args[t](s
 ns internal {
   type field-source = either { args, env }
 
-  fn get-field-kind(type-id): { shape: either { required, optional, list }, value-type: type-id } {
-    if type-id.elem-of[opt]() is :some value-type .{ shape = :optional, value-type }
+  fn get-field-kind(type-id): { shape: either { required, optional, list, flag }, value-type: type-id } {
+    if type-id == types/id[bool] .{ shape = :flag, value-type = type-id }
+    else if type-id.elem-of[opt]() is :some value-type .{ shape = :optional, value-type }
     else if type-id.elem-of[list]() is :some value-type .{ shape = :list, value-type }
     else .{ shape = :required, value-type = type-id }
   }
 
-  // The name an entry carries: `data-dir` as an argument, `DATA_DIR` after the caller's prefix in the environment
+  // The name an entry carries: `-data-dir` as an argument, `DATA_DIR` after the caller's prefix in the environment
   fn spell-entry-name(source: field-source, field-name: string): string {
-    if source is { :args -> field-name, :env -> field-name.map(fn c. if c == '-' '_' else c.to-ascii-upper()) }
+    if source is { :args -> "-$field-name", :env -> field-name.map(fn c. if c == '-' '_' else c.to-ascii-upper()) }
   }
 
-  // How an error names the field: `port`, or `${prefix}PORT` in the generated code
+  // How an error names the field: `-port`, or `${prefix}PORT` in the generated code
   fn spell-field-key(source: field-source, field-name: string): string {
-    if source is { :args -> field-name, :env -> `\${prefix}${spell-entry-name(source, field-name)}` }
+    if source is { :args -> spell-entry-name(source, field-name), :env -> `\${prefix}${spell-entry-name(source, field-name)}` }
   }
 
   fn spell-conversion(source: field-source, field-name: string, value-type: type-id, text: string): string {
@@ -96,43 +98,44 @@ ns internal {
       if kind.shape is {
         :required or :optional -> cb.line("let ${it.name}-val: ?${kind.value-type.spell()} = :none"),
         :list                  -> cb.line("let ${it.name}-val: list[${kind.value-type.spell()}] = list/empty()"),
+        :flag                  -> cb.line("let ${it.name}-val = false"),
       }
     }
   }
 
-  // A match arm per field, on the entry's name; each converts `value` into the field's local
+  // A match arm per field, on the entry's name (with its value, for an argument); each converts `value` into the field's local
   fn emit-field-arms(context cb: *code-builder)(s: types/type-schema:struct, source: field-source) {
     for s.fields {
       let kind = get-field-kind(it.type-id)
       let name = spell-entry-name(source, it.name)
+      let entry = if source is { :args -> `.{ before = "$name", after = :some value }`, :env -> `"$name"` }
       let value = spell-conversion(source, it.name, kind.value-type, "value")
       if kind.shape is {
-        :required or :optional -> cb.line(`"$name" -> { ${it.name}-val = :some($value) },`),
+        :required or :optional -> cb.line(`$entry -> { ${it.name}-val = :some($value) },`),
         :list -> if source is {
-          :args -> cb.line(`"$name" -> { ${it.name}-val.push($value) },`),
+          :args -> cb.line(`$entry -> { ${it.name}-val.push($value) },`),
           :env -> {
             let item = spell-conversion(source, it.name, kind.value-type, "part.trim-ascii-space()")
-            cb.line(`"$name" -> { for part in value.split(",") { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
+            cb.line(`$entry -> { for part in value.split(",") { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
           },
+        },
+        :flag -> {
+          cb.line(`$entry -> { ${it.name}-val = $value },`)
+          if source is :args { cb.line(`.{ before = "$name", after = :none } -> { ${it.name}-val = true },`) }
         },
       }
     }
   }
 
-  fn emit-field-validate(context cb: *code-builder)(s: types/type-schema:struct, source: field-source) {
-    for s.fields {
-      if get-field-kind(it.type-id).shape is {
-        :required          -> cb.line(`require ${it.name}-val is :some ${it.name}-out else return :err "${spell-field-key(source, it.name)} is missing"`),
-        :optional or :list -> cb.line("let ${it.name}-out = ${it.name}-val"),
-      }
-    }
-  }
-
-  fn emit-field-construct(context cb: *code-builder)(s: types/type-schema:struct) {
+  fn emit-field-construct(context cb: *code-builder)(s: types/type-schema:struct, source: field-source) {
     cb.line(":ok(.{")
     cb.indent()
     for s.fields {
-      cb.line("${it.name} = ${it.name}-out,")
+      if get-field-kind(it.type-id).shape is :required {
+        cb.line(`${it.name} = ${it.name}-val ? return :err "${spell-field-key(source, it.name)} is missing",`)
+      } else {
+        cb.line("${it.name} = ${it.name}-val,")
+      }
     }
     cb.dedent()
     cb.line("})")

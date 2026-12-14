@@ -26,13 +26,13 @@ a:
 # fastest path to checking compiler correctness; suite1 covers most features.
 ts1:
   cargo build --features=llvm-sys/prefer-dynamic --bin k1
-  target/debug/k1            --no-cache test test_src/suite1
-  target/debug/k1 --optimize --no-cache test --skip-static test_src/suite1
+  target/debug/k1 test --no-cache test_src/suite1
+  target/debug/k1 test --no-cache --optimize --skip-static test_src/suite1
 
 ts1-wasm:
   make -C modules/core/libs wasm
-  just run-frag --no-cache --target wasm64-wasi test --skip-static test_src/suite1
-  just run-frag --optimize --no-cache --target wasm64-wasi test --skip-static test_src/suite1
+  just run-frag test --no-cache --target wasm64-wasi --skip-static test_src/suite1
+  just run-frag test --optimize --no-cache --target wasm64-wasi --skip-static test_src/suite1
 
 # compressed source view for agents: items, signatures, comments; fn bodies the diff touches in full
 map *paths:
@@ -44,37 +44,37 @@ fractal:
 
 fractal-wasi:
   make -C modules/core/libs wasm
-  just run-frag -D web run examples/fractal
+  just run-frag run -D web examples/fractal
 
 fractal-web:
   make -C modules/core/libs wasm
-  just run-frag -D web build examples/fractal
+  just run-frag build -D web examples/fractal
   python3 -m http.server -d examples 8088
 
 # The reference chess engine: perft and search suites natively and under wasmtime
 refchess:
-  just run-frag --optimize test examples/refchess
+  just run-frag test --optimize examples/refchess
 
 refchess-wasm:
   make -C modules/core/libs wasm
-  just run-frag --optimize --target wasm64-wasi test examples/refchess
+  just run-frag test --optimize --target wasm64-wasi examples/refchess
 
 refchess-wasm-web:
   make -C modules/core/libs wasm
-  just run-frag -D web build examples/refchess
+  just run-frag build -D web examples/refchess
   cp examples/refchess/.k1-out/refchess examples/refchess/refchess.wasm
 
 refchess-web: refchess-wasm-web
   python3 -m http.server -d examples 8088
 
 refchess-uci:
-  just run-frag --optimize run examples/refchess
+  just run-frag run --optimize examples/refchess
 
 # Cross-built freestanding k1 library consumed by a C bootstrap, run in docker.
 # The clang/ld.lld/llvm-nm binaries here play the CONSUMER's toolchain, not k1's
 ts-freestanding:
   make -C modules/core/libs nocrt
-  just run-frag --no-cache build examples/freestanding_lib
+  just run-frag build --no-cache examples/freestanding_lib
   llvm/install-llvm/bin/llvm-nm --undefined-only examples/freestanding_lib/.k1-out/freestanding_lib.o | awk '$2 !~ /^k1_platform_/ && $2 !~ /^(memcpy|memmove|memset|memcmp|bcmp)$/' | awk 'END { exit NR != 0 }'
   llvm/install-llvm/bin/clang --target=x86_64-unknown-linux-gnu -ffreestanding -nostdinc -O2 -fno-stack-protector -c examples/freestanding_lib/consumer/consumer.c -o examples/freestanding_lib/.k1-out/consumer.o
   llvm/install-llvm/bin/ld.lld -z separate-loadable-segments examples/freestanding_lib/.k1-out/consumer.o examples/freestanding_lib/.k1-out/freestanding_lib.o modules/core/libs/libk1rt-nocrt.a -o examples/freestanding_lib/.k1-out/consumer_bin
@@ -116,20 +116,20 @@ bench-json:
   K1=target/debug/k1 content/showcase/benchmarks/json/run.sh
 
 profile-suite1: build-profile
-  hyperfine --warmup 100 'K1_HOME=. target/profiling/k1 --no-cache t --skip-runtime test_src/suite1'
+  hyperfine --warmup 100 'K1_HOME=. target/profiling/k1 t --no-cache --skip-runtime test_src/suite1'
 
 profile-stress: build-profile
   python3 perf/gen_stress.py 3600
-  hyperfine --warmup 2 'K1_HOME=. target/profiling/k1 --no-cache c perf/stress100'
-  K1_HOME=. target/profiling/k1 --no-cache --chatty c perf/stress100 2> perf/latest_stress.txt
+  hyperfine --warmup 2 'K1_HOME=. target/profiling/k1 c --no-cache perf/stress100'
+  K1_HOME=. target/profiling/k1 c --no-cache --chatty perf/stress100 2> perf/latest_stress.txt
 
 # metaprogramming stress: 200 #meta define-soa expansions in one file
 profile-soa: build-profile
-  hyperfine --warmup 2 'K1_HOME=. target/profiling/k1 --no-cache c perf/soa_x_200.k1'
+  hyperfine --warmup 2 'K1_HOME=. target/profiling/k1 c --no-cache perf/soa_x_200.k1'
 
 profile-magic: build-profile
-  hyperfine --warmup 1 'K1_HOME=. target/profiling/k1 --no-cache c perf/magic.k1'
-  K1_HOME=. target/profiling/k1 --no-cache --chatty c perf/magic.k1 2> perf/latest_magic.txt
+  hyperfine --warmup 1 'K1_HOME=. target/profiling/k1 c --no-cache perf/magic.k1'
+  K1_HOME=. target/profiling/k1 c --no-cache --chatty perf/magic.k1 2> perf/latest_magic.txt
 
 valgrind-linux:
   git pull

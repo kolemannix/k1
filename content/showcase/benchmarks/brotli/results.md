@@ -83,7 +83,7 @@ Each run checks byte identity with C and streaming round trips. k1 and C are int
 
 | Command | Mean [s] | Min [s] | Max [s] | Relative |
 |:---|---:|---:|---:|---:|
-| `k1 --optimize build examples/brotli` | 1.782 ± 0.012 | 1.762 | 1.792 | 2.40 ± 0.07 |
+| `k1 build --optimize examples/brotli` | 1.782 ± 0.012 | 1.762 | 1.792 | 2.40 ± 0.07 |
 | `k1 build examples/brotli` | 1.429 ± 0.015 | 1.414 | 1.449 | 1.93 ± 0.06 |
 | `cc -O2 -c compress_fragment.c compress_fragment_two_pass.c encode.c` | 0.743 ± 0.021 | 0.716 | 0.765 | 1.00 |
 

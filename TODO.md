@@ -58,7 +58,7 @@
 - [x] auto-print implementation on-demand for sums
 - [x] Exported functions
 - [x] packed structs
-- [x] function abi: internal everywhere, unless address is ever taken, then always native. enables fastcc in llvm
+- [x] function abi: internal everywhere, unless address is ever taken, then always native.
                     also of course allow spelling 'native', but do not allow forcing 'k1'
                     open: internal param passing (big aggregates by pointer, no caller copy) — needs the f(x, x.&) snapshot decision
 - [x] also ability to spell specialized functions: foo[int].&

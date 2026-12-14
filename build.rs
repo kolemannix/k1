@@ -96,6 +96,7 @@ fn main() {
     llvm_shims
         .cpp(true)
         .std("c++17")
+        .file("src/alloc_shim.cpp")
         .file("src/lld_shim.cpp")
         .file("src/thinlto_shim.cpp")
         .include(format!("{llvm_prefix}/include"))

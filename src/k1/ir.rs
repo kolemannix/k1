@@ -1185,13 +1185,6 @@ impl InstKind {
             _ => panic!("Expected scalar value, got {}", self.kind_name()),
         }
     }
-    #[track_caller]
-    pub fn expect_value(&self) -> Result<PhysicalType, String> {
-        match self {
-            InstKind::Value(t) => Ok(*t),
-            _ => Err(format!("Expected value, got {}", self.kind_name())),
-        }
-    }
     fn as_value(&self) -> Option<PhysicalType> {
         match self {
             InstKind::Value(t) => Some(*t),
@@ -1201,10 +1194,6 @@ impl InstKind {
     fn is_terminator(&self) -> bool {
         matches!(self, InstKind::Terminator)
     }
-    fn is_void(&self) -> bool {
-        matches!(self, InstKind::Void)
-    }
-
     pub fn kind_name(&self) -> &'static str {
         match self {
             InstKind::Value(_) => "value",
@@ -1374,7 +1363,7 @@ fn finalize_unit(
         }
         b.k1.ir.opt_buf_local_uses.push(local_uses);
     }
-    iropt::merge_blocks(b.k1, b.u);
+    iropt::simplify_blocks(b.k1, b.u);
     commit_unit(&mut b.k1.ir, b.u, &mut unit);
     b.k1.ir.insts_committed += unit.insts.len() as u64;
     match unit_id {
@@ -3834,6 +3823,7 @@ fn can_speculate(b: &Builder, expr: TypedExprId) -> bool {
     match b.k1.exprs.get(expr) {
         TypedExpr::StaticValue(_) | TypedExpr::Enum(_) => true,
         TypedExpr::EnumGetValue(get_value) => can_speculate(b, get_value.enum_expr),
+        TypedExpr::StructFieldAccess(field_access) => can_speculate(b, field_access.base_struct),
         TypedExpr::Variable(v) => b.get_variable(v.variable_id).is_some(),
         TypedExpr::Block(block) => match b.k1.mem.getn(block.statements) {
             [stmt] => match b.k1.stmts.get(*stmt) {
@@ -4115,21 +4105,19 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
     let mut expected_id = 1;
     for block_id in u.block_ids() {
         let block = u.block(block_id);
+        if !block.last.is_some_and(|last| u.inst(last).is_terminator()) {
+            errors.push(format!("b{}: unterminated", block_id))
+        }
         let mut seen_non_phi = false;
         for inst_id in u.block_insts(block_id) {
             if inst_id.as_u32() != expected_id {
                 errors.push(format!("i{inst_id}: committed ids are not in layout order"))
             }
             expected_id += 1;
-            let is_last = Some(inst_id) == block.last;
             let inst = u.inst(inst_id);
-            let inst_kind = get_inst_kind(&u, inst_id);
-            if !is_last && inst_kind.is_terminator() {
+            if Some(inst_id) != block.last && inst.is_terminator() {
                 errors.push(format!("b{}: stray terminator", block_id))
             };
-            if is_last && !inst_kind.is_terminator() {
-                errors.push(format!("b{}: unterminated", block_id))
-            }
             if inst.is_phi() {
                 if seen_non_phi {
                     errors.push(format!("i{inst_id}: phi not at the front of b{block_id}"))
@@ -4280,8 +4268,9 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                     let block_preds = &preds[block_id.as_u32() as usize - 1];
                     let cases = u.phi_cases(incomings);
                     for incoming in cases {
-                        if get_value_kind(&u, incoming.value).expect_value().is_err() {
-                            errors.push(format!("i{inst_id}: phi type not a value kind"));
+                        let incoming_t = get_value_kind(&u, incoming.value).as_value();
+                        if incoming_t.map(|it| it.machine()) != Some(t.machine()) {
+                            errors.push(format!("i{inst_id}: phi incoming is not the phi's type"));
                         }
                         if !my_blocks_contains(&incoming.from) {
                             errors.push(format!("i{inst_id}: phi incoming block does not exist"))
@@ -4307,9 +4296,16 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                     }
                 }
                 Inst::Ret { v, .. } => {
-                    let ret_val_type = get_value_kind(&u, v);
-                    if ret_val_type.is_terminator() || ret_val_type.is_void() {
-                        errors.push(format!("i{inst_id}: ret value is not a value"))
+                    let return_type = unit.fn_type.return_type;
+                    let returns = match get_value_kind(&u, v).as_value() {
+                        Some(t) => {
+                            t.machine() == return_type.machine()
+                                || (return_type.is_agg() && t.is_ptr())
+                        }
+                        None => false,
+                    };
+                    if !returns {
+                        errors.push(format!("i{inst_id}: ret value is not the return type"))
                     }
                 }
                 Inst::Select { cond, cons, alt, t } => {

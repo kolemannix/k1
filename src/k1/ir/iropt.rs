@@ -79,7 +79,7 @@ fn optimize_unit_body(k1: &mut TypedProgram, root: IrUnitId, unit: IrUnit) -> K1
 
                     let simplify_frame = k1.trace_push_unit(TraceKind::IrSimplify, unit_id, None);
                     remove_unreachable_blocks(k1, &mut u);
-                    let passes = merge_blocks(k1, &mut u);
+                    let passes = simplify_blocks(k1, &mut u);
                     k1.trace.set_top_count(passes);
                     k1.trace_pop(simplify_frame);
 
@@ -560,7 +560,7 @@ pub fn remove_unreachable_blocks(k1: &mut TypedProgram, u: &mut UnitBuf) {
     }
 }
 
-pub fn merge_blocks(k1: &mut TypedProgram, u: &mut UnitBuf) -> u64 {
+pub fn simplify_blocks(k1: &mut TypedProgram, u: &mut UnitBuf) -> u64 {
     let mut passes = 1u64;
     while do_pass(u) {
         passes += 1;
@@ -621,11 +621,49 @@ pub fn merge_blocks(k1: &mut TypedProgram, u: &mut UnitBuf) -> u64 {
                 continue;
             }
 
+            // A jump to a block of phis and a ret returns directly
+            if let Some(jump) = node.last
+                && let Inst::Jump(succ) = *u.inst(jump)
+                && let Some(ret) = u.block(succ).last
+                && let Inst::Ret { v } = *u.inst(ret)
+                && let Some(returned) = 'returned: {
+                    let v = u.subst.resolve(v);
+                    let mut returned = v;
+                    let mut succ_cur = u.block(succ).first;
+                    while let Some(inst_id) = succ_cur {
+                        if inst_id == ret {
+                            break;
+                        }
+                        let Inst::Phi { incomings, .. } = *u.inst(inst_id) else {
+                            break 'returned None;
+                        };
+                        if v == Value::Inst(inst_id) {
+                            for case in u.view().phi_cases(incomings) {
+                                if case.from == block_id {
+                                    returned = case.value;
+                                }
+                            }
+                        }
+                        succ_cur = u.next_inst(inst_id);
+                    }
+                    Some(returned)
+                }
+            {
+                u.drop_edges(block_id);
+                *u.inst_mut(jump) = Inst::Ret { v: returned };
+                remove_phi_incomings(u, succ, &[block_id]);
+                if !u.has_preds(succ) {
+                    u.remove_block(succ);
+                }
+                noop = false;
+                continue;
+            }
+
             cur = node.next;
         }
         !noop
     }
-    debug!("merge_blocks end\n{}", blocks_to_string(k1, &u.view(), false));
+    debug!("simplify_blocks end\n{}", blocks_to_string(k1, &u.view(), false));
     passes
 }
 

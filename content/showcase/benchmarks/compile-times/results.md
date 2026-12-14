@@ -181,7 +181,7 @@ optimizes and emits DWARF.
 
 | Language | typecheck only | debug build | optimized build |
 |---|---|---|---|
-| k1 | `k1 --no-cache check f.k1` | `k1 --no-cache --debug build f.k1` | `k1 --no-cache --optimize build f.k1` |
+| k1 | `k1 check --no-cache f.k1` | `k1 build --no-cache --debug f.k1` | `k1 build --no-cache --optimize f.k1` |
 | C | `clang -fsyntax-only f.c` | `clang -g -O0 -o out f.c` | `clang -O2 -o out f.c` |
 | C++ (both rows) | `clang++ -std=c++20 -fsyntax-only f.cpp` | `clang++ -std=c++20 -g -O0 -o out f.cpp` | `clang++ -std=c++20 -O2 -o out f.cpp` |
 | Rust | `rustc --edition 2021 --emit=metadata f.rs` | `rustc --edition 2021 -g -C opt-level=0 f.rs` | `rustc --edition 2021 -C opt-level=3 f.rs` |
@@ -195,7 +195,7 @@ optimizes and emits DWARF.
 - `rustc` is used bare, without cargo, so no cargo overhead is measured.
   `--edition 2021` because bare `rustc` defaults to 2015. rustc's defaults
   apply otherwise: 16 codegen units and parallel LLVM at both opt levels.
-- `k1 --debug` is the pure `-O0` row: no LLVM passes and full DWARF, the
+- `k1 build --debug` is the pure `-O0` row: no LLVM passes and full DWARF, the
   same shape as `clang -g -O0`. k1's default `build` is the dev pipeline
   instead: line tables only, and each codegen unit runs `mem2reg`, one
   `instcombine` iteration, `simplifycfg`, `globaldce` and `mergefunc`
@@ -387,7 +387,7 @@ source gets a fresh nonce before every run (a global `NONCE` that `main`
 reads), so the program itself is never restored. This is the direct
 counterpart of the warm GOCACHE and warm Zig global cache above, with two
 k1-specific effects: with the cache on, every run also *stores* a snapshot
-of the whole typed program (`k1 --chatty` reports it as `snapshot store`),
+of the whole typed program (k1's `--chatty` reports it as `snapshot store`),
 which can outweigh the time saved by restoring modules, and `--optimize` also uses k1's
 ThinLTO backend cache under `.k1-out/cache/thinlto`, so codegen units
 whose bitcode did not change (everything but the unit holding `main`) skip
@@ -432,7 +432,7 @@ since k1's build is parallel.
 | C: 4 files, 4 `clang` processes in parallel | 0.066 ± 0.002 (0.063) | 0.17 | 0.121 ± 0.001 (0.118) | 0.33 | 0.299 ± 0.003 (0.296) | 0.77 |
 
 
-From `k1 --no-cache --chatty`. "excl ms" is exclusive time per kind
+From k1 runs with `--no-cache --chatty`. "excl ms" is exclusive time per kind
 of work; codegen and passes run on several threads (their rows report both).
 
 ```text
