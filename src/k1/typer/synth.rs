@@ -347,7 +347,7 @@ impl TypedProgram {
         self.exprs.add(TypedExpr::Cast(TypedCast { cast_type, base_expr: expr }), target_type, span)
     }
 
-    pub(super) fn synth_optional_type(&mut self, inner_type: TypeId) -> TypeId {
+    pub(crate) fn synth_optional_type(&mut self, inner_type: TypeId) -> TypeId {
         self.instantiate_generic_type(self.builtin_types.opt(), &[inner_type])
     }
 

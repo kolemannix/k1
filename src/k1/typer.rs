@@ -3489,18 +3489,20 @@ impl TypedProgram {
             // If we failed typechecking, and we expected a static, and we passed a non-static
             // Try to lift it
             (Type::StaticValue(expected_value_type), None) => {
-                if expected_value_type.family_type_id == actual_type_id {
-                    if let Ok(static_lifted) = self.attempt_static_lift(expr) {
-                        let static_lifted_type = self.exprs.get_type(static_lifted);
-                        return match self.check_types(expected, static_lifted_type, scope_id) {
-                            Err(msg) => CheckExprTypeResult::Err(k1_format_user!(
-                                self,
-                                "Static lift resulted in wrong value: {}",
-                                msg.as_str()
-                            )),
-                            Ok(_) => CheckExprTypeResult::Coerce(static_lifted, "static_lift"),
-                        };
-                    }
+                if expected_value_type.family_type_id == actual_type_id
+                    && let TypedExpr::StaticValue(constant) = *self.exprs.get(expr)
+                {
+                    let span = self.exprs.get_span(expr);
+                    let static_lifted = self.add_static_value_expr(constant.value_id, span);
+                    let static_lifted_type = self.exprs.get_type(static_lifted);
+                    return match self.check_types(expected, static_lifted_type, scope_id) {
+                        Err(msg) => CheckExprTypeResult::Err(k1_format_user!(
+                            self,
+                            "Static lift resulted in wrong value: {}",
+                            msg.as_str()
+                        )),
+                        Ok(_) => CheckExprTypeResult::Coerce(static_lifted, "static_lift"),
+                    };
                 }
             }
             _ => {}
@@ -5425,7 +5427,7 @@ impl TypedProgram {
         // Builtin fields: sum.tag, enum.value
         let is_tag = field_access.field_name == self.ast.idents.b.tag;
         if (is_tag || field_access.field_name == self.ast.idents.b.value)
-            && self.is_builtin_member_of(field_access.field_name, raw_base_expr_type)
+            && self.get_builtin_member(field_access.field_name, raw_base_expr_type).is_some()
         {
             return Ok(if is_tag {
                 self.synth_sum_get_tag(base_agg_expr, span)
@@ -9035,37 +9037,28 @@ impl TypedProgram {
         let index = match concrete_count {
             None => index_expr,
             Some(concrete_size) => {
-                let static_index = match self.attempt_static_lift(index_expr) {
-                    Ok(static_index_expr) => {
-                        let static_index_type = self.exprs.get_type(static_index_expr);
-                        self.get_value_from_value_type(static_index_type)
-                            .and_then(|sv| self.static_values.get(sv).as_size())
+                if let TypedExpr::StaticValue(constant) = self.exprs.get(index_expr)
+                    && let Some(index_size) = self.static_values.get(constant.value_id).as_size()
+                {
+                    if index_size as u64 >= concrete_size as u64 {
+                        kbail!(
+                            self,
+                            span,
+                            "Array index out of bounds: {} >= {}",
+                            index_size,
+                            concrete_size
+                        );
                     }
-                    Err(_) => None,
-                };
-                match static_index {
-                    Some(index_size) => {
-                        if index_size as u64 >= concrete_size as u64 {
-                            kbail!(
-                                self,
-                                span,
-                                "Array index out of bounds: {} >= {}",
-                                index_size,
-                                concrete_size
-                            );
-                        }
-                        index_expr
-                    }
-                    None => {
-                        let array_length_expr = self.synth_i64(concrete_size, span);
-                        self.synth_typed_call_typed_args(
-                            self.ast.idents.f.core_checked_index.with_span(span),
-                            &[],
-                            &[index_expr, array_length_expr],
-                            ctx.with_no_expected_type(),
-                            false,
-                        )?
-                    }
+                    index_expr
+                } else {
+                    let array_length_expr = self.synth_i64(concrete_size, span);
+                    self.synth_typed_call_typed_args(
+                        self.ast.idents.f.core_checked_index.with_span(span),
+                        &[],
+                        &[index_expr, array_length_expr],
+                        ctx.with_no_expected_type(),
+                        false,
+                    )?
                 }
             }
         };
@@ -9273,19 +9266,7 @@ impl TypedProgram {
 
         self.record_member_completion_site(fn_name, base_expr_type, ctx.scope_id);
 
-        // Static lifting and lowering: to-static, from-static
-        if fn_name == self.ast.idents.b.to_static {
-            if call.args.len() != 1 {
-                kbail!(self, call_span, ".toStatic() takes no additional arguments");
-            }
-            self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
-            return match self.attempt_static_lift(base_expr) {
-                Err(msg) => {
-                    kbail!(self, call_span, "Failed to lift value to static: {}", msg.message);
-                }
-                Ok(static_expr_id) => Ok(CallResolution::OtherExpr(static_expr_id)),
-            };
-        }
+        // Static lowering: from-static
         if fn_name == self.ast.idents.b.from_static
             && let Some(static_type) = self.get_static_type_of_type(base_expr_type)
         {
@@ -9301,13 +9282,14 @@ impl TypedProgram {
         // Numeric conversions: low, trunc, to-f32, to-f64
         let is_low = fn_name == self.ast.idents.b.low;
         let is_trunc = fn_name == self.ast.idents.b.trunc;
-        let is_to_f32 = fn_name == self.ast.idents.b.to_f32;
-        let is_to_float = is_to_f32 || fn_name == self.ast.idents.b.to_f64;
-        if (is_low || is_trunc || is_to_float) && self.is_builtin_member_of(fn_name, base_expr_type)
+        let is_to_float =
+            fn_name == self.ast.idents.b.to_f32 || fn_name == self.ast.idents.b.to_f64;
+        if (is_low || is_trunc || is_to_float)
+            && let Some(member) = self.get_builtin_member(fn_name, base_expr_type)
         {
-            let target_type = if is_to_float {
+            let target_type = if let BuiltinMemberKind::Method(result_type) = member {
                 self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
-                if is_to_f32 { F32_TYPE_ID } else { F64_TYPE_ID }
+                result_type
             } else {
                 self.get_conversion_target(call, call_span, ctx)?
             };
@@ -9359,9 +9341,8 @@ impl TypedProgram {
             && let Type::Array(array_type) = self.types.get(base_for_method)
         {
             self.get_builtin_type_args::<0>(call.type_args(&self.ast.mem), call_span, fn_name)?;
-            let size_type = array_type.size_type;
-            let array_length = match self.get_concrete_count_of_array(size_type) {
-                None => self.synth_phony(size_type, call_span),
+            let array_length = match self.get_concrete_count_of_array(array_type.size_type) {
+                None => self.synth_phony(SIZE_TYPE_ID, call_span),
                 Some(size) => self.synth_i64(size, call_span),
             };
             return Ok(CallResolution::OtherExpr(array_length));
@@ -11242,40 +11223,6 @@ impl TypedProgram {
     ////////////////////////////////
     // End of handling function calls
 
-    fn attempt_static_lift(&mut self, expr_id: TypedExprId) -> K1Result<TypedExprId> {
-        // Take an arbitrary expression and do our very best to turn it into a statically-known
-        // value. Easy examples that must work include:
-        // - all scalar literals,
-        // - string literals,
-        // - Perhaps struct and sum literals, if all of their fields also meet the other criteria
-        // recursively
-        // - LIST literals are tricky because they've already been compiled to a block of
-        //   imperative code
-
-        // We match on the node type, not its type, since the point is to hoist literals, not
-        // follow variables around and implement a whole extra damn compiler
-        let result = match self.exprs.get(expr_id) {
-            TypedExpr::StaticValue(static_constant) if !static_constant.is_typed_as_static => {
-                let value_id = static_constant.value_id;
-                let span = self.exprs.get_span(expr_id);
-                Ok(self.add_static_value_expr(value_id, span))
-            }
-            e => Err(kerr!(
-                self,
-                self.exprs.get_span(expr_id),
-                "Expression type is unsupported for static lift: {}. For more complex values, use a #static expression instead",
-                e.kind_name()
-            )),
-        };
-        if let Ok(result) = result {
-            debug_assert_eq!(
-                self.types.get(self.exprs.get_type(result)).as_value_type().unwrap().family_type_id,
-                self.exprs.get_type(expr_id)
-            );
-        }
-        result
-    }
-
     fn handle_inline_builtin(
         &mut self,
         call: Call,
@@ -13082,7 +13029,7 @@ impl TypedProgram {
         Ok(sum_constructor)
     }
 
-    fn get_ability_impl_subst_pairs(
+    pub(crate) fn get_ability_impl_subst_pairs(
         &mut self,
         signature: TypedAbilitySignature,
         self_type: TypeId,

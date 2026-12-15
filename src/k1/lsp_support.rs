@@ -2,7 +2,7 @@ use crate::lex::{Lexed, Span, TokenKind, is_ident_char, lex};
 use crate::parse::{FileId, ParsedExpr, ParsedId, ParsedProgram, StringId};
 use crate::typer::dump::TypeDisplayMode;
 use crate::typer::scopes::{Provenance, ScopeId, ScopeMember};
-use crate::typer::types::{BuiltinMemberKind, FnParamKind, Type, TypeMemberKind};
+use crate::typer::types::{BuiltinMemberKind, FnParamKind, Type};
 use crate::{SV8, typer::*};
 use fxhash::FxHashSet;
 use smallvec::smallvec;
@@ -306,28 +306,50 @@ pub fn collect_completions(
 
             // Builtin members
             let mut seen_methods = FxHashSet::default();
+            let receiver = k1.type_id_to_string(receiver_type_id);
             k1.visit_builtin_members(receiver_type_id, |name, kind| {
-                let (kind, sort_group) = match kind {
-                    BuiltinMemberKind::Field => (NameKind::Field, 0),
-                    BuiltinMemberKind::Method => (NameKind::Method, 1),
-                    BuiltinMemberKind::AnyValueMethod => (NameKind::Method, 2),
-                };
-                if kind == NameKind::Method {
-                    seen_methods.insert(name);
-                }
                 let label = k1.ident_str(name);
-                items.push(CompletionCandidate::new(label, kind, String::new(), sort_group));
+                let (type_params, result, sort_group) = match kind {
+                    BuiltinMemberKind::Field(type_id) => {
+                        let detail = k1.type_id_to_string(type_id);
+                        items.push(CompletionCandidate::new(label, NameKind::Field, detail, 0));
+                        return;
+                    }
+                    BuiltinMemberKind::Method(type_id) => ("", k1.type_id_to_string(type_id), 1),
+                    BuiltinMemberKind::ToTarget => ("[t]", "'t".to_string(), 2),
+                    BuiltinMemberKind::ToDyn(None) => ("[t]", "dyn['t]".to_string(), 2),
+                    BuiltinMemberKind::ToDyn(Some(function_type)) => {
+                        ("", format!("dyn[{}]", k1.type_id_to_string(function_type)), 2)
+                    }
+                };
+                seen_methods.insert(name);
+                let detail = format!("fn {label}{type_params}(self: {receiver}): {result}");
+                items.push(CompletionCandidate::new(label, NameKind::Method, detail, sort_group));
             });
 
             // Dynamic dispatch: the slots of an ability object
-            if let Type::AbilityObject(ao) = k1.types.get(base_type_id) {
-                let table = k1.get_ability_object_table_type(ao);
+            let tmp_mark = k1.tmp.mark();
+            if let Type::AbilityObject(ao) = *k1.types.get(base_type_id) {
+                let ability = *k1.abilities.get(ao.signature.specialized_ability_id);
+                let table = k1.get_ability_object_table_type(&ao);
+                let pairs = k1.get_ability_impl_subst_pairs(ao.signature, base_type_id);
                 for slot in k1.mem.getn(k1.types.get(table).expect_struct().fields) {
-                    if seen_methods.insert(slot.name) {
-                        let (label, detail) =
-                            (k1.ident_str(slot.name), k1.type_id_to_string(slot.type_id));
-                        items.push(CompletionCandidate::new(label, NameKind::Method, detail, 1));
+                    if !seen_methods.insert(slot.name) {
+                        continue;
                     }
+                    let fn_ref = ability.find_function_by_name(&k1.mem, slot.name).unwrap();
+                    let declared_type = k1.get_function(fn_ref.function_id).type_id;
+                    let function_type = k1.substitute_in_type(declared_type, &pairs);
+                    let signature =
+                        FunctionSignature::make_no_generics(Some(slot.name), function_type);
+                    let detail =
+                        k1.function_signature_to_string(&signature, Some(fn_ref.function_id));
+                    items.push(CompletionCandidate::new(
+                        k1.ident_str(slot.name),
+                        NameKind::Method,
+                        format!("fn {detail}"),
+                        1,
+                    ));
                 }
             }
 
@@ -349,7 +371,6 @@ pub fn collect_completions(
             }
 
             // Ability methods: the impl the compiler's search finds for each ability
-            let tmp_mark = k1.tmp.mark();
             let mut ability_names = k1.tmp.new_list(0);
             for (ability_id, ability) in k1.abilities.iter_with_ids() {
                 if ability.base_ability_id == ability_id {
@@ -382,12 +403,16 @@ pub fn collect_completions(
             k1.tmp.reset_to(tmp_mark);
 
             // Sum accessors: the fallback once nothing else has the name
-            if let Type::Sum(sum) = k1.types.get(base_type_id) {
+            if let Type::Sum(sum) = *k1.types.get(base_type_id) {
                 for variant in k1.mem.getn(sum.variants) {
                     let Some(payload) = variant.payload else { continue };
                     let label = format!("{SUM_ACCESSOR_PREFIX}{}", k1.ident_str(variant.name));
                     if seen_methods.insert(k1.ast.idents.intern(&label)) {
-                        let detail = format!("(): ?{}", k1.type_id_to_string(payload));
+                        let is_value = receiver_type_id == base_type_id;
+                        let view = if is_value { payload } else { k1.add_reference_type(payload) };
+                        let result = k1.synth_optional_type(view);
+                        let result = k1.type_id_to_string(result);
+                        let detail = format!("fn {label}(self: {receiver}): {result}");
                         items.push(CompletionCandidate::new(&label, NameKind::Method, detail, 1));
                     }
                 }
@@ -418,16 +443,26 @@ pub fn collect_completions(
             }
         }
         CompletionSite::TypeMember { type_id, access } => {
+            let tmp_mark = k1.tmp.mark();
+            let tmp = k1.get_tmp_unsafe();
+            let mut members = tmp.new_list(0);
             k1.visit_type_members(type_id, access, |name, kind| {
-                let label = k1.ident_str(name);
-                let detail = match kind {
-                    TypeMemberKind::Type(member_type_id) => k1.type_id_to_string(member_type_id),
-                    TypeMemberKind::TagEnum => String::new(),
-                };
-                if items.iter().all(|item| item.label != label) {
-                    items.push(CompletionCandidate::new(label, NameKind::Type, detail, 0));
+                if members.iter().all(|(seen, _)| *seen != name) {
+                    members.push_grow(tmp, (name, kind));
                 }
             });
+            for &(name, kind) in members.iter() {
+                let Ok(member_type_id) = k1.eval_type_member(type_id, kind, Span::NONE) else {
+                    continue;
+                };
+                items.push(CompletionCandidate::new(
+                    k1.ident_str(name),
+                    NameKind::Type,
+                    k1.type_id_to_string(member_type_id),
+                    0,
+                ));
+            }
+            k1.tmp.reset_to(tmp_mark);
         }
         CompletionSite::AbilityImplFn { impl_id, scope_id } => {
             let mut seen = FxHashSet::default();
@@ -892,7 +927,7 @@ fn use-it[t: describe](x: t): int {
 }
 "#,
         );
-        assert_eq!(labels(&mut k1), ["describe", "as", "narrow", "to-dyn", "to-static"]);
+        assert_eq!(labels(&mut k1), ["describe", "as", "narrow", "to-dyn"]);
     }
 
     #[test]

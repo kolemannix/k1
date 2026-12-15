@@ -473,9 +473,10 @@ pub struct AbilityObjectType {
 
 #[derive(Clone, Copy)]
 pub enum BuiltinMemberKind {
-    Field,
-    Method,
-    AnyValueMethod,
+    Field(TypeId),
+    Method(TypeId),
+    ToTarget,
+    ToDyn(Option<TypeId>),
 }
 
 #[derive(Clone, Copy)]
@@ -2100,38 +2101,52 @@ impl TypedProgram {
     ) {
         let b = &self.ast.idents.b;
         match self.types.get(self.get_type_id_dereferenced(receiver_type)) {
-            Type::Sum(_) => visit(b.tag, BuiltinMemberKind::Field),
-            Type::Enum(_) => visit(b.value, BuiltinMemberKind::Field),
-            Type::Array(_) => visit(b.len, BuiltinMemberKind::Method),
+            Type::Sum(sum) => visit(b.tag, BuiltinMemberKind::Field(sum.tag_type.type_id())),
+            Type::Enum(e) => visit(b.value, BuiltinMemberKind::Field(e.int_type.type_id())),
+            Type::Array(_) => visit(b.len, BuiltinMemberKind::Method(SIZE_TYPE_ID)),
             _ => {}
         }
-        match self.types.get(receiver_type) {
-            Type::Integer(integer) => {
-                if integer.width() > NumericWidth::B8 {
-                    visit(b.low, BuiltinMemberKind::Method);
+        let receiver = self.types.get(receiver_type);
+        match receiver {
+            Type::Integer(integer) if integer.width() > NumericWidth::B8 => {
+                visit(b.low, BuiltinMemberKind::ToTarget)
+            }
+            Type::Float(_) => visit(b.trunc, BuiltinMemberKind::ToTarget),
+            _ => {}
+        }
+        if matches!(receiver, Type::Integer(_) | Type::Float(_)) {
+            for (name, float) in [(b.to_f32, F32_TYPE_ID), (b.to_f64, F64_TYPE_ID)] {
+                if receiver_type != float {
+                    visit(name, BuiltinMemberKind::Method(float));
                 }
-                visit(b.to_f32, BuiltinMemberKind::Method);
-                visit(b.to_f64, BuiltinMemberKind::Method);
             }
-            Type::Float(float) => {
-                let other = if *float == FloatType::F32 { b.to_f64 } else { b.to_f32 };
-                visit(b.trunc, BuiltinMemberKind::Method);
-                visit(other, BuiltinMemberKind::Method);
+        }
+        visit(b.as_, BuiltinMemberKind::ToTarget);
+        visit(b.narrow, BuiltinMemberKind::ToTarget);
+        let to_dyn = match receiver {
+            Type::AbilityObject(_) | Type::LambdaObject(_) => {
+                BuiltinMemberKind::Method(receiver_type)
             }
-            _ => {}
-        }
-        if self.get_static_type_of_type(receiver_type).is_some() {
-            visit(b.from_static, BuiltinMemberKind::Method);
-        }
-        for name in [b.as_, b.narrow, b.to_dyn, b.to_static] {
-            visit(name, BuiltinMemberKind::AnyValueMethod);
+            _ => BuiltinMemberKind::ToDyn(self.extract_function_type_from_functionlike(receiver)),
+        };
+        visit(b.to_dyn, to_dyn);
+        if let Some(svt) = self.get_static_type_of_type(receiver_type) {
+            visit(b.from_static, BuiltinMemberKind::Method(svt.family_type_id));
         }
     }
 
-    pub fn is_builtin_member_of(&self, name: StringId, receiver_type: TypeId) -> bool {
-        let mut is_member = false;
-        self.visit_builtin_members(receiver_type, |member, _| is_member |= member == name);
-        is_member
+    pub fn get_builtin_member(
+        &self,
+        name: StringId,
+        receiver_type: TypeId,
+    ) -> Option<BuiltinMemberKind> {
+        let mut found = None;
+        self.visit_builtin_members(receiver_type, |member, kind| {
+            if member == name {
+                found = Some(kind);
+            }
+        });
+        found
     }
 
     #[track_caller]

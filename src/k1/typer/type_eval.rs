@@ -420,21 +420,7 @@ impl TypedProgram {
                     }
                 });
                 match member {
-                    Some(TypeMemberKind::Type(type_id)) => Ok(type_id),
-                    Some(TypeMemberKind::TagEnum) => {
-                        let sum = *self.types.get(base_type).expect_sum();
-                        let mut members = self.tmp.new_list(sum.variants.len());
-                        for variant in self.mem.getn(sum.variants) {
-                            members.push(EitherVariantPart {
-                                name: variant.name,
-                                name_span: variant.name_span,
-                                payload: None,
-                                tag: Some(variant.tag_value),
-                                is_null: false,
-                            })
-                        }
-                        self.add_either_type(sum.tag_type, members.as_slice(), false, acc.span)
-                    }
+                    Some(kind) => self.eval_type_member(base_type, kind, acc.span),
                     None => {
                         kbail!(
                             self,
@@ -1286,6 +1272,31 @@ impl TypedProgram {
         }
     }
 
+    pub fn eval_type_member(
+        &mut self,
+        base_type: TypeId,
+        kind: TypeMemberKind,
+        span: Span,
+    ) -> K1Result<TypeId> {
+        match kind {
+            TypeMemberKind::Type(type_id) => Ok(type_id),
+            TypeMemberKind::TagEnum => {
+                let sum = *self.types.get(base_type).expect_sum();
+                let mut members = self.tmp.new_list(sum.variants.len());
+                for variant in self.mem.getn(sum.variants) {
+                    members.push(EitherVariantPart {
+                        name: variant.name,
+                        name_span: variant.name_span,
+                        payload: None,
+                        tag: Some(variant.tag_value),
+                        is_null: false,
+                    })
+                }
+                self.add_either_type(sum.tag_type, members.as_slice(), false, span)
+            }
+        }
+    }
+
     pub(super) fn add_either_type(
         &mut self,
         tag_type: IntegerType,
@@ -1439,7 +1450,7 @@ impl TypedProgram {
         Ok(())
     }
 
-    pub(super) fn substitute_in_type(
+    pub(crate) fn substitute_in_type(
         &mut self,
         type_id: TypeId,
         substitution_pairs: &[TypeSubstitutionPair],
