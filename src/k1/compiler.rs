@@ -509,6 +509,7 @@ pub struct LspCompileOptions {
     pub completion: bool,
     pub progress_sink: Option<crate::typer::trace::LiveProgressSink>,
     pub host_mode: HostProgramMode,
+    pub previous_inputs_hashes: Option<Vec<crate::snap::InputsHash>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1358,7 +1359,7 @@ fn plan_program(
 pub(crate) fn open_program(
     ast: crate::parse::ParsedProgram,
     config: CompilerConfig,
-    plan: crate::plan::BuildPlan,
+    mut plan: crate::plan::BuildPlan,
     lsp: LspCompileOptions,
     snapshot_count: usize,
 ) -> (TypedProgram, Vec<ModuleSources>) {
@@ -1376,25 +1377,24 @@ pub(crate) fn open_program(
             &lsp.source_overlay,
         ));
     }
+    let settings = typer::snapshot::inputs_hash_from_settings(&ast.idents, &config, &plan);
+    plan.push_inputs_hash(settings);
     let k1 = 'restore: {
         if config.tools.cache {
             // Restore the longest module prefix that has a cache entry
-            let settings = typer::snapshot::inputs_hash_from_settings(&ast.idents, &config, &plan);
-            let mut hashes: SV8<crate::snap::InputsHash> = SV8::new();
-            let mut hash = settings;
             for (index, module_sources) in sources.iter_mut().take(snapshot_count).enumerate() {
                 let Ok(files) = module_sources.wait() else { break };
-                hash = typer::snapshot::module_inputs_hash(hash, &plan, index, files);
-                hashes.push(hash);
+                let hash = typer::snapshot::module_inputs_hash(&plan, index, files);
+                plan.push_inputs_hash(hash);
             }
             let cache_dir = Path::new(ast.idents.get_string(config.cache_dir));
             let clock = crate::clock::Clock::new();
-            for (index, hash) in hashes.iter().enumerate().rev() {
+            for index in (0..plan.inputs_hashes().len() - 1).rev() {
                 let load_start = clock.raw();
                 let path = crate::snap::cache_entry_path(cache_dir, index, settings);
                 let Some(bytes) = crate::snap::cache_load(&path) else { continue };
                 let load_end = clock.raw();
-                let reader = match crate::snap::SnapReader::new(&bytes, *hash) {
+                let reader = match crate::snap::SnapReader::new(&bytes, plan.inputs_hashes()[index + 1]) {
                     Ok(reader) => reader,
                     Err(e) => {
                         if config.tools.chatty {
@@ -1403,9 +1403,9 @@ pub(crate) fn open_program(
                         continue;
                     }
                 };
+                plan.inputs_hashes.truncate(index as u32 + 2);
                 let mut restored = TypedProgram::restore(
                     reader,
-                    *hash,
                     config,
                     &ast.idents,
                     plan,
@@ -1425,6 +1425,7 @@ pub(crate) fn open_program(
                 break 'restore restored;
             }
         }
+        plan.inputs_hashes.truncate(1);
         TypedProgram::new(ast, config, plan, lsp)
     };
     (k1, sources)
@@ -2516,6 +2517,20 @@ mod compiler_test {
             compile_program(check(&app)).ok().expect("dep-edited compile must succeed");
         assert_eq!(dep_edited.restored_module_count, 1, "an edited dep restores only core");
         assert_eq!(snapshot_count(&cache_dir), stored, "the dep's entry is replaced, not added");
+
+        fs::write(lib.join("lib.k1"), "fn one(): i32 { 3 }\n").unwrap();
+        let mut previous = dep_edited.plan.inputs_hashes().to_vec();
+        for (restored, what) in [
+            (1, "a dep edited since the previous check restores only core"),
+            (1, "an edited dep was not stored"),
+            (2, "a dep unchanged since the previous check was stored"),
+        ] {
+            let mut request = check(&app);
+            request.lsp.previous_inputs_hashes = Some(previous);
+            let k1 = compile_program(request).ok().expect("editor compile must succeed");
+            assert_eq!(k1.restored_module_count, restored, "{what}");
+            previous = k1.plan.inputs_hashes().to_vec();
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

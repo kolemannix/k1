@@ -2638,9 +2638,6 @@ pub struct TypedProgram {
     pub global_id_k1_arena: Option<TypedGlobalId>,
     pub megarepl: Option<MegareplState>,
 
-    /// Running hash of every compile input consumed so far: build, config, source files
-    pub inputs_hash: crate::snap::InputsHash,
-
     /// diagnostic only, for --chatty and tests
     pub restored_module_count: u32,
 
@@ -2708,7 +2705,6 @@ impl TypedProgram {
         } else {
             None
         };
-        let inputs_hash = snapshot::inputs_hash_from_settings(&ast.idents, &config, &plan);
 
         let type_idents = TypeIdents { tag: ast.idents.b.tag, payload: ast.idents.b.payload };
         let mut agg_types = VPool::make("agg_types");
@@ -2836,7 +2832,6 @@ impl TypedProgram {
             trace: trace::Trace::make(clock, progress_sink, config.tools.record_trace()),
             global_id_k1_arena: None,
             megarepl: None,
-            inputs_hash,
             restored_module_count: 0,
             test_suite: None,
             test_expected_failures: FxHashMap::default(),
@@ -2878,20 +2873,24 @@ impl TypedProgram {
     ) -> K1Result<()> {
         let planned = self.plan.modules()[index];
         let files = self.read_module_sources(name, sources)?;
-        let module_hash = snapshot::module_inputs_hash(self.inputs_hash, &self.plan, index, &files);
+        let module_hash = snapshot::module_inputs_hash(&self.plan, index, &files);
         let home_dir = self.ast.idents.intern(self.plan.module_dir(&planned));
         let module_id = self.compile_module(name, home_dir, files)?;
         debug_assert_eq!(module_id.as_u32() as usize, index + 1);
-        self.inputs_hash = module_hash;
+        self.plan.push_inputs_hash(module_hash);
+        let settings = self.plan.inputs_hashes()[0];
+        let is_stable = match &self.lsp.previous_inputs_hashes {
+            Some(previous) if previous[0] == settings => previous.contains(&module_hash),
+            _ => true,
+        };
         if index < snapshot_count
+            && is_stable
             && self.config.tools.cache
             && self.lsp.source_overlay.is_empty()
             && !self.lsp.completion
             && self.megarepl.is_none()
             && self.ast.errors.is_empty()
         {
-            let settings =
-                snapshot::inputs_hash_from_settings(&self.ast.idents, &self.config, &self.plan);
             let path = crate::snap::cache_entry_path(self.cache_dir(), index, settings);
             let frame = self.trace_push(TraceKind::SnapStore, module_id.as_u32(), 0);
             let stored = crate::snap::cache_store_begin(&path, module_hash).and_then(|mut w| {

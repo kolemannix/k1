@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::SV8;
 use crate::compiler::{BuildConfig, SetupRequest, Target};
-use crate::kmem::{MSlice, Mem};
+use crate::kmem::{MList, MSlice, Mem};
 use crate::kpath;
 use crate::parse::{IdentPool, Interner, StringId};
 use crate::snap::{InputsHash, SnapReader, SnapWriter};
@@ -84,6 +84,9 @@ pub struct BuildPlan {
     pub editor: EditorSettings,
     pub modules: MSlice<PlannedModule, PlanMem>,
     pub excludes: MSlice<StringId, PlanMem>,
+    /// Running hash of the compile inputs: [0] is the build settings, each compiled module
+    /// appends its own
+    pub inputs_hashes: MList<InputsHash, PlanMem>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -103,6 +106,7 @@ impl BuildPlan {
             editor: EditorSettings::default(),
             modules: MSlice::empty(),
             excludes: MSlice::empty(),
+            inputs_hashes: MList::empty(),
         }
     }
 
@@ -144,6 +148,14 @@ impl BuildPlan {
 
     pub fn excludes(&self) -> &[StringId] {
         self.mem.getn(self.excludes)
+    }
+
+    pub fn inputs_hashes(&self) -> &[InputsHash] {
+        self.inputs_hashes.as_slice(&self.mem)
+    }
+
+    pub fn push_inputs_hash(&mut self, hash: InputsHash) {
+        self.inputs_hashes.push_grow(&mut self.mem, hash);
     }
 
     pub fn find_owning_module(
@@ -286,7 +298,8 @@ impl BuildPlan {
         let modules = r.read_t();
         let excludes = r.read_t();
         r.section("end");
-        Some(BuildPlan { strings, mem, config, editor, modules, excludes })
+        let inputs_hashes = MList::empty();
+        Some(BuildPlan { strings, mem, config, editor, modules, excludes, inputs_hashes })
     }
 
     pub fn is_fresh<Tag>(

@@ -1874,6 +1874,10 @@ impl<T: 'static, Tag: 'static> MList<T, Tag> {
         *self = list.to_mlist();
     }
 
+    pub fn truncate(&mut self, len: u32) {
+        self.len = self.len.min(len);
+    }
+
     pub fn swap_remove_elem(&mut self, mem: &Mem<Tag>, elem: &T) -> Option<T>
     where
         T: Copy + PartialEq,

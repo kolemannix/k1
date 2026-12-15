@@ -769,8 +769,7 @@ mod completion_tests {
         request.lsp = LspCompileOptions {
             source_overlay,
             completion,
-            progress_sink: None,
-            host_mode: crate::compiler::HostProgramMode::Discard,
+            ..Default::default()
         };
         match compile_program(request) {
             Ok(program) => Box::new(program),

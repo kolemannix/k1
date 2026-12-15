@@ -45,13 +45,12 @@ pub(crate) fn inputs_hash_from_settings(
 }
 
 pub(crate) fn module_inputs_hash(
-    prev: crate::snap::InputsHash,
     plan: &crate::plan::BuildPlan,
     index: usize,
     files: &[crate::compiler::SourceFile],
 ) -> crate::snap::InputsHash {
     let m = &plan.modules()[index];
-    let mut hash = prev.add(&[plan.get(m.name).as_bytes()]);
+    let mut hash = plan.inputs_hashes()[index].add(&[plan.get(m.name).as_bytes()]);
     for dep in plan.mem.getn(m.deps) {
         hash = hash.add(&[&dep.as_u32().to_le_bytes()]);
     }
@@ -65,8 +64,12 @@ pub(crate) fn module_inputs_hash(
 }
 
 impl TypedProgram {
+    fn get_inputs_hash(&self) -> crate::snap::InputsHash {
+        *self.plan.inputs_hashes().last().unwrap()
+    }
+
     pub fn snap(&self) -> crate::snap::SnapBytes {
-        let mut w = SnapWriter::new(self.inputs_hash);
+        let mut w = SnapWriter::new(self.get_inputs_hash());
         self.snap_into(&mut w);
         w.finish()
     }
@@ -149,7 +152,6 @@ impl TypedProgram {
             trace: _,
             global_id_k1_arena,
             megarepl,
-            inputs_hash: _,
             restored_module_count: _,
             test_suite: _,
             test_expected_failures,
@@ -231,7 +233,6 @@ impl TypedProgram {
 
     pub fn restore(
         mut reader: SnapReader,
-        inputs_hash: crate::snap::InputsHash,
         // `config` and `lsp` come from the restoring session
         // lets us preserve settings like chatty, cache, overlay, completion
         config: CompilerConfig,
@@ -248,7 +249,6 @@ impl TypedProgram {
         let ast_end = clock.raw();
         let config = config.reintern(config_idents, &ast.idents);
         let mut k1 = TypedProgram::new(ast, config, plan, lsp);
-        k1.inputs_hash = inputs_hash;
         let root = k1.trace_push(TraceKind::SnapRestore, 0, 0);
         if let Some(root) = root {
             k1.trace.frames.get_mut(root).clock_start = load.0;
@@ -361,14 +361,14 @@ impl TypedProgram {
         let frame = self.trace_push(crate::typer::trace::TraceKind::SnapRoundtrip, 0, 0);
         let first = self.snap();
         let now = self.trace.clock.raw();
+        let inputs_hash = self.get_inputs_hash();
         let placeholder =
             crate::plan::BuildPlan::new(crate::parse::Interner::make_small(), self.plan.config);
         let plan = std::mem::replace(&mut self.plan, placeholder);
-        let reader = SnapReader::new(&first, self.inputs_hash)
+        let reader = SnapReader::new(&first, inputs_hash)
             .unwrap_or_else(|e| panic!("snapshot restore failed: {e}"));
         let mut restored = TypedProgram::restore(
             reader,
-            self.inputs_hash,
             self.config,
             &self.ast.idents,
             plan,

@@ -86,8 +86,7 @@ pub fn plan_in_host(
     let host_lsp = LspCompileOptions {
         source_overlay: lsp.source_overlay.clone(),
         completion: lsp.completion,
-        progress_sink: None,
-        host_mode: crate::compiler::HostProgramMode::Discard,
+        ..Default::default()
     };
     let snapshot_count = host_plan.modules().len();
     let (mut h, sources) =

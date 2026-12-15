@@ -454,8 +454,8 @@ impl State {
         let lsp_options = LspCompileOptions {
             source_overlay,
             completion: true,
-            progress_sink: None,
             host_mode: self.make_host_program_mode(),
+            ..Default::default()
         };
         let my_generation = self.completion_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let _compile_guard = self.completion_compile_lock.lock().await;
@@ -564,11 +564,21 @@ impl State {
             None
         };
         let host_program_mode = self.make_host_program_mode();
+        let previous_inputs_hashes = self
+            .with_k1(|k1| {
+                if k1.lsp.source_overlay.is_empty() {
+                    Some(k1.plan.inputs_hashes().to_vec())
+                } else {
+                    k1.lsp.previous_inputs_hashes.clone()
+                }
+            })
+            .flatten();
         let lsp_options = LspCompileOptions {
             source_overlay,
             progress_sink,
             completion: false,
             host_mode: host_program_mode,
+            previous_inputs_hashes,
         };
         let compile_result =
             match tokio::task::spawn_blocking(move || compile_check(target, lsp_options)).await {

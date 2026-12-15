@@ -1,28 +1,14 @@
-// can't use list! the allocation will always point to a destroyed vm. Unless we let you clone into metascratch
-// but then what are we even doing
-// use our "no pointer" lint that can be moved to core
-// let(compiler) foo: { db: *sqlite3, block-count: int, all-fns: fixlist[string] } 
-//
+let(noreset) foo: { db: *sqlite3, block-count: int, all-fns: fixlist[string] } 
+// can't use list! the allocation will always point to a destroyed vm. 
+
 fn(lifecycle) close-db() {
   sqlite3/close(foo.db)
 }
-
-fn(lib="asdf", )
 
 - do metafns need to see rest of this module, is it bad if they do? fine? friction from expecting them to?
 - special namespace or annotation?
 - general annotation system -> compiler cares about name='lifecycle'
 
-use std/hash
-
-type foo = {
-  x: int
-  y: string
-}
-
 fn main() {
-  // http-test()
-  let x = foo.{ x = 1, y = "hello" }
-  // x.hash()
-
+  0
 }
