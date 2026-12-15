@@ -139,7 +139,7 @@ valgrind-linux:
 bundle:
   just bundle-{{os}}
 
-bundle-macos: linux-sysroot
+bundle-macos:
   ./builds/bundle.sh builds/{{bundle-name}}
 
 # glibc 2.34 container (builds/Dockerfile-linux) so the bundle runs on older distros
@@ -147,13 +147,9 @@ bundle-linux:
   podman build --platform linux/amd64 -t k1-linux-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}} --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
   podman run --platform linux/amd64 --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v k1-linux-target:/work/target k1-linux-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
 
-# The bundle-linux tarball installed at /opt/k1 on a bare Debian, for CI and Linux builds
+# The bundle-linux tarball installed at /opt/k1 on Debian with build-essential, for CI and Linux builds
 image tag="local":
   podman build --platform linux/amd64 --build-arg BASE={{debian}} --build-arg BUNDLE={{linux-bundle}} -t {{image}}:{{tag}} -f builds/Dockerfile-image builds
-
-# What linking and compiling C for intel64-linux needs, copied out of the glibc 2.34 image
-linux-sysroot:
-  podman run --platform linux/amd64 --rm -v {{justfile_directory()}}/builds:/builds:ro -v {{justfile_directory()}}/modules/core/libs:/out {{manylinux}} /builds/linux_sysroot.sh /out/intel64-linux-sysroot
 
 # Builds both bundles from a clean, pushed master, pushes the image as `tag`, and uploads the bundles as a draft GitHub release `tag` (vYYYY.MM.NN)
 release tag title=(trim_start_match(tag, "v") + " alpha build"):

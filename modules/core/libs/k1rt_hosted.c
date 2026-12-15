@@ -112,7 +112,6 @@ static void _k1_bt_syminfo(void *data, uintptr_t pc, const char *symname, uintpt
 static int _k1_bt_frame(void *data, uintptr_t pc, const char *filename, int lineno,
                         const char *function) {
   struct _k1_bt_ctx *ctx = data;
-  if (pc == (uintptr_t)-1) return 0;
   if (ctx->remaining <= 0) return 1;
   ctx->remaining -= 1;
   const char *name = function;
@@ -176,7 +175,9 @@ void _k1_print_backtrace(int max_count) {
   }
   if (_k1_bt_state != NULL) {
     struct _k1_bt_ctx ctx = {max_count, &frames};
-    backtrace_full(_k1_bt_state, 1, _k1_bt_frame, _k1_bt_error, &ctx);
+    for (int i = 1; i < count && ctx.remaining > 0; i++) {
+      backtrace_pcinfo(_k1_bt_state, (uintptr_t)addresses[i] - 1, _k1_bt_frame, _k1_bt_error, &ctx);
+    }
   }
 #endif
   if (frames.len == 0) {

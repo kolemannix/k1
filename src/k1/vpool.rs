@@ -126,8 +126,7 @@ impl<T, Index: PoolIndex> VPool<T, Index> {
         Self::make_bytes(name, crate::GIGABYTE, None)
     }
     pub fn make_bytes(name: &'static str, bytes: usize, expected_usage: Option<usize>) -> Self {
-        let mmap = memmap2::MmapMut::map_anon(bytes).unwrap();
-        mmap.advise(memmap2::Advice::Sequential).unwrap();
+        let mmap = crate::kmem::reserve_address_space(bytes);
         let len_in_ts = mmap.len() / std::mem::size_of::<T>();
         let mut pool = VPool {
             name,
@@ -519,8 +518,7 @@ impl<T: Copy> VVec<T> {
     }
 
     pub fn make_bytes(name: &'static str, bytes: usize) -> Self {
-        let mmap = memmap2::MmapMut::map_anon(bytes).unwrap();
-        mmap.advise(memmap2::Advice::Sequential).unwrap();
+        let mmap = crate::kmem::reserve_address_space(bytes);
         let max_len = bytes / std::mem::size_of::<T>();
         VVec { mmap, len: 0, max_len, name, _elem: std::marker::PhantomData }
     }

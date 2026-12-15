@@ -52,6 +52,12 @@ pub const MEM_RESERVED_BYTES: usize = crate::GIGABYTE;
 const ADVISE_MIN_BYTES: usize = 64 * crate::KILOBYTE;
 const ADVISE_MAX_BYTES: usize = crate::MEGABYTE;
 
+pub(crate) fn reserve_address_space(bytes: usize) -> memmap2::MmapMut {
+    let mmap = memmap2::MmapOptions::new().len(bytes).no_reserve_swap().map_anon().unwrap();
+    mmap.advise(memmap2::Advice::Sequential).unwrap();
+    mmap
+}
+
 pub(crate) fn advise_ahead(
     mmap: &memmap2::MmapMut,
     advised_bytes: usize,
@@ -415,8 +421,7 @@ impl<Tag> Mem<Tag> {
     pub fn make() -> Self {
         // Note(knix) If we never allow larger than a 4gb allocation, then we are safe to hand out 32-bit
         //            offsets instead of pointers, which could be big for some codebases
-        let mut mmap = memmap2::MmapMut::map_anon(MEM_RESERVED_BYTES).unwrap();
-        mmap.advise(memmap2::Advice::Sequential).unwrap();
+        let mut mmap = reserve_address_space(MEM_RESERVED_BYTES);
 
         // We waste the first 8 bytes every time, so that our handles can be niched
         // We could instead store offsets as (true offset) + 1, but I'd rather waste 8 bytes per

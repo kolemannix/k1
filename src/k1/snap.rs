@@ -49,7 +49,7 @@ impl SnapWriter {
     }
 
     fn reserve(bytes: usize) -> SnapWriter {
-        let mmap = memmap2::MmapMut::map_anon(bytes).expect("failed to reserve snapshot buffer");
+        let mmap = crate::kmem::reserve_address_space(bytes);
         SnapWriter { mmap, len: 0, file: None }
     }
 

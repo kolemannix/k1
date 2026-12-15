@@ -5,6 +5,7 @@ ADD ${BUNDLE}.tar.gz /tmp/
 RUN cd /tmp/${BUNDLE} && sh install.sh /opt/k1
 
 FROM ${BASE}
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
 COPY --from=unpack /opt/k1 /opt/k1
 ENV K1_HOME=/opt/k1 PATH=/opt/k1/bin:$PATH
 LABEL org.opencontainers.image.source=https://github.com/kolemannix/k1

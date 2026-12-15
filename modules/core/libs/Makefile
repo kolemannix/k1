@@ -6,9 +6,9 @@ MINVER := $(if $(filter Darwin, $(OS)),-mmacosx-version-min=15.0.0,)
 HEADERS := ffc.h $(wildcard ryu/*) $(wildcard musl/*)
 
 BT_DIR := vendor/libbacktrace
-BT_SRCS := atomic.c backtrace.c dwarf.c elf.c fileline.c mmap.c mmapio.c posix.c print.c simple.c sort.c state.c
+BT_SRCS := atomic.c dwarf.c elf.c fileline.c mmap.c mmapio.c posix.c sort.c state.c
 ifneq ($(OS),Darwin)
-BT_OBJS := $(BT_SRCS:%.c=bt-%.o)
+BT_OBJS := $(BT_SRCS:%.c=bt-linux-%.o)
 endif
 # The archive k1 links into this host's own executables
 HOST_ARCHIVE := $(if $(filter Darwin, $(OS)),libk1rt.a,libk1rt-linux.a)
@@ -32,9 +32,6 @@ k1rt.o: k1rt.c $(HEADERS)
 
 k1rt_hosted.o: k1rt_hosted.c
 	$(CC) $(MINVER) -O2 -fPIC -c k1rt_hosted.c -o k1rt_hosted.o
-
-bt-%.o: $(BT_DIR)/%.c
-	$(CC) -O2 -fPIC -I$(BT_DIR) -c $< -o $@
 
 libk1rt.a: k1rt.o k1rt_hosted.o
 	ar rcs libk1rt.a k1rt.o k1rt_hosted.o
@@ -60,22 +57,20 @@ k1rt-wasm.o: k1rt.c $(HEADERS)
 libk1rt-wasm.a: k1rt-wasm.o
 	$(LLVM_BIN)/llvm-ar rcs libk1rt-wasm.a k1rt-wasm.o
 
-# Hosted runtime for intel64-linux targets, built the same on every host; needs
-# the repo LLVM's clang and `just linux-sysroot`
+# Hosted runtime for intel64-linux targets; off Linux, CC names a C compiler for
+# Linux, such as `zig cc -target x86_64-linux-gnu.2.34`
 linux: libk1rt-linux.a
 
-LINUX_SYSROOT := intel64-linux-sysroot
-LINUX_CC := $(LLVM_BIN)/clang --target=x86_64-unknown-linux-gnu --sysroot=$(LINUX_SYSROOT) -O2 -fPIC
 LINUX_OBJS := k1rt-linux.o k1rt_hosted-linux.o $(BT_SRCS:%.c=bt-linux-%.o)
 
-k1rt-linux.o: k1rt.c $(HEADERS) $(LINUX_SYSROOT)/glibc-version
-	$(LINUX_CC) -c k1rt.c -o k1rt-linux.o
+k1rt-linux.o: k1rt.c $(HEADERS)
+	$(CC) -O2 -fPIC -c k1rt.c -o k1rt-linux.o
 
-k1rt_hosted-linux.o: k1rt_hosted.c $(LINUX_SYSROOT)/glibc-version
-	$(LINUX_CC) -c k1rt_hosted.c -o k1rt_hosted-linux.o
+k1rt_hosted-linux.o: k1rt_hosted.c
+	$(CC) -O2 -fPIC -c k1rt_hosted.c -o k1rt_hosted-linux.o
 
-bt-linux-%.o: $(BT_DIR)/%.c $(LINUX_SYSROOT)/glibc-version
-	$(LINUX_CC) -I$(BT_DIR) -c $< -o $@
+bt-linux-%.o: $(BT_DIR)/%.c
+	$(CC) -O2 -fPIC -I$(BT_DIR) -c $< -o $@
 
 libk1rt-linux.a: $(LINUX_OBJS)
 	$(LLVM_BIN)/llvm-ar rcs libk1rt-linux.a $(LINUX_OBJS)

@@ -392,7 +392,7 @@ optimizes and emits DWARF.
   unit, then LLVM's ThinLTO backend, so it is closer to
   `clang -O3 -flto=thin` than to the single-TU `-O2`/`opt-level=3`/
   `ReleaseFast` rows, none of which do LTO.
-- k1 codegens in parallel units and links with its bundled lld. `--no-cache`
+- k1 codegens in parallel units and links through the system cc. `--no-cache`
   also disables restoring core and std from k1's disk cache, so every
   k1 run re-parses and re-typechecks the whole standard library from source;
   the section "k1 with a warm library cache" shows the cost of that choice.

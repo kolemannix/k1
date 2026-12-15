@@ -93,9 +93,10 @@ lex -> parse -> typer (typecheck + static execution) -> ir -> bc VM (compile tim
 or codegen_llvm (binaries).
 - `compiler.rs`: `CompileRequest` (the API the CLI builds), `BuildConfig`, `Target`,
   the pipeline (plan, reader-thread source reads, prefix snapshot restore, setup
-  stamps, linking via `src/lld_shim.cpp`). `plan.rs`: `BuildPlan`, dep lookup, plan
-  cache. `typer/host.rs`: host world H compiles every `build.k1` against host
-  core+std and runs `fn build/module/setup` in waves.
+  stamps, linking: posix through `$CC` or `cc`, wasm through `src/lld_shim.cpp`).
+  `plan.rs`: `BuildPlan`, dep lookup, plan cache. `typer/host.rs`: host world H
+  compiles every `build.k1` against host core+std and runs `fn build/module/setup`
+  in waves.
 - `kpath.rs`: paths are canonical UTF-8 strings in the ident pool; `std::path` only
   at OS calls.
 - Tokens carry `is_whitespace_preceded`/`is_newline_preceded` and parse rules key on

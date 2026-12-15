@@ -8,8 +8,8 @@ use crate::kmem::{self, MStr, Mem};
 use crate::lex::Span;
 use crate::parse::{IdentPool, Interner, StringId, write_source_location};
 use crate::typer::{
-    HostProgram, K1Message, K1Result, LibRefLinkType, MODULE_ID_CORE, MemTmp, MessageLevel,
-    NamespaceId, TypedProgram,
+    HostProgram, K1Message, K1Result, LibRefLinkType, MemTmp, MessageLevel, NamespaceId,
+    TypedProgram,
 };
 use crate::{SV8, ir, kbail, kpath, typer};
 use anyhow::{Result, bail};
@@ -188,11 +188,6 @@ impl BuildConfig {
         }
         if self.filc && self.sanitize {
             return Err("filc and sanitize are mutually exclusive");
-        }
-        if self.sanitize && target == Target::Intel64Linux {
-            return Err(
-                "sanitize is not supported on intel64-linux: its sysroot has no sanitizer runtime",
-            );
         }
         let native = detect_host_target() == Some(target);
         let (baseline_cpu, baseline_features) = if native {
@@ -1727,115 +1722,18 @@ unsafe extern "C" {
     fn k1_lld_link(args: *const *const std::ffi::c_char, num_args: usize) -> i32;
 }
 
-// Call our linked-in lld, built with ELF and wasm support.
-// `flavor` is lld's argv[0] ("wasm-ld", "ld.lld").
-fn lld_link(flavor: &str, args: &[String]) -> Result<()> {
-    let mut cstrings: Vec<std::ffi::CString> = Vec::with_capacity(args.len() + 1);
-    cstrings.push(std::ffi::CString::new(flavor).unwrap());
-    for arg in args {
-        cstrings.push(std::ffi::CString::new(arg.as_str())?);
-    }
-    if crate::get_thread_limit() == 1 {
-        cstrings.push(std::ffi::CString::new("--threads=1").unwrap());
-    }
-    let mut ptrs: Vec<*const std::ffi::c_char> = Vec::with_capacity(cstrings.len());
-    for c in &cstrings {
-        ptrs.push(c.as_ptr());
-    }
-    log::debug!("{flavor} {}", args.join(" "));
-    let code = unsafe { k1_lld_link(ptrs.as_ptr(), ptrs.len()) };
-    if code != 0 {
-        bail!("{flavor} failed with code {code}");
-    }
-    Ok(())
-}
-
-fn link_linux(
-    k1: &TypedProgram,
-    kind: LinkOutputKind,
-    inputs: &[String],
-    out_path: &str,
-) -> Result<()> {
-    let sysroot = kpath::join_tmp(
-        k1.get_tmp_unsafe(),
-        &k1.ast.idents,
-        k1.modules.get(MODULE_ID_CORE).home_dir,
-        (LIBS_DIR_NAME, "intel64-linux-sysroot"),
-    );
-    if !Path::new(&format!("{sysroot}/glibc-version")).exists() {
-        bail!(
-            "linking for intel64-linux needs the sysroot at {sysroot}; a source checkout makes it with `just linux-sysroot`"
-        );
-    }
-    let libc_dir = format!("{sysroot}/usr/lib64");
-    let gcc_dir = format!("{sysroot}/usr/lib/gcc");
-
-    let mut args: Vec<String> = vec![
-        "-m".into(),
-        "elf_x86_64".into(),
-        format!("--sysroot={sysroot}"),
-        "--eh-frame-hdr".into(),
-        "--hash-style=gnu".into(),
-    ];
-    match kind {
-        LinkOutputKind::Executable => {
-            args.push("-pie".into());
-            args.push("-dynamic-linker".into());
-            args.push("/lib64/ld-linux-x86-64.so.2".into());
-            args.push(format!("{libc_dir}/Scrt1.o"));
+fn make_c_compiler_command(target: Target) -> Result<std::process::Command> {
+    let cc = std::env::var("CC").unwrap_or_default();
+    let mut words = cc.split_whitespace();
+    let Some(program) = words.next() else {
+        if detect_host_target() != Some(target) {
+            bail!("linking for {} needs CC set to a C compiler for that target", target.to_str());
         }
-        LinkOutputKind::Dylib => args.push("-shared".into()),
-    }
-    args.push(format!("{libc_dir}/crti.o"));
-    args.push(format!("{gcc_dir}/crtbeginS.o"));
-    args.push(format!("-L{libc_dir}"));
-    args.push(format!("-L{gcc_dir}"));
-    // === a Linux host's own libraries: the loader's configured directories, then its built-in ones ===
-    if detect_host_target() == Some(Target::Intel64Linux) {
-        let mut conf_files: Vec<String> = vec![];
-        if let Ok(entries) = std::fs::read_dir("/etc/ld.so.conf.d") {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().is_some_and(|ext| ext == "conf") {
-                    conf_files.push(path.to_string_lossy().into_owned());
-                }
-            }
-        }
-        conf_files.sort();
-        conf_files.insert(0, "/etc/ld.so.conf".into());
-        for conf_file in &conf_files {
-            let Ok(text) = std::fs::read_to_string(conf_file) else { continue };
-            for line in text.lines() {
-                let dir = line.trim();
-                if dir.starts_with('/') {
-                    args.push(format!("-L{dir}"));
-                }
-            }
-        }
-        for dir in ["/lib64", "/usr/lib64", "/lib", "/usr/lib"] {
-            args.push(format!("-L{dir}"));
-        }
-    }
-    args.extend_from_slice(inputs);
-    for arg in [
-        "-lm",
-        "-lgcc",
-        "--as-needed",
-        "-lgcc_s",
-        "--no-as-needed",
-        "-lc",
-        "-lgcc",
-        "--as-needed",
-        "-lgcc_s",
-        "--no-as-needed",
-    ] {
-        args.push(arg.into());
-    }
-    args.push(format!("{gcc_dir}/crtendS.o"));
-    args.push(format!("{libc_dir}/crtn.o"));
-    args.push("-o".into());
-    args.push(out_path.into());
-    lld_link("ld.lld", &args)
+        return Ok(std::process::Command::new("cc"));
+    };
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(words);
+    Ok(cmd)
 }
 
 fn command_status(cmd: &mut std::process::Command) -> Result<std::process::ExitStatus> {
@@ -1856,10 +1754,8 @@ pub fn write_linked_output(
     kind: LinkOutputKind,
 ) -> Result<()> {
     let target = k1.plan.config.target;
-    let debug = k1.plan.config.debug;
     let idents = &k1.ast.idents;
     let out_dir = k1.config.out_dir;
-    let optimize = k1.plan.config.optimize;
     let sanitize = k1.plan.config.sanitize;
     let filc = k1.plan.config.filc;
 
@@ -1876,7 +1772,7 @@ pub fn write_linked_output(
     };
 
     if target.arch() == Arch::Wasm {
-        let mut ld_args: Vec<String> = vec!["-mwasm64".into()];
+        let mut ld_args: Vec<String> = vec!["wasm-ld".into(), "-mwasm64".into()];
         ld_args.extend_from_slice(objects);
         push_module_lib_args(k1, &mut ld_args);
         // stack-first makes null (0) deref trap
@@ -1886,68 +1782,66 @@ pub fn write_linked_output(
         ld_args.extend_from_slice(extra_options);
         ld_args.push("-o".into());
         ld_args.push(out_name.as_str().into());
+        if crate::get_thread_limit() == 1 {
+            ld_args.push("--threads=1".into());
+        }
 
-        lld_link("wasm-ld", &ld_args).map_err(|e| anyhow::anyhow!("linking {out_name}: {e}"))?;
+        // === our linked-in lld; args[0] names its flavor ===
+        let mut cstrings: Vec<std::ffi::CString> = Vec::with_capacity(ld_args.len());
+        for arg in &ld_args {
+            cstrings.push(std::ffi::CString::new(arg.as_str())?);
+        }
+        let mut ptrs: Vec<*const std::ffi::c_char> = Vec::with_capacity(cstrings.len());
+        for c in &cstrings {
+            ptrs.push(c.as_ptr());
+        }
+        log::debug!("{}", ld_args.join(" "));
+        let code = unsafe { k1_lld_link(ptrs.as_ptr(), ptrs.len()) };
+        if code != 0 {
+            bail!("linking {out_name}: wasm-ld failed with code {code}");
+        }
         return Ok(());
     }
 
-    if target.platform() == Platform::PosixLinux && !filc {
-        let mut inputs: Vec<String> = objects.to_vec();
-        if kind == LinkOutputKind::Dylib {
-            inputs.push(format!(
-                "--version-script={}",
-                build_version_script_file_path(k1, module_name)
-            ));
-        }
-        push_module_lib_args(k1, &mut inputs);
-        inputs.extend_from_slice(extra_options);
-        return link_linux(k1, kind, &inputs, out_name.as_str())
-            .map_err(|e| anyhow::anyhow!("linking {out_name}: {e}"));
-    }
-
-    // === macOS links through the system cc, Fil-C through its own clang ===
+    // === posix targets link through the C compiler, Fil-C through its own clang ===
     let mut build_cmd = if filc {
         let filc_home = std::env::var("K1_FILC").map(PathBuf::from).map_err(|_| {
             anyhow::anyhow!("--filc requires K1_FILC to point at a Fil-C installation")
         })?;
-        std::process::Command::new(filc_home.join("build/bin/clang"))
+        let mut cmd = std::process::Command::new(filc_home.join("build/bin/clang"));
+        cmd.arg("-O2");
+        cmd
     } else {
-        std::process::Command::new("cc")
+        make_c_compiler_command(target)?
     };
-    if kind == LinkOutputKind::Dylib {
-        build_cmd.arg("-dynamiclib");
-        build_cmd.arg(format!(
-            "-Wl,-install_name,@rpath/lib{module_name}.{}",
-            target.platform().dylib_ext()
-        ));
-        build_cmd.arg(format!(
-            "-Wl,-exported_symbols_list,{}",
-            build_export_list_file_path(k1, module_name)
-        ));
-    }
-
-    if !filc {
-        build_cmd.arg(format!("-mmacosx-version-min={}", MAC_SDK_VERSION));
-    }
-
-    if filc {
-        build_cmd.arg("-O2");
-    } else if optimize {
-        build_cmd.arg("-O3");
-    } else if debug {
-        build_cmd.arg("-O0");
-    }
-    if debug {
-        build_cmd.arg("-g");
-    } else {
-        // For stack traces
-        if filc {
-            build_cmd.arg("-g");
-        } else {
-            build_cmd.arg("-gline-tables-only");
+    match target.platform() {
+        Platform::PosixMacos => {
+            build_cmd.arg(format!("-mmacosx-version-min={}", MAC_SDK_VERSION));
+            if k1.plan.config.optimize {
+                build_cmd.arg("-O3");
+            } else if k1.plan.config.debug {
+                build_cmd.arg("-O0");
+            }
+            if kind == LinkOutputKind::Dylib {
+                build_cmd.arg("-dynamiclib");
+                build_cmd.arg(format!("-Wl,-install_name,@rpath/lib{module_name}.dylib"));
+                build_cmd.arg(format!(
+                    "-Wl,-exported_symbols_list,{}",
+                    build_export_list_file_path(k1, module_name)
+                ));
+            }
         }
-        build_cmd.arg("-fno-omit-frame-pointer");
-    };
+        Platform::PosixLinux => {
+            if kind == LinkOutputKind::Dylib {
+                build_cmd.arg("-shared");
+                build_cmd.arg(format!(
+                    "-Wl,--version-script={}",
+                    build_version_script_file_path(k1, module_name)
+                ));
+            }
+        }
+        Platform::Wasi | Platform::Bare => unreachable!(),
+    }
     if sanitize {
         build_cmd.arg("-fsanitize=address,undefined");
     }
@@ -1959,17 +1853,11 @@ pub fn write_linked_output(
     // For each module, for each of its libraries, link with it as specified by the link_type
     let mut lib_args: Vec<String> = vec![];
     push_module_lib_args(k1, &mut lib_args);
+    build_cmd.args(lib_args);
 
     // libm is part of libSystem on darwin but a separate library on linux, and
     // it has to come after the objects and archives that reference it
-    if filc {
-        for arg in &lib_args {
-            build_cmd.arg(format!("-Wl,{arg}"));
-        }
-        build_cmd.arg("-lm");
-    } else {
-        build_cmd.args(lib_args);
-    }
+    build_cmd.arg("-lm");
 
     build_cmd.args(extra_options);
 
@@ -1981,7 +1869,7 @@ pub fn write_linked_output(
 
     if !build_status.success() {
         eprintln!("Build failed!");
-        bail!("linking {out_name} with clang failed");
+        bail!("linking {out_name} failed");
     }
     Ok(())
 }
@@ -2210,7 +2098,7 @@ pub fn codegen_module(ctx: &Context, k1: &mut TypedProgram) -> Result<()> {
             // Ensure host globals are visible to dlopen'd reload dylibs
             let export_flag = match k1.plan.config.target.platform() {
                 Platform::PosixMacos => "-Wl,-export_dynamic",
-                Platform::PosixLinux => "--export-dynamic",
+                Platform::PosixLinux => "-rdynamic",
                 Platform::Wasi | Platform::Bare => {
                     bail!("ns(reload) is not supported on {}", k1.plan.config.target.to_str())
                 }
@@ -2440,30 +2328,27 @@ fn write_reload_dylib(ctx: &Context, k1: &mut TypedProgram, ns_id: NamespaceId) 
     let out_dir = k1.ast.idents.get_string(k1.config.out_dir);
     let dylib_ext = platform.dylib_ext();
     let dylib_path = format!("{out_dir}/{unit_name}.{dylib_ext}");
-    // A running app watches this path; link to the side and rename into place so
-    let staged_path = format!("{dylib_path}.staged");
-    let linked = match platform {
+    let mut link_cmd = make_c_compiler_command(k1.plan.config.target)?;
+    match platform {
         Platform::PosixMacos => {
-            let mut link_cmd = std::process::Command::new("cc");
             link_cmd.arg(format!("-mmacosx-version-min={}", MAC_SDK_VERSION));
             link_cmd.arg("-dynamiclib");
             link_cmd.arg("-undefined").arg("dynamic_lookup");
-            link_cmd.args(&objects);
-            link_cmd.arg("-o");
-            link_cmd.arg(&staged_path);
-            log::debug!("Reload dylib link command: {:?}", link_cmd);
-            if command_status(&mut link_cmd)?.success() {
-                Ok(())
-            } else {
-                Err(anyhow::anyhow!("cc failed"))
-            }
         }
-        Platform::PosixLinux => link_linux(k1, LinkOutputKind::Dylib, &objects, &staged_path),
+        Platform::PosixLinux => {
+            link_cmd.arg("-shared");
+        }
         Platform::Wasi | Platform::Bare => unreachable!(),
-    };
-    if let Err(e) = linked {
+    }
+    // A running app watches this path; link to the side and rename into place so
+    let staged_path = format!("{dylib_path}.staged");
+    link_cmd.args(&objects);
+    link_cmd.arg("-o");
+    link_cmd.arg(&staged_path);
+    log::debug!("Reload dylib link command: {:?}", link_cmd);
+    if !command_status(&mut link_cmd)?.success() {
         let _ = std::fs::remove_file(&staged_path);
-        bail!("linking reload dylib {dylib_path}: {e}");
+        bail!("linking reload dylib {dylib_path} failed");
     }
     std::fs::rename(&staged_path, &dylib_path)
         .map_err(|e| anyhow::anyhow!("Failed to publish reload dylib {dylib_path}: {e}"))?;

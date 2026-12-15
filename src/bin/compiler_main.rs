@@ -163,6 +163,8 @@ Commands:
 
 Compile options, for check build run test server setup:
   --target <{targets}>
+                       Linking a posix target other than this host's needs CC set
+                       to a C compiler for that target
   --debug              Set k1/debug; build, run and test also emit full debug info
   -D <[module.]name[=expr]>  Set a module param, overrides 'configure' params;
                              if module is excluded, primary module is meant
