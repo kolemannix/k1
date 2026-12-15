@@ -68,9 +68,8 @@ They are agent notes: fix a wrong line on sight, never report it or ask.
 - `just test` (`./test.sh`): every lane in parallel (one per module, since
   same-module runs share `.k1-out`), then fails on any `nocommit`. Run it bare and
   read the exit code, never piped into `tail`; logs in `target/test-logs/<lane>.log`.
-  Needs `make -C modules/core/libs clean build` and `make -C
-  test_src/ffi_abi_test/libs clean build`; wasm/bare lanes also `make -C
-  modules/core/libs wasm` / `nocrt`.
+  It and the wasm/freestanding recipes build their C libs; anything else linking a
+  binary on a fresh checkout first needs `make -C modules/core/libs build`.
 
 ## Performance work
 When profiling, report findings and leads; change nothing unless asked or approved.

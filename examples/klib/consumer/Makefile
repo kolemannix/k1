@@ -4,8 +4,8 @@ LIBS := $(if $(filter Linux, $(OS)),-lm -lpthread,)
 OUT := ../.k1-out
 
 build:
-	clang consumer.c $(OUT)/libklib.a $(LIBS) -o consumer_static.a
-	clang consumer.c -L$(OUT) -lklib -Wl,-rpath,$(abspath $(OUT)) -o consumer_dylib.$(DYLIB_EXT)
+	$(CC) consumer.c $(OUT)/libklib.a $(LIBS) -o consumer_static.a
+	$(CC) consumer.c -L$(OUT) -lklib -Wl,-rpath,$(abspath $(OUT)) -o consumer_dylib.$(DYLIB_EXT)
 
 run: build
 	./consumer_static.a > out_static.txt
