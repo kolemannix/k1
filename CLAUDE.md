@@ -32,8 +32,8 @@ and ABI. This repo: the Rust compiler, its compile-time VM, LLVM backend, LSP, t
 K1 module library, and K1 programs exercising them. File names, `just --list` and
 `k1 --help` are self-describing; this guide covers what they don't.
 
-Language reference: `docs/ai_docs/k1-syntax-basics.md`, then `k1-additional.md`.
-They are agent notes: fix a wrong line on sight, never report it or ask.
+Language reference: `docs/ai_docs/k1.md`. It is an agent note: fix a wrong line on
+sight, never report it or ask.
 `test_src/suite1` is the executable reference.
 
 ## Rust style
@@ -129,7 +129,7 @@ or codegen_llvm (binaries).
 - Dead: `codegen_legacy.rs.old`, `vmtw/`.
 
 ## Tests
-- `fn(test)` semantics: ai_docs basics. Static runs `vm.reset` between tests;
+- `fn(test)` semantics: `k1.md` Tests. Static runs `vm.reset` between tests;
   runtime roots `std/test-runner/main`, forking per test on posix; a no-std module
   runs static tests only.
 - `test_src/*.k1`: a last line `//errmsg: <substring>` expects that compile error;
