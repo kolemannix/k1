@@ -1,9 +1,7 @@
 <p align="center">
   <a href="https://k1lang.org">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="site/static/mark/k1-banner-dark.svg">
-      <img src="site/static/mark/k1-banner-light.svg" alt="k1: a very good programming language" width="720">
-    </picture>
+    <img src="site/static/mark/k1-banner-light.svg#gh-light-mode-only" alt="k1: a very good programming language" width="720">
+    <img src="site/static/mark/k1-banner-dark.svg#gh-dark-mode-only" alt="k1: a very good programming language" width="720">
   </a>
 </p>
 
