@@ -181,12 +181,6 @@ section.blk { padding: clamp(2rem, 4vw, 3rem) 0; border-bottom: 1px solid var(--
 .page .body a { color: var(--s); }
 .page .body pre { margin: 1rem 0; }
 .page .body blockquote { margin: 1.25rem 0; padding: .1rem 0 .1rem 1rem; border-left: 2px solid var(--s); color: var(--f); }
-.posts { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--l); max-width: 60rem; }
-.posts li { display: grid; grid-template-columns: 7rem 1fr; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--l); }
-.posts time { font-family: var(--mono); font-size: .75rem; color: var(--m); padding-top: .2rem; }
-.posts a { font-family: var(--mono); font-weight: 600; font-size: 1.0625rem; letter-spacing: -.01em; color: var(--b); }
-.posts p { color: var(--m); font-size: .9375rem; margin: .25rem 0 0; }
-.meta { font-family: var(--mono); font-size: .75rem; color: var(--m); margin-bottom: 1.5rem; }
 
 footer { padding: 2.5rem 0 4rem; color: var(--m); font-family: var(--mono); font-size: .6875rem; display: grid; gap: .5rem; }
 footer .row { display: flex; gap: 1.25rem; }
@@ -195,5 +189,4 @@ footer .sig { color: var(--f); font-family: var(--sans); font-size: .9375rem; }
 @media (max-width: 640px) {
   .plate nav { gap: .75rem; }
   .tenet li { grid-template-columns: 2rem 1fr; }
-  .posts li { grid-template-columns: 1fr; gap: .2rem; }
 }

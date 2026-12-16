@@ -78,6 +78,4 @@ k1 run <(echo 'fn main(): i32 { println("hello k1!"); 0 }')
 There is a [neovim plugin](https://github.com/kolemannix/k1.nvim) as well as a VSCode extension located here in the repo
 inside [tools/vscode-k1](tools/vscode-k1).
 
-For now, the language server support really helps bridge the complete lack of documentation, just let your editor teach you the language!
-
 [MIT license](LICENSE)

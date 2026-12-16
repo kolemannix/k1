@@ -11,9 +11,6 @@ disableKinds = ['taxonomy', 'term', 'rss']
 [markup.goldmark.renderHooks.link]
   useEmbedded = 'always'
 
-[permalinks]
-  blog = '/blog/:slug/'
-
 [[module.mounts]]
   source = 'content'
   target = 'content'
@@ -53,11 +50,6 @@ disableKinds = ['taxonomy', 'term', 'rss']
   name = 'tenets'
   url = '/tenets/'
   weight = 3
-
-[[menu.main]]
-  name = 'blog'
-  url = '/blog/'
-  weight = 4
 
 [[menu.main]]
   name = 'install'

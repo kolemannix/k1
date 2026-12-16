@@ -54,8 +54,7 @@ from those, in the site's theme.
   against the C encoder in one process, byte-identical output.
   ([earlier investigation](benchmarks/brotli.md))
 - [Integer to string](benchmarks/int-strings/): Daniel Lemire's
-  strings-per-second loop against clang's `std::to_string`; the journey from the
-  naive `show()` to `spill-string` is a [blog post](../../site/content/blog/417-million-strings-per-second-in-k1.md).
+  strings-per-second loop against clang's `std::to_string`.
 
 Compiler time, emitted-program runtime and compile-time VM execution are
 separate measurements; a win in one says nothing about the others.
