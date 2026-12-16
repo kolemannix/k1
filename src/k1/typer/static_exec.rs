@@ -1306,6 +1306,7 @@ impl TypedProgram {
         };
         if is_definition {
             let file_id = self.add_emitted_source(&content, self.tmp.getn(table), span);
+            self.check_expansion_depth(span)?;
             let module_id = self.get_scope_module(ctx.scope_id);
             let generated_path = self.ast.sources.get(file_id).file_path;
             let definitions = self.traced(TraceKind::Parse, generated_path.as_u32(), 0, |k1| {
@@ -1321,6 +1322,28 @@ impl TypedProgram {
         Ok(StaticExecutionResult::TypedExpr(typed_metaprogram))
     }
 
+    fn check_expansion_depth(&self, span: Span) -> K1Result<()> {
+        let Some(last) = self.emitted_sources.last() else { return Ok(()) };
+        let expanding_file = self.ast.sources.file_of(span.global_start);
+        let mut depth = 0;
+        let mut is_expanding = false;
+        let mut file = last.file_id;
+        while let Some(emitted) = self.emitted_source_for_file(file) {
+            is_expanding |= file == expanding_file;
+            depth += 1;
+            file = self.ast.sources.file_of(self.emitted_sources[emitted].call_span.global_start);
+        }
+        if is_expanding && depth > MAX_EXPANSION_DEPTH {
+            kbail!(
+                self,
+                last.call_span,
+                "Expansion is nested more than {} calls deep",
+                MAX_EXPANSION_DEPTH
+            );
+        }
+        Ok(())
+    }
+
     fn read_emitted_code(
         &mut self,
         code: k1_types::K1Code,
@@ -1329,6 +1352,7 @@ impl TypedProgram {
         is_definition: bool,
     ) -> K1Result<Option<(String, TmpSlice<CodeChunkPos>)>> {
         use crate::vm::k1_types::K1CodeSpan;
+        self.check_expansion_depth(span)?;
         #[cfg(debug_assertions)]
         self.assert_code_layouts();
         let Ok(text) = (unsafe { code.text.to_str() }) else {
@@ -1487,6 +1511,7 @@ impl TypedProgram {
         // Parse the code as its own file (cohesive spans, a source containing
         // the full text), then compile it in place of the invocation
         let source_for_emission = self.add_emitted_source(&content, self.tmp.getn(table), span);
+        self.check_expansion_depth(span)?;
         let emitted_index = self.emitted_sources.len() as u32 - 1;
         let generated_path = self.ast.sources.get(source_for_emission).file_path;
         let module_id = self.get_scope_module(scope_id);
@@ -1923,3 +1948,4 @@ pub(super) enum EmissionOrigin {
 }
 
 const HEADER_VALUE_MAX_CHARS: usize = 160;
+const MAX_EXPANSION_DEPTH: u32 = 32;
