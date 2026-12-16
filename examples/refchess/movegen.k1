@@ -35,7 +35,7 @@ ns for move {
 type gen-mode = either(u8) { all, noisy }
 
 fn(inline) add-move(context ply: *arena)(moves: *list[move], from: square, to: square, flag: u16) {
-  moves.push-in(ply, move/new(from, to, flag))
+  moves.append-in(ply, move/new(from, to, flag))
 }
 
 fn add-pawn-move(context ply: *arena)(moves: *list[move], from: square, to: square, flag: u16) {

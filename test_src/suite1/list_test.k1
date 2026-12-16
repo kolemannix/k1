@@ -5,10 +5,10 @@ impl comparable for sort-rec {
   fn compare(self, other: sort-rec): ordering { self.key.compare(other.key) }
 }
 
-fn(test) push-grows-and-remove() {
+fn(test) append-grows-and-remove() {
   let xs = list/empty[int]()
   assert(xs.cap() == 0)
-  for i in 0.until(101) { xs.push(i) }
+  for i in 0.until(101) { xs.append(i) }
   assert(xs.cap() == 128)
   xs.remove(0)
   xs.remove(99)
@@ -22,9 +22,9 @@ fn(test) sorts-input-shapes() {
   let organ-pipe = list/empty[int]()
   let scattered = list/empty[int]()
   for i in 0.until(n) {
-    descending.push(n - i)
-    organ-pipe.push(if i < (n / 2) i else n - i)
-    scattered.push((i * 2654435761) % 1000)
+    descending.append(n - i)
+    organ-pipe.append(if i < (n / 2) i else n - i)
+    scattered.append((i * 2654435761) % 1000)
   }
   for shape in [descending, organ-pipe, scattered] {
     let values = shape
@@ -37,7 +37,7 @@ fn(test) sorts-input-shapes() {
 
 fn(test) sort-is-stable() {
   let records = list/empty[sort-rec]()
-  for i in 0.until(50) { records.push(.{ key = i % 7, ord = i }) }
+  for i in 0.until(50) { records.append(.{ key = i % 7, ord = i }) }
   records.sort()
   for i in 1.until(records.len()) {
     let a = records.[i - 1]
@@ -53,7 +53,7 @@ fn(test) filter-in-place-keeps-matches() {
   assert-equals(values.to-string(), "[2,4,6]")
   values.filter-in-place(fn v. v > 100)
   assert(values.is-empty())
-  values.push(9)
+  values.append(9)
   assert-equals(values.to-string(), "[9]")
 }
 

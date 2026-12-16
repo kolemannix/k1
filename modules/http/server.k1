@@ -374,7 +374,7 @@ ns for connection {
       },
     }
     let first = list/with-capacity[span[u8]](group.len() + 1)
-    first.push(head-text.span-bytes())
+    first.append(head-text.span-bytes())
     first.append-span(group)
     self.write-group(first.as-span())
     if sends-body and resp.body is :stream _ and not (self.phase is :closing) {

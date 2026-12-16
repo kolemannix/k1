@@ -78,7 +78,7 @@ fn create-backward-references(num-bytes: size, position: size, ringbuffer: ptr, 
         dist-cache.index-unchecked(0).* = sr.distance.low[i32]
         hasher.prepare-distance-cache(dist-cache)
       }
-      commands.push(command/new(params.dist.&, insert-length, sr.len, sr.len-code-delta, distance-code))
+      commands.append(command/new(params.dist.&, insert-length, sr.len, sr.len-code-delta, distance-code))
       num-literals.* = num-literals.* + insert-length
       insert-length = 0
       let range-start = pos + 2

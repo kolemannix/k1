@@ -39,16 +39,16 @@ ns for parser {
   }
 
   fn state(self: *parser): size {
-    self.nfa.push(.{ eps = [], edge = :none })
+    self.nfa.append(.{ eps = [], edge = :none })
     self.nfa.len() - 1
   }
 
-  fn eps(self: *parser, from: size, to: size) { self.nfa.[from].eps.push(to) }
+  fn eps(self: *parser, from: size, to: size) { self.nfa.[from].eps.append(to) }
 
   fn range(self: *parser, lo: size, hi: size): frag {
     if lo > hi self.fail("bad range")
     let end = self.state()
-    self.nfa.push(.{ eps = [], edge = :some .{ lo, hi, next = end } })
+    self.nfa.append(.{ eps = [], edge = :some .{ lo, hi, next = end } })
     .{ start = end + 1, end }
   }
 
@@ -130,7 +130,7 @@ fn closure(nfa: list[nstate], seed: list[size]): list[size] {
   let set = seed
   let i = 0
   while i < set.len() {
-    for t in nfa.[set.[i]].eps { if not set.contains(t) set.push(t) }
+    for t in nfa.[set.[i]].eps { if not set.contains(t) set.append(t) }
     i = i + 1
   }
   set.sort()
@@ -143,19 +143,19 @@ fn build(nfa: list[nstate], start: size, accept: size): dfa {
   let i = 0
   while i < sets.len() {
     let set = sets.[i]
-    d.accept.push(set.contains(accept))
+    d.accept.append(set.contains(accept))
     let row = list/with-capacity[?size](256)
     for b in 0.until(256) {
       let moved = list/empty[size]()
       for n in set {
-        if nfa.[n].edge is :some e and b >= e.lo and b <= e.hi { moved.push(e.next) }
+        if nfa.[n].edge is :some e and b >= e.lo and b <= e.hi { moved.append(e.next) }
       }
-      row.push(if moved.is-empty() :none else {
+      row.append(if moved.is-empty() :none else {
         let target = closure(nfa, moved)
-        :some(sets.position(target) ? { sets.push(target); sets.len() - 1 })
+        :some(sets.position(target) ? { sets.append(target); sets.len() - 1 })
       })
     }
-    d.rows.push(row)
+    d.rows.append(row)
     i = i + 1
   }
   d
@@ -163,7 +163,7 @@ fn build(nfa: list[nstate], start: size, accept: size): dfa {
 
 fn relabel(row: list[?size], group: list[size]): list[?size] {
   let out = list/with-capacity[?size](row.len())
-  for t in row { out.push(t.map(fn[group] j. group.[j])) }
+  for t in row { out.append(t.map(fn[group] j. group.[j])) }
   out
 }
 
@@ -176,9 +176,9 @@ fn minimize(d: dfa): dfa {
     let next = list/empty[size]()
     for i in 0.until(n) {
       let sig = relabel(d.rows.[i], group)
-      sig.push(:some(group.[i]))
-      sig.push(if d.accept.[i] :some 1 else :none)
-      next.push(sigs.position(sig) ? { sigs.push(sig); sigs.len() - 1 })
+      sig.append(:some(group.[i]))
+      sig.append(if d.accept.[i] :some 1 else :none)
+      next.append(sigs.position(sig) ? { sigs.append(sig); sigs.len() - 1 })
     }
     group = next
     if sigs.len() == count break
@@ -229,14 +229,14 @@ fn cover(row: list[?size], j: size): string {
   while b < 256 {
     let lo = b
     while b < 256 and row.[b] == row.[lo] { b = b + 1 }
-    if row.[lo] == :some j conds.push(cond(lo, b - 1))
+    if row.[lo] == :some j conds.append(cond(lo, b - 1))
   }
   string/join(conds, " or ")
 }
 
 fn arm(row: list[?size]): string {
   let targets = list/empty[size]()
-  for t in row { if t is :some j and not targets.contains(j) targets.push(j) }
+  for t in row { if t is :some j and not targets.contains(j) targets.append(j) }
   let full = not row.contains(:none)
   let sb = string-builder/new()
   for j in targets {
@@ -249,7 +249,7 @@ fn arm(row: list[?size]): string {
 
 fn emit(name: string, d: dfa): code {
   let accepting = list/empty[string]()
-  for a in d.accept { if a accepting.push("state == ${it-index}") }
+  for a in d.accept { if a accepting.append("state == ${it-index}") }
   let init = if d.accept.[0] ":some 0" else ":none"
   let cb-storage = code-builder/new()
   let cb = cb-storage.&

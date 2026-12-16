@@ -16,7 +16,7 @@ fn try-into-plain(): int { infallible().try + infallible-nv().try }
 fn parse-all[e, t: from-string[e = e]](items: span[string]): result[list[t], e] {
   let out: list[t] = []
   for s in items {
-    out.push(from-string@(t)/from-string(s).try)
+    out.append(from-string@(t)/from-string(s).try)
   }
   :ok out
 }

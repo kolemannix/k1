@@ -127,20 +127,20 @@ fn check-streaming(name: string, input: span[u8], r: run, chunk-size: size) {
 
 fn make-corpora(text: span[u8]): list[{ name: string, data: span[u8] }] {
   let corpora: list[{ name: string, data: span[u8] }] = list/empty()
-  corpora.push(.{ name = "empty", data = span/empty[u8]() })
-  corpora.push(.{ name = "one-byte", data = "x".span-bytes() })
-  corpora.push(.{ name = "tiny", data = "hello brotli".span-bytes() })
+  corpora.append(.{ name = "empty", data = span/empty[u8]() })
+  corpora.append(.{ name = "one-byte", data = "x".span-bytes() })
+  corpora.append(.{ name = "tiny", data = "hello brotli".span-bytes() })
 
   let repeated = list/empty[u8]()
   let i: size = 0
   while i < 100000 {
-    repeated.push((i % 251).low[u8])
+    repeated.append((i % 251).low[u8])
     i = i + 1
   }
-  corpora.push(.{ name = "cycle-251", data = repeated.as-span() })
+  corpora.append(.{ name = "cycle-251", data = repeated.as-span() })
 
   let zeros = buffer/filled[u8](1 << 20, 0)
-  corpora.push(.{ name = "zeros-1mb", data = span/wrap-buffer(zeros) })
+  corpora.append(.{ name = "zeros-1mb", data = span/wrap-buffer(zeros) })
 
   let rand = list/empty[u8]()
   let state: u64 = 0x9E3779B97F4A7C15
@@ -149,12 +149,12 @@ fn make-corpora(text: span[u8]): list[{ name: string, data: span[u8] }] {
     state = state ^ (state << 13)
     state = state ^ (state >> 7)
     state = state ^ (state << 17)
-    rand.push((state & 0xFF).low[u8])
+    rand.append((state & 0xFF).low[u8])
     i = i + 1
   }
-  corpora.push(.{ name = "random-300k", data = rand.as-span() })
+  corpora.append(.{ name = "random-300k", data = rand.as-span() })
 
-  corpora.push(.{ name = "typer.rs", data = text })
+  corpora.append(.{ name = "typer.rs", data = text })
 
   corpora
 }
@@ -216,9 +216,9 @@ fn bench-one(name: string, input: span[u8], r: run) {
       c-nanos = c-nanos + time/counter-to-nanos(decode-start - c-start)
       decode-nanos = decode-nanos + time/counter-to-nanos(end - decode-start)
     }
-    k1-times.push(k1-nanos)
-    c-times.push(c-nanos)
-    decode-times.push(decode-nanos)
+    k1-times.append(k1-nanos)
+    c-times.append(c-nanos)
+    decode-times.append(decode-nanos)
   }
 
   let round-bytes = input.len() * reps
@@ -245,15 +245,15 @@ fn main(argc: u32, argv: ptr): i32 {
     if args.[i].starts-with("lgwin=") {
       lgwin = u64/from-string(args.[i].drop(6)).!.i()
     } else if u64/from-string(args.[i]) is :ok q {
-      runs.push(.{ quality = q.i(), lgwin })
+      runs.append(.{ quality = q.i(), lgwin })
     } else {
-      rest.push(args.[i])
+      rest.append(args.[i])
     }
   }
   if runs.is-empty() {
-    for q in 0.until(12) { runs.push(.{ quality = q, lgwin = 18 }) }
-    for q in [5, 7, 9] { runs.push(.{ quality = q, lgwin = 16 }) }
-    runs.push(.{ quality = 6, lgwin = 22 })
+    for q in 0.until(12) { runs.append(.{ quality = q, lgwin = 18 }) }
+    for q in [5, 7, 9] { runs.append(.{ quality = q, lgwin = 16 }) }
+    runs.append(.{ quality = 6, lgwin = 22 })
   }
   for r in runs {
     for c in corpora {

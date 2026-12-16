@@ -478,7 +478,7 @@ fn zopfli-create-commands(
       let dictionary-start = (block-start + pos + stream-offset).min(max-backward-limit)
       let is-dictionary = distance > dictionary-start + gap
       let dist-code = next.distance-code().as-size()
-      commands.push(command/new(
+      commands.append(command/new(
         params.dist.&, insert-length, copy-length, (len-code.low[i32] - copy-length.low[i32]), dist-code))
 
       if (not is-dictionary) and dist-code > 0 {
@@ -560,7 +560,7 @@ fn zopfli-compute-shortest-path(
     if num-matches > 0 and matches.[num-matches - 1].length() > max-zopfli-len {
       let last = matches.[num-matches - 1]
       matches.clear()
-      matches.push(last)
+      matches.append(last)
       num-matches = 1
     }
     let skip = update-nodes(

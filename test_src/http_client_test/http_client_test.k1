@@ -87,7 +87,7 @@ fn serve(listener: net/tcp-listener, secure-config: ?*mbedtls/ssl_config, replie
     let peer: peer = .{ stream, session }
     while next < replies.len() {
       require peer.read-request() is :some request else break
-      requests.push(request)
+      requests.append(request)
       let reply = replies.[next]
       next = next + 1
       peer.write(reply.bytes)
@@ -288,9 +288,9 @@ fn redirect-to(status: u16, location: string): reply {
 
 fn authorized-get(url: string): http/request {
   let request = get(url)
-  request.head.headers.push(.{ name = "Authorization", value = "Bearer secret" })
-  request.head.headers.push(.{ name = "cookie", value = "who=bob" })
-  request.head.headers.push(.{ name = "X-Trace", value = "abc" })
+  request.head.headers.append(.{ name = "Authorization", value = "Bearer secret" })
+  request.head.headers.append(.{ name = "cookie", value = "who=bob" })
+  request.head.headers.append(.{ name = "X-Trace", value = "abc" })
   request
 }
 
@@ -324,7 +324,7 @@ fn(test-runtime) redirect-methods() {
   let http = make-client()
   defer http.close()
   let request = request-to(:POST, server.base-url) | .{ body = form.span-bytes() }
-  request.head.headers.push(.{ name = "Content-Type", value = "application/x-www-form-urlencoded" })
+  request.head.headers.append(.{ name = "Content-Type", value = "application/x-www-form-urlencoded" })
   let _ = http.fetch(request).!
   let _ = http.fetch(request).!
   let _ = http.fetch(request-to(:HEAD, server.base-url)).!
@@ -372,7 +372,7 @@ fn(test-runtime) rejects-header-injection() {
     .{ name = "Connection", value = "close" },
   ] {
     let request = get("http://127.0.0.1:1/")
-    request.head.headers.push(bad)
+    request.head.headers.append(bad)
     assert(http.fetch(request) is :err(:invalid-request _))
   }
   for target in ["ftp://127.0.0.1/", "/no-host", "http://user:pass@127.0.0.1/"] {
@@ -504,13 +504,13 @@ fn(test-runtime) client-is-shared-across-threads() {
   let url = "https://localhost:${listener.local-address().!.port}"
   let ssl-config: ?*mbedtls/ssl_config = secure.ssl-config.&.as()
   let replies = list/empty[reply]()
-  for 0.until(THREADS * REQUESTS) { replies.push(answer(OK-HELLO)) }
+  for 0.until(THREADS * REQUESTS) { replies.append(answer(OK-HELLO)) }
   let http = secure-client("ca.pem")
   defer http.close()
   let tasks = list/empty[thread/task[bool]]()
   for 0.until(THREADS) {
     let _ = thread/task/spawn(fn[listener, ssl-config, replies]() serve(listener, ssl-config, replies.as-span()))
-    tasks.push(thread/task/spawn(fn[http, url, REQUESTS]() {
+    tasks.append(thread/task/spawn(fn[http, url, REQUESTS]() {
       for 0.until(REQUESTS) { assert-equals(body-from(http.fetch(get(url)).!), "hello") }
       true
     }))

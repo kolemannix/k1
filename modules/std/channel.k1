@@ -46,7 +46,7 @@ impl[t: mpsc-node] iterator[item = *t] for mpsc-batch[t] {
 }
 
 // A bounded single-consumer queue whose receive side is a stream source:
-// callbacks push, the stream pulls, all on the consumer's thread. Items
+// callbacks send, the stream pulls, all on the consumer's thread. Items
 // handed out by a pull are owned by the puller; items still queued at
 // close-and-free are released through drop-fn. cap-count bounds the queue
 // in items, cap-weight in weight-fn units.
@@ -84,11 +84,11 @@ ns for channel {
 
   // False if closed, failed, or over cap; a rejected value stays owned by
   // the caller, who picks the policy (drop it, fail() the channel, ...)
-  fn push[t](self: *channel[t], value: t): bool {
+  fn send[t](self: *channel[t], value: t): bool {
     if self.closed or self.failure.is-some() { return false }
     let w = (self.weight-fn)(value)
     if self.queued-weight + w > self.cap-weight { return false }
-    if self.queue.try-push(value) is :err { return false }
+    if self.queue.try-append(value) is :err { return false }
     self.queued-weight = self.queued-weight + w
     self.pending-wake = true
     true
@@ -101,14 +101,14 @@ ns for channel {
   }
 
   // Wake the consumer if anything happened since the last wake. Callers that
-  // batch pushes (e.g. a dispatch loop) defer this until the batch is done.
+  // batch sends (e.g. a dispatch loop) defer this until the batch is done.
   fn flush[t](self: *channel[t]) {
     if not self.pending-wake { return }
     self.pending-wake = false
     if self.waker is :some w { w.wake() }
   }
 
-  // Drop queued items and free the channel; call only when no more pushes
+  // Drop queued items and free the channel; call only when no more sends
   // can arrive.
   fn close-and-free[t](self: *channel[t]) {
     self.closed = true

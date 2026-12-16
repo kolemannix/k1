@@ -8,7 +8,7 @@ fn(export) klib_pair_swap(p: pair): pair { .{ a = p.b, b = p.a } }
 
 fn(export) klib_sum_to(n: i64): i64 {
   let items = list/empty[i64]()
-  for i in 1.until(n + 1) { items.push(i) }
+  for i in 1.until(n + 1) { items.append(i) }
   let sum: i64 = 0
   for x in items { sum = sum + x }
   sum

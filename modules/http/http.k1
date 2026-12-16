@@ -73,10 +73,6 @@ ns for part-collector {
     self.headers = list/empty()
   }
 
-  fn(inline) reserve[t](self: *part-collector, items: *list[t], count: size) { items.reserve-in(self.arena, count) }
-  fn(inline) append[t](self: *part-collector, items: *list[t], more: span[t]) { items.append-span-in(self.arena, more) }
-  fn(inline) push[t](self: *part-collector, items: *list[t], item: t) { items.push-in(self.arena, item) }
-
   fn add-header-span(self: *part-collector, data: ptr, count: size): bool {
     let end = data.add-bytes(count)
     self.header-size = self.header-size + end.diff(if self.is-head-complete data else self.header-end)
@@ -87,19 +83,19 @@ ns for part-collector {
   fn on-header-field(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
     if not collector.add-header-span(data.as[ptr], count) return llhttp/errno:HPE_USER.value.i()
-    collector.append(collector.current-name.&, span/wrap-raw(data.as[ptr], count))
+    collector.current-name.append-span-in(collector.arena, span/wrap-raw(data.as[ptr], count))
     0
   }
   fn on-header-value(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let collector = parser.get().data.ref[part-collector]
     if not collector.add-header-span(data.as[ptr], count) return llhttp/errno:HPE_USER.value.i()
-    collector.append(collector.current-value.&, span/wrap-raw(data.as[ptr], count))
+    collector.current-value.append-span-in(collector.arena, span/wrap-raw(data.as[ptr], count))
     0
   }
   fn on-header-value-complete(parser: ?*llhttp/t): i32 {
     let collector = parser.get().data.ref[part-collector]
-    collector.reserve(collector.headers.&, 64)
-    collector.push(collector.headers.&, .{ name = string/wrap-list(collector.current-name), value = string/wrap-list(collector.current-value) })
+    collector.headers.reserve-in(collector.arena, 64)
+    collector.headers.append-in(collector.arena, .{ name = string/wrap-list(collector.current-name), value = string/wrap-list(collector.current-value) })
     collector.current-name = list/empty()
     collector.current-value = list/empty()
     0
@@ -191,7 +187,7 @@ ns for request-parser {
 
   fn on-url-part(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let state = parser.get().data.ref[request-parser]
-    state.collector.append(state.url.&, span/wrap-raw(data.as[ptr], count))
+    state.url.append-span-in(state.collector.arena, span/wrap-raw(data.as[ptr], count))
     if state.url.len() > state.max-url-size {
       state.reject = :some :uri-too-long
       return llhttp/errno:HPE_PAUSED.value.i()
@@ -218,7 +214,7 @@ ns for request-parser {
     }
     state.collector.is-head-complete = true
     if content-length is :some n {
-      state.collector.reserve(state.body.&, n)
+      state.body.reserve-in(state.collector.arena, n)
       state.is-body-sized = true
     }
     0
@@ -236,7 +232,7 @@ ns for request-parser {
     if state.is-body-sized and data.as[ptr] == state.body.data-ptr().add-bytes(state.body.len) {
       state.body.len = state.body.len + n
     } else {
-      state.collector.append(state.body.&, span/wrap-raw(data.as[ptr], n))
+      state.body.append-span-in(state.collector.arena, span/wrap-raw(data.as[ptr], n))
     }
     0
   }
@@ -279,7 +275,7 @@ ns for response-head {
   fn cookies(self: response-head): span[cookie] {
     let out = list/empty[cookie]()
     for h in self.headers {
-      if h.name.equals-ignore-ascii-case("Set-Cookie") and cookie/parse-set-cookie(h.value) is :some c { out.push(c) }
+      if h.name.equals-ignore-ascii-case("Set-Cookie") and cookie/parse-set-cookie(h.value) is :some c { out.append(c) }
     }
     out.as-span()
   }
@@ -356,7 +352,7 @@ ns for response-parser {
 
   fn on-body(parser: ?*llhttp/t, data: ?*u8, count: size): i32 {
     let state = parser.get().data.ref[response-parser]
-    state.collector.push(state.body-parts.&, span/wrap-raw(data.as[ptr], count))
+    state.body-parts.append-in(state.collector.arena, span/wrap-raw(data.as[ptr], count))
     0
   }
 

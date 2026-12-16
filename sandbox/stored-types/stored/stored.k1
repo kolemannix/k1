@@ -35,7 +35,7 @@ ns for conn {
       let stmt: optref[sqlite3/stmt] = null()
       let flags = sqlite3/PREPARE_PERSISTENT.low[u32]
       if sqlite3/prepare_v3(self.db.handle, sql.data-ref-byte().as(), sql.len().low(), flags, stmt.&.as(), null()) != 0 return :err self.db.make-sqlite-error("", sql, "prepare")
-      stmts.push(stmt)
+      stmts.append(stmt)
     }
     self.stmts = stmts.as-span()
     :ok
@@ -219,10 +219,10 @@ ns emit {
 
   fn add-columns(columns: *list[column], id: types/type-id, prefix: string, is-nullable: bool) {
     if get-storage(id) is {
-      :integer or :boolean -> columns.push(.{ name = prefix, sql-type = "integer", is-nullable }),
-      :real -> columns.push(.{ name = prefix, sql-type = "real", is-nullable }),
-      :text -> columns.push(.{ name = prefix, sql-type = "text", is-nullable }),
-      :inline -> columns.push(.{ name = prefix, sql-type = "blob", is-nullable }),
+      :integer or :boolean -> columns.append(.{ name = prefix, sql-type = "integer", is-nullable }),
+      :real -> columns.append(.{ name = prefix, sql-type = "real", is-nullable }),
+      :text -> columns.append(.{ name = prefix, sql-type = "text", is-nullable }),
+      :inline -> columns.append(.{ name = prefix, sql-type = "blob", is-nullable }),
       :optional inner -> add-columns(columns, inner, prefix, true),
       :fields fields -> {
         for f in fields {
@@ -242,7 +242,7 @@ ns emit {
     for tables { if it.name == name crash("stored: two tables would be named `$name`") }
     let columns: list[column] = list/empty()
     add-columns(columns.&, row, "", false)
-    tables.push(.{ name, field, row, parent, columns })
+    tables.append(.{ name, field, row, parent, columns })
     for f in s.fields {
       if f.type-id.elem-of[table] is :some child { add-tables(tables, f.name, child, if is-root :none else :some row) }
     }
@@ -270,10 +270,10 @@ ns emit {
       let row-type = t.row.spell()
       let slot = sqls.len()
       if t.columns.is-empty() crash("stored: ${t.row.name()} has no columns")
-      sqls.push("select $selected from \"${t.name}\" where \"id\" = ?")
+      sqls.append("select $selected from \"${t.name}\" where \"id\" = ?")
       if it-index == 0 {
         ddl.writeln("create table \"${t.name}\" (\"id\" integer primary key check (\"id\" = 1)${column-defs.build()}) strict;")
-        sqls.push("insert or replace into \"${t.name}\" (\"id\", $selected) values (1, ${holes.build()})")
+        sqls.append("insert or replace into \"${t.name}\" (\"id\", $selected) values (1, ${holes.build()})")
         cb.writeln("ns for $store-type {")
         cb.writeln("  fn create(): result[$store-type, dbx/db-error] { :ok .{ conn = stored/open($ddl-name, $sqls-name, :none).try } }")
         cb.writeln("  fn load(image: span[u8]): result[$store-type, dbx/db-error] { :ok .{ conn = stored/open($ddl-name, $sqls-name, :some image).try } }")
@@ -293,8 +293,8 @@ ns emit {
       if t.parent is {
         :none -> {
           ddl.writeln("create table \"${t.name}\" (\"id\" integer primary key${column-defs.build()}) strict;")
-          sqls.push("insert into \"${t.name}\" ($selected) values (${holes.build()})")
-          sqls.push("select $selected from \"${t.name}\"")
+          sqls.append("insert into \"${t.name}\" ($selected) values (${holes.build()})")
+          sqls.append("select $selected from \"${t.name}\"")
           cb.writeln("type $view = { *stored/conn }")
           cb.writeln("ns for $store-type { fn ${t.field}(self): $view { .{ conn = self.conn } } }")
         },
@@ -304,8 +304,8 @@ ns emit {
           let key-param = "${parent-row.name()}-id"
           ddl.writeln("create table \"${t.name}\" (\"id\" integer primary key, \"$key\" integer not null references \"$parent\" (\"id\") on delete cascade${column-defs.build()}) strict;")
           ddl.writeln("create index \"${t.name}_$key\" on \"${t.name}\" (\"$key\");")
-          sqls.push("insert into \"${t.name}\" (\"$key\", $selected) values (?, ${holes.build()})")
-          sqls.push("select $selected from \"${t.name}\" where \"$key\" = ?")
+          sqls.append("insert into \"${t.name}\" (\"$key\", $selected) values (?, ${holes.build()})")
+          sqls.append("select $selected from \"${t.name}\" where \"$key\" = ?")
           cb.writeln("type $view = { *stored/conn, parent: i64 }")
           cb.writeln("ns for $store-type { fn ${t.field}(self, $key-param: i64): $view { .{ conn = self.conn, parent = $key-param } } }")
         },

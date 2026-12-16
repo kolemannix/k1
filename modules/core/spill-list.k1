@@ -32,26 +32,22 @@ ns for spill-list {
     self.spilled = .{ marker = SPILLED, list }
   }
 
-  fn push[t, n](self: *spill-list[t, n], t) {
+  fn append[t, n](self: *spill-list[t, n], t) {
     if self.is-spilled() {
-      self.spilled.list.push(t)
-    } else if self.inline.try-push(t) is :err {
+      self.spilled.list.append(t)
+    } else if self.inline.try-append(t) is :err {
       self._spill(self.cap() + 1)
-      self.spilled.list.push(t)
+      self.spilled.list.append(t)
     }
   }
 
-  fn push-n[t, n](self: *spill-list[t, n], ts: span[t]) {
+  fn append-span[t, n](self: *spill-list[t, n], ts: span[t]) {
     if self.is-spilled() {
       self.spilled.list.append-span(ts)
-    } else if self.inline.try-push-n(ts) is :err {
+    } else if self.inline.try-append-span(ts) is :err {
       self._spill(self.len() + ts.len())
       self.spilled.list.append-span(ts)
     }
-  }
-
-  fn push-string[n](self: *spill-list[u8, n], s: string) {
-    self.push-n[u8, n](s.span-bytes())
   }
 
 }
@@ -83,9 +79,9 @@ impl[t, n: static size] print for spill-list[t, n] {
 
 impl[n: static size] writer for *spill-list[u8, n] {
   fn write-byte(self, b: u8) {
-    self.push(b)
+    self.append(b)
   }
   fn write-bytes(self, b: span[u8]) {
-    self.push-n(b)
+    self.append-span(b)
   }
 }

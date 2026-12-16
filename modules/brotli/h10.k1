@@ -87,7 +87,7 @@ ns for hasher-h10 {
         data.add-bytes(cur-ix-masked + cur-len), data.add-bytes(prev-ix-masked + cur-len), max-length - cur-len)
       if matches is :some m and len > best-len.* {
         best-len.* = len
-        m.push(backward-match/new(backward, len))
+        m.append(backward-match/new(backward, len))
       }
       if len >= max-comp-len {
         if should-reroot-tree {
@@ -141,7 +141,7 @@ ns for hasher-h10 {
       let len = find-match-length(data.add-bytes(prev-ix), data.add-bytes(cur-ix-masked), max-length)
       if len > best-len {
         best-len = len
-        matches.push(backward-match/new(backward, len))
+        matches.append(backward-match/new(backward, len))
       }
       i = i - 1
     }
@@ -161,7 +161,7 @@ ns for hasher-h10 {
         if dict-id < INVALID-MATCH {
           let distance = dictionary-distance + (dict-id >> 5).as-size() + 1
           if distance <= params.dist.max-distance {
-            matches.push(backward-match/new-dictionary(distance, l, (dict-id & 31).as-size()))
+            matches.append(backward-match/new-dictionary(distance, l, (dict-id & 31).as-size()))
           }
         }
         l = l + 1

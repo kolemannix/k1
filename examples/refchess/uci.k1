@@ -20,7 +20,7 @@ ns for engine {
     let game = arena/init(arena/mb)
     let root = position/from-fen(START_FEN).!
     let keys: list[u64] = list/with-capacity-in(game, 1)
-    keys.push-in(game, root.key)
+    keys.append-in(game, root.key)
     .{
       input = input/new(session, io/STDIN, 64 * arena/kb),
       session,
@@ -82,7 +82,7 @@ ns for engine {
     self.game.reset()
     self.root = root
     self.keys = list/with-capacity-in(self.game, 256)
-    self.keys.push-in(self.game, root.key)
+    self.keys.append-in(self.game, root.key)
     let(context) ply: *arena = self.ply
     for text in args.drop(moves-at + 1) {
       let mark = ply.mark()
@@ -90,7 +90,7 @@ ns for engine {
       ply.pop-to-mark(mark)
       require found is :some m else return println("info string illegal move: $text")
       self.root.make(m)
-      self.keys.push-in(self.game, self.root.key)
+      self.keys.append-in(self.game, self.root.key)
     }
   }
 

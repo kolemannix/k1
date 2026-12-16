@@ -97,7 +97,7 @@ type response = {
 
 ns for response {
   fn new(status): response { .0 | .{ status } }
-  fn add-header(self: *response, name: string, value: string) { self.other-headers.push(.{ name, value }) }
+  fn add-header(self: *response, name: string, value: string) { self.other-headers.append(.{ name, value }) }
 
   fn from-string(status, content-type: string, body: string): response {
     new(status) | .{ content-type, body = :complete span/single(body.span-bytes()) }
@@ -161,10 +161,10 @@ impl pipe[t = u8, out = u8] for chunked-encoder {
     if total == 0 { return }
     core/format-int(self.prefix.&, total, 16)
     self.prefix.append-span(CRLF)
-    out.push(self.prefix.as-span())
-    for seg in group { out.push(seg) }
-    out.push(CRLF)
+    out.append(self.prefix.as-span())
+    for seg in group { out.append(seg) }
+    out.append(CRLF)
   }
-  fn finish(_self: *chunked-encoder, out: *list[span[u8]]) { out.push(#static "0\r\n\r\n".span-bytes()) }
+  fn finish(_self: *chunked-encoder, out: *list[span[u8]]) { out.append(#static "0\r\n\r\n".span-bytes()) }
   fn retire(self: *chunked-encoder) { self.prefix.clear() }
 }

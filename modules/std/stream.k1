@@ -186,8 +186,8 @@ impl pipe[t = rc-bytes, out = u8] for rc-byte-stream {
   fn map(self: *rc-byte-stream, group: span[span[rc-bytes]], out: *list[span[u8]]) {
     for seg in group {
       for payload in seg {
-        self.inflight.push(payload)
-        out.push(payload.bytes())
+        self.inflight.append(payload)
+        out.append(payload.bytes())
       }
     }
   }

@@ -48,11 +48,11 @@ fn(test) continue-outer-from-while() {
 fn(test) break-outer-runs-defers() {
   let log = list/empty[string]()
   loop @outer {
-    defer log.push("outer")
+    defer log.append("outer")
     for i in 0.until(3) {
-      defer log.push("d$i")
+      defer log.append("d$i")
       if i == 1 break @outer
-      log.push("b$i")
+      log.append("b$i")
     }
   }
   assert-equals(string/join(log, ","), "b0,d0,d1,outer")

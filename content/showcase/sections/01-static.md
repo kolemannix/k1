@@ -24,7 +24,7 @@ fn main(): i32 {
   let greeting: "hello world" = #static {
     let bytes: list[u8] = []
     for c in "uryyb jbeyq" {
-      bytes.push(rot13(c.as-u8()))
+      bytes.append(rot13(c.as-u8()))
     }
     string/wrap-bytes(bytes.as-span())
   }

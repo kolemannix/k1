@@ -17,7 +17,7 @@ fn macro-body-tokens(unit: clang/CXTranslationUnit, cursor: clang/CXCursor): lis
     i = i + 1
     let kind = clang/getTokenKind(tok)
     if kind is :Comment { continue }
-    body.push(.{ kind, text = clang/getTokenSpelling(unit, tok).to-string() })
+    body.append(.{ kind, text = clang/getTokenSpelling(unit, tok).to-string() })
   }
   clang/disposeTokens(unit, toks-ptr, count)
   body

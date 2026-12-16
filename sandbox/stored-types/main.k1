@@ -63,7 +63,7 @@ let PURCHASES: i64 = 10
 
 fn make-customer(i: i64): customer {
   let tags: list[string] = list/empty()
-  for 0.until(i % 4) { tags.push("tag-$it") }
+  for 0.until(i % 4) { tags.append("tag-$it") }
   .{
     name         = "customer $i",
     email        = "c$i@example.com",
@@ -257,7 +257,7 @@ fn main(): i32 {
     .{ name = "table    dbx",       run-fn = table-dbx.&,          ops = 20,      rows-per-op = CUSTOMERS },
   ]
   let best: list[u64] = list/empty()
-  for lanes { best.push(u64/max-value) }
+  for lanes { best.append(u64/max-value) }
   let scratch = arena/init(64 * 1024 * 1024)
   mem/push-arena(scratch)
   for 0.until(15) {

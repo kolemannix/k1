@@ -3,7 +3,7 @@ use pre/squares
 ns pre {
   fn squares(n: int): span[int] {
     let out: list[int] = []
-    for i in 1.until(n + 1) { out.push(i * i) }
+    for i in 1.until(n + 1) { out.append(i * i) }
     out.as-span()
   }
 }

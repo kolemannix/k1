@@ -24,7 +24,7 @@ ns for cookie {
 
   fn parse-header(header: string): span[pair] {
     let out = list/empty[pair]()
-    for part in header.split(";") { if parse-pair(part) is :some p out.push(p) }
+    for part in header.split(";") { if parse-pair(part) is :some p out.append(p) }
     out.as-span()
   }
 

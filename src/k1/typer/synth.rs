@@ -226,16 +226,16 @@ impl TypedProgram {
             let index_expr = self.synth_i64(index as i64, span);
             let element_place = match list_kind {
                 ContainerKind::List => {
-                    let push_call = self.synth_typed_call_typed_args(
-                        self.ast.idents.f.list_push.with_span(span),
+                    let append_call = self.synth_typed_call_typed_args(
+                        self.ast.idents.f.list_append.with_span(span),
                         &[element_type],
                         &[dest_coll_expr, *element_value_expr],
                         list_lit_ctx,
                         false,
                     )?;
-                    let type_id = self.exprs.get_type(push_call);
-                    let push_stmt = self.stmts.add(TypedStmt::Expr(push_call, type_id));
-                    self.push_block_stmt_id(&mut list_lit_block, push_stmt);
+                    let type_id = self.exprs.get_type(append_call);
+                    let append_stmt = self.stmts.add(TypedStmt::Expr(append_call, type_id));
+                    self.push_block_stmt_id(&mut list_lit_block, append_stmt);
                     continue;
                 }
                 ContainerKind::Buffer | ContainerKind::Span => {

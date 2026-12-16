@@ -5,7 +5,7 @@ fn parse-all[e, t: from-string[e = e]](items: span[string]): result[list[t], e] 
   for s in items {
     let parsed: result[t, e] = from-string/from-string(s)
     if parsed is {
-      :ok v -> out.push(v),
+      :ok v -> out.append(v),
       :err e -> return :err e
     }
   }

@@ -216,7 +216,7 @@ def unit(i: int) -> str:
     let lines = list/empty[item]()
     let count = seed % 5 + 1
     for k in (0: u64).until(count) {{
-      lines.push(.{{
+      lines.append(.{{
         sku = seed * 31 + k,
         qty = (k + 1).low[u32],
         unit-price = 100 + k * 7,
@@ -300,7 +300,7 @@ def unit(i: int) -> str:
     let k = 0: u64
     while k < cap {{
       let q = if k % 3 == 0 {{ 0: u8 }} else quantize(k * seed + {i})
-      pts.push(.{{ at = k * 10, value = (seed + k * k) % 251, quality = q }})
+      pts.append(.{{ at = k * 10, value = (seed + k * k) % 251, quality = q }})
       k = k + 1
     }}
     let s: series = .{{ name = "run", points = pts, window = mk-pair(0: u64, 900 + seed) }}

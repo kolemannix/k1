@@ -40,7 +40,7 @@ fn(test) parse-components-and-errors() {
   assert-equals("${url/parse("/a\nb").as-err().!}", "invalid character at byte 2")
 
   let segs = list/empty[string]()
-  for p("/a%2Fb//c%20d/").path-segments() { segs.push(it) }
+  for p("/a%2Fb//c%20d/").path-segments() { segs.append(it) }
   assert-equals(segs.len(), 4)
   assert(segs.[0] == "a/b" and segs.[1] == "" and segs.[2] == "c d" and segs.[3] == "")
   let none = p("").path-segments()

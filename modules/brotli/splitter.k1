@@ -242,7 +242,7 @@ fn cluster-blocks[n: static size, t: block-symbol](data: buffer[t], num-blocks: 
       let nc = new-clusters.index-unchecked(j).*.as-size()
       all-histograms.buffer.index-unchecked(all-histograms.len).* = histograms.index-unchecked(nc).*
       all-histograms.len = all-histograms.len + 1
-      cluster-size.push(sizes.index-unchecked(nc).*)
+      cluster-size.append(sizes.index-unchecked(nc).*)
       remap.index-unchecked(nc).* = j.low[u32]
     }
     for j in 0.until(num-to-combine) {
@@ -299,8 +299,8 @@ fn cluster-blocks[n: static size, t: block-symbol](data: buffer[t], num-blocks: 
     cur-length = cur-length + block-lengths.index-unchecked(i).*
     if i + 1 == num-blocks or histogram-symbols.index-unchecked(i).* != histogram-symbols.index-unchecked(i + 1).* {
       let id = new-index.index-unchecked(histogram-symbols.index-unchecked(i).*.as-size()).*.low[u8]
-      split.types.push(id)
-      split.lengths.push(cur-length)
+      split.types.append(id)
+      split.lengths.append(cur-length)
       max-type = max-type.max(id)
       cur-length = 0
     }
@@ -325,8 +325,8 @@ fn split-byte-vector[n: static size, t: block-symbol](
   }
   if length < MIN-LENGTH-FOR-BLOCK-SPLITTING {
     split.num-types = 1
-    split.types.push(0)
-    split.lengths.push(length.low[u32])
+    split.types.append(0)
+    split.lengths.append(length.low[u32])
     split.num-blocks = split.num-blocks + 1
     return
   }

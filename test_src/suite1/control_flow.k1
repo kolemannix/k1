@@ -42,9 +42,9 @@ fn(test) break-exits-inner-for-only() {
   for i in 0.until(3) {
     for j in 0.until(3) {
       if j == 1 break
-      pairs.push("${i}${j}")
+      pairs.append("${i}${j}")
     }
-    pairs.push("o$i")
+    pairs.append("o$i")
   }
   assert-equals(string/join(pairs, ","), "00,o0,10,o1,20,o2")
 }
@@ -52,9 +52,9 @@ fn(test) break-exits-inner-for-only() {
 fn(test) break-runs-iteration-defers() {
   let log = list/empty[string]()
   for i in 0.until(5) {
-    defer log.push("d$i")
+    defer log.append("d$i")
     if i == 2 break
-    log.push("b$i")
+    log.append("b$i")
   }
   assert-equals(string/join(log, ","), "b0,d0,b1,d1,d2")
 }

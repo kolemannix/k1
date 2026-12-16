@@ -1,8 +1,8 @@
 fn module(): k1/module {
   let link-args: list[string] = list/empty()
   for ["Cocoa", "OpenGL", "IOKit", "CoreAudio", "CoreVideo", "AudioToolbox"] {
-    link-args.push("-framework")
-    link-args.push(it)
+    link-args.append("-framework")
+    link-args.append(it)
   }
   .0 | .{ link = [.{ name = "raylib", link-type = :static }], link-args }
 }

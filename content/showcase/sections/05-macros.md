@@ -579,7 +579,7 @@ doesn't fit fails on its own name:
     if width < 1 or total + width > 64 {
       member.name.fail("`${member.name.text}` is $width bits wide at bit $total; a bitfield holds 64")
     }
-    widths.push(width)
+    widths.append(width)
     total = total + width
   }
 ```
@@ -629,9 +629,9 @@ struct-of-arrays:
 ```k1
 fn main(): i32 {
   let ps = particles/empty()
-  ps.push(.{ x = 1.0, y = 2.0, mass = 0.5 })
-  ps.push(.{ x = 3.0, y = 4.0, mass = 1.5 })
-  ps.push(.{ x = 5.0, y = 6.0, mass = 2.0 })
+  ps.append(.{ x = 1.0, y = 2.0, mass = 0.5 })
+  ps.append(.{ x = 3.0, y = 4.0, mass = 1.5 })
+  ps.append(.{ x = 5.0, y = 6.0, mass = 2.0 })
   let total = 0.0: f32
   for m in ps.mass { total = total + m }
   let p = ps.row(1)
@@ -650,18 +650,18 @@ The column struct comes from `map-struct`, which swaps each field's type for a
 means the same type in any scope:
 
 ```text
-type particles = (#type /core/types/type-id/make(8741))
+type particles = (#type /core/types/type-id/make(10655))
 ns for particles {
-  fn row(self: particles, index: size): (#type /core/types/type-id/make(8736)) { .{
+  fn row(self: particles, index: size): (#type /core/types/type-id/make(10650)) { .{
     x = self.x.[index],
     y = self.y.[index],
     mass = self.mass.[index],
   } }
   fn empty(): particles { .0 }
-  fn push(self: *particles, value: (#type /core/types/type-id/make(8736))) {
-    self.x.push(value.x)
-    self.y.push(value.y)
-    self.mass.push(value.mass)
+  fn append(self: *particles, value: (#type /core/types/type-id/make(10650))) {
+    self.x.append(value.x)
+    self.y.append(value.y)
+    self.mass.append(value.mass)
   }
 }
 ```
@@ -684,7 +684,7 @@ and writes a `write-row` that prints a missing optional as `-`:
     cb.line("type $name = ${id.spell()}")
     cb.block("ns for $name", fn[cb, fields, name]. {
       let parts = list/empty[string]()
-      for f in fields { parts.push("${f.name}: ${f.type-id.name()}") }
+      for f in fields { parts.append("${f.name}: ${f.type-id.name()}") }
       cb.line("fn describe(): string { ${meta/str-lit(string/join(parts, ", "))} }")
       cb.block("fn write-row[w: writer](self: $name, w)", fn[cb, fields]. {
         for f in fields {

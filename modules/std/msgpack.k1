@@ -171,7 +171,7 @@ ns for decoder {
 
   fn push-count(*self, count: size): result[empty, codec/error] {
     if self.counts.len >= codec/max-depth { return self.error(:depth) }
-    self.counts.push(count)
+    self.counts.append(count)
     :ok(.{})
   }
 

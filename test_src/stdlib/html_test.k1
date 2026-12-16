@@ -73,8 +73,8 @@ fn(test) dom() {
   assert-equals($html/markup { <section>$n</section> }.to-string(), "<section>$want</section>")
   assert-equals($html/markup { <ul>${items.[0]}</ul> }.to-string(), "<ul><li data-n=\"1\">a&lt;b</li></ul>")
   if n is :elem e {
-    e.children.push(:text "late")
-    e.attrs.push(.{ name = "id", value = :text "x" })
+    e.children.append(:text "late")
+    e.attrs.append(.{ name = "id", value = :text "x" })
   }
   assert(n.to-string().ends-with("late</div>"))
   assert(n.to-string().starts-with("<div class=\"card\" data-on:click=\"@post(&#39;/x&#39;)\" id=\"x\">"))

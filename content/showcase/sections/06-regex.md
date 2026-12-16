@@ -139,19 +139,19 @@ fn build(nfa: list[nstate], start: size, accept: size): dfa {
   let i = 0
   while i < sets.len() {
     let set = sets.[i]
-    d.accept.push(set.contains(accept))
+    d.accept.append(set.contains(accept))
     let row = list/with-capacity[?size](256)
     for b in 0.until(256) {
       let moved = list/empty[size]()
       for n in set {
-        if nfa.[n].edge is :some e and b >= e.lo and b <= e.hi { moved.push(e.next) }
+        if nfa.[n].edge is :some e and b >= e.lo and b <= e.hi { moved.append(e.next) }
       }
-      row.push(if moved.is-empty() :none else {
+      row.append(if moved.is-empty() :none else {
         let target = closure(nfa, moved)
-        :some(sets.position(target) ? { sets.push(target); sets.len() - 1 })
+        :some(sets.position(target) ? { sets.append(target); sets.len() - 1 })
       })
     }
-    d.rows.push(row)
+    d.rows.append(row)
     i = i + 1
   }
   d
@@ -164,7 +164,7 @@ needs the braces: `$name-scan` is the kebab-case identifier `name-scan`.)
 ```k1
 fn emit(name: string, d: dfa): code {
   let accepting = list/empty[string]()
-  for a in d.accept { if a accepting.push("state == ${it-index}") }
+  for a in d.accept { if a accepting.append("state == ${it-index}") }
   let init = if d.accept.[0] ":some 0" else ":none"
   let cb-storage = code-builder/new()
   let cb = cb-storage.&

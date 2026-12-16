@@ -260,9 +260,9 @@ fn load-level(context g: *game)(i: size) {
   g.def-a.clear()
   g.def-b.clear()
   g.out.clear()
-  for t in parse-text(lv.world, if lv.given.non-empty() lv.given else lv.start) { g.out.push-in(g.perm, t) }
-  for t in parse-text(lv.world, lv.given-a) { g.def-a.push-in(g.perm, t) }
-  for t in parse-text(lv.world, lv.given-b) { g.def-b.push-in(g.perm, t) }
+  for t in parse-text(lv.world, if lv.given.non-empty() lv.given else lv.start) { g.out.append-in(g.perm, t) }
+  for t in parse-text(lv.world, lv.given-a) { g.def-a.append-in(g.perm, t) }
+  for t in parse-text(lv.world, lv.given-b) { g.def-b.append-in(g.perm, t) }
   g.active = 2
   if not row-editable(2) {
     g.active = if row-editable(0) { 0 } else { 1 }
@@ -286,28 +286,28 @@ fn parse-text(world: world-kind, text: string): list[token] {
     let c = text.[i]
     if c.is-ascii-digit() {
       assert(i + 1 < text.len() and text.[i + 1] == '(')
-      toks.push(:rep(c.to-ascii-digit().!))
+      toks.append(:rep(c.to-ascii-digit().!))
       i = i + 2
     } else {
-      if c == ')' { toks.push(:close) }
-      else if c == '>' { toks.push(:shift) }
-      else if c == '~' { toks.push(:again) }
+      if c == ')' { toks.append(:close) }
+      else if c == '>' { toks.append(:shift) }
+      else if c == '~' { toks.append(:again) }
       else if c == 'M' {
         assert(i + 1 < text.len() and text.[i + 1] == '(')
-        toks.push(:mir)
+        toks.append(:mir)
         i = i + 1
       }
-      else if alpha.position(c) is :some(s) { toks.push(:sym(s.low[u8])) }
+      else if alpha.position(c) is :some(s) { toks.append(:sym(s.low[u8])) }
       else if c == 'a' or c == 'b' {
         let d: u8 = if c == 'a' 0 else 1
         if i + 1 < text.len() and text.[i + 1] == '(' {
-          toks.push(:callo(d))
+          toks.append(:callo(d))
           i = i + 1
         } else {
-          toks.push(:name(d))
+          toks.append(:name(d))
         }
       }
-      else if c == '_' { toks.push(:hole) }
+      else if c == '_' { toks.append(:hole) }
       else { crash("bad target char") }
       i = i + 1
     }
@@ -384,9 +384,9 @@ fn close-scope(ctx: *expand-ctx, e: *expansion, d0: size, ndepth: size) {
   while ctx.bdepth > d0 {
     ctx.bdepth = ctx.bdepth - 1
     if e.syms.len() < MAX-EXPAND {
-      e.syms.push(ctx.pop-sym.low[u8])
-      e.gens.push(if ndepth > 255 255u8 else ndepth.low[u8])
-      e.srcs.push(SRC-NONE)
+      e.syms.append(ctx.pop-sym.low[u8])
+      e.gens.append(if ndepth > 255 255u8 else ndepth.low[u8])
+      e.srcs.append(SRC-NONE)
     }
   }
 }
@@ -406,32 +406,32 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
         if v.as-size() == ctx.pop-sym {
           if ctx.bdepth > floor {
             ctx.bdepth = ctx.bdepth - 1
-            e.syms.push(v)
-            e.gens.push(gv)
-            e.srcs.push(sv)
+            e.syms.append(v)
+            e.gens.append(gv)
+            e.srcs.append(sv)
           }
         } else {
           if v.as-size() == ctx.push-sym { ctx.bdepth = ctx.bdepth + 1 }
-          e.syms.push(v)
-          e.gens.push(gv)
-          e.srcs.push(sv)
+          e.syms.append(v)
+          e.gens.append(gv)
+          e.srcs.append(sv)
         }
         i = i + 1
       },
       :shift -> {
         ctx.shift = ctx.shift + 1
-        if e.shifts.len() < MAX-BUDS { e.shifts.push(e.syms.len()) }
+        if e.shifts.len() < MAX-BUDS { e.shifts.append(e.syms.len()) }
         i = i + 1
       },
       :name(d) -> {
         let body = if d == 0 ctx.def-a else ctx.def-b
         if has-hole(body) {
-          if e.buds.len() < MAX-BUDS { e.buds.push(.{ at = e.syms.len(), d, socket = true }) }
+          if e.buds.len() < MAX-BUDS { e.buds.append(.{ at = e.syms.len(), d, socket = true }) }
         } else if ndepth < ctx.growth {
           let d0 = ctx.bdepth
           let s0 = ctx.shift
-          ctx.args.push(toks.slice(i, i))
-          ctx.arg-srcs.push(SRC-NONE)
+          ctx.args.append(toks.slice(i, i))
+          ctx.arg-srcs.append(SRC-NONE)
           expand-toks(ctx, body, body, d, e, depth + 1, ndepth + 1, d0, d, 0)
           close-scope(ctx, e, d0, ndepth)
           ctx.shift = s0
@@ -439,7 +439,7 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
           let _ = ctx.arg-srcs.pop()
         } else {
           e.capped = true
-          if e.buds.len() < MAX-BUDS { e.buds.push(.{ at = e.syms.len(), d, socket = false }) }
+          if e.buds.len() < MAX-BUDS { e.buds.append(.{ at = e.syms.len(), d, socket = false }) }
         }
         i = i + 1
       },
@@ -448,12 +448,12 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
         let arg = toks.slice(i + 1, close)
         let body = if d == 0 ctx.def-a else ctx.def-b
         if has-hole(body) and arg.len() == 0 {
-          if e.buds.len() < MAX-BUDS { e.buds.push(.{ at = e.syms.len(), d, socket = true }) }
+          if e.buds.len() < MAX-BUDS { e.buds.append(.{ at = e.syms.len(), d, socket = true }) }
         } else if ndepth < ctx.growth {
           let d0 = ctx.bdepth
           let s0 = ctx.shift
-          ctx.args.push(arg)
-          ctx.arg-srcs.push(src-pack(row, base + i + 1))
+          ctx.args.append(arg)
+          ctx.arg-srcs.append(src-pack(row, base + i + 1))
           expand-toks(ctx, body, body, d, e, depth + 1, ndepth + 1, d0, d, 0)
           close-scope(ctx, e, d0, ndepth)
           ctx.shift = s0
@@ -468,12 +468,12 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
       :hole -> {
         let filled = ctx.args.non-empty() and ctx.args.[ctx.args.len() - 1].non-empty()
         if not filled {
-          if e.buds.len() < MAX-BUDS { e.buds.push(.{ at = e.syms.len(), d = self-d, socket = true }) }
+          if e.buds.len() < MAX-BUDS { e.buds.append(.{ at = e.syms.len(), d = self-d, socket = true }) }
         } else if ctx.args.pop() is :some(arg) {
           let asrc = if ctx.arg-srcs.pop() is :some(v) { v } else { SRC-NONE }
           expand-toks(ctx, arg, self, self-d, e, depth + 1, ndepth, floor, src-row(asrc).low[u8], src-idx(asrc))
-          ctx.args.push(arg)
-          ctx.arg-srcs.push(asrc)
+          ctx.args.append(arg)
+          ctx.arg-srcs.append(asrc)
         }
         i = i + 1
       },
@@ -489,12 +489,12 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
           if ctx.args.pop() is :some(arg) {
             let asrc = if ctx.arg-srcs.pop() is :some(v) { v } else { SRC-NONE }
             expand-toks(ctx, arg, self, self-d, e, depth + 1, ndepth, floor, src-row(asrc).low[u8], src-idx(asrc))
-            ctx.args.push(arg)
-            ctx.arg-srcs.push(asrc)
+            ctx.args.append(arg)
+            ctx.arg-srcs.append(asrc)
           }
         } else {
           e.capped = true
-          if e.buds.len() < MAX-BUDS { e.buds.push(.{ at = e.syms.len(), d = self-d, socket = false }) }
+          if e.buds.len() < MAX-BUDS { e.buds.append(.{ at = e.syms.len(), d = self-d, socket = false }) }
         }
         i = i + 1
       },
@@ -515,9 +515,9 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
         let n = e.syms.len() - at0
         for j in 0.until(n) {
           if e.syms.len() < MAX-EXPAND {
-            e.syms.push(e.syms.[at0 + n - 1 - j])
-            e.gens.push(e.gens.[at0 + n - 1 - j])
-            e.srcs.push(e.srcs.[at0 + n - 1 - j])
+            e.syms.append(e.syms.[at0 + n - 1 - j])
+            e.gens.append(e.gens.[at0 + n - 1 - j])
+            e.srcs.append(e.srcs.[at0 + n - 1 - j])
           }
         }
         let bud1 = e.buds.len()
@@ -525,7 +525,7 @@ fn expand-toks(ctx: *expand-ctx, toks: span[token], self: span[token], self-d: u
         while j > bud0 {
           j = j - 1
           let b = e.buds.[j]
-          if e.buds.len() < MAX-BUDS { e.buds.push(.{ at = at0 + n + (n - (b.at - at0)), d = b.d, socket = b.socket }) }
+          if e.buds.len() < MAX-BUDS { e.buds.append(.{ at = at0 + n + (n - (b.at - at0)), d = b.d, socket = b.socket }) }
         }
         i = if close < toks.len() close + 1 else close
       },
@@ -675,7 +675,7 @@ fn turtle-walk(e: *expansion, angle-deg: f32, frontier: u8, unfurl: f32): turtle
   for s in seq {
     if it-index >= n { break }
     while bi < buds.len() and buds.[bi].at == it-index {
-      bud-pts.push(bud-tip(x, y, ang, buds.[bi]))
+      bud-pts.append(bud-tip(x, y, ang, buds.[bi]))
       bi = bi + 1
     }
     assert(s <= 7)
@@ -686,7 +686,7 @@ fn turtle-walk(e: *expansion, angle-deg: f32, frontier: u8, unfurl: f32): turtle
       if lw > 0.0 {
         let nx = x + ang.cos() * lw * stride
         let ny = y + ang.sin() * lw * stride
-        segs.push(.{ ax = x, ay = y, bx = nx, by = ny, w = wid, gen })
+        segs.append(.{ ax = x, ay = y, bx = nx, by = ny, w = wid, gen })
         x = nx
         y = ny
       }
@@ -696,7 +696,7 @@ fn turtle-walk(e: *expansion, angle-deg: f32, frontier: u8, unfurl: f32): turtle
       ang = ang + step * w
     } else if s == 3 {
       if stack.len() < MAX-STACK {
-        stack.push(.{ pos = .{ x, y, ang, w = wid, stride }, seg0 = segs.len() })
+        stack.append(.{ pos = .{ x, y, ang, w = wid, stride }, seg0 = segs.len() })
       }
     } else if s == 4 {
       if stack.pop() is :some(m) {
@@ -710,14 +710,14 @@ fn turtle-walk(e: *expansion, angle-deg: f32, frontier: u8, unfurl: f32): turtle
       wid = wid * (1.0 - 0.3 * w)
     } else if s == 6 {
       if w > 0.02 and blooms.len() < MAX-BUDS {
-        blooms.push(.{ x, y, r = 0.13 * w * stride })
+        blooms.append(.{ x, y, r = 0.13 * w * stride })
       }
     } else {
       stride = stride * (1.0 - 0.15 * w)
     }
   }
   while bi < buds.len() {
-    bud-pts.push(bud-tip(x, y, ang, buds.[bi]))
+    bud-pts.append(bud-tip(x, y, ang, buds.[bi]))
     bi = bi + 1
   }
   .{ segs, buds = bud-pts, blooms, end = .{ x, y, ang, w = wid, stride }, marks = stack }
@@ -744,43 +744,43 @@ fn build-palette(context g: *game)(): list[chip] {
   for i in 0.until(lv.syms.len()) {
     let c = lv.syms.[i]
     if c == '>' {
-      chips.push(.{ x, y, act = :tok(:shift) })
+      chips.append(.{ x, y, act = :tok(:shift) })
     } else if c == 'M' {
-      chips.push(.{ x, y, act = :tok(:mir) })
+      chips.append(.{ x, y, act = :tok(:mir) })
     } else if c == '_' {
-      chips.push(.{ x, y, act = :tok(:hole) })
+      chips.append(.{ x, y, act = :tok(:hole) })
     } else {
-      chips.push(.{ x, y, act = :tok(:sym(alpha.position(c).!.low[u8])) })
+      chips.append(.{ x, y, act = :tok(:sym(alpha.position(c).!.low[u8])) })
     }
     x = x + CHIP-W + 5
   }
   x = x + 14
-  chips.push(.{ x, y, act = :tok(:mark) })
+  chips.append(.{ x, y, act = :tok(:mark) })
   x = x + CHIP-W + 5
   for d in 2.until(8) {
-    chips.push(.{ x, y, act = :scale(d.low[u8]) })
+    chips.append(.{ x, y, act = :scale(d.low[u8]) })
     x = x + CHIP-W + 5
   }
-  chips.push(.{ x, y, act = :fold })
+  chips.append(.{ x, y, act = :fold })
   x = x + CHIP-W + 5
   if empty-def-row() != 255 {
-    chips.push(.{ x, y, act = :extract })
+    chips.append(.{ x, y, act = :extract })
     x = x + CHIP-W + 5
   }
   x = x + 14
   for d in 0.until(lv.ndefs) {
     if d.low[u8] == g.active { continue }
-    chips.push(.{ x, y, act = :tok(:name(d.low[u8])) })
+    chips.append(.{ x, y, act = :tok(:name(d.low[u8])) })
     x = x + CHIP-W + 5
   }
   if g.active != 2 {
-    chips.push(.{ x, y, act = :tok(:again) })
+    chips.append(.{ x, y, act = :tok(:again) })
     x = x + CHIP-W + 5
   }
   x = x + 14
-  chips.push(.{ x, y, act = :del })
+  chips.append(.{ x, y, act = :del })
   x = x + CHIP-W + 5
-  chips.push(.{ x, y, act = :clr })
+  chips.append(.{ x, y, act = :clr })
   assert(x + CHIP-W <= W)
   chips
 }
@@ -796,7 +796,7 @@ fn seal-call(context g: *game)(row: *list[token], d: u8): bool {
       if depth == 0 {
         if t is :mark {
           row.[i] = :callo(d)
-          if row.len() < MAX-ROW-TOKENS { row.push-in(g.perm, :close) }
+          if row.len() < MAX-ROW-TOKENS { row.append-in(g.perm, :close) }
           return true
         }
         return false
@@ -811,17 +811,17 @@ fn wrap-sel(context g: *game)(row: *list[token], opener: token): bool {
   require sel-closed(row) is :some(s) else return false
   if row.len() + 2 > MAX-ROW-TOKENS { return false }
   let keep: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
-  for t in row { keep.push(t) }
+  for t in row { keep.append(t) }
   let n = keep.len()
   row.clear()
-  for i in 0.until(s.a) { row.push-in(g.perm, keep.[i]) }
-  row.push-in(g.perm, opener)
-  for i in s.a.until(s.b) { row.push-in(g.perm, keep.[i]) }
-  row.push-in(g.perm, :close)
-  for i in s.b.until(n) { row.push-in(g.perm, keep.[i]) }
+  for i in 0.until(s.a) { row.append-in(g.perm, keep.[i]) }
+  row.append-in(g.perm, opener)
+  for i in s.a.until(s.b) { row.append-in(g.perm, keep.[i]) }
+  row.append-in(g.perm, :close)
+  for i in s.b.until(n) { row.append-in(g.perm, keep.[i]) }
   if score-of() > cur-level().limit {
     row.clear()
-    for t in keep { row.push-in(g.perm, t) }
+    for t in keep { row.append-in(g.perm, t) }
     return false
   }
   drop-sel()
@@ -844,7 +844,7 @@ fn try-add(context g: *game)(t: token) {
     }
     if seal-call(row, d) { return }
   }
-  row.push-in(g.perm, t)
+  row.append-in(g.perm, t)
   if score-of() > cur-level().limit { row.remove(row.len() - 1) }
   drop-sel()
   g.play = PLAY-IDLE
@@ -854,12 +854,12 @@ fn scale-row(context g: *game)(n: u8) {
   let row = row-of(g.active)
   if row.len() == 0 { return }
   let before: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
-  for t in row { before.push(t) }
+  for t in row { before.append(t) }
   scale-row-apply(row, n)
   drop-sel()
   if score-of() > cur-level().limit {
     row.clear()
-    for t in before { row.push-in(g.perm, t) }
+    for t in before { row.append-in(g.perm, t) }
   }
 }
 
@@ -878,7 +878,7 @@ fn scale-row-apply(context g: *game)(row: *list[token], n: u8) {
       if depth == 0 {
         if t is :mark {
           row.[i] = :rep(n)
-          if row.len() < MAX-ROW-TOKENS { row.push-in(g.perm, :close) }
+          if row.len() < MAX-ROW-TOKENS { row.append-in(g.perm, :close) }
         } else if t is :rep(_) {
           row.[i] = :rep(n)
         }
@@ -905,20 +905,20 @@ fn scale-row-apply(context g: *game)(row: *list[token], n: u8) {
     return
   }
   if row.len() + 2 > MAX-ROW-TOKENS { return }
-  row.push-in(g.perm, :close)
+  row.append-in(g.perm, :close)
   let k = row.len() - 1
   while k > 0 {
     row.[k] = row.[k - 1]
     k = k - 1
   }
   row.[0] = :rep(n)
-  row.push-in(g.perm, :close)
+  row.append-in(g.perm, :close)
 }
 
 fn strip-marks(row: *list[token], keep: *fixlist[token, MAX-ROW-TOKENS]) {
   for t in row {
     if t is :mark { continue }
-    keep.push(t)
+    keep.append(t)
   }
 }
 
@@ -926,7 +926,7 @@ fn clear-mark(context g: *game)(row: *list[token]) {
   let keep: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
   strip-marks(row, keep.&)
   row.clear()
-  for t in keep { row.push-in(g.perm, t) }
+  for t in keep { row.append-in(g.perm, t) }
 }
 
 fn mark-at(row: *list[token]): ?size {
@@ -996,9 +996,9 @@ fn fix-chunk-eq(row: *fixlist[token, MAX-ROW-TOKENS], a: size, b: size, len: siz
 
 fn start-collapse(context g: *game)(shot: *fixlist[token, MAX-ROW-TOKENS], hits: *fixlist[size, MAX-ROW-TOKENS], len: size, repl: ?token) {
   g.anim-before.clear()
-  for t in shot { g.anim-before.push(t) }
+  for t in shot { g.anim-before.append(t) }
   g.anim-hits.clear()
-  for h in hits { g.anim-hits.push(h) }
+  for h in hits { g.anim-hits.append(h) }
   g.anim-len = len
   g.anim-repl = repl
   g.anim-row = g.active
@@ -1014,31 +1014,31 @@ fn fold-row(context g: *game)() {
   while s.a + (k + 1) * p <= n and chunk-eq(row, s.a, s.a + k * p, p) { k = k + 1 }
   if k < 2 { return }
   let before: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
-  for t in row { before.push(t) }
+  for t in row { before.append(t) }
   let full = cur-level().growth.as-size()
   let e0 = expand-row(g.active, full)
   let tail = s.a + k * p
   let shot: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
   let hits: fixlist[size, MAX-ROW-TOKENS] = fixlist/uninit()
-  for i in 0.until(s.a) { shot.push(before.[i]) }
-  shot.push(:rep(k.low[u8]))
-  for i in s.a.until(s.b) { shot.push(before.[i]) }
-  if tail < n { shot.push(:close) }
+  for i in 0.until(s.a) { shot.append(before.[i]) }
+  shot.append(:rep(k.low[u8]))
+  for i in s.a.until(s.b) { shot.append(before.[i]) }
+  if tail < n { shot.append(:close) }
   for c in 1.until(k) {
-    hits.push(shot.len())
-    for j in 0.until(p) { shot.push(before.[s.a + c * p + j]) }
+    hits.append(shot.len())
+    for j in 0.until(p) { shot.append(before.[s.a + c * p + j]) }
   }
-  for i in tail.until(n) { shot.push(before.[i]) }
+  for i in tail.until(n) { shot.append(before.[i]) }
   row.clear()
-  for i in 0.until(s.a) { row.push-in(g.perm, before.[i]) }
-  row.push-in(g.perm, :rep(k.low[u8]))
-  for i in s.a.until(s.b) { row.push-in(g.perm, before.[i]) }
-  if tail < n { row.push-in(g.perm, :close) }
-  for i in tail.until(n) { row.push-in(g.perm, before.[i]) }
+  for i in 0.until(s.a) { row.append-in(g.perm, before.[i]) }
+  row.append-in(g.perm, :rep(k.low[u8]))
+  for i in s.a.until(s.b) { row.append-in(g.perm, before.[i]) }
+  if tail < n { row.append-in(g.perm, :close) }
+  for i in tail.until(n) { row.append-in(g.perm, before.[i]) }
   let e1 = expand-row(g.active, full)
   if e0.syms.&.as-span() != e1.syms.&.as-span() {
     row.clear()
-    for t in before { row.push-in(g.perm, t) }
+    for t in before { row.append-in(g.perm, t) }
     return
   }
   start-collapse(shot.&, hits.&, p, :none)
@@ -1062,7 +1062,7 @@ fn extract-def(context g: *game)() {
   if d == 255 { return }
   let p = s.b - s.a
   let base: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
-  for t in row { base.push(t) }
+  for t in row { base.append(t) }
   let at = s.a
   let n = base.len()
   let full = cur-level().growth.as-size()
@@ -1071,7 +1071,7 @@ fn extract-def(context g: *game)() {
   let i: size = 0
   while i + p <= n {
     if fix-chunk-eq(base.&, at, i, p) {
-      hits.push(i)
+      hits.append(i)
       i = i + p
     } else {
       i = i + 1
@@ -1079,17 +1079,17 @@ fn extract-def(context g: *game)() {
   }
   if hits.len() == 0 { return }
   let def = row-of(d)
-  for j in 0.until(p) { def.push-in(g.perm, base.[at + j]) }
+  for j in 0.until(p) { def.append-in(g.perm, base.[at + j]) }
   let hi: size = 0
   row.clear()
   i = 0
   while i < n {
     if hi < hits.len() and hits.[hi] == i {
-      row.push-in(g.perm, :name(d))
+      row.append-in(g.perm, :name(d))
       hi = hi + 1
       i = i + p
     } else {
-      row.push-in(g.perm, base.[i])
+      row.append-in(g.perm, base.[i])
       i = i + 1
     }
   }
@@ -1097,7 +1097,7 @@ fn extract-def(context g: *game)() {
   if e0.syms.&.as-span() != e1.syms.&.as-span() {
     def.clear()
     row.clear()
-    for t in base { row.push-in(g.perm, t) }
+    for t in base { row.append-in(g.perm, t) }
     return
   }
   start-collapse(base.&, hits.&, p, :some(:name(d)))
@@ -1109,11 +1109,11 @@ fn delete-tokens(context g: *game)() {
   let row = row-of(g.active)
   if sel-closed(row) is :some(s) {
     let keep: fixlist[token, MAX-ROW-TOKENS] = fixlist/uninit()
-    for t in row { keep.push(t) }
+    for t in row { keep.append(t) }
     let n = keep.len()
     row.clear()
-    for i in 0.until(s.a) { row.push-in(g.perm, keep.[i]) }
-    for i in s.b.until(n) { row.push-in(g.perm, keep.[i]) }
+    for i in 0.until(s.a) { row.append-in(g.perm, keep.[i]) }
+    for i in s.b.until(n) { row.append-in(g.perm, keep.[i]) }
   } else if row.non-empty() {
     row.remove(row.len() - 1)
   }

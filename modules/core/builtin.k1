@@ -102,7 +102,7 @@ ns types {
       #static {
         require types/schema[self] is :enum .{ values } else crash("members: not an enum")
         let out: list[self] = list/with-capacity(values.len())
-        for m in values { out.push(enum-from-value-unchecked(m.value.to[v])) }
+        for m in values { out.append(enum-from-value-unchecked(m.value.to[v])) }
         out.as-span()
       }
     }
@@ -648,7 +648,7 @@ ability iterable[impl item, impl i: iterator[item = item]] {
     let max = iter.size-hint().at-most ? 0
     let out = list/with-capacity[item](max)
     for iter {
-      if pred(it) out.push(it)
+      if pred(it) out.append(it)
     }
     out.as-span()
   }
@@ -663,7 +663,7 @@ ability iterable[impl item, impl i: iterator[item = item]] {
 
   fn to-list(self): list[item] {
     let out = list/empty[item]
-    for self { out.push(it) }
+    for self { out.append(it) }
     out
   }
 }

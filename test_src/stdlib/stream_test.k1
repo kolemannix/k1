@@ -52,10 +52,10 @@ fn(test) channel-bounds-wakes-and-fails() {
     weight-fn = fn(_x: int) 1,
     drop-fn = fn(_x: int) .{},
   )
-  assert(chan.push(10))
-  assert(chan.push(20))
-  assert(chan.push(30))
-  assert(not chan.push(40))
+  assert(chan.send(10))
+  assert(chan.send(20))
+  assert(chan.send(30))
+  assert(not chan.send(40))
 
   let src = chan.to-dyn[source[t = int]]
   let wakes = 0
@@ -70,7 +70,7 @@ fn(test) channel-bounds-wakes-and-fails() {
   assert-equals(expect-one(src.pull()), 30)
   assert(src.pull() is :pending)
 
-  assert(chan.push(11))
+  assert(chan.send(11))
   chan.flush()
   assert-equals(wakes, 2)
   assert-equals(expect-one(src.pull()), 11)
@@ -131,10 +131,10 @@ fn(test) mpsc-takes-fifo-and-wakes-per-batch() {
   q.send(c.&)
   assert-equals(wake-count, 1)
   let seen = list/empty[int]()
-  for n in q.take() { seen.push(n.value) }
+  for n in q.take() { seen.append(n.value) }
   assert-equals(seen, [1, 2, 3])
   seen.clear()
-  for n in q.take() { seen.push(n.value) }
+  for n in q.take() { seen.append(n.value) }
   assert(seen.is-empty())
   q.send(a.&)
   assert-equals(wake-count, 2)

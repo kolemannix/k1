@@ -259,7 +259,7 @@ ns for buffer {
     let j = 0
     while i < self.len() {
       let chunk = self.slice(i, i + size)
-      results.push(chunk)
+      results.append(chunk)
       i = i + size
       j = j + 1
     }

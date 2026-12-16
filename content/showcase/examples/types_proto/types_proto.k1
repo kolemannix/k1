@@ -27,7 +27,7 @@ fn statements(src: string, kind: string, name: string): list[string] {
   let out: list[string] = []
   for s in body.split(";") {
     let t = s.trim-ascii-space()
-    if t.non-empty() out.push(t)
+    if t.non-empty() out.append(t)
   }
   out
 }
@@ -51,7 +51,7 @@ fn enum-of(src: string, name: string): types/type-id {
   for s in statements(src, "enum", name) {
     let parts = s.split(" ").to-list()
     let value = i64/from-string(parts.[2]).!
-    variants.push(.{ name = parts.[0].to-ascii-lower(), payload = :none, tag = :some(types/int-value:i32(value.low[i32])) })
+    variants.append(.{ name = parts.[0].to-ascii-lower(), payload = :none, tag = :some(types/int-value:i32(value.low[i32])) })
   }
   types/make-either(:some(types/id[i32]), variants.as-span())
 }
@@ -60,7 +60,7 @@ fn message-of(src: string, name: string): types/type-id {
   let fields: list[types/make-struct.fields.t] = []
   for s in statements(src, "message", name) {
     let parts = s.split(" ").to-list()
-    fields.push(.{ name = parts.[1], type = scalar(parts.[0]) ? enum-of(src, parts.[0]) })
+    fields.append(.{ name = parts.[1], type = scalar(parts.[0]) ? enum-of(src, parts.[0]) })
   }
   types/make-struct(:struct, fields.as-span())
 }

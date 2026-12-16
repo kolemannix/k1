@@ -33,7 +33,7 @@ ns log {
   fn fields(line: string): list[string] {
     let out = list/empty[string]()
     for piece in line.split(" ") {
-      if piece.non-empty() { out.push(piece) }
+      if piece.non-empty() { out.append(piece) }
     }
     out
   }
@@ -52,7 +52,7 @@ ns log {
     let bytes = i64/from-string(last.drop("bytes=".len())).try
 
     let words = list/empty[string]()
-    for i in 3.until(parts.len() - 1) { words.push(parts.[i]) }
+    for i in 3.until(parts.len() - 1) { words.append(parts.[i]) }
     :ok .{ ms, level, service, bytes, msg = string/join(words, " ") }
   }
 
@@ -64,8 +64,8 @@ ns log {
     for line in text.split("\n") {
       if line.len() == 0 { continue }
       if parse-line(line) is {
-        :ok e -> entries.push(e),
-        :err why -> rejects.push("${line.take(24)}: $why")
+        :ok e -> entries.append(e),
+        :err why -> rejects.append("${line.take(24)}: $why")
       }
     }
     .{ entries, rejects }
@@ -101,7 +101,7 @@ ns report {
       if e.ms > slot.slowest-ms { slot.slowest-ms = e.ms }
     }
     let rows = list/empty[row]()
-    for kv in by-service { rows.push(kv.value) }
+    for kv in by-service { rows.append(kv.value) }
     rows.sort()
     rows
   }
@@ -187,7 +187,7 @@ fn main(): i32 {
   assert-equals(busiest-bucket(buckets, 99), :none)
 
   let tails = list/empty[string]()
-  for e in parsed.entries { tails.push(e.msg.take-right(12)) }
+  for e in parsed.entries { tails.append(e.msg.take-right(12)) }
   assert-equals(tails.[0], "request ok")
   assert-equals(tails.[5], "query ok")
 
@@ -201,7 +201,7 @@ fn main(): i32 {
   println("\njson: $text")
 
   let names = list/empty[string]()
-  for r in rows { names.push(r.service) }
+  for r in rows { names.append(r.service) }
   names.sort()
   assert-equals(string/join(names, ","), "api,cache,db")
 
@@ -214,7 +214,7 @@ fn main(): i32 {
   println("\n${sb.build()}")
 
   let quiet = list/empty[report/row]()
-  for r in rows { quiet.push(r) }
+  for r in rows { quiet.append(r) }
   quiet.filter-in-place(fn r. r.errors == 0)
   assert(quiet.is-empty())
 

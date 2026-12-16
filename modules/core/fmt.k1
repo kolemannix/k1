@@ -49,7 +49,7 @@ ns fmt {
       while end < old-len and text.[end] >= '0'.as-u8() and text.[end] <= '9'.as-u8() { end = end + 1 }
       if end - start > 3 {
         let commas = (end - start - 1) / 3
-        for 0.until(commas) { self.text.push(0) }
+        for 0.until(commas) { self.text.append(0) }
         let buf = self.text.as-buffer()
         let i = old-len
         while i > end {
@@ -105,7 +105,7 @@ ns fmt {
   }
 
   impl writer for *pad {
-    fn write-byte(self, b: u8) { self.text.push(b) }
-    fn write-bytes(self, b: span[u8]) { self.text.push-n(b) }
+    fn write-byte(self, b: u8) { self.text.append(b) }
+    fn write-bytes(self, b: span[u8]) { self.text.append-span(b) }
   }
 }

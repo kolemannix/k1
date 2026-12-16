@@ -7,7 +7,7 @@ fn sieve(n: int): list[int] {
   let i = 2
   while i < n {
     if not composite.[i] {
-      primes.push(i)
+      primes.append(i)
       let j = i * i
       while j < n {
         composite.[j] = true

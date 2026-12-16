@@ -204,7 +204,7 @@ fn get-shape(id: types/type-id): shape {
     :struct .{ fields } -> :struct fields,
     :enum .{ values, partial = false } -> {
       let variants: list[shape:either.t] = list/with-capacity(values.len())
-      for values { variants.push(.{ name = it.name, tag = it.value, payload = :none, null = false }) }
+      for values { variants.append(.{ name = it.name, tag = it.value, payload = :none, null = false }) }
       :either variants.as-span()
     },
     :either .{ variants } -> :either variants,
@@ -297,7 +297,7 @@ ns internal {
       :opt inner -> cb.line(`if d.peek-kind().try is :null { d.read-null().try; :ok :none } else { :ok :some ${spell-decode(inner)} }`),
       :seq .{ elem, kind } -> {
         cb.line(`let items = list/with-capacity[${elem.spell()}](d.begin-seq().try)`)
-        cb.line(`while d.begin-item(items.len()).try { items.push(${spell-decode(elem)}) }`)
+        cb.line(`while d.begin-item(items.len()).try { items.append(${spell-decode(elem)}) }`)
         if kind is {
           :list -> cb.line(`:ok items`),
           :span -> cb.line(`:ok items.as-span()`),

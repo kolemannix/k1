@@ -100,7 +100,7 @@ fn(test) growth-chains-chunks() {
   let first = a.push(1: u64)
   let ptrs = list/with-capacity-in[t = *u64](mem/tmp(), 100)
   for i in 0.until(100) {
-    ptrs.push-in(mem/tmp(), a.push(i.u()))
+    ptrs.append-in(mem/tmp(), a.push(i.u()))
   }
   // Every allocation survives across chunk boundaries
   assert-equals(first.*, 1)

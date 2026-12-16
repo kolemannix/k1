@@ -23,7 +23,7 @@ ns for string-builder {
 
 impl writer for *string-builder {
   fn write-byte(self, b: u8): empty {
-    self.list.push(b)
+    self.list.append(b)
   }
   fn write-bytes(self, b: span[u8]): empty {
     self.list.append-span(b)

@@ -28,7 +28,7 @@ ns for json {
     for p in patched {
       if merged.find-index(fn[p](m) m.key == p.key) is :some i {
         merged.[i].value = merged.[i].value.merge(p.value)
-      } else merged.push(p)
+      } else merged.append(p)
     }
     :object merged.as-span()
   }
@@ -529,11 +529,11 @@ ns for tree-encoder {
   fn emit(*self, value: json) {
     if self.frames.len == 0 { self.out = value; return }
     let f = self.frames.[self.frames.len - 1].&
-    if f.is-map f.members.push(.{ key = f.key, value }) else f.items.push(value)
+    if f.is-map f.members.append(.{ key = f.key, value }) else f.items.append(value)
   }
 
   fn open(*self, is-map: bool) {
-    self.frames.push(.{ is-map, key = "", items = list/empty(), members = list/empty() })
+    self.frames.append(.{ is-map, key = "", items = list/empty(), members = list/empty() })
   }
 }
 
@@ -578,7 +578,7 @@ impl codec/decoder for *tree-decoder {
   fn read-string(self): result[string, codec/error] { if self.next is :str s { :ok s } else self.error(:wrong-type "string") }
   fn begin-seq(self): result[size, codec/error] {
     require self.next is :array items else { return self.error(:wrong-type "array") }
-    self.seqs.push(items)
+    self.seqs.append(items)
     :ok items.len()
   }
   fn begin-item(self, index: size): result[bool, codec/error] {
@@ -589,7 +589,7 @@ impl codec/decoder for *tree-decoder {
   }
   fn begin-map(self): result[empty, codec/error] {
     require self.next is :object members else { return self.error(:wrong-type "object") }
-    self.maps.push(members)
+    self.maps.append(members)
     :ok(.{})
   }
   fn read-key(self, index: size): result[?string, codec/error] {
@@ -615,7 +615,7 @@ ns internal {
       :seq -> {
         d.begin-seq().try
         let mark = scratch.len
-        while d.begin-item(scratch.len - mark).try { scratch.push(decode-value(d, arena, scratch, members).try) }
+        while d.begin-item(scratch.len - mark).try { scratch.append(decode-value(d, arena, scratch, members).try) }
         let items = scratch.as-span().drop(mark).cloned-in(arena)
         scratch.len = mark
         :ok :array items
@@ -625,7 +625,7 @@ ns internal {
         let mark = members.len
         loop {
           require d.read-key(members.len - mark).try is :some key else { break }
-          members.push(.{ key, value = decode-value(d, arena, scratch, members).try })
+          members.append(.{ key, value = decode-value(d, arena, scratch, members).try })
         }
         let out = members.as-span().drop(mark).cloned-in(arena)
         members.len = mark

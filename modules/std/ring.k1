@@ -22,11 +22,11 @@ ns for ring {
     self.slots.index-unchecked(if at >= self.slots.len at - self.slots.len else at)
   }
 
-  fn push[t](self: *ring[t], value: t) {
-    if self.try-push(value) is :err { crash("ring cannot fulfill push. ${self.len + 1} > ${self.cap()}") }
+  fn append[t](self: *ring[t], value: t) {
+    if self.try-append(value) is :err { crash("ring cannot fulfill append. ${self.len + 1} > ${self.cap()}") }
   }
 
-  fn try-push[t](self: *ring[t], value: t): result[empty, empty] {
+  fn try-append[t](self: *ring[t], value: t): result[empty, empty] {
     if self.is-full() return :err
     self._slot(self.len).* = value
     self.len = self.len + 1

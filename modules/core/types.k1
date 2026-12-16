@@ -73,7 +73,7 @@ ns for type-id {
   fn map-struct(context locn: k1/source-location)(self, map-type: some fn(type-id) -> type-id): type-id {
     let source = self.struct-parts()
     let fields: list[make-struct.fields.t] = list/with-capacity(source.fields.len())
-    for source.fields { fields.push(.{ name = it.name, type = map-type(it.type-id) }) }
+    for source.fields { fields.append(.{ name = it.name, type = map-type(it.type-id) }) }
     make-struct(source.kind, fields.as-span())
   }
 
@@ -83,7 +83,7 @@ ns for type-id {
       if not source.fields.exists(fn[name] f. f.name == name) crash("${self.name()} has no field $name")
     }
     let fields: list[make-struct.fields.t] = list/with-capacity(source.fields.len())
-    for source.fields { if not names.contains(it.name) fields.push(.{ name = it.name, type = it.type-id }) }
+    for source.fields { if not names.contains(it.name) fields.append(.{ name = it.name, type = it.type-id }) }
     make-struct(source.kind, fields.as-span())
   }
 
@@ -94,10 +94,10 @@ ns for type-id {
       crash("${self.name()} is a ${a.kind.enum-name()}, ${other.name()} is a ${b.kind.enum-name()}")
     }
     let fields: list[make-struct.fields.t] = list/with-capacity(a.fields.len() + b.fields.len())
-    for a.fields { fields.push(.{ name = it.name, type = it.type-id }) }
+    for a.fields { fields.append(.{ name = it.name, type = it.type-id }) }
     for f in b.fields {
       if a.fields.find(fn[f] af. af.name == f.name) is {
-        :none -> fields.push(.{ name = f.name, type = f.type-id }),
+        :none -> fields.append(.{ name = f.name, type = f.type-id }),
         :some af -> if af.type-id != f.type-id {
           crash("field ${f.name} is ${af.type-id.name()} in ${self.name()}, ${f.type-id.name()} in ${other.name()}")
         },
@@ -139,8 +139,8 @@ fn define-soa[t](context locn: k1/source-location)(name: string): code {
   for f in fields { cb.writeln("    ${f.name} = self.${f.name}.[index],") }
   cb.writeln("  } }")
   cb.writeln("  fn empty(): $name { .0 }")
-  cb.writeln("  fn push(self: *$name, value: $row) {")
-  for f in fields { cb.writeln("    self.${f.name}.push(value.${f.name})") }
+  cb.writeln("  fn append(self: *$name, value: $row) {")
+  for f in fields { cb.writeln("    self.${f.name}.append(value.${f.name})") }
   cb.writeln("  }")
   cb.writeln("}")
   cb.build()

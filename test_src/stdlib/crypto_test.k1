@@ -18,7 +18,7 @@ fn repeated(b: u8, n: size): list[u8] {
   let out = list/with-capacity[u8](n)
   let i: size = 0
   while i < n {
-    out.push(b)
+    out.append(b)
     i = i + 1
   }
   out

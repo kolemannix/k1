@@ -60,7 +60,7 @@ fn(noinline) bench-list(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
     while i < PER_ROUND {
       let l: list[u64] = .0
       for j in 0.until(1000) {
-        l.push-in(a, j.u())
+        l.append-in(a, j.u())
       }
       sink = sink + l.len().u()
       i = i + 1000

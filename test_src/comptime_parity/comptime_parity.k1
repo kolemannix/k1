@@ -93,7 +93,7 @@ ns work {
   fn collection-ops(): string {
     let w = string-builder/new()
     let values = list/empty[int]()
-    for i in 0.until(200) { values.push((i * 2654435761) % 97) }
+    for i in 0.until(200) { values.append((i * 2654435761) % 97) }
     w.write("$values;")
     values.sort()
     w.write("$values;")
@@ -160,7 +160,7 @@ ns work {
   fn control-ops(): string {
     let w = string-builder/new()
     let fs: list[dyn[fn(int) -> int]] = []
-    for i in 0.until(5) { fs.push(adder(i)) }
+    for i in 0.until(5) { fs.append(adder(i)) }
     for f in fs { w.write("${f(10)},") }
 
     let counter = 0
@@ -170,10 +170,10 @@ ns work {
 
     let log = list/empty[string]()
     for i in 0.until(5) {
-      defer log.push("d$i")
+      defer log.append("d$i")
       if i == 1 continue
       if i == 3 break
-      log.push("b$i")
+      log.append("b$i")
     }
     w.write("${string/join(log, ",")};")
     w.build()

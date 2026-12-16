@@ -95,8 +95,8 @@ fn(test) test-parsers() {
   assert-equals(http/date/to-string(951782400), "Tue, 29 Feb 2000 00:00:00 GMT")
 
   let req = http/request/new(:POST, url/parse("/login?next=%2Fhome").!) | .{ body = "who=alice".span-bytes() }
-  req.head.headers.push(.{ name = "content-type", value = "application/x-www-form-urlencoded; charset=utf-8" })
-  req.head.headers.push(.{ name = "Cookie", value = "who=bob" })
+  req.head.headers.append(.{ name = "content-type", value = "application/x-www-form-urlencoded; charset=utf-8" })
+  req.head.headers.append(.{ name = "Cookie", value = "who=bob" })
   assert(pair/find(req.head.url.query-pairs(), "next") == :some "/home")
   assert(pair/find(req.body-form-fields().!, "who") == :some "alice")
   assert(req.cookie("who") == :some "bob")
@@ -104,7 +104,7 @@ fn(test) test-parsers() {
   assert(plain.body-form-fields() is :none)
   assert(plain.cookies().is-empty())
   assert(not plain.accepts-encoding("br"))
-  plain.head.headers.push(.{ name = "accept-encoding", value = "gzip,, BR;q=0.5, zstd;q=0.0" })
+  plain.head.headers.append(.{ name = "accept-encoding", value = "gzip,, BR;q=0.5, zstd;q=0.0" })
   assert(plain.accepts-encoding("br"))
   assert(not plain.accepts-encoding("zstd"))
   assert(not plain.accepts-encoding("deflate"))
@@ -138,7 +138,7 @@ fn(test) test-brotli() {
   let plain = response/text(:ok, text).compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
   assert(http/header-field/find(plain.other-headers.as-span(), "Vary") == :some "Accept-Encoding")
   assert(http/header-field/find(plain.other-headers.as-span(), "Content-Encoding") is :none)
-  req.head.headers.push(.{ name = "Accept-Encoding", value = "gzip, br" })
+  req.head.headers.append(.{ name = "Accept-Encoding", value = "gzip, br" })
   let small = response/text(:ok, "hi").compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
   assert(small.other-headers.is-empty())
   let whole = response/text(:ok, text).compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
@@ -316,7 +316,7 @@ fn on-slowloris-eof(c: *client) {
     assert(c.text().starts-with("HTTP/1.1 413 Content Too Large\r\n"))
     let chunked = list/empty[u8]()
     chunked.append-span-in(heap, "POST /len HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n7d0\r\n".span-bytes())
-    for _ in 0.until(2000) { chunked.push-in(heap, 'a'.as-u8()) }
+    for _ in 0.until(2000) { chunked.append-in(heap, 'a'.as-u8()) }
     chunked.append-span-in(heap, "\r\n0\r\n\r\n".span-bytes())
     client/start(get-server().port, string/wrap-bytes(chunked.as-span()), fn c. {
       assert(c.text().starts-with("HTTP/1.1 413 Content Too Large\r\n"))
@@ -409,7 +409,7 @@ fn(test) test-sse-decoder() {
     if events.pull() is {
       :chunk group -> for part in group {
         for e in part {
-          seen.push(e | .{ event = e.event.cloned(), data = e.data.cloned(), id = if e.id is :some id :some id.cloned() else :none })
+          seen.append(e | .{ event = e.event.cloned(), data = e.data.cloned(), id = if e.id is :some id :some id.cloned() else :none })
         }
       },
       :done -> break,

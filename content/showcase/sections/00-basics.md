@@ -396,7 +396,7 @@ fn main() {
   println(ANSWER)
   let table: list[int] = #static {
     let xs: list[int] = []
-    for i in 0.until(10) { xs.push(fib(i)) }
+    for i in 0.until(10) { xs.append(fib(i)) }
     println("built ${xs.len()} entries while compiling")
     xs
   }

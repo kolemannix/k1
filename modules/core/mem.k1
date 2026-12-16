@@ -151,7 +151,7 @@ ns mem {
   let(mutable, tls) arena-current: ptr = ptr/null
 
   fn push-arena(a: *arena) {
-    arena-stack.push(a.as[ptr])
+    arena-stack.append(a.as[ptr])
     arena-current = a.as[ptr]
   }
   fn pop-arena(): *arena {

@@ -73,14 +73,14 @@ fn start(args: span[string]): result[string, string] {
   // Ours goes first so a caller-supplied -resource-dir wins
   let clang-args: list[string] = list/empty()
   if clang-resource-dir() is :some dir {
-    clang-args.push("-resource-dir")
-    clang-args.push(dir)
+    clang-args.append("-resource-dir")
+    clang-args.append(dir)
   }
   if default-sysroot(args.clangarg) is :some sdk {
-    clang-args.push("-isysroot")
-    clang-args.push(sdk)
+    clang-args.append("-isysroot")
+    clang-args.append(sdk)
   }
-  for args.clangarg { clang-args.push(it) }
+  for args.clangarg { clang-args.append(it) }
   let clang-args-c-strs: list[*u8] = clang-args.map(fn s. s.to-c-tmp())
 
   let err = clang/parseTranslationUnit2(
@@ -480,7 +480,7 @@ fn visit-struct-member(
       result.pending-anon-decl = :none
       let offset-bits = clang/Cursor_getOffsetOfField(current)
       let offset: ?size = if offset-bits >= 0 :some(offset-bits / 8) else :none
-      result.fields.push(.{ name = field-name, type = typ, offset })
+      result.fields.append(.{ name = field-name, type = typ, offset })
       :Continue
     },
     :StructDecl or :UnionDecl -> {
@@ -490,7 +490,7 @@ fn visit-struct-member(
       if is-anon {
         debug("recursing into struct member $cursor-spelling")
         let anon-result = visit-struct(current)
-        for anon-result.nested { result.nested.push(it) }
+        for anon-result.nested { result.nested.append(it) }
         if anon-result.error is :some msg {
           result.error = :some msg
           :Break
@@ -501,8 +501,8 @@ fn visit-struct-member(
       } else {
         if not clang/isCursorDefinition(current).as-bool() return :Continue
         let nested-result = visit-struct(current)
-        for nested-result.nested { result.nested.push(it) }
-        result.nested.push(.{
+        for nested-result.nested { result.nested.append(it) }
+        result.nested.append(.{
           name = cursor-spelling,
           error = nested-result.error,
           kind = :typedef .{ type = :struct .{ fields = nested-result.fields, kind }, alias = false },
@@ -545,7 +545,7 @@ fn visit-enum(enum-root: CXCursor): { enum: k1-type:enum, error: ?string } {
         let dup = false
         for result.enum.members { if it.explicit-value == value { dup = true } }
         if not dup {
-          result.enum.members.push(.{ name = member-name, explicit-value = value })
+          result.enum.members.append(.{ name = member-name, explicit-value = value })
         }
         :Continue
       },
@@ -601,14 +601,14 @@ fn visit-root(
       if clang/isCursorDefinition(current).as-bool() {
 
         if bg.is-opaque-name(name) {
-          push-opaque(bg, name, visit-opaque(current))
+          append-opaque(bg, name, visit-opaque(current))
           return :Continue
         }
 
         let struct-decl-result = visit-struct(current)
-        for struct-decl-result.nested { bg.defns.push(it) }
+        for struct-decl-result.nested { bg.defns.append(it) }
 
-        bg.defns.push(.{
+        bg.defns.append(.{
           name,
           error = struct-decl-result.error,
           kind = :typedef .{ type = :struct .{ fields = struct-decl-result.fields, kind }, alias = false },
@@ -624,7 +624,7 @@ fn visit-root(
       let enum-decl-result = visit-enum(current)
       enum-decl-result.enum.members.filter-in-place(fn[bg] m. bg.should-include-name(m.name))
 
-      bg.defns.push(.{
+      bg.defns.append(.{
         name,
         error = enum-decl-result.error,
         kind = :typedef .{ type = :enum enum-decl-result.enum, alias = false },
@@ -636,14 +636,14 @@ fn visit-root(
       let name = clang/getCursorSpelling(current).to-string()
 
       if bg.is-opaque-name(name) {
-        push-opaque(bg, name, visit-opaque(current))
+        append-opaque(bg, name, visit-opaque(current))
         return :Continue
       }
 
       let cx-type = clang/getTypedefDeclUnderlyingType(current)
       stub-undefined-record(bg, cx-type)
       let type = map-type(cx-type)
-      bg.defns.push(.{
+      bg.defns.append(.{
         name,
         error = :none,
         kind = :typedef .{ type, alias = true },
@@ -661,7 +661,7 @@ fn visit-root(
       if transpile-macro-body(bg.name-config, bg.emitted-macros, body.as-span()) is {
         :ok value -> {
           bg.emitted-macros.insert(name, value.type)
-          bg.defns.push(.{
+          bg.defns.append(.{
             name,
             kind = :constant .{ type = :k1 (value.type), value = value.text },
             error = :none,
@@ -685,7 +685,7 @@ fn visit-root(
       let mutable = clang/isConstQualifiedType(elem-type) == 0
       let tls = not (clang/getCursorTLSKind(current) is :None)
       let type = map-type(cx-type)
-      bg.defns.push(.{
+      bg.defns.append(.{
         name,
         kind = :global .{ type, mutable, tls },
         error = :none,
@@ -699,7 +699,7 @@ fn visit-root(
       debug("FunctionDecl $name ${cx-type.kind.enum-name()}")
       let fn-decl = map-fn-decl(current)
 
-      bg.defns.push(.{
+      bg.defns.append(.{
         name,
         error = fn-decl.error,
         kind = :function .{ fn-type = fn-decl.fn-type },
@@ -735,7 +735,7 @@ fn stub-undefined-record(bg: *bindgen-state, cx-type: clang/CXType) {
         if clang/Cursor_isNull(clang/getCursorDefinition(decl)) == 0 { return }
         let name = clang/getCursorSpelling(decl).to-string()
         if name.is-empty() { return }
-        push-opaque(bg, name, :opaque .{ size = 0, align = 1 })
+        append-opaque(bg, name, :opaque .{ size = 0, align = 1 })
         return
       },
       _ -> { return },
@@ -749,9 +749,9 @@ fn visit-opaque(cursor: CXCursor): k1-type {
   :opaque .{ size, align }
 }
 
-fn push-opaque(bg: *bindgen-state, name: string, type: k1-type) {
+fn append-opaque(bg: *bindgen-state, name: string, type: k1-type) {
   for bg.defns { if it.name == name return }
-  bg.defns.push(.{
+  bg.defns.append(.{
     name,
     error = :none,
     kind = :typedef .{ type, alias = false },
@@ -779,7 +779,7 @@ fn map-fn-decl(cursor: CXCursor): { fn-type, error: ?string } {
     client_data = result.&.as[ptr]
   )
   if clang/isFunctionTypeVariadic(clang/getCursorType(cursor)) == 1 {
-    result.fn-type.params.push(.{ name = :some "varargs", type = :k1 "core/c-varargs" })
+    result.fn-type.params.append(.{ name = :some "varargs", type = :k1 "core/c-varargs" })
   }
 
   result
@@ -798,7 +798,7 @@ fn visit-fn-param(
       let name: ?string = if name-spelling.is-empty() :none else :some name-spelling
       let cx-type = clang/getCursorType(current)
       let arg-type = map-type-ext(cx-type, :fn-param)
-      result.fn-type.params.push(.{ name, type = arg-type })
+      result.fn-type.params.append(.{ name, type = arg-type })
       :Continue
     },
     _ -> :Continue
@@ -816,10 +816,10 @@ fn map-fn-type(cx-type: clang/CXType): fn-type {
     let arg-cx-type = clang/getArgType(cx-type, it.low[u32])
     let arg-type = map-type-ext(arg-cx-type, :fn-param)
     let name: ?string = :none
-    args.push(.{ name, type = arg-type })
+    args.append(.{ name, type = arg-type })
   }
   if clang/isFunctionTypeVariadic(cx-type) == 1 {
-    args.push(.{ name = :none, type = :k1 "core/c-varargs" })
+    args.append(.{ name = :none, type = :k1 "core/c-varargs" })
   }
 
   let ret-type = map-type(ret-type)

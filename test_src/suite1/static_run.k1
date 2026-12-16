@@ -78,7 +78,7 @@ fn(test-runtime) static-values-at-runtime() {
   assert-equals(span, [1,2,3,4,5])
   #static {
     let l = list/wrap-buffer(buffer/from-span(INT_SPAN))
-    l.push(9)
+    l.append(9)
     assert-equals(l.len, 6)
     assert-equals(l.last(), :some(9))
   }

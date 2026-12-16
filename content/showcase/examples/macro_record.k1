@@ -9,7 +9,7 @@ ns pre {
     cb.line("type $name = ${id.spell()}")
     cb.block("ns for $name", fn[cb, fields, name]. {
       let parts = list/empty[string]()
-      for f in fields { parts.push("${f.name}: ${f.type-id.name()}") }
+      for f in fields { parts.append("${f.name}: ${f.type-id.name()}") }
       cb.line("fn describe(): string { ${meta/str-lit(string/join(parts, ", "))} }")
       cb.block("fn write-row[w: writer](self: $name, w)", fn[cb, fields]. {
         for f in fields {

@@ -75,7 +75,7 @@ ns for sha256 {
     let rest = data
     if self.block.non-empty() {
       let take = rest.len().min(64 - self.block.len())
-      self.block.push-n(rest.take(take))
+      self.block.append-span(rest.take(take))
       rest = rest.drop(take)
       if self.block.len() < 64 return
       compress(self.state.&, self.block.data.&.as[ptr])
@@ -85,18 +85,18 @@ ns for sha256 {
       compress(self.state.&, rest.data-ptr())
       rest = rest.drop(64)
     }
-    self.block.push-n(rest)
+    self.block.append-span(rest)
   }
 
   fn finish(*self): array[u8, 32] {
     let bit-len = self.total-len * 8
-    self.block.push(0x80)
+    self.block.append(0x80)
     if self.block.len() > 56 {
-      while self.block.len() < 64 { self.block.push(0) }
+      while self.block.len() < 64 { self.block.append(0) }
       compress(self.state.&, self.block.data.&.as[ptr])
       self.block.clear()
     }
-    while self.block.len() < 64 { self.block.push(0) }
+    while self.block.len() < 64 { self.block.append(0) }
     ptr/write-unaligned(self.block.data.&.as[ptr].add-bytes(56), bit-len.swap-bytes())
     compress(self.state.&, self.block.data.&.as[ptr])
     let out: array[u8, 32] = uninit

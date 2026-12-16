@@ -76,25 +76,25 @@ fn(test) containers-as-buffer-and-as-span() {
   assert-equals(arr.[0], 10)
 
   let fl = fixlist/uninit[i64, 8]()
-  fl.push(1)
-  fl.push(2)
+  fl.append(1)
+  fl.append(2)
   assert-equals(sum-via-buffer(fl.&), 3)
   assert-equals(fl.&.as-span().len(), 2)
-  let landed = fl.try-push-n([3, 4]).!
+  let landed = fl.try-append-span([3, 4]).!
   assert(landed.len() == 2 and landed.buffer.data == fl.data.[2].&.as[ptr])
-  assert(fl.try-push-n([5, 6, 7, 8, 9]) is :err)
+  assert(fl.try-append-span([5, 6, 7, 8, 9]) is :err)
 
   let sl = spill-list/new[i64, 2]()
-  sl.push(5)
-  sl.push(6)
+  sl.append(5)
+  sl.append(6)
   assert(not sl.is-spilled())
-  sl.push(7)
+  sl.append(7)
   assert(sl.is-spilled())
   assert-equals(sum-via-buffer(sl.&), 18)
   assert-equals(sl.&.as-span().len(), 3)
   sl.clear()
   assert-equals(sl.len(), 0)
-  sl.push-n([1, 2, 3, 4].as-span())
+  sl.append-span([1, 2, 3, 4].as-span())
   assert-equals(sum-via-buffer(sl.&), 10)
 }
 
@@ -127,8 +127,8 @@ fn(test) search-and-first-diff() {
   assert("abcd".as-span().first-diff("abxd".as-span()) is :some 2)
 
   let wf = fixlist/uninit[i64, 4]()
-  wf.push(10)
-  wf.push(20)
+  wf.append(10)
+  wf.append(20)
   assert(wf.first-diff(wide.as-span()) is :some 2)
   assert(wf.position(20) is :some 1)
 }

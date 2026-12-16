@@ -88,7 +88,7 @@ ns pubsub {
         for sub in self.subscribers {
           if sub.topic.get().* == event.topic.get().* {
             let payload = event.data.retain()
-            if not sub.chan.push(payload) {
+            if not sub.chan.send(payload) {
               payload.release()
               sub.chan.fail("subscriber exceeded backlog cap")
             }
@@ -123,7 +123,7 @@ ns pubsub {
 
     fn start(self: *subscription[t], stream/waker) {
       stream/source@(channel[rc[t]])/start(self.chan, waker)
-      self.bus.subscribers.push-in(heap, self)
+      self.bus.subscribers.append-in(heap, self)
     }
 
     fn stop(self: *subscription[t]) {

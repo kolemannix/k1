@@ -396,8 +396,8 @@ ns for encoder {
         if is-last {
           self.last-bytes = self.last-bytes | (3u16 << self.last-bytes-bits)
           self.last-bytes-bits = self.last-bytes-bits + 2
-          out.push(self.last-bytes.low[u8])
-          if self.last-bytes-bits > 8 out.push((self.last-bytes >> 8).low[u8])
+          out.append(self.last-bytes.low[u8])
+          if self.last-bytes-bits > 8 out.append((self.last-bytes >> 8).low[u8])
           self.last-bytes = 0
           self.last-bytes-bits = 0
         }
@@ -460,7 +460,7 @@ ns for encoder {
       }
     }
     if self.last-insert-len > 0 {
-      mem/with-arena(self.arena, self.commands.push(command/new-insert(self.last-insert-len)))
+      mem/with-arena(self.arena, self.commands.append(command/new-insert(self.last-insert-len)))
       self.num-literals = self.num-literals + self.last-insert-len
       self.last-insert-len = 0
     }
@@ -536,7 +536,7 @@ ns for encoder {
     let n = (seal-bits + 7) >> 3
     let i: size = 0
     while i < n {
-      out.push((seal >> (8 * i)).low[u8])
+      out.append((seal >> (8 * i)).low[u8])
       i = i + 1
     }
   }
@@ -598,11 +598,11 @@ impl std/stream/pipe[t = u8, out = u8] for stream-encoder {
   fn map(self: *stream-encoder, group: span[span[u8]], out: *list[span[u8]]) {
     for seg in group { self.encoder.process(seg, self.encoded.&) }
     self.encoder.flush(self.encoded.&)
-    if self.encoded.non-empty() { out.push(self.encoded.as-span()) }
+    if self.encoded.non-empty() { out.append(self.encoded.as-span()) }
   }
   fn finish(self: *stream-encoder, out: *list[span[u8]]) {
     self.encoder.finish(self.encoded.&)
-    out.push(self.encoded.as-span())
+    out.append(self.encoded.as-span())
   }
   fn retire(self: *stream-encoder) { self.encoded.clear() }
 }

@@ -333,10 +333,10 @@ ns posix {
     fn child-closes(stdin: ?file-handle, stdout: ?file-handle, stderr: ?file-handle, extra-close: span[file-handle]): list[i32] {
       let fds = list/with-capacity[i32](extra-close.len() + 3)
       for [stdin, stdout, stderr] {
-        if it is :some h and h.raw > 2 and not fds.as-span().contains(h.raw) { fds.push(h.raw) }
+        if it is :some h and h.raw > 2 and not fds.as-span().contains(h.raw) { fds.append(h.raw) }
       }
       for extra-close {
-        if it.raw > 2 and not fds.as-span().contains(it.raw) { fds.push(it.raw) }
+        if it.raw > 2 and not fds.as-span().contains(it.raw) { fds.append(it.raw) }
       }
       fds
     }
@@ -345,8 +345,8 @@ ns posix {
       // argv for exec-family calls: strings, then a null terminator, all in tmp
       mem/push-arena(mem/tmp())
       let cargv = list/with-capacity[?*u8](argv.len() + 1)
-      for a in argv { cargv.push(a.to-c().as()) }
-      cargv.push(:none)
+      for a in argv { cargv.append(a.to-c().as()) }
+      cargv.append(:none)
       mem/pop-arena()
 
       // posix_spawn_file_actions_t is opaque: 8 bytes on darwin, 80 on glibc
@@ -529,7 +529,7 @@ ns posix {
       let addresses = list/empty[net/socket-address]()
       let node = head
       while node is :some(info) {
-        addresses.push(read-socket-address(info.ai_addr()) | .{ port })
+        addresses.append(read-socket-address(info.ai_addr()) | .{ port })
         node = info.ai_next
       }
       :ok addresses

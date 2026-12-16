@@ -76,7 +76,7 @@ ns dom {
   fn el(tag: string, mods: span[node]): node {
     let e = element.{ tag, attrs = list/empty(), children = list/empty() }
     for m in mods {
-      if m is :attr a e.attrs.push(a) else e.children.push(m)
+      if m is :attr a e.attrs.append(a) else e.children.append(m)
     }
     :elem mem/new(e)
   }
@@ -108,7 +108,7 @@ ns dom {
   type markup-writer = { pending: list[u8], nodes: list[node] }
 
   impl writer for *markup-writer {
-    fn write-byte(self, b: u8) { self.pending.push(b) }
+    fn write-byte(self, b: u8) { self.pending.append(b) }
     fn write-bytes(self, b: span[u8]) { self.pending.append-span(b) }
   }
 
@@ -127,12 +127,12 @@ ns dom {
 
     fn wrap-node(self: *markup-writer, node) {
       self.flush()
-      self.nodes.push(node)
+      self.nodes.append(node)
     }
 
     fn flush(self: *markup-writer) {
       if self.pending.is-empty() return
-      self.nodes.push(:raw string/wrap-bytes(self.pending.as-span()))
+      self.nodes.append(:raw string/wrap-bytes(self.pending.as-span()))
       self.pending = list/empty()
     }
 
@@ -145,18 +145,18 @@ ns dom {
   ns for node {
     fn to-string-parts(self: node): span[span[u8]] {
       let out: list[span[u8]] = list/empty()
-      self.push-string-parts(out.&)
+      self.append-string-parts(out.&)
       out.as-span()
     }
 
-    fn push-string-parts(self: node, out: *list[span[u8]]) {
+    fn append-string-parts(self: node, out: *list[span[u8]]) {
       if self is {
-        :raw s -> if s.non-empty() { out.push(s.span-bytes()) },
-        :nodes children -> for children { it.push-string-parts(out) },
+        :raw s -> if s.non-empty() { out.append(s.span-bytes()) },
+        :nodes children -> for children { it.append-string-parts(out) },
         _ -> {
           let sb = string-builder/new()
           self.print-to(sb.&)
-          out.push(sb.build().span-bytes())
+          out.append(sb.build().span-bytes())
         },
       }
     }

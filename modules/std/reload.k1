@@ -108,7 +108,7 @@ ns reload {
           path = heap-string/cloned(dylib-path),
         }
       }
-      addrs.push(addr)
+      addrs.append(addr)
     }
     for e in entries {
       atomic/store(e.slot, addrs.[it-index], :release)

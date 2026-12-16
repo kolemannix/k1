@@ -41,7 +41,7 @@ ns pre {
     require t.schema() is :enum .{ int-kind, values } else crash("errors-of needs an enum")
     let variants: list[types/make-either.variants.t] = []
     for v in values {
-      if v.name != ok-name { variants.push(.{ name = v.name, payload = :none, tag = :some v.value }) }
+      if v.name != ok-name { variants.append(.{ name = v.name, payload = :none, tag = :some v.value }) }
     }
     types/make-either(:some(int-kind.type-id()), variants.as-span())
   }

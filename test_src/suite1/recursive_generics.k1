@@ -113,7 +113,7 @@ ns recursive_generics {
     let ingress: *q[int] = mem/new(.{ head = qn })
     let bus0: *bus = mem/new(.{ ingress = ingress, subscribers = list/empty() })
     let sub0: *subscription = mem/new(.{ bus = bus0 })
-    bus0.subscribers.push(sub0)
+    bus0.subscribers.append(sub0)
     assert-equals(sub0.bus.ingress.head.value, 9)
     assert-equals(bus0.subscribers.len(), 1)
   }

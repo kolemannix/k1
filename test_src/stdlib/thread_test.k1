@@ -20,7 +20,7 @@ fn(test-runtime) tasks-return-struct-results() {
   let tasks: list[task[summary]] = []
   for i in 0u64.until(4) {
     let lo = i * 1000
-    tasks.push(task/spawn(fn[lo]. sum-range(lo, lo + 1000)))
+    tasks.append(task/spawn(fn[lo]. sum-range(lo, lo + 1000)))
   }
   let total: u64 = 0
   for t in tasks {

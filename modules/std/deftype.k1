@@ -16,7 +16,7 @@ macro string-enum(type-name: span[code-token], members: span[code-token]) {
     for values {
       if it == value member.name.fail("Member `$variant` repeats the value `$value` of `${members.[it-index].name.text}`")
     }
-    values.push(value)
+    values.append(value)
     let value-lit = meta/str-lit(value)
     variants.writeln("${member.name},")
     to-value-arms.writeln(":$variant -> $value-lit,")
@@ -86,7 +86,7 @@ macro flags(type-name: span[code-token], members: span[code-token]) {
       if bit >= 64 member.name.fail("No bit is left for `${member.name.text}`")
       (1: u64) << bit
     }
-    masks.push(mask)
+    masks.append(mask)
     used = used | mask
   }
   let backing = internal/spell-backing-uint(declared.backing, used.bit-length())
@@ -156,7 +156,7 @@ macro bitfield(type-name: span[code-token], members: span[code-token]) {
     if width < 1 or total + width > 64 {
       member.name.fail("`${member.name.text}` is $width bits wide at bit $total; a bitfield holds 64")
     }
-    widths.push(width)
+    widths.append(width)
     total = total + width
   }
   let backing = internal/spell-backing-uint(declared.backing, total)
@@ -205,7 +205,7 @@ macro flag-sum(type-name: span[code-token], flag-names: span[code-token], member
   let flag-cursor = token-cursor/new(flag-names)
   for internal/flag-sum/parse-names(flag-cursor.&) {
     if it.text == name it.fail("Flag `${it.text}` is named like the type; `as-${it.text}` would be ambiguous")
-    flags.push(.{ name = it.text, bit = (1: u64) << it-index })
+    flags.append(.{ name = it.text, bit = (1: u64) << it-index })
   }
   if not flag-cursor.is-at-end() flag-cursor.peek().fail("Unexpected `${flag-cursor.peek().text}` after the flag list")
 
@@ -239,7 +239,7 @@ macro flag-sum(type-name: span[code-token], flag-names: span[code-token], member
     for variants { if it.mask == mask { ordinal = ordinal + 1 } }
     let tag = (ordinal << flags.len()) | mask
     if tag > max-tag { max-tag = tag }
-    variants.push(.{ name = variant, payload-tokens, mask, tag })
+    variants.append(.{ name = variant, payload-tokens, mask, tag })
   }
   let variants = variants.as-span()
   let tag-type = internal/spell-backing-uint(declared.backing, max-tag.bit-length())
@@ -301,7 +301,7 @@ ns internal {
       while not cursor.eat-if-text-eq("]") {
         let name = cursor.expect-ident()
         for names { if it.text == name.text name.fail("`${name.text}` is listed twice") }
-        names.push(name)
+        names.append(name)
         if not cursor.peek-text-eq("]") cursor.expect(",")
       }
       names
@@ -352,7 +352,7 @@ ns internal {
       let name = cursor.expect-ident()
       for members { if it.name.text == name.text name.fail("Duplicate member `${name.text}`") }
       let value: ?span[code-token] = if cursor.eat-if-text-eq("=") :some cursor.eat-until-unnested(",") else :none
-      members.push(.{ name, value })
+      members.append(.{ name, value })
       if not cursor.is-at-end() cursor.expect(",")
     }
     members

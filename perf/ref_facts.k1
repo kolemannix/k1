@@ -26,11 +26,11 @@ fn(noinline) count-below-loaded(xs: span[int], limits: span[*cell], j: int): int
 fn main(): i32 {
   let n = 1 << 12
   let storage: list[cell] = list/empty()
-  for i in 0.until(n) { storage.push(.{ value = i % 7, pad = 0 }) }
+  for i in 0.until(n) { storage.append(.{ value = i % 7, pad = 0 }) }
   let cells: list[*cell] = list/empty()
-  for i in 0.until(n) { cells.push(storage.[(i * 7919) % n].&) }
+  for i in 0.until(n) { cells.append(storage.[(i * 7919) % n].&) }
   let xs: list[int] = list/empty()
-  for i in 0.until(n) { xs.push((i * 7919) % 97 - 13) }
+  for i in 0.until(n) { xs.append((i * 7919) % 97 - 13) }
 
   let start = time/read-cpu-counter()
   let sum = 0

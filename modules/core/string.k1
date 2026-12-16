@@ -80,7 +80,7 @@ ns for string {
     let start: size = 0
     while start < self.len() {
       let piece = self.drop(start).take-while(fn c. not c.is-ascii-space())
-      if piece.non-empty() { pieces.push(piece) }
+      if piece.non-empty() { pieces.append(piece) }
       start = start + piece.len() + 1
     }
     pieces

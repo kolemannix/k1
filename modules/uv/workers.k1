@@ -110,10 +110,10 @@ ns for worker-pool {
     job.handle = handle
     if is-admitted {
       group.active = group.active + 1
-      guard.value.ready.push(job)
+      guard.value.ready.append(job)
       guard.signal()
     } else {
-      group.backlog.push(job)
+      group.backlog.append(job)
     }
     guard.unlock()
     :some handle
@@ -236,9 +236,9 @@ fn run-job(guard: monitor-guard[worker-pool-shared], w: *worker, *job) {
 fn release-job(guard: monitor-guard[worker-pool-shared], *job) {
   let group = job.group
   guard.value.jobs.release(job.handle)
-  if group.backlog.pop() is :some promoted {
+  if group.backlog.pop-front() is :some promoted {
     promoted.state = :ready
-    guard.value.ready.push(promoted)
+    guard.value.ready.append(promoted)
     guard.signal()
   } else {
     group.active = group.active - 1
@@ -256,7 +256,7 @@ fn worker-fn(arg: ptr) {
     let guard = pool.shared.lock()
     let s = guard.value
     let maybe-job: ?*job = loop {
-      if s.ready.pop() is :some job break :some job
+      if s.ready.pop-front() is :some job break :some job
       if s.pool-is-closing or s.worker-count - s.blocked > pool.target-free-count break :none
       guard.wait()
     }
@@ -274,13 +274,13 @@ fn worker-fn(arg: ptr) {
 
 type job-queue = { head: ?*job, tail: ?*job }
 ns for job-queue {
-  fn push(self: *job-queue, *job) {
+  fn append(self: *job-queue, *job) {
     job.next = :none
     if self.tail is :some tail { tail.next = job.as() } else { self.head = job.as() }
     self.tail = job.as()
   }
 
-  fn pop(self: *job-queue): ?*job {
+  fn pop-front(self: *job-queue): ?*job {
     require self.head is :some job else return :none
     self.head = job.next
     if self.head is :none { self.tail = :none }
@@ -314,17 +314,17 @@ ns job-queue-test {
     let b = a
     let c = a
     let q: job-queue = .0
-    q.push(a.&); q.push(b.&); q.push(c.&)
+    q.append(a.&); q.append(b.&); q.append(c.&)
     assert(q.remove(b.&))
     assert(not q.remove(b.&))
-    assert(q.pop() is :some j and j.as[ptr] == a.&.as[ptr])
+    assert(q.pop-front() is :some j and j.as[ptr] == a.&.as[ptr])
     assert(q.remove(c.&))
     assert(q.head is :none and q.tail is :none)
-    q.push(a.&); q.push(b.&)
+    q.append(a.&); q.append(b.&)
     assert(q.remove(b.&))
-    q.push(c.&)
-    assert(q.pop() is :some j and j.as[ptr] == a.&.as[ptr])
-    assert(q.pop() is :some j and j.as[ptr] == c.&.as[ptr])
-    assert(q.pop() is :none)
+    q.append(c.&)
+    assert(q.pop-front() is :some j and j.as[ptr] == a.&.as[ptr])
+    assert(q.pop-front() is :some j and j.as[ptr] == c.&.as[ptr])
+    assert(q.pop-front() is :none)
   }
 }

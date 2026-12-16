@@ -14,10 +14,10 @@ fn act-tag(o: odd): u64 {
 
 fn(test) odd-size-struct-in-list-keeps-tags() {
   let items: list[odd] = list/with-capacity(8)
-  items.push(make(1, :wrap(:first(0))))
-  items.push(make(2, :wrap(:third)))
-  items.push(make(3, :bare))
-  items.push(make(4, :other))
+  items.append(make(1, :wrap(:first(0))))
+  items.append(make(2, :wrap(:third)))
+  items.append(make(3, :bare))
+  items.append(make(4, :other))
 
   assert-equals(items.[0].act.tag, 0)
   assert-equals(items.[1].act.tag, 0)

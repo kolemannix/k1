@@ -563,7 +563,7 @@ fn describe[t](): string {
   if id.instance-info() is {
     :some .{ parent, args } -> {
       let arg-names = list/empty[string]()
-      for a in args { arg-names.push(a.name()) }
+      for a in args { arg-names.append(a.name()) }
       "${id.name()} = ${parent.name()} applied to [${string/join(arg-names, ", ")}]"
     },
     :none -> "${id.name()} is not a generic instance"

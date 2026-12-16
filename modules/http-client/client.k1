@@ -156,7 +156,7 @@ fn stream(self: *client, http/request): result[stream-response, error] {
       let is-dropped =
         is-cross-origin and credential-fields.exists(fn[h] name. h.name.equals-ignore-ascii-case(name))
         or (not keeps-body) and h.name.starts-with-ignore-ascii-case("content-")
-      if not is-dropped { headers.push(h) }
+      if not is-dropped { headers.append(h) }
     }
     let method = if keeps-body or current.head.method is :HEAD { current.head.method } else :GET
     current = .{
@@ -353,9 +353,9 @@ ns for connection {
     for idle { if it.origin == self.origin { same-origin-count = same-origin-count + 1 } }
     let has-room = same-origin-count < client.config.max-idle-per-origin and idle.cap() > 0
     if has-room {
-      if idle.is-full() { evicted.push(idle.pop-front().!) }
+      if idle.is-full() { evicted.append(idle.pop-front().!) }
       self.idle-since = time/read-cpu-counter()
-      idle.push(self)
+      idle.append(self)
     }
     client.lock.unlock()
     if not has-room { self.close() }
@@ -365,7 +365,7 @@ ns for connection {
   fn move-expired(*client, expired: *list[*connection]) {
     let idle = client.idle.&
     while idle.non-empty() and time/elapsed-ms(idle.[0].idle-since) >= client.config.idle-timeout-ms {
-      expired.push(idle.pop-front().!)
+      expired.append(idle.pop-front().!)
     }
   }
 }

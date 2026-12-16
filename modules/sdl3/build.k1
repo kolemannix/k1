@@ -10,8 +10,8 @@ fn module(b: k1/build-config): k1/module {
       "ForceFeedback", "Carbon", "CoreAudio", "AudioToolbox", "AVFoundation",
       "Foundation", "GameController", "Metal", "QuartzCore", "CoreHaptics",
     ] {
-      link-args.push("-framework")
-      link-args.push(it)
+      link-args.append("-framework")
+      link-args.append(it)
     }
   }
   .0 | .{

@@ -12,7 +12,7 @@ fn check(context locn: k1/source-location)(ok: bool, what: string) {
 
 fn collect-words(n: int): list[string] {
   let words: list[string] = list/empty()
-  for i in 0.until(n) { words.push("w$i") }
+  for i in 0.until(n) { words.append("w$i") }
   words
 }
 

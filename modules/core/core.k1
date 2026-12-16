@@ -92,9 +92,9 @@ ns io {
       write-all(stdout, bytes.data-ptr(), bytes.len())
       return
     }
-    if stdout-buf.try-push-n(bytes) is :err {
+    if stdout-buf.try-append-span(bytes) is :err {
       flush-stdout()
-      stdout-buf.push-n(bytes)
+      stdout-buf.append-span(bytes)
     }
     if stdout-buffering-mode() is :line and bytes.contains(10) {
       flush-stdout()
@@ -104,9 +104,9 @@ ns io {
   impl writer for platform/io/file-handle {
     fn write-byte(self, value: u8) {
       if self.raw == 1 {
-        if stdout-buf.try-push(value) is :err {
+        if stdout-buf.try-append(value) is :err {
           flush-stdout()
-          stdout-buf.push(value)
+          stdout-buf.append(value)
         }
         if value == 10 and (stdout-buffering-mode() is :line) flush-stdout()
       } else {

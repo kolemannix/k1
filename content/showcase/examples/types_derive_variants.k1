@@ -12,7 +12,7 @@ ns pre {
   fn status-enum(): types/type-id {
     let variants: list[{ name: string, payload: ?types/type-id, tag: types/tag-value }] = []
     for row in STATUS_TABLE {
-      variants.push(.{ name = row.name, payload = :none, tag = :some(types/int-value:u16(row.code)) })
+      variants.append(.{ name = row.name, payload = :none, tag = :some(types/int-value:u16(row.code)) })
     }
     types/make-either(:some(types/id[u16]), variants.as-span())
   }

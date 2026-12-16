@@ -218,7 +218,7 @@ is the whole thread-local story.
   let s = mem/new(shared.0)
   let tasks: list[task[u64]] = []
   for 0.until(N_THREADS) {
-    tasks.push(task/spawn(fn[s]. worker(s)))
+    tasks.append(task/spawn(fn[s]. worker(s)))
   }
   for tasks {
     let got = it.join()
@@ -514,7 +514,7 @@ fn(export) klib_pair_swap(p: pair): pair { .{ a = p.b, b = p.a } }
 
 fn(export) klib_sum_to(n: i64): i64 {
   let items = list/empty[i64]()
-  for i in 1.until(n + 1) { items.push(i) }
+  for i in 1.until(n + 1) { items.append(i) }
   let sum: i64 = 0
   for x in items { sum = sum + x }
   sum
@@ -635,7 +635,7 @@ and only then patch the slots:
           path = heap-string/cloned(dylib-path),
         }
       }
-      addrs.push(addr)
+      addrs.append(addr)
     }
     for e in entries {
       atomic/store(e.slot, addrs.[it-index], :release)

@@ -27,7 +27,7 @@ let defines: span[string] = [
 fn setup(ctx: k1/setup-ctx) {
   let minver = if (ctx.build.target is :arm64-macos) "-mmacosx-version-min=15.0.0" else ""
   let defines: list[string] = list/from-span(defines)
-  for params.compile-defines { defines.push(it) }
+  for params.compile-defines { defines.append(it) }
   let cflags = string-builder/new()
   for defines { cflags.write(" -D$it") }
   process/sh-verbose(`
@@ -47,6 +47,6 @@ fn setup(ctx: k1/setup-ctx) {
     "-exclude=sqlite3_load_extension",
     "-exclude=sqlite3_enable_load_extension",
   ]
-  for defines { bindgen-args.push("-clangarg=-D$it") }
+  for defines { bindgen-args.append("-clangarg=-D$it") }
   let _ = process/run-verbose("k1bindgen", bindgen-args.as-span()).!
 }

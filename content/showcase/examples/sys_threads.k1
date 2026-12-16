@@ -23,7 +23,7 @@ fn main(): i32 {
   let s = mem/new(shared.0)
   let tasks: list[task[u64]] = []
   for 0.until(N_THREADS) {
-    tasks.push(task/spawn(fn[s]. worker(s)))
+    tasks.append(task/spawn(fn[s]. worker(s)))
   }
   for tasks {
     let got = it.join()

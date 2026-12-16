@@ -113,10 +113,10 @@ ns internal {
       if kind.shape is {
         :required or :optional -> cb.line(`$entry -> { ${it.name}-val = :some($value) },`),
         :list -> if source is {
-          :args -> cb.line(`$entry -> { ${it.name}-val.push($value) },`),
+          :args -> cb.line(`$entry -> { ${it.name}-val.append($value) },`),
           :env -> {
             let item = spell-conversion(source, it.name, kind.value-type, "part.trim-ascii-space()")
-            cb.line(`$entry -> { for part in value.split(",") { if part.trim-ascii-space().non-empty() { ${it.name}-val.push($item) } } },`)
+            cb.line(`$entry -> { for part in value.split(",") { if part.trim-ascii-space().non-empty() { ${it.name}-val.append($item) } } },`)
           },
         },
         :flag -> {

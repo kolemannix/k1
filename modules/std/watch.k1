@@ -58,7 +58,7 @@
       posix/close(file-fd)
       return :err "watch/add kevent for $path failed: ${libc/errno-k1-string()}"
     }
-    w.entries.push(.{ path = path, id = file-fd.as[i64] })
+    w.entries.append(.{ path = path, id = file-fd.as[i64] })
     :ok
   }
 
@@ -78,7 +78,7 @@
         else :modified
       for entry in w.entries.as-span() {
         if entry.id == ev.ident.i() {
-          events.push(.{ path = entry.path, kind = kind })
+          events.append(.{ path = entry.path, kind = kind })
         }
       }
     }
@@ -129,7 +129,7 @@
     if wd < 0 {
       return :err "watch/add of $path failed: ${libc/errno-k1-string()}"
     }
-    w.entries.push(.{ path = path, id = wd.as[i64] })
+    w.entries.append(.{ path = path, id = wd.as[i64] })
     :ok
   }
 
@@ -148,7 +148,7 @@
         else :modified
       for entry in w.entries.as-span() {
         if entry.id == ev.wd.as[i64] {
-          events.push(.{ path = entry.path, kind = kind })
+          events.append(.{ path = entry.path, kind = kind })
         }
       }
       // Records are variable-length: a fixed header then name[len]

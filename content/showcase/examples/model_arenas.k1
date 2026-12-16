@@ -1,6 +1,6 @@
 fn render(id: int): string {
   let parts: list[string] = list/empty()
-  for i in 0.until(3) { parts.push("item-${id}-${i}") }
+  for i in 0.until(3) { parts.append("item-${id}-${i}") }
   string/join(parts, ",")
 }
 
@@ -26,8 +26,8 @@ fn main(): i32 {
   println("popped: ${scratch.used-bytes()}")
 
   let durable: list[int] = list/with-capacity-in(heap, 4)
-  durable.push-in(heap, 1)
-  durable.push-in(heap, 2)
+  durable.append-in(heap, 1)
+  durable.append-in(heap, 2)
   println(durable)
   println(heap.alloc-t[u64].*)
   0

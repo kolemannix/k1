@@ -81,7 +81,7 @@ fn(test) map-tombstones() {
     for i in 0.until(10) {
       let key = round * 100 + i
       m.insert(key, key * 2)
-      if i % 3 == 0 kept.push(key) else { assert-equals(m.remove(key), :some (key * 2)) }
+      if i % 3 == 0 kept.append(key) else { assert-equals(m.remove(key), :some (key * 2)) }
     }
     if round % 4 == 3 {
       for key in kept { assert-equals(m.remove(key), :some (key * 2)) }

@@ -308,7 +308,7 @@ function has no idea where its list lives:
 ```k1
 fn collect-words(n: int): list[string] {
   let words: list[string] = list/empty()
-  for i in 0.until(n) { words.push("w$i") }
+  for i in 0.until(n) { words.append("w$i") }
   words
 }
 ```
@@ -402,7 +402,7 @@ time. Add a code to `rc` and `errno` follows:
     require t.schema() is :enum .{ int-kind, values } else crash("errors-of needs an enum")
     let variants: list[types/make-either.variants.t] = []
     for v in values {
-      if v.name != ok-name { variants.push(.{ name = v.name, payload = :none, tag = :some v.value }) }
+      if v.name != ok-name { variants.append(.{ name = v.name, payload = :none, tag = :some v.value }) }
     }
     types/make-either(:some(int-kind.type-id()), variants.as-span())
   }
@@ -463,7 +463,7 @@ errno 4
 ```k1
 fn render(id: int): string {
   let parts: list[string] = list/empty()
-  for i in 0.until(3) { parts.push("item-${id}-${i}") }
+  for i in 0.until(3) { parts.append("item-${id}-${i}") }
   string/join(parts, ",")
 }
 ```
@@ -522,8 +522,8 @@ Long-lived data names its allocator with the `-in` variants:
 
 ```k1
   let durable: list[int] = list/with-capacity-in(heap, 4)
-  durable.push-in(heap, 1)
-  durable.push-in(heap, 2)
+  durable.append-in(heap, 1)
+  durable.append-in(heap, 2)
   println(durable)
   println(heap.alloc-t[u64].*)
 ```

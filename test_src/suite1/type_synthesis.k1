@@ -17,7 +17,7 @@ ns type_synthesis {
     require types/schema[status] is :enum .{ int-kind, values } else crash("status is an enum")
     let variants: list[types/make-either.variants.t] = []
     for v in values {
-      if v.name != "ok" { variants.push(.{ name = v.name, payload = :none, tag = :some v.value }) }
+      if v.name != "ok" { variants.append(.{ name = v.name, payload = :none, tag = :some v.value }) }
     }
     types/make-either(:some(int-kind.type-id()), variants.as-span())
   }

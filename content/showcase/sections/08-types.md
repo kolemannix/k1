@@ -13,7 +13,7 @@ The parser is ordinary k1:
     let fields: list[{ name: string, type: types/type-id }] = []
     for column in schema.split(",") {
       let parts = column.split-once(":")
-      fields.push(.{ name = parts.before.trim-ascii-space(), type = column-type(parts.after.!.trim-ascii-space()) })
+      fields.append(.{ name = parts.before.trim-ascii-space(), type = column-type(parts.after.!.trim-ascii-space()) })
     }
     types/make-struct(:struct, fields.as-span())
   }
@@ -61,7 +61,7 @@ Sums work the same way. HTTP status codes, tags and all:
   fn status-enum(): types/type-id {
     let variants: list[{ name: string, payload: ?types/type-id, tag: types/tag-value }] = []
     for row in STATUS_TABLE {
-      variants.push(.{ name = row.name, payload = :none, tag = :some(types/int-value:u16(row.code)) })
+      variants.append(.{ name = row.name, payload = :none, tag = :some(types/int-value:u16(row.code)) })
     }
     types/make-either(:some(types/id[u16]), variants.as-span())
   }
@@ -152,7 +152,7 @@ fn message-of(src: string, name: string): types/type-id {
   let fields: list[types/make-struct.fields.t] = []
   for s in statements(src, "message", name) {
     let parts = s.split(" ").to-list()
-    fields.push(.{ name = parts.[1], type = scalar(parts.[0]) ? enum-of(src, parts.[0]) })
+    fields.append(.{ name = parts.[1], type = scalar(parts.[0]) ? enum-of(src, parts.[0]) })
   }
   types/make-struct(:struct, fields.as-span())
 }
@@ -323,7 +323,7 @@ Expected *matrix[static[i64, 2]] but got *matrix[static[i64, 3]]
 ```k1
   fn squares(n: int): span[int] {
     let out: list[int] = []
-    for i in 1.until(n + 1) { out.push(i * i) }
+    for i in 1.until(n + 1) { out.append(i * i) }
     out.as-span()
   }
 ```
@@ -465,7 +465,7 @@ fn parse-all[e, t: from-string[e = e]](items: span[string]): result[list[t], e] 
   for s in items {
     let parsed: result[t, e] = from-string/from-string(s)
     if parsed is {
-      :ok v -> out.push(v),
+      :ok v -> out.append(v),
       :err e -> return :err e
     }
   }

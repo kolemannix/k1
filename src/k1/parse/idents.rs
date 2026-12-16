@@ -245,7 +245,7 @@ pub(crate) struct BuiltinIdents {
 #[derive(Clone, Copy)]
 pub(crate) struct BuiltinFunctions {
     pub list_with_capacity: QIdent,
-    pub list_push: QIdent,
+    pub list_append: QIdent,
     pub list_from_span: QIdent,
     pub Iterator_next: QIdent,
     pub Iterable_iterator: QIdent,
@@ -689,7 +689,7 @@ impl IdentPool {
 
         let path_core_list = intern_path!(b.core, b.list);
         let list_with_capacity = make_fn!(path_core_list, b.with_capacity);
-        let list_push = make_fn!(path_core_list, intern!("push"));
+        let list_append = make_fn!(path_core_list, intern!("append"));
         let list_from_span = make_fn!(path_core_list, intern!("from-span"));
 
         let path_core_iterator = intern_path!(b.core, b.iterator);
@@ -779,7 +779,7 @@ impl IdentPool {
 
         let f = BuiltinFunctions {
             list_with_capacity,
-            list_push,
+            list_append,
             list_from_span,
             Iterator_next,
             Iterable_iterator,

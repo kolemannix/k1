@@ -92,7 +92,7 @@ ns tablegen {
     let tokens: list[string] = list/empty()
     for part in body.split(",") {
       let t = part.trim-ascii-space()
-      if t.non-empty() tokens.push(t)
+      if t.non-empty() tokens.append(t)
     }
     .{ tokens, declared = declared-count(init.decl, tokens.len() / group) * group }
   }
@@ -109,7 +109,7 @@ ns tablegen {
         let c = src.[i]
         i = i + 1
         if c != '\\' {
-          values.push(c.u8().as[u64])
+          values.append(c.u8().as[u64])
         } else {
           let e = src.[i]
           i = i + 1
@@ -121,16 +121,16 @@ ns tablegen {
               i = i + 1
               digits = digits + 1
             }
-            values.push(v)
+            values.append(v)
           } else if e == 'x' {
             let v: u64 = 0
             while src.[i].to-ascii-hex-digit() is :some d {
               v = v * 16 + d.as[u64]
               i = i + 1
             }
-            values.push(v)
+            values.append(v)
           } else {
-            values.push(if e is {
+            values.append(if e is {
               'n' -> 10, 't' -> 9, 'r' -> 13,
               _ -> e.u8().as[u64],
             })
@@ -147,15 +147,15 @@ ns tablegen {
       }
     }
     let declared = declared-count(init.decl, values.len())
-    while values.len() < declared { values.push(0) }
+    while values.len() < declared { values.append(0) }
     values
   }
 
   fn int-values(src: string, c-name: string, group: size): list[u64] {
     let parsed = parse-c-array(src, c-name, group)
     let values: list[u64] = list/empty()
-    for t in parsed.tokens { values.push(parse-u64-c(t)) }
-    while values.len() < parsed.declared { values.push(0) }
+    for t in parsed.tokens { values.append(parse-u64-c(t)) }
+    while values.len() < parsed.declared { values.append(0) }
     values
   }
 
@@ -194,7 +194,7 @@ ns tablegen {
     for g in 0.until(count) {
       let v: u64 = 0
       for f in fields { v = v | (values.[g * group + f.index] << f.shift) }
-      packed.push(v)
+      packed.append(v)
     }
     w.writeln("let $k1-name: array[$elem-type, $count] = [")
     write-rows(w, packed, per-line)
@@ -208,7 +208,7 @@ ns tablegen {
     let values: list[f64] = list/empty()
     for t in parsed.tokens {
       let lit = if t.ends-with("f") t.drop-right(1) else t
-      values.push(f64/from-string(lit).!.to-f32().to-f64())
+      values.append(f64/from-string(lit).!.to-f32().to-f64())
     }
     assert-equals(values.len(), parsed.declared)
 

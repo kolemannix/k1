@@ -181,7 +181,7 @@
       {
         "label": "program",
         "kind": "k1",
-        "code": "fn fib(n: int): int {\n  if n < 2 n else fib(n - 1) + fib(n - 2)\n}\n\nlet ANSWER: int = fib(30) * fib(20) + 1\n\nfn main() {\n  println(ANSWER)\n  let table: list[int] = #static {\n    let xs: list[int] = []\n    for i in 0.until(10) { xs.push(fib(i)) }\n    println(\"built ${xs.len()} entries while compiling\")\n    xs\n  }\n  println(table)\n}",
+        "code": "fn fib(n: int): int {\n  if n < 2 n else fib(n - 1) + fib(n - 2)\n}\n\nlet ANSWER: int = fib(30) * fib(20) + 1\n\nfn main() {\n  println(ANSWER)\n  let table: list[int] = #static {\n    let xs: list[int] = []\n    for i in 0.until(10) { xs.append(fib(i)) }\n    println(\"built ${xs.len()} entries while compiling\")\n    xs\n  }\n  println(table)\n}",
         "alt": {
           "label": "llvm ir",
           "kind": "text",

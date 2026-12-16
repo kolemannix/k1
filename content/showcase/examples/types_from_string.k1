@@ -16,7 +16,7 @@ ns pre {
     let fields: list[{ name: string, type: types/type-id }] = []
     for column in schema.split(",") {
       let parts = column.split-once(":")
-      fields.push(.{ name = parts.before.trim-ascii-space(), type = column-type(parts.after.!.trim-ascii-space()) })
+      fields.append(.{ name = parts.before.trim-ascii-space(), type = column-type(parts.after.!.trim-ascii-space()) })
     }
     types/make-struct(:struct, fields.as-span())
   }

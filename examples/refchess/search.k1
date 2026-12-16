@@ -232,7 +232,7 @@ ns for searcher {
       let m = pick-next(moves, scores, i)
       let child = pos.*
       child.make(m)
-      self.keys.push-in(self.game, child.key)
+      self.keys.append-in(self.game, child.key)
       let score = if i == 0 {
         self.negamax(child.&, depth - 1, beta.negated(), alpha.negated(), ply + 1).negated()
       } else {

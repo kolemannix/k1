@@ -71,13 +71,13 @@ ns for list {
     self.cloned-in(mem/current-arena())
   }
 
-  fn(inline) push-in[t, a: allocator](self: *list[t], alloc: a, elem: t) {
+  fn(inline) append-in[t, a: allocator](self: *list[t], alloc: a, elem: t) {
     if self.len == self.buffer.len self._grow(alloc, buffer/grown-cap(self.buffer.len, types/size[t]))
     self.buffer.data.ref-at[t](self.len).* = elem
     self.len = self.len + 1
   }
 
-  fn(inline) push[t](self: *list[t], elem: t) {
+  fn(inline) append[t](self: *list[t], elem: t) {
     if self.len == self.buffer.len self._grow(mem/current-arena(), buffer/grown-cap(self.buffer.len, types/size[t]))
     self.buffer.data.ref-at[t](self.len).* = elem
     self.len = self.len + 1
@@ -139,14 +139,14 @@ ns for list {
     let us = list/with-capacity[u](iter.size-hint().at-least)
     for iter {
       let u = f(it)
-      us.push(u)
+      us.append(u)
     }
     us
   }
 
   fn map[t, u](self: list[t], f: some fn t -> u): list[u] {
     let us = list/with-capacity[u](self.len)
-    for i in self { us.push[u](f(i)) }
+    for i in self { us.append[u](f(i)) }
     us
   }
   
@@ -158,7 +158,7 @@ ns for list {
   
   fn filter[t](self: list[t], f: some fn t -> bool): list[t] {
     let keep = list/empty[t]()
-    for i in self { if f(i) keep.push(i) }
+    for i in self { if f(i) keep.append(i) }
     keep
   }
 
@@ -182,12 +182,12 @@ ns for list {
 }
 
 impl writer for *list[char] {
-  fn(inline) write-byte(self, value: u8) { self.push(value.as-char()) }
+  fn(inline) write-byte(self, value: u8) { self.append(value.as-char()) }
   fn(inline) write-bytes(self, bytes: span[byte]) { self.append-span(bytes.as-char-span()) }
 }
 
 impl writer for *list[u8] {
-  fn(inline) write-byte(self, value: u8) { self.push(value) }
+  fn(inline) write-byte(self, value: u8) { self.append(value) }
   fn(inline) write-bytes(self, bytes: span[byte]) {
     self.append-span(bytes)
   }

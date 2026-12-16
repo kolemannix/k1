@@ -579,7 +579,7 @@ ns form {
 
   fn parse(s: string): span[pair] {
     let fields = list/empty[pair]()
-    for field in s.split("&") { if field.non-empty() fields.push(decode-field(field)) }
+    for field in s.split("&") { if field.non-empty() fields.append(decode-field(field)) }
     fields.as-span()
   }
 }
