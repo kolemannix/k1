@@ -59,15 +59,15 @@ use crate::parse::{
     InterpolatedStringPart, NamedTypeArg, NumericWidth, ParsedAbilityId, ParsedAbilityImplId,
     ParsedBlock, ParsedBlockKind, ParsedBreak, ParsedBuiltin, ParsedCall, ParsedCallArg,
     ParsedContinue, ParsedExpr, ParsedExprId, ParsedFunctionId, ParsedGlobalId, ParsedId,
-    ParsedIfExpr, ParsedIntLiteral, ParsedListLiteral, ParsedLiteral, ParsedLoopExpr,
-    ParsedNamespaceId, ParsedPattern, ParsedPatternId, ParsedProgram, ParsedStaticBlockKind,
-    ParsedStaticExpr, ParsedStmt, ParsedStmtId, ParsedTypeConstraint, ParsedTypeConstraintExpr,
-    ParsedTypeDefnId, ParsedTypeExpr, ParsedTypeExprId, ParsedTypeParam, ParsedVariable,
-    ParsedVariant, ParsedVariantValue, ParsedWhileExpr, QIdent, StringId, StructValueFieldKind,
-    TypeApplication,
+    ParsedIfExpr, ParsedIntLiteral, ParsedLiteral, ParsedLoopExpr, ParsedNamespaceId,
+    ParsedPattern, ParsedPatternId, ParsedProgram, ParsedStaticBlockKind, ParsedStaticExpr,
+    ParsedStmt, ParsedStmtId, ParsedTypeConstraint, ParsedTypeConstraintExpr, ParsedTypeDefnId,
+    ParsedTypeExpr, ParsedTypeExprId, ParsedTypeParam, ParsedVariable, ParsedVariant,
+    ParsedVariantValue, ParsedWhileExpr, QIdent, StringId, StructValueFieldKind, TypeApplication,
 };
 use crate::vpool::VPool;
 use crate::{SV4, SV8, impl_copy_if_small, nz_u32_id, static_assert_size};
+use infer::InferArgStash;
 
 #[cfg(test)]
 mod layout_test;
@@ -163,6 +163,7 @@ pub struct BuiltinAbilities {
     pub try_: AbilityId,
     pub iterator: AbilityId,
     pub iterable: AbilityId,
+    pub from_elements: AbilityId,
     pub test_outcome: AbilityId,
 }
 
@@ -171,7 +172,7 @@ impl BuiltinAbilities {
         &'a mut self,
         idents: &IdentPool,
         scopes: &Scopes,
-    ) -> [(ScopeId, StringId, &'a mut AbilityId); 21] {
+    ) -> [(ScopeId, StringId, &'a mut AbilityId); 22] {
         let b = &idents.b;
         let (core, types, test) =
             (scopes.core_scope_id, scopes.types_scope_id, scopes.test_scope_id);
@@ -196,6 +197,7 @@ impl BuiltinAbilities {
             (core, b.try_, &mut self.try_),
             (core, b.iterator, &mut self.iterator),
             (core, b.iterable, &mut self.iterable),
+            (core, b.from_elements, &mut self.from_elements),
             (test, b.outcome, &mut self.test_outcome),
         ]
     }
@@ -3327,13 +3329,6 @@ impl TypedProgram {
         self.ast.idents.get_string(string_id)
     }
 
-    pub fn name_of_type(&self, type_id: TypeId) -> &str {
-        match self.get_defn_info(type_id) {
-            None => self.types.get(type_id).kind_name(),
-            Some(info) => self.ident_str(info.name),
-        }
-    }
-
     pub fn ident_str(&self, id: StringId) -> &str {
         self.ast.idents.get_string(id)
     }
@@ -3992,6 +3987,11 @@ impl TypedProgram {
             return true;
         }
         match (self.types.get(pattern), self.types.get(candidate)) {
+            (Type::StaticValue(pat), Type::StaticValue(cand))
+                if pat.value_id.is_some() && cand.value_id.is_some() =>
+            {
+                pat.value_id == cand.value_id
+            }
             (
                 Type::TypeParameter(_)
                 | Type::InferenceHole(_)
@@ -4006,6 +4006,7 @@ impl TypedProgram {
                 | Type::StaticValue(_)
                 | Type::Never,
             ) => true,
+            _ if self.get_defn_info(pattern).or(self.get_defn_info(candidate)).is_some() => false,
             (
                 Type::Lambda(_)
                 | Type::LambdaObject(_)
@@ -5890,6 +5891,14 @@ impl TypedProgram {
                     ParsedExpr::Variant(ParsedVariant { payload: Some(payload), .. }) => {
                         let _ = self.eval_expr(payload, part_ctx);
                     }
+                    ParsedExpr::ListLiteral(parse::ParsedListLiteral {
+                        elements: parts, ..
+                    })
+                    | ParsedExpr::Index(parse::ParsedIndex { elements: parts, .. }) => {
+                        for part in self.ast.mem.getn(parts) {
+                            let _ = self.eval_expr(*part, part_ctx);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -5922,31 +5931,26 @@ impl TypedProgram {
         let expr = self.ast.exprs.get(expr_id);
         let span = self.ast.exprs.get_span(expr_id);
         match expr {
-            ParsedExpr::ListLiteral(list_expr) => {
-                self.eval_list_literal(expr_id, &list_expr.clone(), ctx)
+            ParsedExpr::ListLiteral(list) => {
+                let list = *list;
+                let (nominated_type, type_args) = self.eval_literal_type(list.ty, ctx.scope_id)?;
+                self.eval_list_literal(nominated_type, type_args, list.elements, ctx, span)
             }
             ParsedExpr::Struct(parsed_struct) => {
-                let nominated_type = match parsed_struct.ty {
-                    Some(ty) => Some(self.eval_type_expr(ty, ctx.scope_id)?),
-                    None => None,
-                };
-                match nominated_type.or(ctx.expected_type_id) {
-                    Some(t)
-                        if matches!(self.types.get(t), Type::Generic(g)
-                            if self.types.get(g.inner).as_struct().is_some()) =>
-                    {
-                        self.eval_struct_generic(expr_id, t, ctx)
-                    }
+                let (nominated_type, type_args) =
+                    self.eval_literal_type(parsed_struct.ty, ctx.scope_id)?;
+                let wanted_type = nominated_type.or(ctx.expected_type_id);
+                if let Some(wanted) = wanted_type
+                    && let Some(generic) = self.get_generic_to_infer(wanted)
+                    && let Type::Generic(g) = self.types.get(generic)
+                    && self.types.get(g.inner).as_struct().is_some()
+                {
+                    return self.eval_struct_generic(expr_id, generic, type_args, ctx);
+                }
+                match wanted_type {
                     Some(t) if self.types.get(t).as_struct().is_some() => {
-                        match self.get_instance_info(t) {
-                            Some(gi) if !self.is_type_free_of_holes(t) => {
-                                self.eval_struct_generic(expr_id, gi.generic_parent, ctx)
-                            }
-                            _ => {
-                                let struct_ctx = ctx.with_expected_type(Some(t));
-                                self.eval_struct_expected(expr_id, None, &[], struct_ctx)
-                            }
-                        }
+                        let struct_ctx = ctx.with_expected_type(Some(t));
+                        self.eval_struct_expected(expr_id, None, &[], struct_ctx)
                     }
                     Some(t) if nominated_type.is_some() => {
                         kbail!(self, span, "{} is not a struct type", t)
@@ -6142,9 +6146,7 @@ impl TypedProgram {
                 if self.get_type_variable_counts(type_id).inference_hole_count > 0 {
                     kbail!(self, span, "Cannot infer the type of `.0`; annotate it or write `t.0`")
                 }
-                self.warn_if_not_zerosafe(type_id, span);
-                let value_id = self.static_values.add(StaticValue::Zero(type_id));
-                Ok(self.exprs.add_static(value_id, type_id, false, span))
+                Ok(self.synth_zero(type_id, span))
             }
             ParsedExpr::Static(stat) => {
                 let stat = *stat;
@@ -6257,15 +6259,36 @@ impl TypedProgram {
             }
             ParsedExpr::Index(index) => {
                 let index = *index;
+                if let ParsedExpr::Variable(base) = *self.ast.exprs.get(index.base)
+                    && self.find_variable_namespaced(ctx.scope_id, &base.name)?.is_none()
+                    && let Some((type_id, _)) =
+                        self.find_type_namespaced(ctx.scope_id, &base.name)?
+                    && self.get_static_type_of_type(type_id).is_none()
+                {
+                    self.emit_ls_entity(
+                        base.name.name_span,
+                        LsEntityKind::Type { type_id, applied_type_id: None },
+                    );
+                    return self.eval_list_literal(
+                        Some(type_id),
+                        MSlice::empty(),
+                        index.elements,
+                        ctx,
+                        span,
+                    );
+                }
                 let base = self.eval_expr(index.base, ctx.with_no_expected_type())?;
+                let &[key] = self.ast.mem.getn(index.elements) else {
+                    kbail!(self, span, "An index takes one key, got {}", index.elements.len())
+                };
                 let base_type = self.get_type_id_dereferenced(self.exprs.get_type(base));
                 if self.types.get(base_type).as_array().is_some() {
-                    return self.synth_array_element(base, base_type, index.key, ctx, span);
+                    return self.synth_array_element(base, base_type, key, ctx, span);
                 }
-                let args = self.ast.mem.pushn(&[
-                    ParsedCallArg::unnamed(index.base),
-                    ParsedCallArg::unnamed(index.key),
-                ]);
+                let args = self
+                    .ast
+                    .mem
+                    .pushn(&[ParsedCallArg::unnamed(index.base), ParsedCallArg::unnamed(key)]);
                 let call = ParsedCall::without_type_args(
                     QIdent::naked(self.ast.idents.b.index_ref, span),
                     args,
@@ -6320,144 +6343,223 @@ impl TypedProgram {
         }
     }
 
-    fn eval_struct_field_value(
+    fn eval_literal_part(
         &mut self,
-        field: &parse::StructValueField,
+        part: ParsedExprId,
+        stashed: &[(ParsedExprId, TypedExprId)],
         ctx: EvalExprContext,
-    ) -> K1Result<Option<TypedExprId>> {
-        let expr = match field.value {
-            StructValueFieldKind::Uninit => return Ok(None),
-            StructValueFieldKind::Expr(parsed_expr) => self.eval_expr(parsed_expr, ctx)?,
+    ) -> K1Result<TypedExprId> {
+        let expr = match stashed.iter().find(|(parsed, _)| *parsed == part) {
+            Some((_, typed)) => *typed,
+            None => self.eval_expr(part, ctx)?,
         };
-        Ok(Some(self.coerce_to_expected(expr, ctx, true)?))
+        self.coerce_to_expected(expr, ctx, true)
     }
 
     fn eval_list_literal(
         &mut self,
-        expr_id: ParsedExprId,
-        list_expr: &ParsedListLiteral,
+        nominated_type: Option<TypeId>,
+        type_args: TmpSlice<CallTypeArg>,
+        parsed_elements: AstSlice<ParsedExprId>,
         ctx: EvalExprContext,
+        span: Span,
     ) -> K1Result<TypedExprId> {
-        let (expected_element_type, list_kind) = match ctx.expected_type_id.as_ref() {
-            Some(&type_id) => {
-                if let Some((element_type, container_kind)) =
-                    self.get_as_container_instance(type_id)
-                {
-                    (Some(element_type), container_kind)
-                } else {
-                    (None, ContainerKind::List)
+        let element_count = parsed_elements.len();
+        let parsed_elements = self.ast.mem.getn(parsed_elements);
+
+        let count = self.static_values.add_size(element_count as i64);
+        let count_type = self.add_value_type(SIZE_TYPE_ID, Some(count));
+        let from_elements = self.builtin_abilities.from_elements;
+        let mut target = None;
+        let mut element_type = None;
+        let mut stashed: TmpList<(ParsedExprId, TypedExprId)> = self.tmp.new_list(0);
+        if let Some(mut wanted) = nominated_type.or(ctx.expected_type_id) {
+            let type_args = self.tmp.getn(type_args);
+            let unsolved = match self.types.get(wanted) {
+                Type::Generic(generic) => {
+                    let params = self.mem.getn(generic.params);
+                    let mut args = self.tmp.new_list(params.len() as u32);
+                    args.extend(params);
+                    for type_arg in type_args {
+                        args[type_arg.param_index as usize] = type_arg.type_id;
+                    }
+                    Some(self.instantiate_generic_type(wanted, &args))
+                }
+                Type::InferenceHole(_) => None,
+                _ if self.is_type_free_of_holes(wanted) => None,
+                _ => Some(wanted),
+            };
+
+            // Pick the impl with the most type parameters
+            let mut widest: Option<TypedAbilityImpl> = None;
+            if let Some(unsolved) = unsolved {
+                self.drain_declare_pending_impls_of_ability(from_elements);
+                for impl_id in self.blanket_impls[&from_elements].as_slice(&self.mem) {
+                    let blanket = *self.ability_impls.get(*impl_id);
+                    let param_count = blanket.blanket_type_params.len();
+                    if widest.is_none_or(|w| w.blanket_type_params.len() < param_count)
+                        && blanket.compile_errors.is_empty()
+                        && self.types.get(blanket.self_type_id).as_type_parameter().is_none()
+                        && self.precheck_types(blanket.self_type_id, unsolved, 4)
+                    {
+                        widest = Some(blanket);
+                    }
                 }
             }
-            None => (None, ContainerKind::List),
-        };
-        let span = self.ast.exprs.get_span(expr_id);
-        let element_count = list_expr.elements.len();
 
-        if list_kind == ContainerKind::Array {
-            let size_type =
-                self.types.get(ctx.expected_type_id.unwrap()).as_array().unwrap().size_type;
-            if let Some(array_count) = self.get_concrete_count_of_array(size_type)
-                && array_count != element_count as i64
-            {
-                kbail!(
-                    self,
+            // Infer the generic from the element count and first element
+            if let Some(blanket) = widest {
+                let impl_args = self.get_type_slice(blanket.impl_arguments);
+                let mut pairs = self.tmp.new_list(2);
+                pairs.push(InferenceInputPair {
+                    arg: TypeOrParsedExpr::Type(count_type),
+                    param_type: impl_args[1],
+                    allow_mismatch: false,
+                });
+                if let Some(first) = parsed_elements.first() {
+                    pairs.push(InferenceInputPair {
+                        arg: TypeOrParsedExpr::Parsed(*first),
+                        param_type: impl_args[0],
+                        allow_mismatch: false,
+                    });
+                }
+                wanted = self.infer_generic_instance(
+                    blanket.blanket_type_params,
+                    blanket.self_type_id,
+                    type_args,
+                    &pairs,
+                    true,
+                    &mut stashed,
+                    ctx,
                     span,
-                    "Expected {} elements for {} but got {}",
-                    array_count,
-                    self.type_id_to_string(ctx.expected_type_id.unwrap()).blue(),
-                    element_count
-                );
+                )?;
+            }
+            match self.expect_ability_impl(wanted, from_elements, false, ctx.scope_id, span) {
+                Ok((handle, _)) => {
+                    let impl_args = self.ability_impls.get(handle.full_impl_id).impl_arguments;
+                    let impl_args = self.get_type_slice(impl_args);
+                    if let Some(expected_count) = self.get_type_as_i64(impl_args[1])
+                        && expected_count != element_count as i64
+                    {
+                        kbail!(
+                            self,
+                            span,
+                            "Expected {} elements for {} but got {}",
+                            expected_count,
+                            self.type_id_to_string(wanted).blue(),
+                            element_count
+                        );
+                    }
+                    element_type = Some(impl_args[0]);
+                    target = Some((wanted, handle));
+                }
+                Err(e) if nominated_type.is_some() => return Err(e),
+                Err(_) => {}
             }
         }
 
-        let mut element_type = None;
         let mut trivial_values = self.tmp.new_list(element_count);
         let mut elements = self.tmp.new_list(element_count);
-        for elem in self.ast.mem.getn(list_expr.elements) {
-            let current_expected_type = element_type.or(expected_element_type);
-            let element_expr = self.eval_expr_with_coercion(
-                *elem,
-                ctx.with_expected_type(current_expected_type),
-                true,
-            )?;
+        for elem in parsed_elements {
+            let element_ctx = ctx.with_expected_type(element_type);
+            let mut element_expr = self.eval_literal_part(*elem, &stashed, element_ctx)?;
+            let this_element_type = self.exprs.get_type(element_expr);
+            if this_element_type == NEVER_TYPE_ID {
+                elements.push(element_expr);
+                return Ok(self.make_never_block(&elements, ctx.scope_id, span));
+            }
+
+            if element_type.is_none_or(|expected| !self.is_type_free_of_holes(expected)) {
+                // Erase static type info since a list of all one static value isn't very useful
+                let chased_type = self.get_type_family_type(this_element_type);
+                element_type = Some(chased_type);
+                element_expr =
+                    self.check_and_coerce_expr(chased_type, element_expr, ctx.scope_id, true)?;
+            }
+            elements.push(element_expr);
 
             if let Some(static_value) = self.convert_trivial_static_expr(element_expr) {
                 trivial_values.push(static_value)
             }
-
-            if element_type.is_none() {
-                // Erase static type info since a list of all one static value isn't very useful
-                let this_element_type = self.exprs.get_type(element_expr);
-                let chased_type = self.get_type_family_type(this_element_type);
-                element_type = Some(chased_type)
-            };
-            elements.push(element_expr);
         }
 
-        // Note: Typing of empty list literals with no expected type is tricky
-        //        We use is_inference here to use UNIT or fail.
-        //        If I report UNIT during inference it leads to incorrect failures
-        //        Failing during inference is like producing a type hole
-        let element_type = match element_type.or(expected_element_type) {
-            Some(et) => et,
+        let (target_type, from_elements) = match target {
+            Some(target) => target,
             None => {
-                if self.is_evaluating_for_inference(ctx) {
+                // Note: Typing of empty list literals with no expected type is tricky
+                //        We use is_inference here to use UNIT or fail.
+                //        If I report UNIT during inference it leads to incorrect failures
+                //        Failing during inference is like producing a type hole
+                if element_type.is_none() && self.is_evaluating_for_inference(ctx) {
                     kbail!(self, span, "Not enough information to determine empty list type");
-                } else {
-                    self.builtin_types.empty
                 }
+                let element_type = element_type.unwrap_or(self.builtin_types.empty);
+                let list =
+                    self.instantiate_generic_type(self.builtin_types.list(), &[element_type]);
+                let (list_impl, _) =
+                    self.expect_ability_impl(list, from_elements, false, ctx.scope_id, span)?;
+                (list, list_impl)
             }
         };
+        if element_count == 0 {
+            return Ok(self.synth_zero(target_type, span));
+        }
+        let element_type = element_type.unwrap();
 
-        // Early out for trivial lists
-        if trivial_values.len() == element_count as usize {
+        // Constant elements are a static span
+        let mut static_span = None;
+        if trivial_values.len() == elements.len() {
             let span_type =
                 self.instantiate_generic_type(self.builtin_types.span(), &[element_type]);
-            let static_span = self.add_static_container_from_ids(
+            let values = self.add_static_container_from_ids(
                 ContainerKind::Span,
                 span_type,
                 trivial_values.as_slice(),
             );
-            let static_span_expr = self.add_static_constant_expr(static_span, span);
-            let ctx_hidden = ctx.with_hidden_calls(true);
-            return match list_kind {
-                ContainerKind::Array => {
-                    let array_size_type =
-                        self.types.get(ctx.expected_type_id.unwrap()).as_array().unwrap().size_type;
-                    let span_to_array = self.synth_typed_call_typed_args(
-                        self.ast.idents.f.span_to_array.with_span(span),
-                        &[element_type, array_size_type],
-                        &[static_span_expr],
-                        ctx_hidden,
-                        false,
-                    )?;
-                    Ok(span_to_array)
-                }
-                ContainerKind::Buffer => {
-                    let buffer_expr = self.synth_typed_call_typed_args(
-                        self.ast.idents.f.buffer_from_span.with_span(span),
-                        &[element_type],
-                        &[static_span_expr],
-                        ctx_hidden,
-                        false,
-                    )?;
-                    Ok(buffer_expr)
-                }
-                ContainerKind::Span => Ok(static_span_expr),
-                ContainerKind::List => {
-                    let list_expr = self.synth_typed_call_typed_args(
-                        self.ast.idents.f.list_from_span.with_span(span),
-                        &[element_type],
-                        &[static_span_expr],
-                        ctx_hidden,
-                        false,
-                    )?;
-                    Ok(list_expr)
-                }
-            };
+            let values = self.add_static_constant_expr(values, span);
+            if target_type == span_type {
+                return Ok(values);
+            }
+            static_span = Some(values);
         }
 
-        self.synth_container_literal(list_kind, element_type, elements.as_slice(), ctx, span)
+        // Construct the target for this many elements, then initialize them
+        let mut block =
+            self.new_block_builder(ctx.scope_id, ScopeType::LexicalBlock, span, element_count + 2);
+        let functions = self.ast.idents.f;
+        let call_ctx =
+            ctx.with_scope(block.scope_id).with_no_expected_type().with_hidden_calls(true);
+        let count = self.add_static_value_expr(count, span);
+        let new = functions.FromElements_new;
+        let target = self.synth_ability_call(from_elements, new, &[], &[count], call_ctx, span)?;
+        let target =
+            self.synth_variable_defn_simple(self.ast.idents.b.list_lit, target, block.scope_id);
+        self.push_block_stmt_id(&mut block, target.defn_stmt);
+        let target = self.synth_variable_ref(target.variable_id);
+        let target_ref = self.synth_address_of(target, span, Some(AllowedRootKind::Synthetic))?;
+        if let Some(values) = static_span {
+            let init_span = functions.FromElements_init_span;
+            let args = [target_ref, values];
+            let call =
+                self.synth_ability_call(from_elements, init_span, &[], &args, call_ctx, span)?;
+            self.push_block_expr_id(&mut block, call);
+        } else {
+            let init_element = functions.FromElements_init_element;
+            for (index, element) in elements.iter().enumerate() {
+                let args = [target_ref, self.synth_i64(index as i64, span), *element];
+                let call = self.synth_ability_call(
+                    from_elements,
+                    init_element,
+                    &[],
+                    &args,
+                    call_ctx,
+                    span,
+                )?;
+                self.push_block_expr_id(&mut block, call);
+            }
+        }
+        self.push_block_expr_id(&mut block, target);
+        Ok(self.exprs.add_block(block, target_type))
     }
 
     fn get_struct_literal(
@@ -6491,11 +6593,10 @@ impl TypedProgram {
         let mut field_values = self.mem.new_list(parsed_struct.fields.len());
         let mut field_defns = self.tmp.new_list(parsed_struct.fields.len());
         for ast_field in self.ast.mem.getn(parsed_struct.fields) {
-            let Some(expr) =
-                self.eval_struct_field_value(ast_field, ctx.with_expected_type(None))?
-            else {
+            let StructValueFieldKind::Expr(value) = ast_field.value else {
                 kbail!(self, ast_field.span, "uninit is not allowed in anonymous structs");
             };
+            let expr = self.eval_expr(value, ctx.with_no_expected_type())?;
             let expr_type = self.exprs.get_type(expr);
             if expr_type == NEVER_TYPE_ID {
                 kbail!(self, ast_field.span, "never is not allowed in struct literals");
@@ -6517,6 +6618,7 @@ impl TypedProgram {
         &mut self,
         expr_id: ParsedExprId,
         generic: TypeId,
+        type_args: TmpSlice<CallTypeArg>,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
         let struct_span = self.ast.exprs.get_span(expr_id);
@@ -6537,13 +6639,16 @@ impl TypedProgram {
             }
         }
         let mut stashed: TmpList<(ParsedExprId, TypedExprId)> = self.tmp.new_list(0);
+        let (type_params, self_type) = self.get_self_instance_of_generic(generic);
         let instance = self.infer_generic_instance(
-            generic,
-            ctx.expected_type_id,
+            type_params,
+            self_type,
+            self.tmp.getn(type_args),
             &value_pairs,
-            Some((ctx, &mut stashed)),
+            false,
+            &mut stashed,
+            ctx,
             struct_span,
-            ctx.scope_id,
         )?;
         self.eval_struct_expected(expr_id, None, &stashed, ctx.with_expected_type(Some(instance)))
     }
@@ -6645,18 +6750,12 @@ impl TypedProgram {
             let passed_expr = match (passed_field, patch_base) {
                 (None, None) => None,
                 (None, Some(base)) => Some(self.synth_field_access(base, field_index, struct_span)),
-                (Some(passed_field), _) => {
-                    let stashed_value = match passed_field.value {
-                        StructValueFieldKind::Expr(parsed) => {
-                            stashed.iter().find(|(p, _)| *p == parsed).map(|(_, typed)| *typed)
-                        }
-                        _ => None,
-                    };
-                    match stashed_value {
-                        Some(value) => Some(value),
-                        None => self.eval_struct_field_value(passed_field, field_ctx)?,
+                (Some(passed_field), _) => match passed_field.value {
+                    StructValueFieldKind::Uninit => None,
+                    StructValueFieldKind::Expr(value) => {
+                        Some(self.eval_literal_part(value, stashed, field_ctx)?)
                     }
-                }
+                },
             };
             if let Some(expr) = passed_expr
                 && self.exprs.get_type(expr) == NEVER_TYPE_ID
@@ -10003,9 +10102,10 @@ impl TypedProgram {
                 self.tmp.getn(inference_pairs),
                 call_span,
                 ctx.scope_id,
-                Some(infer::InferArgStash {
+                Some(InferArgStash {
                     ctx,
                     excluded_args: self.tmp.getn(excluded_args),
+                    erase_statics: false,
                     stashed: stashed_args,
                 }),
             )
@@ -10096,34 +10196,21 @@ impl TypedProgram {
         span: Span,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
-        let provided_type = match parsed_variant.ty {
-            Some(ty) => self.eval_type_expr(ty, ctx.scope_id)?,
-            None => match ctx.expected_type_id {
-                None => {
-                    kbail!(
-                        self,
-                        span,
-                        "Could not infer sum type from context; try supplying the name or providing a type ascription"
-                    );
-                }
-                Some(type_id) => type_id,
-            },
+        let (nominated_type, type_args) =
+            self.eval_literal_type(parsed_variant.ty, ctx.scope_id)?;
+        let Some(provided_type) = nominated_type.or(ctx.expected_type_id) else {
+            kbail!(
+                self,
+                span,
+                "Could not infer sum type from context; try supplying the name or providing a type ascription"
+            );
         };
 
         if self.string_is_completion_marker(parsed_variant.variant_name, true) {
             self.set_completion_site(CompletionSite::Variant { type_id: provided_type });
         }
 
-        let provided_type = match self.get_instance_info(provided_type) {
-            Some(info)
-                if parsed_variant.ty.is_none()
-                    && matches!(self.types.get(info.generic_parent), Type::Generic(g)
-                    if self.types.get(g.inner).as_sum().is_some()) =>
-            {
-                info.generic_parent
-            }
-            _ => provided_type,
-        };
+        let provided_type = self.get_generic_to_infer(provided_type).unwrap_or(provided_type);
 
         match self.types.get(provided_type) {
             Type::Sum(_s) => Ok(()),
@@ -10178,7 +10265,7 @@ impl TypedProgram {
                         provided_type,
                         variant_name,
                         parsed_variant.payload,
-                        None,
+                        &[],
                         ctx,
                         parsed_variant.name_span,
                     )?;
@@ -10196,15 +10283,16 @@ impl TypedProgram {
                 else {
                     kbail!(self, span, "No variant {} on type {}", variant_name, g.inner);
                 };
-                let payload_if_needed = match (generic_variant.payload, parsed_variant.payload) {
+                let payload_pair = match (generic_variant.payload, parsed_variant.payload) {
                     // `empty` payloads can be elided, so we let this through without a payload; it
                     // will be rejected later; all we care about here is collecting information for
                     // inference, and there's no information in an elided payload
-                    (Some(_), None) => None,
-                    (Some(generic_payload_type_id), Some(payload_parsed_expr)) => {
-                        Some((generic_payload_type_id, payload_parsed_expr))
-                    }
-                    (None, None) => None,
+                    (_, None) => None,
+                    (Some(generic_payload), Some(payload)) => Some(InferenceInputPair {
+                        arg: TypeOrParsedExpr::Parsed(payload),
+                        param_type: generic_payload,
+                        allow_mismatch: false,
+                    }),
                     (None, Some(_payload_expr)) => {
                         kbail!(
                             self,
@@ -10217,52 +10305,23 @@ impl TypedProgram {
 
                 let mut stashed_payload: TmpList<(ParsedExprId, TypedExprId)> =
                     self.tmp.new_list(0);
-                let concrete_type = match payload_if_needed {
-                    None => {
-                        match ctx.expected_type_id.map(|t| (t, self.get_instance_info(t))) {
-                            Some((expected_type, Some(spec_info))) => {
-                                // We're expecting a specific instance of a generic sum
-                                if spec_info.generic_parent == provided_type {
-                                    expected_type
-                                } else {
-                                    kbail!(
-                                        self,
-                                        span,
-                                        "Cannot infer a type for {}; expected mismatching generic type {}",
-                                        self.name_of_type(provided_type),
-                                        expected_type
-                                    );
-                                }
-                            }
-                            _ => {
-                                kbail!(
-                                    self,
-                                    span,
-                                    "Cannot infer a type for {}",
-                                    self.name_of_type(provided_type)
-                                );
-                            }
-                        }
-                    }
-                    Some((generic_variant_payload, payload)) => self.infer_generic_instance(
-                        provided_type,
-                        ctx.expected_type_id,
-                        &[InferenceInputPair {
-                            arg: TypeOrParsedExpr::Parsed(payload),
-                            param_type: generic_variant_payload,
-                            allow_mismatch: false,
-                        }],
-                        Some((ctx, &mut stashed_payload)),
-                        span,
-                        ctx.scope_id,
-                    )?,
-                };
+                let (type_params, self_type) = self.get_self_instance_of_generic(provided_type);
+                let concrete_type = self.infer_generic_instance(
+                    type_params,
+                    self_type,
+                    self.tmp.getn(type_args),
+                    payload_pair.as_slice(),
+                    false,
+                    &mut stashed_payload,
+                    ctx,
+                    span,
+                )?;
 
                 let sum_constr = self.eval_sum_constructor(
                     concrete_type,
                     variant_name,
                     parsed_variant.payload,
-                    stashed_payload.first().map(|(_, typed)| *typed),
+                    &stashed_payload,
                     ctx,
                     span,
                 )?;
@@ -12942,14 +13001,12 @@ impl TypedProgram {
         };
         match result {
             Some(result) => Ok(result),
-            None => {
-                Err(format!(
-                    "Could not resolve builtin function type for function {}/{} (ability: {})",
-                    self.namespace_id_to_string(namespace_id),
-                    fn_name_str,
-                    ability_id.is_some()
-                ))
-            }
+            None => Err(format!(
+                "Could not resolve builtin function type for function {}/{} (ability: {})",
+                self.namespace_id_to_string(namespace_id),
+                fn_name_str,
+                ability_id.is_some()
+            )),
         }
     }
 
@@ -12958,7 +13015,7 @@ impl TypedProgram {
         concrete_sum_type: TypeId,
         variant_name: StringId,
         payload: Option<ParsedExprId>,
-        stashed_payload: Option<TypedExprId>,
+        stashed: &[(ParsedExprId, TypedExprId)],
         ctx: EvalExprContext,
         variant_span: Span,
     ) -> K1Result<TypedExprId> {
@@ -12991,15 +13048,9 @@ impl TypedProgram {
                 }
             }
             Some(payload_type) => {
-                if let Some(stashed) = stashed_payload {
-                    Ok(Some(stashed))
-                } else if let Some(payload_arg) = payload {
-                    let payload_value = self.eval_expr_with_coercion(
-                        payload_arg,
-                        ctx.with_expected_type(Some(payload_type)),
-                        true,
-                    )?;
-                    Ok(Some(payload_value))
+                if let Some(payload_arg) = payload {
+                    let payload_ctx = ctx.with_expected_type(Some(payload_type));
+                    Ok(Some(self.eval_literal_part(payload_arg, stashed, payload_ctx)?))
                 } else if payload_type == EMPTY_TYPE_ID {
                     Ok(Some(self.synth_empty_value(variant_span)))
                 } else {
@@ -16749,6 +16800,7 @@ impl TypedProgram {
             core!("from-string"),
             core!("iterator"),
             core!("iterable"),
+            core!("from-elements"),
             core!("as-buffer"),
             core!("as-span"),
             core!("index"),

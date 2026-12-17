@@ -13,7 +13,7 @@ fn act-tag(o: odd): u64 {
 }
 
 fn(test) odd-size-struct-in-list-keeps-tags() {
-  let items: list[odd] = list/with-capacity(8)
+  let items: list[odd] = list/new(capacity = 8)
   items.append(make(1, :wrap(:first(0))))
   items.append(make(2, :wrap(:third)))
   items.append(make(3, :bare))

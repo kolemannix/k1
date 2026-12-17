@@ -18,7 +18,7 @@ fn(test) map-at-chunk-boundary-lengths() {
   // Boundary lengths around the 16-lane chunk size
   let lengths: span[size] = [0, 1, 15, 16, 17, 31, 32, 33]
   for len in lengths {
-    let input = list/with-capacity[u8](len)
+    let input = list/new[u8](capacity = len)
     for 0.until(len) {
       input.append((it % 251).low[u8])
     }
@@ -27,7 +27,7 @@ fn(test) map-at-chunk-boundary-lengths() {
 }
 
 fn(test) reduce-sums-with-u8-wrapping() {
-  let input = list/with-capacity[u8](33)
+  let input = list/new[u8](capacity = 33)
   let expected = 0: u8
   for 0.until(33) {
     input.append(it.low[u8])

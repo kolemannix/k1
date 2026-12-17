@@ -626,7 +626,7 @@ and only then patch the slots:
 
 ```k1 path=modules/std/reload.k1
     let entries = span/wrap-raw[entry](descriptor.entries, descriptor.entry-count)
-    let addrs = list/with-capacity[ptr](entries.len())
+    let addrs = list/new[ptr](capacity = entries.len())
     for e in entries {
       let addr = if dylib/sym(handle, string/wrap-c(e.symbol)) is {
         :some(a) -> a,

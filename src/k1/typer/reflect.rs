@@ -103,11 +103,8 @@ impl TypedProgram {
         if size < 0 {
             kbail!(self, span, "make-array: negative size {}", size);
         }
-        let size_value_id = self.static_values.add_size(size);
-        let size_type = self.add_type(Type::StaticValue(StaticValueType {
-            family_type_id: I64_TYPE_ID,
-            value_id: Some(size_value_id),
-        }));
+        let size = self.static_values.add_size(size);
+        let size_type = self.add_value_type(SIZE_TYPE_ID, Some(size));
         let new_type_id = self.add_type(Type::Array(ArrayType { element_type, size_type }));
         self.register_type_metainfo(new_type_id);
         Ok(new_type_id)

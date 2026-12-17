@@ -437,7 +437,7 @@ fn index_postfix() -> ParseResult<()> {
     let ParsedExpr::FieldAccess(addr_of) = expr else { panic!("expected address-of") };
     let ParsedExpr::Index(index) = ast.exprs.get(addr_of.base) else { panic!("expected index") };
     assert_eq!(&ast.expr_id_to_string(index.base), "xs");
-    assert_eq!(&ast.expr_id_to_string(index.key), "i");
+    assert_eq!(&ast.expr_id_to_string(ast.mem.getn(index.elements)[0]), "i");
     assert_eq!(&ast.expr_id_to_string(expr_id), input);
     Ok(())
 }

@@ -170,6 +170,7 @@ impl ParsedId {
 
 #[derive(Clone, Copy)]
 pub struct ParsedListLiteral {
+    pub ty: Option<ParsedTypeExprId>,
     pub elements: AstSlice<ParsedExprId>,
 }
 
@@ -736,7 +737,7 @@ pub enum ParsedExpr {
     /// ```
     TypeHint(ParsedTypeHint),
     /// ```md
-    /// <base: expr>.[<key: expr>]
+    /// <base: expr>.[<element: expr>,*]
     /// ```
     Index(ParsedIndex),
     /// return <value: expr>?
@@ -772,7 +773,7 @@ pub struct ParsedTypeHint {
 #[derive(Clone, Copy)]
 pub struct ParsedIndex {
     pub base: ParsedExprId,
-    pub key: ParsedExprId,
+    pub elements: AstSlice<ParsedExprId>,
 }
 
 impl ParsedExpr {
@@ -2778,11 +2779,13 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         tok.is_kind_nonspaced(K::OpenBrace) || self.is_zero_literal_nonspaced(tok)
     }
 
-    fn peek_starts_nominated_literal(&self) -> bool {
+    fn peek_starts_nominated_literal(&self, has_type_args: bool) -> bool {
         match self.peek_kind() {
             K::Dot => {
+                let sigil = self.tokens.peek_n(1);
                 !self.peek().is_whitespace_preceded()
-                    && self.is_zero_or_struct_literal(self.tokens.peek_n(1))
+                    && (self.is_zero_or_struct_literal(sigil)
+                        || has_type_args && sigil.is_kind_nonspaced(K::OpenBracket))
             }
             K::Colon => {
                 !self.peek().is_whitespace_preceded()
@@ -2814,6 +2817,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             return self.parse_variant(first, sigil, Some(ty));
         }
         let next = self.peek();
+        if next.kind == K::OpenBracket {
+            return self.expect_list_literal(first, Some(ty));
+        }
         if !self.is_zero_literal_nonspaced(next) {
             return self.expect_struct_value(first, Some(ty));
         }
@@ -2821,6 +2827,16 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let inner = self.add_zero_literal(self.extend_token_span(sigil, next));
         let span = self.extend_tok_to_here(first);
         Ok(self.add_expression(ParsedExpr::TypeHint(ParsedTypeHint { inner, ty }), span))
+    }
+
+    fn expect_list_literal(
+        &mut self,
+        first: Token,
+        ty: Option<ParsedTypeExprId>,
+    ) -> ParseResult<ParsedExprId> {
+        let elements = self.expect_bracketed_elements("list elements")?;
+        let span = self.extend_tok_to_here(first);
+        Ok(self.add_expression(ParsedExpr::ListLiteral(ParsedListLiteral { ty, elements }), span))
     }
 
     fn parse_variant(
@@ -3631,11 +3647,22 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     }
 
     fn expect_index_postfix(&mut self, base: ParsedExprId) -> ParseResult<ParsedExprId> {
-        self.expect_kind(K::OpenBracket)?;
-        let key = self.expect_expression()?;
-        self.expect_kind(K::CloseBracket)?;
+        let elements = self.expect_bracketed_elements("index")?;
         let span = self.extend_to_here(self.get_expression_span(base));
-        Ok(self.add_expression(ParsedExpr::Index(ParsedIndex { base, key }), span))
+        Ok(self.add_expression(ParsedExpr::Index(ParsedIndex { base, elements }), span))
+    }
+
+    fn expect_bracketed_elements(&mut self, name: &str) -> ParseResult<AstSlice<ParsedExprId>> {
+        let mut elements = self.ast.mem.new_list(0);
+        self.eat_delimited_expect_opener(
+            name,
+            &mut elements,
+            K::OpenBracket,
+            false,
+            K::CloseBracket,
+            Parser::expect_expression,
+        )?;
+        Ok(elements.to_slice_trim(&mut self.ast.mem))
     }
 
     pub fn expect_block(&mut self, kind: ParsedBlockKind) -> ParseResult<ParsedBlock> {
@@ -3961,29 +3988,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 self.advance();
                 Ok(Some(self.expect_if_expr(first, false)?))
             }
-            K::OpenBracket => {
-                // List literal
-                // []
-                // [a,b,c]
-                // [a x 10]
-                self.advance();
-                let mut elements = self.ast.mem.new_list(0);
-                self.eat_delimited(
-                    "list elements",
-                    &mut elements,
-                    false,
-                    TokenKind::CloseBracket,
-                    Parser::expect_expression,
-                )?;
-                let span = self.extend_tok_to_here(first);
-                let elements = elements.to_slice_trim(&mut self.ast.mem);
-                Ok(Some(
-                    self.add_expression(
-                        ParsedExpr::ListLiteral(ParsedListLiteral { elements }),
-                        span,
-                    ),
-                ))
-            }
+            K::OpenBracket => Ok(Some(self.expect_list_literal(first, None)?)),
             K::Dollar => {
                 self.advance();
                 Ok(Some(self.expect_macro_call(first)?))
@@ -4043,7 +4048,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                         return Ok(Some(self.add_expression(literal, sp)));
                     }
                     let namespaced_ident = self.qident_from(first, ident)?;
-                    if self.peek_starts_nominated_literal() {
+                    if self.peek_starts_nominated_literal(false) {
                         return self
                             .parse_nominated_literal(first, namespaced_ident, MSlice::empty())
                             .map(Some);
@@ -4061,7 +4066,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                         } else {
                             MSlice::empty()
                         };
-                        if self.peek_starts_nominated_literal() {
+                        if self.peek_starts_nominated_literal(true) {
                             return self
                                 .parse_nominated_literal(first, namespaced_ident, first_type_args)
                                 .map(Some);
@@ -5875,7 +5880,13 @@ impl ParsedProgram {
                 w.write_str(" }")?;
                 Ok(())
             }
-            ParsedExpr::ListLiteral(_list_expr) => w.write_str("<list expr unimplemented>"),
+            ParsedExpr::ListLiteral(list) => {
+                if let Some(ty) = list.ty {
+                    self.display_type_expr_id(ty, w)?;
+                    w.write_char('.')?;
+                }
+                self.display_bracketed_exprs(w, list.elements)
+            }
             ParsedExpr::For(for_expr) => {
                 w.write_fmt(format_args!("{:?}", self.mem.get(for_expr.inner)))
             }
@@ -5981,11 +5992,25 @@ impl ParsedProgram {
             }
             ParsedExpr::Index(index) => {
                 self.display_expr_id(w, index.base)?;
-                w.write_str(".[")?;
-                self.display_expr_id(w, index.key)?;
-                w.write_char(']')
+                w.write_char('.')?;
+                self.display_bracketed_exprs(w, index.elements)
             }
         }
+    }
+
+    fn display_bracketed_exprs(
+        &self,
+        w: &mut impl Write,
+        exprs: AstSlice<ParsedExprId>,
+    ) -> std::fmt::Result {
+        w.write_char('[')?;
+        for (i, expr) in self.mem.getn(exprs).iter().enumerate() {
+            if i > 0 {
+                w.write_str(", ")?;
+            }
+            self.display_expr_id(w, *expr)?;
+        }
+        w.write_char(']')
     }
 
     fn display_literal(&self, w: &mut impl Write, lit: &ParsedLiteral) -> std::fmt::Result {

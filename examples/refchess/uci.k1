@@ -19,7 +19,7 @@ ns for engine {
     let session = arena/init(arena/mb)
     let game = arena/init(arena/mb)
     let root = position/from-fen(START_FEN).!
-    let keys: list[u64] = list/with-capacity-in(game, 1)
+    let keys: list[u64] = list/new-in(game, capacity = 1)
     keys.append-in(game, root.key)
     .{
       input = input/new(session, io/STDIN, 64 * arena/kb),
@@ -81,7 +81,7 @@ ns for engine {
     }
     self.game.reset()
     self.root = root
-    self.keys = list/with-capacity-in(self.game, 256)
+    self.keys = list/new-in(self.game, capacity = 256)
     self.keys.append-in(self.game, root.key)
     let(context) ply: *arena = self.ply
     for text in args.drop(moves-at + 1) {

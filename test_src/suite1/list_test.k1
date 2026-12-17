@@ -79,3 +79,15 @@ fn(test) pop-until-empty() {
   assert(a.pop() == :some 1)
   assert(a.pop() == :none)
 }
+
+fn(noinline) two(): int { 2 }
+fn count-elements[t, n: static size](array[t, n]): size { n }
+
+fn(test) literals-build-from-elements-types() {
+  let constant: std/ring[u8] = [1, 2]
+  assert-equals(constant.[1], 2)
+  let three: static int = 3
+  let named = fixlist[n = 8].[three, two()]
+  assert(named.&.cap() == 8 and named.[1] == 2)
+  assert-equals(count-elements([1, two(), 3]), 3)
+}

@@ -25,7 +25,7 @@ fn main(): i32 {
   scratch.pop-to-mark(m)
   println("popped: ${scratch.used-bytes()}")
 
-  let durable: list[int] = list/with-capacity-in(heap, 4)
+  let durable: list[int] = list/new-in(heap, capacity = 4)
   durable.append-in(heap, 1)
   durable.append-in(heap, 2)
   println(durable)

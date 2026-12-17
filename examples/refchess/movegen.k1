@@ -53,7 +53,7 @@ fn add-targets(context ply: *arena)(moves: *list[move], from: square, targets: b
 }
 
 fn gen-moves(context ply: *arena)(pos: *position, mode: gen-mode): list[move] {
-  let moves: list[move] = list/with-capacity-in(ply, 64)
+  let moves: list[move] = list/new-in(ply, capacity = 64)
   let us = pos.side
   let them = us.other()
   let own = pos.by-color.[us.value]

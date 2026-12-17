@@ -280,7 +280,7 @@ fn level-recursive(lv: level): bool {
 
 fn parse-text(world: world-kind, text: string): list[token] {
   let alpha = world-alphabet(world)
-  let toks: list[token] = list/with-capacity(text.len())
+  let toks: list[token] = list/new(capacity = text.len())
   let i: size = 0
   while i < text.len() {
     let c = text.[i]
@@ -738,7 +738,7 @@ type chip = { x: i32, y: i32, act: chip-act }
 fn build-palette(context g: *game)(): list[chip] {
   let lv = cur-level()
   let alpha = world-alphabet(lv.world)
-  let chips: list[chip] = list/with-capacity(24)
+  let chips: list[chip] = list/new(capacity = 24)
   let x: i32 = 24
   let y = PALETTE-Y
   for i in 0.until(lv.syms.len()) {
@@ -2481,9 +2481,9 @@ fn main(): i32 {
     anim-repl = :none,
     anim-before = fixlist/uninit(),
     anim-hits = fixlist/uninit(),
-    def-a = list/with-capacity-in(perm, MAX-ROW-TOKENS),
-    def-b = list/with-capacity-in(perm, MAX-ROW-TOKENS),
-    out = list/with-capacity-in(perm, MAX-ROW-TOKENS),
+    def-a = list/new-in(perm, capacity = MAX-ROW-TOKENS),
+    def-b = list/new-in(perm, capacity = MAX-ROW-TOKENS),
+    out = list/new-in(perm, capacity = MAX-ROW-TOKENS),
   }
   let(context) g = st.&
   view/watch().!

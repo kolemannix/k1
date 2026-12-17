@@ -215,7 +215,7 @@ fn recompose(scheme: ?string, authority: ?string, path: string, query: ?string, 
 }
 
 fn remove-dot-segments(path: string): string {
-  let out = list/with-capacity[char](path.len())
+  let out = list/new[char](capacity = path.len())
   let input = path
   while input.non-empty() {
     if input.starts-with("../") {

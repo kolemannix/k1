@@ -195,8 +195,8 @@ fn cluster-blocks[n: static size, t: block-symbol](data: buffer[t], num-blocks: 
   let remap = buffer/allocate[u32](HISTOGRAMS-PER-BATCH)
   let block-lengths = buffer/allocate[u32](num-blocks)
   let expected-num-clusters = CLUSTERS-PER-BATCH * (num-blocks + HISTOGRAMS-PER-BATCH - 1) / HISTOGRAMS-PER-BATCH
-  let all-histograms: list[histogram[n]] = list/with-capacity(expected-num-clusters)
-  let cluster-size: list[u32] = list/with-capacity(expected-num-clusters)
+  let all-histograms: list[histogram[n]] = list/new(capacity = expected-num-clusters)
+  let cluster-size: list[u32] = list/new(capacity = expected-num-clusters)
   let num-clusters: size = 0
   let histograms = buffer/allocate[histogram[n]](num-blocks.min(HISTOGRAMS-PER-BATCH))
   let max-num-pairs = HISTOGRAMS-PER-BATCH * HISTOGRAMS-PER-BATCH / 2
@@ -291,8 +291,8 @@ fn cluster-blocks[n: static size, t: block-symbol](data: buffer[t], num-blocks: 
     }
   }
 
-  split.types = list/with-capacity(num-blocks)
-  split.lengths = list/with-capacity(num-blocks)
+  split.types = list/new(capacity = num-blocks)
+  split.lengths = list/new(capacity = num-blocks)
   let cur-length: u32 = 0
   let max-type: u8 = 0
   for i in 0.until(num-blocks) {

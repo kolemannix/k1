@@ -521,7 +521,7 @@ popped: 32
 Long-lived data names its allocator with the `-in` variants:
 
 ```k1
-  let durable: list[int] = list/with-capacity-in(heap, 4)
+  let durable: list[int] = list/new-in(heap, capacity = 4)
   durable.append-in(heap, 1)
   durable.append-in(heap, 2)
   println(durable)

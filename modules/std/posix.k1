@@ -331,7 +331,7 @@ ns posix {
     }
 
     fn child-closes(stdin: ?file-handle, stdout: ?file-handle, stderr: ?file-handle, extra-close: span[file-handle]): list[i32] {
-      let fds = list/with-capacity[i32](extra-close.len() + 3)
+      let fds = list/new[i32](capacity = extra-close.len() + 3)
       for [stdin, stdout, stderr] {
         if it is :some h and h.raw > 2 and not fds.as-span().contains(h.raw) { fds.append(h.raw) }
       }
@@ -344,7 +344,7 @@ ns posix {
     fn spawn(path: string, argv: span[string], stdin: ?file-handle, stdout: ?file-handle, stderr: ?file-handle, extra-close: span[file-handle]): result[i32, i32] {
       // argv for exec-family calls: strings, then a null terminator, all in tmp
       mem/push-arena(mem/tmp())
-      let cargv = list/with-capacity[?*u8](argv.len() + 1)
+      let cargv = list/new[?*u8](capacity = argv.len() + 1)
       for a in argv { cargv.append(a.to-c().as()) }
       cargv.append(:none)
       mem/pop-arena()

@@ -424,7 +424,7 @@ ns for stream-response {
       reader.stop()
       return :err(:body-too-large)
     }
-    let body = list/with-capacity[u8](expected)
+    let body = list/new[u8](capacity = expected)
     loop {
       if reader.pull() is {
         :chunk group -> for part in group {

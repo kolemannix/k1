@@ -180,7 +180,7 @@ fn bench-one(name: string, input: span[u8], r: run) {
   defer encoder-arena.release()
   let e = brotli/encoder/new-in(encoder-arena, r.quality, r.lgwin)
   let encoder-start = encoder-arena.mark()
-  let k1-out: list[u8] = list/with-capacity(cap)
+  let k1-out: list[u8] = list/new(capacity = cap)
   let c-out = buffer/allocate[u8](cap)
 
   let warm-start = time/read-cpu-counter()

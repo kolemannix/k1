@@ -97,6 +97,7 @@ pub struct CgFunctionType<'ctx> {
     abi_attributes: MSlice<(AttributeLoc, Attribute), CgPerm>,
     // Each param's index among the function's typed params. zero-sized params have been dropped by now
     param_original_indices: MSlice<Option<u16>, CgPerm>,
+    widest_vector_bytes: u32,
     return_logical_cg_type: CgType<'ctx>,
     return_abi_mapping: AbiParamMapping,
     is_sret: bool,
@@ -506,8 +507,8 @@ pub fn run_passes(module: &LlvmModule, machine: &TargetMachine, pipeline: Pipeli
     options.set_loop_slp_vectorization(true);
     let text = match pipeline {
         Pipeline::None => return,
-        Pipeline::O3 => "default<O3>",
-        Pipeline::ThinLtoPreLink => "thinlto-pre-link<O3>",
+        Pipeline::O3 => "function(jump-threading),default<O3>",
+        Pipeline::ThinLtoPreLink => "function(jump-threading),thinlto-pre-link<O3>",
         // Default builds, not optimized but not debug
         Pipeline::Dev => {
             "always-inline,function(sroa,instcombine<no-verify-fixpoint;max-iterations=1>,simplifycfg),mergefunc,globaldce"
@@ -841,7 +842,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 )
             };
             let entrypoint =
-                self.llvm_module.add_function(entrypoint_name, entrypoint_fn_type, None);
+                self.add_llvm_function(entrypoint_name, entrypoint_fn_type, LlvmLinkage::External);
             let entry_block = self.ctx.append_basic_block(entrypoint, "entry");
             self.builder.position_at_end(entry_block);
             let entrypoint_params = entrypoint.get_params();
@@ -1450,6 +1451,30 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         self.declare_llvm_function(function_id)
     }
 
+    fn add_llvm_function(
+        &self,
+        name: &str,
+        fn_type: LlvmFunctionType<'ctx>,
+        linkage: LlvmLinkage,
+    ) -> FunctionValue<'ctx> {
+        let f = self.llvm_module.add_function(name, fn_type, Some(linkage));
+        // K1 has no unwinding: no invoke, no landingpad, anywhere. Extern C
+        // decls get it too; LLVM cannot infer it across declaration boundaries
+        f.add_attribute(AttributeLoc::Function, self.make_enum_attribute("nounwind", 0));
+        // Keep frame pointers so backtrace() can walk K1 frames
+        f.add_attribute(
+            AttributeLoc::Function,
+            self.ctx.create_string_attribute("frame-pointer", "non-leaf"),
+        );
+        if self.k1.plan.config.target.arch() == compiler::Arch::Intel {
+            f.add_attribute(
+                AttributeLoc::Function,
+                self.ctx.create_string_attribute("min-legal-vector-width", "0"),
+            );
+        }
+        f
+    }
+
     fn build_call(
         &self,
         callee: FunctionValue<'ctx>,
@@ -1473,9 +1498,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
         let crash_fn = self.k1_ns_fn_value("crash-div")?;
         let fn_type = self.ctx.void_type().fn_type(&[int_type.into(), int_type.into()], false);
-        let f = self.llvm_module.add_function(&name, fn_type, Some(LlvmLinkage::Private));
+        let f = self.add_llvm_function(&name, fn_type, LlvmLinkage::Private);
         f.add_attribute(AttributeLoc::Function, self.make_enum_attribute("alwaysinline", 0));
-        f.add_attribute(AttributeLoc::Function, self.make_enum_attribute("nounwind", 0));
         let saved_block = self.builder.get_insert_block();
         let saved_loc = self.builder.get_current_debug_location();
         self.builder.unset_current_debug_location();
@@ -1541,11 +1565,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let crash_fn = self.k1_ns_fn_value("crash-unloaded-ns")?;
         let ptr_type = self.builtin_types.ptr;
         let fn_type = ptr_type.fn_type(&[ptr_type.into(), ptr_type.into(), ptr_type.into()], false);
-        let f = self.llvm_module.add_function(
-            "__k1_reload_global_load",
-            fn_type,
-            Some(LlvmLinkage::Private),
-        );
+        let f = self.add_llvm_function("__k1_reload_global_load", fn_type, LlvmLinkage::Private);
         let saved_block = self.builder.get_insert_block();
         let saved_loc = self.builder.get_current_debug_location();
         self.builder.unset_current_debug_location();
@@ -2496,6 +2516,13 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             Some(rt) => rt.fn_type(&function_final_params, is_variadic),
         };
 
+        let mut widest_vector_bytes = 0;
+        for mapping in param_abi_mappings.iter().chain([&return_type_abi_mapping]) {
+            if let AbiParamMapping::InVectorRegisters { element, lanes, .. } = mapping {
+                widest_vector_bytes = widest_vector_bytes.max(element.get_layout().size * lanes);
+            }
+        }
+
         Ok(CgFunctionType {
             llvm_function_type: fn_type,
             param_k1_types: param_llvm_types.to_slice(),
@@ -2503,6 +2530,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             param_part_counts: param_part_counts.to_slice(),
             abi_attributes: perm_abi_attributes.to_slice(),
             param_original_indices: param_original_indices.to_slice(),
+            widest_vector_bytes,
             return_logical_cg_type,
             return_abi_mapping: return_type_abi_mapping,
             is_sret,
@@ -3121,6 +3149,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             }
         };
 
+        self.request_vector_width(cg_fn_type.widest_vector_bytes);
+
         let variadic_count = call_args.len() - cg_fn_type.param_k1_types.len();
         let mut args: List<BasicMetadataValueEnum<'ctx>, _> =
             self.tmp.new_list(cg_fn_type.llvm_function_type.count_param_types() + variadic_count);
@@ -3297,6 +3327,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                     // Vector args arrive as addresses; pass by value
                     let pt = self.k1.get_physical_type_computed(param_type_id).unwrap();
                     let cg_ty = self.codegen_type(pt);
+                    self.request_vector_width(cg_ty.rich_repr_layout().size);
                     self.load_at_k1_align(cg_ty.rich_type(), arg_value.into_pointer_value(), &cg_ty)
                 }
                 _ => arg_value,
@@ -3654,6 +3685,15 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
     }
 
+    fn request_vector_width(&self, bytes: u32) {
+        if bytes == 64 && self.k1.plan.config.target.arch() == compiler::Arch::Intel {
+            self.get_current_function().function_value.add_attribute(
+                AttributeLoc::Function,
+                self.ctx.create_string_attribute("min-legal-vector-width", "512"),
+            );
+        }
+    }
+
     fn vec_llvm_type(&self, elem: ScalarType, lanes: u32) -> LlvmVectorType<'ctx> {
         match self.scalar_basic_type(elem) {
             BasicTypeEnum::IntType(it) => it.vec_type(lanes),
@@ -3700,6 +3740,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         vop: ir::VecOpData,
     ) -> CgResult<Option<BasicValueEnum<'ctx>>> {
         use ir::VecOpIr;
+        self.request_vector_width(self.vec_align(&vop));
         let is_float = vop.elem.is_float();
         match vop.op {
             VecOpIr::Splat => {
@@ -4757,23 +4798,11 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             return Ok(existing);
         }
 
-        let function_value = self.llvm_module.add_function(
-            &llvm_name,
-            llvm_function_type.llvm_function_type,
-            Some(llvm_linkage),
-        );
+        let function_value =
+            self.add_llvm_function(&llvm_name, llvm_function_type.llvm_function_type, llvm_linkage);
         if is_private && llvm_linkage == LlvmLinkage::External {
             function_value.as_global_value().set_visibility(inkwell::GlobalVisibility::Hidden);
         }
-        // K1 has no unwinding: no invoke, no landingpad, anywhere. Extern C
-        // decls get it too; LLVM cannot infer it across declaration boundaries
-        function_value
-            .add_attribute(AttributeLoc::Function, self.make_enum_attribute("nounwind", 0));
-        // Keep frame pointers so backtrace() can walk K1 frames
-        function_value.add_attribute(
-            AttributeLoc::Function,
-            self.ctx.create_string_attribute("frame-pointer", "non-leaf"),
-        );
         if matches!(
             self.k1.plan.config.target.platform(),
             compiler::Platform::Wasi | compiler::Platform::Bare
@@ -4993,6 +5022,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         function_id: FunctionId,
     ) -> CgResult<()> {
         self.current_insert_function = function_id;
+        self.request_vector_width(self.get_current_function().function_type.widest_vector_bytes);
         if self.is_reloadable_function(function_id) {
             return self.codegen_reload_stub(function_id);
         }

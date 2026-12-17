@@ -8,6 +8,8 @@ fn scaled[i: static int](x: i): int { #static x * 2 + 1 }
 
 fn quoted[k: static string](): string { #static `"$k"` }
 
+fn first-char[k: static string](): char { k.[0] }
+
 fn(test) static-int-and-string-params() {
   let three: static int = 3
   let folded: int = #static three * 7
@@ -17,4 +19,5 @@ fn(test) static-int-and-string-params() {
   assert-equals(add-static[5](3), 8)
   assert-equals(quoted["id"](), "\"id\"")
   assert-equals(quoted["name"](), "\"name\"")
+  assert-equals(first-char["id"](), 'i')
 }

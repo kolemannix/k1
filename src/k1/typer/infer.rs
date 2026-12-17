@@ -24,6 +24,7 @@ pub(crate) struct InferArgStash<'a> {
     /// Value arguments that must not be stashed; fnlike type params get their
     /// values from determine_fnlike_type_args_for_call instead of the argument pass
     pub excluded_args: &'a [ParsedExprId],
+    pub erase_statics: bool,
     /// Output: each stashed argument keyed by its parsed expr, so consumers splice by
     /// identity rather than depending on argument alignment order
     pub stashed: &'a mut TmpList<(ParsedExprId, TypedExprId)>,
@@ -97,41 +98,78 @@ impl TypedProgram {
 
     pub(crate) fn infer_generic_instance(
         &mut self,
-        generic_type: TypeId,
-        expected: Option<TypeId>,
+        type_params: TypeIdSlice,
+        self_type: TypeId,
+        type_args: &[CallTypeArg],
         value_pairs: &[InferenceInputPair],
-        stash: Option<(EvalExprContext, &mut TmpList<(ParsedExprId, TypedExprId)>)>,
+        erase_statics: bool,
+        stashed: &mut TmpList<(ParsedExprId, TypedExprId)>,
+        ctx: EvalExprContext,
         span: Span,
-        scope_id: ScopeId,
     ) -> K1Result<TypeId> {
-        let params = self.types.get(generic_type).expect_generic().params;
-        let params_slice = self.mem.getn(params);
+        let self_info = self.get_instance_info(self_type).copied();
+        if let Some(expected) = ctx.expected_type_id
+            && type_args.is_empty()
+            && value_pairs.is_empty()
+            && let Some(expected_info) = self.get_instance_info(expected)
+            && self_info.is_some_and(|i| i.generic_parent == expected_info.generic_parent)
+        {
+            return Ok(expected);
+        }
+        let type_params = self.mem.getn(type_params);
+        let self_args = self_info.map_or(&[][..], |info| self.get_type_slice(info.type_args));
         let mut pairs: TmpList<InferenceInputPair> =
-            self.tmp.new_list(value_pairs.len() as u32 + 1);
-        if let Some(expected) = expected {
-            let self_instance = self.instantiate_generic_type(generic_type, params_slice);
+            self.tmp.new_list((type_args.len() + value_pairs.len()) as u32 + 1);
+        for type_arg in type_args {
+            pairs.push(InferenceInputPair {
+                arg: TypeOrParsedExpr::Type(type_arg.type_id),
+                param_type: self_args[type_arg.param_index as usize],
+                allow_mismatch: false,
+            });
+        }
+        if let Some(expected) = ctx.expected_type_id {
             pairs.push(InferenceInputPair {
                 arg: TypeOrParsedExpr::Type(expected),
-                param_type: self_instance,
+                param_type: self_type,
                 allow_mismatch: true,
             });
         }
         pairs.extend(value_pairs);
-        let stash = match stash {
-            Some((ctx, stashed)) => Some(InferArgStash { ctx, excluded_args: &[], stashed }),
-            None => None,
-        };
+        let stash = InferArgStash { ctx, excluded_args: &[], erase_statics, stashed };
         let (solutions, _all_solutions) = self
-            .infer_types(params_slice, params_slice, &pairs, span, scope_id, stash)
+            .infer_types(type_params, type_params, &pairs, span, ctx.scope_id, Some(stash))
             .map_err(|f| self.render_inference_failure(f))?;
-        let solution_pairs = self.zip_types_to_subst_pairs(params_slice, self.tmp.getn(solutions));
-        self.check_type_args_constraints(&solution_pairs, span, scope_id)?;
-        Ok(self.instantiate_generic_type(generic_type, self.tmp.getn(solutions)))
+        let solution_pairs = self.zip_types_to_subst_pairs(type_params, self.tmp.getn(solutions));
+        self.check_type_args_constraints(&solution_pairs, span, ctx.scope_id)?;
+        for type_arg in type_args {
+            let self_arg = self_args[type_arg.param_index as usize];
+            let solved = self.substitute_in_type(self_arg, &solution_pairs);
+            if let Err(msg) = self.check_types(type_arg.type_id, solved, ctx.scope_id) {
+                kbail!(self, span, "{}", msg);
+            }
+        }
+        Ok(self.substitute_in_type(self_type, &solution_pairs))
     }
 
     pub(crate) fn is_evaluating_for_inference(&self, ctx: EvalExprContext) -> bool {
         ctx.is_inference()
             || ctx.expected_type_id.is_some_and(|expected| !self.is_type_free_of_holes(expected))
+    }
+
+    pub(crate) fn get_self_instance_of_generic(
+        &mut self,
+        generic: TypeId,
+    ) -> (TypeIdSlice, TypeId) {
+        let params = self.types.get(generic).expect_generic().params;
+        (params, self.instantiate_generic_type(generic, self.mem.getn(params)))
+    }
+
+    pub(crate) fn get_generic_to_infer(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.get_instance_info(type_id) {
+            _ if self.types.get(type_id).as_generic().is_some() => Some(type_id),
+            Some(info) if !self.is_type_free_of_holes(type_id) => Some(info.generic_parent),
+            _ => None,
+        }
     }
 
     pub(crate) fn is_type_free_of_holes(&self, type_id: TypeId) -> bool {
@@ -245,7 +283,10 @@ impl TypedProgram {
                             if stash_ctx.is_some() {
                                 stash_candidate = Some((*parsed_expr, expr_id, eval_ctx.scope_id));
                             }
-                            let expr_type = self.exprs.get_type(expr_id);
+                            let mut expr_type = self.exprs.get_type(expr_id);
+                            if stash.as_ref().is_some_and(|s| s.erase_statics) {
+                                expr_type = self.get_type_family_type(expr_type);
+                            }
                             let expr_span = self.exprs.get_span(expr_id);
                             debug!(
                                 "[infer {infer_depth}] Actual type is: {}",
@@ -393,30 +434,43 @@ impl TypedProgram {
                 actual,
                 reason
             ),
-            InferenceFailure::Unsolved { params, arguments, solutions, span } => kerr!(
-                self,
-                span,
-                "Could not solve for {} given arguments:\n{}\nSolutions: {}",
-                self.tmp
+            InferenceFailure::Unsolved { params, arguments, solutions, span } => {
+                let params = self
+                    .tmp
                     .getn(params)
                     .iter()
                     .map(|p| self.ident_str(self.types.get(*p).as_type_parameter().unwrap().name))
                     .collect::<Vec<_>>()
-                    .join(", "),
-                self.tmp
-                    .getn(arguments)
-                    .iter()
-                    .map(|(passed_type, param_type)| {
-                        format!(
-                            "{}: {}",
-                            self.type_id_to_string_ext(*passed_type, dump::TypeDisplayMode::Name),
-                            self.type_id_to_string_ext(*param_type, dump::TypeDisplayMode::Name),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                self.pretty_print_type_substitutions(self.tmp.getn(solutions), ", ")
-            ),
+                    .join(", ");
+                if arguments.is_empty() {
+                    return kerr!(self, span, "Could not solve for {}", params);
+                }
+                kerr!(
+                    self,
+                    span,
+                    "Could not solve for {} given arguments:\n{}\nSolutions: {}",
+                    params,
+                    self.tmp
+                        .getn(arguments)
+                        .iter()
+                        .map(|(passed_type, param_type)| {
+                            format!(
+                                "{}: {}",
+                                self.type_id_to_string_ext(
+                                    *passed_type,
+                                    dump::TypeDisplayMode::Name
+                                ),
+                                self.type_id_to_string_ext(
+                                    *param_type,
+                                    dump::TypeDisplayMode::Name
+                                ),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    self.pretty_print_type_substitutions(self.tmp.getn(solutions), ", ")
+                )
+            }
             InferenceFailure::Error(error) => error,
         }
     }
@@ -594,6 +648,7 @@ impl TypedProgram {
             let stash = Some(InferArgStash {
                 ctx,
                 excluded_args: self.tmp.getn(excluded_args),
+                erase_statics: false,
                 stashed: stashed_args,
             });
             let (solutions, _all_solutions) = self

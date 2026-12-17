@@ -17,7 +17,7 @@ ns fd {
   fn read-all(file: file-handle): result[string, i32] { read-all-in(mem/current-arena(), file) }
 
   fn read-all-in[a: allocator](alloc: a, file: file-handle): result[string, i32] {
-    let contents: list[char] = list/with-capacity-in(alloc, if file-size(file) is :some(n) and n > 0 n + 1 else 4096)
+    let contents: list[char] = list/new-in(alloc, capacity = if file-size(file) is :some(n) and n > 0 n + 1 else 4096)
     loop {
       if contents.len == contents.cap() contents.reserve-in(alloc, contents.cap() * 2)
       if read(file, contents.data-ptr().add-bytes(contents.len), contents.cap() - contents.len).result() is {

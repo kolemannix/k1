@@ -30,7 +30,7 @@ fn open(ddl: string, sqls: span[string], image: ?span[u8]): result[*conn, dbx/db
 
 ns for conn {
   fn prepare-all(*self, sqls: span[string]): result[empty, dbx/db-error] {
-    let stmts: list[optref[sqlite3/stmt]] = list/with-capacity(sqls.len())
+    let stmts: list[optref[sqlite3/stmt]] = list/new(capacity = sqls.len())
     for sql in sqls {
       let stmt: optref[sqlite3/stmt] = null()
       let flags = sqlite3/PREPARE_PERSISTENT.low[u32]

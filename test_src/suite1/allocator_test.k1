@@ -98,7 +98,7 @@ fn(test) growth-chains-chunks() {
   // Tiny first chunk so growth chains within a few pushes
   let a = arena/init(256)
   let first = a.push(1: u64)
-  let ptrs = list/with-capacity-in[t = *u64](mem/tmp(), 100)
+  let ptrs = list/new-in[t = *u64](mem/tmp(), capacity = 100)
   for i in 0.until(100) {
     ptrs.append-in(mem/tmp(), a.push(i.u()))
   }

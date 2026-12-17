@@ -137,7 +137,7 @@ fn build(nfa: list[nstate], start: size, accept: size): dfa {
   while i < sets.len() {
     let set = sets.[i]
     d.accept.append(set.contains(accept))
-    let row = list/with-capacity[?size](256)
+    let row = list/new[?size](capacity = 256)
     for b in 0.until(256) {
       let moved = list/empty[size]()
       for n in set {
@@ -155,7 +155,7 @@ fn build(nfa: list[nstate], start: size, accept: size): dfa {
 }
 
 fn relabel(row: list[?size], group: list[size]): list[?size] {
-  let out = list/with-capacity[?size](row.len())
+  let out = list/new[?size](capacity = row.len())
   for t in row { out.append(t.map(fn[group] j. group.[j])) }
   out
 }

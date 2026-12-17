@@ -59,6 +59,17 @@ ns for fixlist {
 
 }
 
+impl[t, n: static size] from-elements[t, size] for fixlist[t, n] {
+  fn new(count: size): self {
+    let(returned) list: self = .{ len = count.low[u32], data = uninit }
+    if count > n { crash("${types/name[self]} cannot hold $count elements") }
+    list.data.&.memset(0)
+    list
+  }
+  fn(inline) init-element(*self, index: size, value: t) { self.data.[index] = value }
+  fn(inline) init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.as-buffer()) }
+}
+
 impl[t, n: static size] as-buffer[t = t] for *fixlist[t, n] {
   fn(inline) as-buffer(self): buffer[t] {
     self.data.as-buffer().slice(0, self.len())

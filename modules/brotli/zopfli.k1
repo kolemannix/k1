@@ -542,7 +542,7 @@ fn zopfli-compute-shortest-path(
   let max-backward-limit = params.max-backward-limit()
   let max-zopfli-len = params.max-zopfli-len()
   let queue = start-pos-queue/new()
-  let matches: list[backward-match] = list/with-capacity(2 * (MAX-NUM-MATCHES-H10 + 64))
+  let matches: list[backward-match] = list/new(capacity = 2 * (MAX-NUM-MATCHES-H10 + 64))
   let store-end = if num-bytes >= H10-MAX-TREE-COMP-LENGTH position + num-bytes - H10-MAX-TREE-COMP-LENGTH + 1 else position
   let gap: size = 0
   let model = zopfli-cost-model/new(params.dist.&, num-bytes)
@@ -605,7 +605,7 @@ fn create-hq-zopfli-backward-references(
   let max-backward-limit = params.max-backward-limit()
   let num-matches = buffer/allocate[u32](num-bytes)
   let store-end = if num-bytes >= H10-MAX-TREE-COMP-LENGTH position + num-bytes - H10-MAX-TREE-COMP-LENGTH + 1 else position
-  let matches: list[backward-match] = list/with-capacity(4 * num-bytes)
+  let matches: list[backward-match] = list/new(capacity = 4 * num-bytes)
   let gap: size = 0
   let i: size = 0
   while i + 4 - 1 < num-bytes {

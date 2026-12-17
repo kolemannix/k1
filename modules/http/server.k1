@@ -373,7 +373,7 @@ ns for connection {
         return
       },
     }
-    let first = list/with-capacity[span[u8]](group.len() + 1)
+    let first = list/new[span[u8]](capacity = group.len() + 1)
     first.append(head-text.span-bytes())
     first.append-span(group)
     self.write-group(first.as-span())

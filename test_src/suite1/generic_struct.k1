@@ -31,6 +31,10 @@ fn(test) generic-method-call() {
 fn(test) infer-params-from-struct-literal() {
   takes-poly-au-pair(.{ t = :some(42), u = opt:some true })
   takes-poly-au-pair[d = bool](.{ t = :some(42), u = :some(true) })
+  let named = au-pair[t = u8].{ t = :some 4, u = :some true }
+  assert-equals(types/id[type-of(named)], types/id[au-pair[u8, bool]])
+  let ok = result[e = string]:ok 4
+  assert-equals(types/id[type-of(ok)], types/id[result[int, string]])
   assert(test-compile(takes-poly-au-pair[d = ptr](.{ t = :some(42), u = :some(true) })) is :some _)
   assert(test-compile(takes-poly-au-pair[int](.{ t = :some(42), u = :some(true) })).!.contains-string("Expected 2 type arguments, got 1"))
 }

@@ -6,7 +6,7 @@ macro string-enum(type-name: span[code-token], members: span[code-token]) {
   let tag-type: code = if declared.backing is :some uint "($uint)" else ""
   let members = internal/parse-members(members)
 
-  let values: list[string] = list/with-capacity(members.len())
+  let values: list[string] = list/new(capacity = members.len())
   let variants = code-builder/new()
   let to-value-arms = string-builder/new()
   let from-value-checks = string-builder/new()
@@ -65,7 +65,7 @@ macro flags(type-name: span[code-token], members: span[code-token]) {
   let members = internal/parse-members(members)
 
   // Evaluate each member's mask; a value sees the members above it
-  let masks: list[u64] = list/with-capacity(members.len())
+  let masks: list[u64] = list/new(capacity = members.len())
   let used: u64 = 0
   for member in members {
     let mask: u64 = if member.value is :some tokens {
@@ -149,7 +149,7 @@ macro bitfield(type-name: span[code-token], members: span[code-token]) {
   let name = declared.name.text
   let members = internal/parse-members(members)
 
-  let widths: list[size] = list/with-capacity(members.len())
+  let widths: list[size] = list/new(capacity = members.len())
   let total: size = 0
   for member in members {
     let width: size = if member.value is :some tokens meta/eval("$tokens") else 1

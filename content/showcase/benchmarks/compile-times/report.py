@@ -384,11 +384,10 @@ optimizes and emits DWARF.
   apply otherwise: 16 codegen units and parallel LLVM at both opt levels.
 - `k1 build --debug` is the pure `-O0` row: no LLVM passes and full DWARF, the
   same shape as `clang -g -O0`. k1's default `build` is the dev pipeline
-  instead: line tables only, and each codegen unit runs `mem2reg`, one
-  `instcombine` iteration, `simplifycfg`, `globaldce` and `mergefunc`
+  instead: line tables only, and each codegen unit runs a short pass list
   (`Pipeline::Dev` in `src/k1/codegen_llvm.rs`); it is a little faster than
   `--debug` and is what the warm-cache rows below would normally run as.
-  `--optimize` is ThinLTO: `thinlto-pre-link<O3>` per
+  `--optimize` is ThinLTO: an O3 pre-link pipeline per
   unit, then LLVM's ThinLTO backend, so it is closer to
   `clang -O3 -flto=thin` than to the single-TU `-O2`/`opt-level=3`/
   `ReleaseFast` rows, none of which do LTO.

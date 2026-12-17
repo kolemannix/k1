@@ -171,7 +171,7 @@ ns for arena {
   }
 
   fn alloc-list[t](self: *arena, cap: size): list[t] {
-    list/with-capacity-in(self, cap)
+    list/new-in(self, capacity = cap)
   }
 
   fn mark(self: *arena): arena-mark {

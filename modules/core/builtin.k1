@@ -101,7 +101,7 @@ ns types {
     fn members(): span[self] {
       #static {
         require types/schema[self] is :enum .{ values } else crash("members: not an enum")
-        let out: list[self] = list/with-capacity(values.len())
+        let out: list[self] = list/new(capacity = values.len())
         for m in values { out.append(enum-from-value-unchecked(m.value.to[v])) }
         out.as-span()
       }
@@ -646,7 +646,7 @@ ability iterable[impl item, impl i: iterator[item = item]] {
   fn filter(self, pred: some fn item -> bool): span[item] {
     let iter = self.iterator()
     let max = iter.size-hint().at-most ? 0
-    let out = list/with-capacity[item](max)
+    let out = list/new[item](capacity = max)
     for iter {
       if pred(it) out.append(it)
     }
@@ -681,6 +681,21 @@ ability one { fn one(): self }
 
 ability index[impl key, impl t] {
   fn index-ref(self, key): *t
+}
+
+ability from-elements[impl t, impl count] {
+  fn new(count: count): self
+  fn init-element(*self, index: size, value: t)
+  fn init-span(*self, values: span[t]) { for values { self.init-element(it-index, it) } }
+}
+
+impl[t, n: static size] from-elements[t, n] for array[t, n] {
+  fn(inline) new(_count: n): self {
+    let(returned) elements: self = uninit
+    elements
+  }
+  fn(inline) init-element(*self, index: size, value: t) { self.[index] = value }
+  fn(inline) init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.as-buffer()) }
 }
 
 ability as-buffer[impl t] {

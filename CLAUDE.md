@@ -57,7 +57,8 @@ sight, never report it or ask.
   exe's directory before exec, and unpacked `.rcgu.o` files in `target/debug/deps`
   made the unit lane take 93 s. If exec latency returns, count that directory.
 - `K1_HOME` locates `modules/`; only `target/debug` binaries default it to the cwd.
-- `--features single-thread`: no threads; `--optimize` is whole-module O3, not ThinLTO.
+- `--optimize` is ThinLTO, but whole-module O3 with `--emit-llvm`, for bare targets
+  and cross-built libraries, and under `--features single-thread` (no threads).
 - `k1 <check|build|run|test|...> [path] [flags] [-- args | test filters]`: path is a
   file or module dir, flags follow the command and each takes only its own, `-D
   [module.]name[=expr]` sets a module param. `k1 parse <file>` prints highlight
@@ -75,7 +76,8 @@ sight, never report it or ask.
 When profiling, report findings and leads; change nothing unless asked or approved.
 - Time only `just build-profile` binaries. `just profile-*` run hyperfine;
   stress100 compares against `perf/latest_stress.txt`; `perf/magic.k1` is the VM
-  benchmark. `stress100 --optimize` measures one SLP pathology, not the optimizer.
+  benchmark. `stress100 --optimize` measures one SelectionDAG add-chain pathology,
+  not the optimizer.
 - Ask both "are we doing work slowly" (samples: the Rust level) and "are we doing
   stupid work" (`--dump-trace`, `--chatty`: the K1 view), and whether it needs doing.
 - Measure with and without `--no-cache` (cached runs guard snapshot/restore); smaller

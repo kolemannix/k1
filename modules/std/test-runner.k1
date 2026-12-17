@@ -15,7 +15,7 @@ ns test-runner {
       :posix-macos or :posix-linux -> {
         let count = suite.cases.len()
         let width = thread/cpu-count().min(count)
-        let workers = list/with-capacity[worker](width)
+        let workers = list/new[worker](capacity = width)
         for w in 0.until(width) { workers.append(start-worker(suite, w, width)) }
         for i in 0.until(count) {
           let outcome = receive-outcome(workers.[i % width].results)

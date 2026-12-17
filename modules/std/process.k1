@@ -78,7 +78,7 @@ ns process {
   }
 
   fn full-argv(program: string, args: span[string]): span[string] {
-    let argv = list/with-capacity[string](args.len() + 1)
+    let argv = list/new[string](capacity = args.len() + 1)
     argv.append(program)
     for arg in args { argv.append(arg) }
     argv.as-span()

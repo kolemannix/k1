@@ -59,7 +59,7 @@ fn(test) test() {
     game.reset()
     tt.clear()
     let pos = position/from-fen(c.fen).!
-    let keys: list[u64] = list/with-capacity-in(game, 8)
+    let keys: list[u64] = list/new-in(game, capacity = 8)
     keys.append-in(game, pos.key)
     let lim = limits/NONE
     lim.depth = c.depth

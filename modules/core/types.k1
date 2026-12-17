@@ -72,7 +72,7 @@ ns for type-id {
 
   fn map-struct(context locn: k1/source-location)(self, map-type: some fn(type-id) -> type-id): type-id {
     let source = self.struct-parts()
-    let fields: list[make-struct.fields.t] = list/with-capacity(source.fields.len())
+    let fields: list[make-struct.fields.t] = list/new(capacity = source.fields.len())
     for source.fields { fields.append(.{ name = it.name, type = map-type(it.type-id) }) }
     make-struct(source.kind, fields.as-span())
   }
@@ -82,7 +82,7 @@ ns for type-id {
     for name in names {
       if not source.fields.exists(fn[name] f. f.name == name) crash("${self.name()} has no field $name")
     }
-    let fields: list[make-struct.fields.t] = list/with-capacity(source.fields.len())
+    let fields: list[make-struct.fields.t] = list/new(capacity = source.fields.len())
     for source.fields { if not names.contains(it.name) fields.append(.{ name = it.name, type = it.type-id }) }
     make-struct(source.kind, fields.as-span())
   }
@@ -93,7 +93,7 @@ ns for type-id {
     if a.kind != b.kind {
       crash("${self.name()} is a ${a.kind.enum-name()}, ${other.name()} is a ${b.kind.enum-name()}")
     }
-    let fields: list[make-struct.fields.t] = list/with-capacity(a.fields.len() + b.fields.len())
+    let fields: list[make-struct.fields.t] = list/new(capacity = a.fields.len() + b.fields.len())
     for a.fields { fields.append(.{ name = it.name, type = it.type-id }) }
     for f in b.fields {
       if a.fields.find(fn[f] af. af.name == f.name) is {

@@ -70,6 +70,11 @@ impl[t] iterable[item = t, i = ring-iterator[t]] for *ring[t] {
   fn iterator(self): i { .{ ring = self, index = 0 } }
 }
 
+impl[t] from-elements[t, size] for ring[t] {
+  fn new(count: size): self { ring/init(count) }
+  fn(inline) init-element(*self, _index: size, value: t) { self.append(value) }
+}
+
 impl[t] index[key = size, t = t] for *ring[t] {
   fn(inline) index-ref(self, key: size): *t { self._slot(core/checked-index(key, self.len)) }
 }

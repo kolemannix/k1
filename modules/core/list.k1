@@ -24,12 +24,12 @@ ns for list {
     .{ len = size, buffer = buffer/filled-in(alloc, size, value) }
   }
 
-  fn(inline) with-capacity[t](cap: size): list[t] {
-    .{ len = 0, buffer = buffer/allocate[t](cap) }
+  fn(inline) new[t](capacity: size): list[t] {
+    .{ len = 0, buffer = buffer/allocate[t](capacity) }
   }
 
-  fn(inline) with-capacity-in[t, a: allocator](alloc: a, cap: size): list[t] {
-    .{ len = 0, buffer = buffer/allocate-in(alloc, cap) }
+  fn(inline) new-in[t, a: allocator](alloc: a, capacity: size): list[t] {
+    .{ len = 0, buffer = buffer/allocate-in(alloc, capacity) }
   }
 
   fn(inline) reserve-in[t, a: allocator](self: *list[t], alloc: a, count: size) {
@@ -100,7 +100,7 @@ ns for list {
   }
 
   fn concat[t](self: list[t], other: list[t]): list[t] {
-    let dst = list/with-capacity[t](self.len + other.len)
+    let dst = list/new[t](capacity = self.len + other.len)
     dst.append-list(self)
     dst.append-list(other)
     dst
@@ -136,7 +136,7 @@ ns for list {
   where iter: iterator[item = t], iterable: iterable[item = t, i = iter]
   {
     let iter = input.iterator()
-    let us = list/with-capacity[u](iter.size-hint().at-least)
+    let us = list/new[u](capacity = iter.size-hint().at-least)
     for iter {
       let u = f(it)
       us.append(u)
@@ -145,7 +145,7 @@ ns for list {
   }
 
   fn map[t, u](self: list[t], f: some fn t -> u): list[u] {
-    let us = list/with-capacity[u](self.len)
+    let us = list/new[u](capacity = self.len)
     for i in self { us.append[u](f(i)) }
     us
   }
@@ -179,6 +179,12 @@ ns for list {
     self.len = kept
   }
 
+}
+
+impl[t] from-elements[t, size] for list[t] {
+  fn(inline) new(count: size): self { list/new(capacity = count) }
+  fn(inline) init-element(*self, _index: size, value: t) { self.append(value) }
+  fn(inline) init-span(*self, values: span[t]) { self.append-span(values) }
 }
 
 impl writer for *list[char] {

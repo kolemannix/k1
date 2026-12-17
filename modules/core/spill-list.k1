@@ -27,7 +27,7 @@ ns for spill-list {
 
   fn(noinline) _spill[t, n](self: *spill-list[t, n], needed: size) {
     let items = self.inline.&.as-buffer()
-    let list = list/with-capacity-in[t = t](mem/current-arena(), needed.max(self.cap() * 2))
+    let list = list/new-in[t = t](mem/current-arena(), capacity = needed.max(self.cap() * 2))
     list.append-buffer(items)
     self.spilled = .{ marker = SPILLED, list }
   }
@@ -50,6 +50,12 @@ ns for spill-list {
     }
   }
 
+}
+
+impl[t, n: static size] from-elements[t, size] for spill-list[t, n] {
+  fn(inline) new(_count: size): self { .0 }
+  fn(inline) init-element(*self, _index: size, value: t) { self.append(value) }
+  fn(inline) init-span(*self, values: span[t]) { self.append-span(values) }
 }
 
 impl[t, n: static size] as-buffer[t = t] for *spill-list[t, n] {

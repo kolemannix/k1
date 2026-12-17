@@ -99,7 +99,6 @@ pub(crate) struct BuiltinIdents {
     pub to_f64: StringId,
     pub narrow: StringId,
     pub list: StringId,
-    pub with_capacity: StringId,
     pub list_lit: StringId,
     pub optelse_lhs: StringId,
     pub lambda_env_var_name: StringId,
@@ -162,6 +161,7 @@ pub(crate) struct BuiltinIdents {
     pub pre: StringId,
     pub iterator: StringId,
     pub iterable: StringId,
+    pub from_elements: StringId,
     pub iterable_var: StringId,
     pub opt: StringId,
     pub dyn_: StringId,
@@ -244,9 +244,9 @@ pub(crate) struct BuiltinIdents {
 #[allow(non_snake_case)]
 #[derive(Clone, Copy)]
 pub(crate) struct BuiltinFunctions {
-    pub list_with_capacity: QIdent,
-    pub list_append: QIdent,
-    pub list_from_span: QIdent,
+    pub FromElements_new: QIdent,
+    pub FromElements_init_element: QIdent,
+    pub FromElements_init_span: QIdent,
     pub Iterator_next: QIdent,
     pub Iterable_iterator: QIdent,
     pub try__is_ok: QIdent,
@@ -263,12 +263,7 @@ pub(crate) struct BuiltinFunctions {
     pub fmt_pad_align_right: QIdent,
     pub fmt_pad_align_center: QIdent,
     pub fmt_pad_align_zeros: QIdent,
-    pub buffer_allocate: QIdent,
-    pub buffer_index_unchecked: QIdent,
-    pub buffer_from_span: QIdent,
     pub mem_new: QIdent,
-    pub span_wrapBuffer: QIdent,
-    pub span_to_array: QIdent,
     pub equals__equals: QIdent,
     pub equals__not_equals: QIdent,
     pub add__add: QIdent,
@@ -539,7 +534,6 @@ impl IdentPool {
             to_f64: intern!("to-f64"),
             narrow: intern!("narrow"),
             list: intern!("list"),
-            with_capacity: intern!("with-capacity"),
             list_lit: intern!("__list_lit"),
             optelse_lhs: intern!("optelse_lhs"),
             lambda_env_var_name: intern!("__lambda_env"),
@@ -602,6 +596,7 @@ impl IdentPool {
             pre: intern!("pre"),
             iterator: intern!("iterator"),
             iterable: intern!("iterable"),
+            from_elements: intern!("from-elements"),
             iterable_var: intern!("__iterable"),
             opt: intern!("opt"),
             dyn_: intern!("dyn"),
@@ -687,10 +682,10 @@ impl IdentPool {
             }};
         }
 
-        let path_core_list = intern_path!(b.core, b.list);
-        let list_with_capacity = make_fn!(path_core_list, b.with_capacity);
-        let list_append = make_fn!(path_core_list, intern!("append"));
-        let list_from_span = make_fn!(path_core_list, intern!("from-span"));
+        let path_from_elements = intern_path!(b.core, b.from_elements);
+        let FromElements_new = make_fn!(path_from_elements, intern!("new"));
+        let FromElements_init_element = make_fn!(path_from_elements, intern!("init-element"));
+        let FromElements_init_span = make_fn!(path_from_elements, intern!("init-span"));
 
         let path_core_iterator = intern_path!(b.core, b.iterator);
         let Iterator_next = make_fn!(path_core_iterator, b.next);
@@ -722,17 +717,8 @@ impl IdentPool {
         let try__get_error: QIdent = make_fn!(path_try, intern!("get-error"));
         let try__error: QIdent = make_fn!(path_try, intern!("error"));
 
-        let path_core_buffer = intern_path!(b.core, b.buffer);
-        let buffer_allocate: QIdent = make_fn!(path_core_buffer, intern!("allocate"));
-        let buffer_index_unchecked: QIdent = make_fn!(path_core_buffer, intern!("index-unchecked"));
-        let buffer_from_span: QIdent = make_fn!(path_core_buffer, intern!("from-span"));
-
         let path_mem = intern_path!(b.mem);
         let mem_new: QIdent = make_fn!(path_mem, intern!("new"));
-
-        let path_core_span = intern_path!(b.core, b.span);
-        let span_wrapBuffer: QIdent = make_fn!(path_core_span, intern!("wrap-buffer"));
-        let span_to_array: QIdent = make_fn!(path_core_span, intern!("to-array"));
 
         let path_core_equals = intern_path!(b.core, b.equals);
         let equals__equals: QIdent = make_fn!(path_core_equals, b.equals);
@@ -778,9 +764,9 @@ impl IdentPool {
         let types_type_id_impl_of = make_fn!(intern_path!(b.core, b.types, b.type_id), b.impl_of);
 
         let f = BuiltinFunctions {
-            list_with_capacity,
-            list_append,
-            list_from_span,
+            FromElements_new,
+            FromElements_init_element,
+            FromElements_init_span,
             Iterator_next,
             Iterable_iterator,
             try__is_ok,
@@ -797,12 +783,7 @@ impl IdentPool {
             fmt_pad_align_right,
             fmt_pad_align_center,
             fmt_pad_align_zeros,
-            buffer_allocate,
-            buffer_index_unchecked,
-            buffer_from_span,
             mem_new,
-            span_wrapBuffer,
-            span_to_array,
             equals__equals,
             equals__not_equals,
             add__add,

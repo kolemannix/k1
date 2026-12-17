@@ -160,6 +160,12 @@ ns for span {
 
 }
 
+impl[t] from-elements[t, size] for span[t] {
+  fn(inline) new(count: size): self { span/wrap-buffer(buffer/allocate(count)) }
+  fn(inline) init-element(*self, index: size, value: t) { self.buffer.[index] = value }
+  fn(inline) init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.buffer) }
+}
+
 impl[t] as-span[t] for span[t] {
   fn(inline) as-span(self): span[t] { self }
 }

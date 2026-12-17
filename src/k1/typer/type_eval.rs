@@ -344,7 +344,7 @@ impl TypedProgram {
                 self.add_struct_type(fields.as_slice(), kind)
             }
             ParsedTypeExpr::TypeApplication(ty_app) => {
-                self.eval_type_application(*ty_app, scope_id)
+                self.eval_type_application(*ty_app, None, scope_id)
             }
             ParsedTypeExpr::Optional(opt) => {
                 // Rewrite the sugar and compile the parsed
@@ -357,7 +357,7 @@ impl TypedProgram {
                         span: opt.span,
                     }]),
                 };
-                self.eval_type_application(opt_app, scope_id)
+                self.eval_type_application(opt_app, None, scope_id)
             }
             ParsedTypeExpr::Reference(r) => {
                 let inner_ty = self.eval_type_expr(r.base, scope_id)?;
@@ -539,6 +539,7 @@ impl TypedProgram {
     pub(super) fn eval_type_application(
         &mut self,
         ty_app: parse::TypeApplication,
+        partial_args: Option<&mut TmpSlice<CallTypeArg>>,
         scope_id: ScopeId,
     ) -> K1Result<TypeId> {
         if self.string_is_completion_marker(ty_app.name.name, false) {
@@ -550,11 +551,20 @@ impl TypedProgram {
             Some((type_id, _)) => match self.types.get(type_id) {
                 Type::Generic(g) => {
                     let g_params = g.params;
-                    if ty_app.args.is_empty() {
+                    let is_partial = partial_args.is_some() && ty_app.args.len() < g_params.len();
+                    if ty_app.args.is_empty() || is_partial {
                         self.emit_ls_entity(
                             ty_app.name.name_span,
                             LsEntityKind::Type { type_id, applied_type_id: None },
                         );
+                        if let Some(partial_args) = partial_args {
+                            *partial_args = self.eval_call_type_args(
+                                self.mem.getn(g_params),
+                                self.ast.mem.getn(ty_app.args),
+                                ty_app.span,
+                                scope_id,
+                            )?;
+                        }
                         return Ok(type_id);
                     }
                     let type_arguments_slice = self.check_type_args_against_params(
@@ -806,7 +816,7 @@ impl TypedProgram {
                         );
 
                         let _result = self.eval_type_defn(pending_parsed_id, pending_scope_id)?;
-                        self.eval_type_application(ty_app, scope_id)
+                        self.eval_type_application(ty_app, partial_args, scope_id)
                     }
                 }
             },
@@ -1045,6 +1055,21 @@ impl TypedProgram {
             ordered_args.push(parsed_arg);
         }
         Ok(ordered_args.to_slice())
+    }
+
+    pub(super) fn eval_literal_type(
+        &mut self,
+        parsed_type: Option<ParsedTypeExprId>,
+        scope_id: ScopeId,
+    ) -> K1Result<(Option<TypeId>, TmpSlice<CallTypeArg>)> {
+        let Some(parsed_type) = parsed_type else { return Ok((None, MSlice::empty())) };
+        let ParsedTypeExpr::TypeApplication(application) = *self.ast.type_exprs.get(parsed_type)
+        else {
+            self.ice_span(self.ast.get_type_expr_span(parsed_type), "literal type is not a name")
+        };
+        let mut partial_args = MSlice::empty();
+        let type_id = self.eval_type_application(application, Some(&mut partial_args), scope_id)?;
+        Ok((Some(type_id), partial_args))
     }
 
     pub(super) fn eval_call_type_args(

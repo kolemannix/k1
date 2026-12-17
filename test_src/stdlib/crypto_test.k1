@@ -15,7 +15,7 @@ fn hmac-hex(key: span[u8], data: string): string {
 }
 
 fn repeated(b: u8, n: size): list[u8] {
-  let out = list/with-capacity[u8](n)
+  let out = list/new[u8](capacity = n)
   let i: size = 0
   while i < n {
     out.append(b)

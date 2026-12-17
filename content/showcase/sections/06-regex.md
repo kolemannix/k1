@@ -140,7 +140,7 @@ fn build(nfa: list[nstate], start: size, accept: size): dfa {
   while i < sets.len() {
     let set = sets.[i]
     d.accept.append(set.contains(accept))
-    let row = list/with-capacity[?size](256)
+    let row = list/new[?size](capacity = 256)
     for b in 0.until(256) {
       let moved = list/empty[size]()
       for n in set {
