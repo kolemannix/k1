@@ -1,0 +1,9 @@
+$ k1 run site/examples/sys_reload.k1
+reload: sys_reload/live swapped to v1 (2 syms)
+poke
+poke
+get
+hello, poked 2 times
+reload: sys_reload/live swapped to v2 (2 syms)
+get
+howdy, poked 2 times

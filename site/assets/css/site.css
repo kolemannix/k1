@@ -170,8 +170,6 @@ section.blk { padding: clamp(2rem, 4vw, 3rem) 0; border-bottom: 1px solid var(--
 .page h1 { font-family: var(--mono); font-size: clamp(1.25rem, 2.2vw, 1.6rem); letter-spacing: -.025em; line-height: 1.1; color: var(--b); margin-bottom: 1.5rem; }
 .page .body { max-width: 60rem; color: var(--prose); }
 .page .body img, .page .body svg { max-width: 100%; height: auto; }
-.chart { margin: 0 0 1.5rem; border: 1px solid var(--l); }
-.chart svg { display: block; width: 100%; height: auto; }
 .page .body table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1rem 0 1.25rem; font-family: var(--mono); font-size: .8125rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .page .body th, .page .body td { padding: .4rem .9rem .4rem 0; border-bottom: 1px solid var(--l); text-align: left; vertical-align: top; white-space: nowrap; }
 .page .body th { color: var(--m); font-weight: 500; font-size: .6875rem; letter-spacing: .06em; text-transform: uppercase; }

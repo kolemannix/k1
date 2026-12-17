@@ -161,11 +161,13 @@ or codegen_llvm (binaries).
 - Module layout gives affordances, not rules: `build.k1` points at its library,
   submodule and ignored folders, so differing use of `libs/`/`vendor/`/`deps/` is
   fine; prefer one escape hatch over placement rules.
-- `examples/` are real programs `test.sh` builds or runs. `content/showcase/sections`
-  quotes their source by path; `content/showcase/check.sh` verifies the quotes.
-- `site/` (Hugo; `just site`, `just site-build`) and `check.sh` run `k1`/`k1_test`
-  from PATH (installed `~/.k1/bin`): prepend `target/debug` for unreleased compiler
-  changes.
+- `examples/` are real programs `test.sh` builds or runs.
+- `site/` (Hugo; `just site`, `just site-build`): the JSON in `site/data` is
+  generated. Timings come from `perf/latest_stress.txt` and
+  `site/measurements/*/results.md` (each suite's `run.sh` writes its own); cards quote
+  `modules/`, `examples/httpapp`, `site/excerpts` (outyear code and captured output,
+  never compiled) and `site/examples`, which are also run for their output. The
+  generators run `k1` from PATH, which `site/build.sh` points at `target/debug`.
 - `design/` is exploratory, not always current. `resources/c/`: C scratch for ABI
   questions. `llvm/`: pinned LLVM 23 (`get_llvm.sh`).
 - Noise: `.k1-out/`, `target/`, `*_dump.txt`, `k1_lsp.log*`, `*.o *.a *.dylib`,

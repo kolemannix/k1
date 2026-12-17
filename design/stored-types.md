@@ -265,7 +265,7 @@ order (db.k1:177–182).
   `modules/sqlite/build.k1`'s defines today; both can be added through its
   `compile-defines` param. Changesets are row-level, so labels and users stay in
   `budget-edit`.
-- outyear edits by cloning a `budget`, mutating it and diffing. With a handle you
+- outyear edits by copying a `budget`, mutating it and diffing. With a handle you
   would mutate inside a transaction and record changes as you go. That's a real
   behavior change, not a free port.
 - wren's 4 tables: embed a `wren: wren/store` field whose tables get the `wren_`

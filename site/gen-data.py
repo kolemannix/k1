@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, re, pathlib, sys
+import json, re, pathlib, subprocess, sys
 repo = pathlib.Path(__file__).resolve().parent.parent
 out = repo / "site" / "data"
 
@@ -12,7 +12,7 @@ m = re.search(r"took (\d+)ms \(([\d.]+) line/s, (\d+) lines\)", stress)
 need(m, "no timing line in perf/latest_stress.txt")
 stress_ms, stress_lps, stress_lines = int(m.group(1)), float(m.group(2)), int(m.group(3))
 
-ct = (repo / "content/showcase/benchmarks/compile-times/results.md").read_text()
+ct = (repo / "site/measurements/compile-times/results.md").read_text()
 lines = re.search(r"^\| k1 \| (\d+) \|", ct, re.M)
 need(lines, "no k1 line count in compile-times results")
 k1_lines = int(lines.group(1))
@@ -37,7 +37,7 @@ def mode_rows(label):
     need("k1" in rows, f"{label} table missing k1")
     return rows
 
-cx = (repo / "content/showcase/benchmarks/comptime/results.md").read_text()
+cx = (repo / "site/measurements/comptime/results.md").read_text()
 
 def derive_rows(size):
     sec = cx[cx.index("## reflect-serialize\n"):]
@@ -69,81 +69,132 @@ timing = {
 }
 (out / "timing.json").write_text(json.dumps(timing, indent=2) + "\n")
 
-BASICS = ["Functions and variables", "list, span, and buffer", "Structs", "either", "Optionals and results", "Control flow",
-          "First-class functions and lambdas", "Abilities", "Generics", "References", "Early execution"]
+def run(cmd):
+    r = subprocess.run(cmd, shell=True, cwd=repo, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    need(r.returncode == 0, f"{cmd}: exit {r.returncode}\n{r.stderr}")
+    return r.stdout.rstrip("\n")
 
-CARDS = [
-  {"section": "05-macros", "title": "typesafe, runtime-optimal http routing",
+def quote(label, path, first="", end="}"):
+    lines = (repo / path).read_text().splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith(first)), None)
+    need(start is not None, f"{path}: no line starting with {first!r}")
+    stop = len(lines) - 1 if end is None else next((i for i in range(start + 1, len(lines)) if lines[i] == end), None)
+    need(stop is not None, f"{path}: no line {end!r} after {first!r}")
+    return {"label": label, "kind": "k1" if path.endswith(".k1") else "text", "code": "\n".join(lines[start:stop + 1]), "path": path}
+
+def output(path):
+    return {"label": "output", "kind": "text", "code": run(f"k1 run {path}")}
+
+def core_types(*names):
+    lines = (repo / "modules/core/builtin.k1").read_text().splitlines()
+    decls = {re.split(r"[\[ ]", l)[1]: l for l in lines if l.startswith("type ")}
+    return {"label": "in core", "kind": "k1", "code": "\n".join(decls[name] for name in names)}
+
+def basic(title, name, blurb, core=None, ir=None):
+    path = f"site/examples/basics_{name}.k1"
+    program = quote("program", path, end=None)
+    if ir:
+        cmd = f"site/ir.sh {path} {ir}"
+        program["alt"] = {"label": "llvm ir", "kind": "text", "code": f"$ {cmd}\n{run(cmd)}"}
+    blocks = [program, output(path)]
+    if core:
+        blocks.insert(0, core)
+    return {"title": title, "blurb": blurb, "blocks": blocks}
+
+basics = [
+  basic("Functions and variables", "functions",
+    ""),
+  basic("list, span, and buffer", "spans",
+    """These are your `ptr` + `len` types. `list` in `k1` is the growable one (a 'dynamic array'), backed by a `buffer`.
+
+`buffer[t]` is the raw construct that means 'this is memory that holds `t`s' contiguously.
+
+`span[t]` is your read-only, typically borrowed view of a buffer often called a slice. Those closures disappear at runtime, by the way""",
+    core=core_types("list", "span", "string")),
+  basic("Structs", "structs",
+    "Structs let us say 'and' at the type level. They're the basic building block of all data composition. `k1` has both named and anonymous structs, and understands their structure and lets you talk about it like typescript. More on that later"),
+  basic("either", "enums",
+    """`either`s let us say 'or' at the typelevel. Together with structs, we can 'and' and 'or' our way to any shape of data. This combination is often called "Algebraic Data Types". `k1` will construct a bare integer enum at runtime, or a tagged union, depending on whether any of your variants have payloads. Core types like `result` and `opt` will be familiar to Rust users, and are defined as simply as this. `?u8` is shorthand for `opt[u8]` and is a 2 byte struct at runtime; `none = null` makes `?*t` a single pointer, with null as `:none`""",
+    core=core_types("opt", "result")),
+  basic("Optionals and results", "optionals",
+    ""),
+  basic("Control flow", "control_flow",
+    "loops with value-breaks, a `never` type that models divergence, user-accessible `.try` for error returns, and my favorite, a _binding and matching_ early return construct, which can be chained, called `require`"),
+  basic("First-class functions and lambdas", "lambdas",
+    "Lambdas compile to bare metal functions. `some fn int -> int` selects the physical representation for each argument: a direct call for a named function or a lambda, an indirect call through a `*fn`, a dynamic call through a `dyn[fn]`."),
+  basic("Abilities", "abilities",
+    "k1 uses `ability` to define and implement interfaces, and do all kinds of ad-hoc polymorphism, that leaves no runtime trace. `impl ours/greet for theirs/cat` is an independent 3rd party, neither the cat nor greet, teaching cat how to greet. This is an immensely powerful decoupling, contrast with inheritance-based implementation. An ability can have both ability-side and impl-side type parameters. `to[t]` is an ability-side parameter; a type can be `to` for as many `t`s as it can convert to; but `iterable[t]` is an impl-side parameter: a type can implement iterable _once_ and provide only one type that it iterates over. (similar to Rust traits' associated types)",
+    ir="""'greet|@"introduce' 'is-best-friend'"""),
+  basic("Generics", "generics",
+    "Types and functions can accept types as parameters; this is your standard parametric polymorphism ('inputs over shapes') that allows writing code we call 'generic'. This happens entirely at compile-time, and understands abilities as type-bounds."),
+  basic("References", "references",
+    "These are really just pointers. They are nonnull, but it's not that hard to manufacture a null one; I'm not too interested in stopping you. The untyped one, your `void*`, is called `ptr`."),
+  basic("Early execution", "early",
+    "`k1` can run any code at compile-time. It's really useful, really fast, and really fun. Many more examples in Beyond",
+    ir="'println|memcpy|10 x i64]' fib"),
+]
+
+cards = [
+  {"title": "typesafe, runtime-optimal http routing",
    "blurb": "The macro is a plain function named `define` that receives a list of tokens, parses into endpoints, validates for uniqueness, generates a sum type representing each possible route, puts them in a trie, and generates a hand-written dispatcher; there's no runtime routing tree structure like in every other HTTP framework.",
-   "blocks": [("route declaration", "$http/routing/define(route) {"), ("macro definition", "macro define(name: code, body: span[code-token]) {"), ("usage; handling a request", "  if route/parse-request(req.head) is {", "path=examples/httpapp/app.k1", "  }")]},
+   "blocks": [
+     quote("route declaration", "examples/httpapp/app.k1", "$http/routing/define(route) {"),
+     quote("macro definition", "modules/http/routing.k1", "macro define(name: code, body: span[code-token]) {"),
+     quote("usage; handling a request", "examples/httpapp/app.k1", "  if route/parse-request(req.head) is {", "  }"),
+   ]},
   {"title": "An embedded html+k1 language, implemented with code-token macros and `eval`",
    "blurb": "`html/markup` is just a macro in std. Tags, attributes, k1 expressions, `#for`, and `#if` are parsed while compiling and become calls that directly build up the rendered html; skipping an intermediate AST/DOM tree.",
-   "blocks": [("usage", "fn render-sign-in-form", "path=content/showcase/helme2/sign_in.k1"), ("std/html: the macro returns k1 source", "macro markup(markup: span[code-token]) {", "path=modules/std/html.k1"), ("std/html: #for becomes a k1 for", "    fn eat-directive-for", "path=modules/std/html.k1", "    }")]},
-  {"section": "11-dbx", "title": "compile-time sql queries and schema-driven codegen",
+   "blocks": [
+     quote("usage", "site/excerpts/sign_in.k1", "fn render-sign-in-form"),
+     quote("std/html: the macro returns k1 source", "modules/std/html.k1", "macro markup(markup: span[code-token]) {"),
+     quote("std/html: #for becomes a k1 for", "modules/std/html.k1", "    fn eat-directive-for", "    }"),
+   ]},
+  {"title": "compile-time sql queries and schema-driven codegen",
    "blurb": "'dbx' is a k1 sqlite library that will read and execute your schema migrations at compile-time, generate a row type and insert/update queries for each table, and typecheck your own queries at compile-time",
-   "blocks": [("db schema, the actual sql migrations", "let schema: dbx/schema", "path=content/showcase/helme2/db.k1", "$dbx/define([schema])"), ("your queries", "fn read-org", "path=content/showcase/helme2/db.k1", None), ("dbx: the macros", "macro define(schemas: code) {", "path=content/showcase/helme2/dbx.k1", None), ("a caught error", "┌", "text")]},
+   "blocks": [
+     quote("db schema, the actual sql migrations", "site/excerpts/db.k1", "let schema: dbx/schema", "$dbx/define([schema])"),
+     quote("your queries", "site/excerpts/db.k1", "fn read-org", None),
+     quote("dbx: the macros", "site/excerpts/dbx.k1", "macro define(schemas: code) {", None),
+     quote("a caught error", "site/excerpts/dbx_error.txt", end=None),
+   ]},
   {"title": "One-line reflection",
    "blurb": "`types/schema[t]` returns a plain value describing any type",
-   "blocks": [("std/settings: help text from a struct", "fn help-text[t](summary: string): string {", "path=modules/std/settings.k1"), ("match on a type's schema", "fn has-pointers(id: type-id): bool {", "path=content/showcase/examples/reflect_pointers.k1"), ("usage", "type point = { x: f32, y: f32 }", "path=content/showcase/examples/reflect_pointers.k1", None)]},
+   "blocks": [
+     quote("std/settings: help text from a struct", "modules/std/settings.k1", "fn help-text[t](summary: string): string {"),
+     quote("match on a type's schema", "site/examples/reflect_pointers.k1", "fn has-pointers(id: type-id): bool {"),
+     quote("usage", "site/examples/reflect_pointers.k1", "type point = { x: f32, y: f32 }", None),
+   ]},
   {"title": "Specialty types via macros",
    "blurb": "`std/deftype/flags` turns a list of names into a bit-set type with its own flag enum, set operations and printing in 84 lines. You could write your own variant in minutes to perfectly suit your style or conventions. The emitted code is written to a file that you can jump to and read in your editor, updating on every save.",
-   "blocks": [("declaration; this is just a macro call", "$std/deftype/flags(view-options)", "path=content/showcase/helme2/view_options.k1"), ("what the macro emits", "    type ${declared.name} = { bits: $backing }", "path=modules/std/deftype.k1", "    }"), ("using the type", "fn make-reveal-toggles", "path=content/showcase/helme2/view_options.k1")]},
-  {"section": "01-static", "title": "OKLCH at compile-time",
+   "blocks": [
+     quote("declaration; this is just a macro call", "site/excerpts/view_options.k1", "$std/deftype/flags(view-options)"),
+     quote("what the macro emits", "modules/std/deftype.k1", "    type ${declared.name} = { bits: $backing }", "    }"),
+     quote("using the type", "site/excerpts/view_options.k1", "fn make-reveal-toggles"),
+   ]},
+  {"title": "OKLCH at compile-time",
    "blurb": "",
-   "blocks": [("the math", "fn oklch(l: f32, c: f32, h: f32): srgb8 {"), ("the palette", "let UI-HUE: f32 = 267.0"), ("the CSS", "let CSS: string = {"), ("output", ":root {", "text")]},
+   "blocks": [
+     quote("the math", "site/examples/palette_oklch.k1", "fn oklch(l: f32, c: f32, h: f32): srgb8 {"),
+     quote("the palette", "site/examples/palette_oklch.k1", "let UI-HUE: f32 = 267.0", "let ORANGE: srgb8 = oklch(0.782, 0.1063, 74.8)"),
+     quote("the CSS", "site/examples/palette_oklch.k1", "let CSS: string = {"),
+     output("site/examples/palette_oklch.k1"),
+   ]},
   {"title": "SIMD in the standard library",
    "blurb": "Searching a string compares a whole vector of bytes at a time. `vector[u8, k1/simd-bytes]` is the target's natural width. The plain bytes fast path is simply picked by reflecting on `t`.",
-   "blocks": [("usage", "fn main() {", "path=content/showcase/examples/simd_index_of.k1"), ("core/string: a string is just a span[char]", "  fn index-of-string", "path=modules/core/string.k1", "  }"), ("core/buffer: bytes take the vector path", "  fn index-of-buffer", "path=modules/core/buffer.k1", "  }"), ("core/buffer: the scan", "  fn index-of-bytes", "path=modules/core/buffer.k1", "  }")]},
-  {"section": "10-systems", "title": "hot reload",
+   "blocks": [
+     quote("usage", "site/examples/simd_index_of.k1", "fn main() {"),
+     quote("core/string: a string is just a span[char]", "modules/core/string.k1", "  fn index-of-string", "  }"),
+     quote("core/buffer: bytes take the vector path", "modules/core/buffer.k1", "  fn index-of-buffer", "  }"),
+     quote("core/buffer: the scan", "modules/core/buffer.k1", "  fn index-of-bytes", "  }"),
+   ]},
+  {"title": "hot reload",
    "blurb": "Put your request handler, or your game tick fn, in an `ns(reload)`, and a hot-reloadable library and API is generated. The reloadable code includes the transitive closure of everything it calls, so you only need your entrypoint(s) to be reloadable!",
-   "blocks": [("the namespace", "let(mutable) pokes: i64 = 0"), ("poke twice, edit the greeting, k1 build", "$ k1 run content/showcase/examples/sys_reload.k1", "text"), ("the program", "fn main() {", "path=content/showcase/examples/sys_reload.k1")]},
+   "blocks": [
+     quote("the namespace", "site/examples/sys_reload.k1", "let(mutable) pokes: i64 = 0"),
+     quote("poke twice, edit the greeting, k1 build", "site/excerpts/sys_reload.txt", end=None),
+     quote("the program", "site/examples/sys_reload.k1", "fn main() {"),
+   ]},
 ]
-cards = []
-for card in CARDS:
-    text = (repo / "content/showcase/sections" / f"{card['section']}.md").read_text() if "section" in card else ""
-    fences = {kind: re.findall(r"```" + kind + r"(?: path=\S+)?\n(.*?)```", text, re.S) for kind in ("k1", "text")}
-    shown = []
-    for spec in card["blocks"]:
-        label, first = spec[0], spec[1]
-        kind = spec[2] if len(spec) > 2 else "k1"
-        if kind.startswith("path="):
-            path, end = kind[5:], (spec[3] if len(spec) > 3 else "}")
-            lines = (repo / path).read_text().splitlines()
-            start = next((i for i, l in enumerate(lines) if l.startswith(first)), None)
-            need(start is not None, f"{path}: no line starting with {first!r}")
-            stop = len(lines) - 1 if end is None else next((i for i in range(start + 1, len(lines)) if lines[i] == end), None)
-            need(stop is not None, f"{path}: no line {end!r} after {first!r}")
-            shown.append({"label": label, "kind": "k1" if path.endswith(".k1") else "text", "code": "\n".join(lines[start:stop + 1]), "path": path})
-            continue
-        block = next((b for b in fences[kind] if b.startswith(first)), None)
-        need(block, f"{card['section']}: no {kind} block starting with {first!r}")
-        shown.append({"label": label, "kind": kind, "code": block.rstrip("\n")})
-    cards.append({"title": card["title"], "blurb": card["blurb"], "blocks": shown})
-
-basics_md = (repo / "content/showcase/sections/00-basics.md").read_text()
-basics = []
-for title in BASICS:
-    start = basics_md.index("## " + title + "\n")
-    chunk = basics_md[start:]
-    chunk = chunk[:chunk.index("\n## ")] if "\n## " in chunk else chunk
-    blurb = chunk[chunk.index("\n") + 1:chunk.index("```")].strip()
-    blocks = []
-    for m in re.finditer(r"```(k1|text)( path=\S+)?\n(.*?)```", chunk, re.S):
-        kind, path, code = m.group(1), m.group(2), m.group(3).rstrip("\n")
-        if path and blocks and blocks[-1]["label"] == "in core":
-            blocks[-1]["code"] += "\n" + code
-            continue
-        label = "in core" if path else "program" if kind == "k1" else "~llvm ir" if code.startswith("$ content/showcase/ir.sh") else "output"
-        blocks.append({"label": label, "kind": kind, "code": code})
-    folded = []
-    for b in blocks:
-        if b["label"].startswith("~"):
-            b["label"] = b["label"][1:]
-            folded[-1]["alt"] = b
-        else:
-            folded.append(b)
-    blocks = folded
-    basics.append({"title": title, "blurb": blurb, "blocks": blocks})
 (out / "basics.json").write_text(json.dumps(basics, indent=2) + "\n")
 (out / "carousel.json").write_text(json.dumps(cards, indent=2) + "\n")
 print(f"timing.json: {k1_lines} lines, {len(compile_panels)} compile panels, stress {stress_lines} lines {stress_ms} ms")

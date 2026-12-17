@@ -84,7 +84,7 @@ ts-freestanding:
 watch dir:
   watchexec -w {{dir}} -e k1 -- target/debug/k1 build {{dir}}
 
-# The language site: hugo dev server, the full build (wasm demo, benchmark data, showcase check, hugo), and publishing that build
+# The language site: hugo dev server, the full build (wasm demo, measurement data, card examples, hugo), and publishing that build
 site: refchess-wasm-web
   hugo server --source site --port 1313 --buildDrafts --renderToMemory
 
@@ -109,11 +109,6 @@ lsp:
 
 build-profile:
   cargo build --profile profiling --bin k1 --features=llvm-sys/force-static
-
-# std/json against simdjson and serde_json on the perf/json corpus
-bench-json:
-  cargo build --features=llvm-sys/prefer-dynamic --bin k1
-  K1=target/debug/k1 content/showcase/benchmarks/json/run.sh
 
 profile-suite1: build-profile
   hyperfine --warmup 100 'K1_HOME=. target/profiling/k1 t --no-cache --skip-runtime test_src/suite1'

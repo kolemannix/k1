@@ -2,7 +2,6 @@ baseURL = 'https://k1lang.org/'
 title = 'k1'
 locale = 'en-us'
 enableRobotsTXT = true
-ignoreFiles = ['/gen/', '__pycache__']
 disableKinds = ['taxonomy', 'term', 'rss']
 
 [markup.goldmark.renderer]
@@ -14,11 +13,6 @@ disableKinds = ['taxonomy', 'term', 'rss']
 [[module.mounts]]
   source = 'content'
   target = 'content'
-
-[[module.mounts]]
-  source = '../content/showcase/benchmarks'
-  target = 'assets/benchmarks'
-  files = ['**/*.svg']
 
 [[module.mounts]]
   source = 'layouts'

@@ -3,8 +3,7 @@ import hashlib, html, json, pathlib, re, shutil, subprocess, sys, tempfile
 repo = pathlib.Path(__file__).resolve().parent.parent
 if not shutil.which("k1"):
     sys.exit("gen-highlight: k1 is not on PATH")
-examples = {p: p.read_bytes() for p in sorted((repo / "content/showcase/examples").rglob("*.k1"))}
-FENCE = re.compile(rb"```k1(?: path=(\S+))?\n(.*?)```", re.S)
+FENCE = re.compile(rb"```k1\n(.*?)```", re.S)
 
 parsed = {}
 def tokens_of(path):
@@ -35,8 +34,7 @@ def render(text, toks, off):
 blocks = []
 for md in sorted((repo / "site/content").rglob("*.md")):
     for m in FENCE.finditer(md.read_bytes()):
-        path = repo / m.group(1).decode() if m.group(1) else None
-        blocks.append((m.group(2).rstrip(b"\n"), path, md))
+        blocks.append((m.group(1).rstrip(b"\n"), None, md))
 
 for data in ["basics.json", "carousel.json"]:
     for card in json.loads((repo / "site/data" / data).read_text()):
@@ -52,11 +50,6 @@ with tempfile.TemporaryDirectory() as tmp:
         key = hashlib.sha1(text).hexdigest()
         if key in out:
             continue
-        if path is None:
-            for p, src in examples.items():
-                if text in src:
-                    path = p
-                    break
         if path is None:
             path = pathlib.Path(tmp) / f"{key}.k1"
             path.write_bytes(text + b"\n")

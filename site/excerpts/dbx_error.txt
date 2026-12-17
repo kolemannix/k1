@@ -1,0 +1,13 @@
+┌────────────────────────────────────────╴
+dbx_query_wrong.k1:19:27: error
+├─────
+│     let conn = dbx/open-memory().!
+│     migrate-db(conn).!
+│   
+│ ->  println(query[plan-line]("select id, name, is_main, note from plan order by id").list(conn).!.len())
+│                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+│     0
+│   }
+├─────
+│  dbx: column `note` (plan.note) can be null, and `plan-line.note` (string) can't hold null; make it an option
+│    select id, name, is_main, note from plan order by id

@@ -1,0 +1,19 @@
+let schema: dbx/schema = dbx/load-schema() | .{ column-types = [
+  .{ column = "item.is_group", type-id = types/id[bool] },
+  .{ column = "item.growth",   type-id = types/id[growth-kind] },
+  .{ column = "category.flow", type-id = types/id[flow] },
+] }
+
+$dbx/define([schema])
+
+fn read-org(*conn): result[org-row, wren-error] {
+  query[org-row]("select ${org.all-columns("o")} from org o").unique(conn).lift-error()
+}
+
+fn set-next-item-id(*conn, next-item-id: i64): result[empty, wren-error] {
+  update("update org set next_item_id = $next-item-id").run(conn).lift-error()
+}
+
+fn list-budgets(*conn): result[list[budget-row], wren-error] {
+  query[budget-row]("select ${budget.all-columns("b")} from budget b order by b.id").list(conn).lift-error()
+}

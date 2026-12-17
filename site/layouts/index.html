@@ -1,6 +1,6 @@
 {{ define "main" }}
 {{ $t := hugo.Data.timing }}
-{{ $bench := printf "%s/blob/master/content/showcase/benchmarks" .Site.Params.repo }}
+{{ $measurements := printf "%s/blob/master/site/measurements" .Site.Params.repo }}
 <main>
 <section class="hero"><div class="wrap hero-grid">
   <div>
@@ -20,7 +20,7 @@
   <h2>k1 typechecks {{ $t.stress.lines_per_s | lang.FormatNumber 0 }} lines per second.</h2>
   <p>how? deep, prolonged care and striving, and data-oriented design.</p>
   {{ partial "bars.html" $t.compile }}
-  <p class="prose"><a href="{{ $bench }}/compile-times/results.md">the same</a> {{ $t.lines | lang.FormatNumber 0 }}-line program. (PRs welcome)</p>
+  <p class="prose"><a href="{{ $measurements }}/compile-times/results.md">the same</a> {{ $t.lines | lang.FormatNumber 0 }}-line program. (PRs welcome)</p>
 </div></section>
 
 <section class="blk"><div class="wrap">
@@ -28,7 +28,7 @@
   <p>so you're never discouraged from using it.</p>
   <p>k1 has its own SSA IR, which it optimizes before lowering to bytecode and executing in its VM.</p>
   {{ partial "bars.html" $t.comptime }}
-  <p class="prose"><a href="{{ $bench }}/comptime/results.md">measured</a> over 1,000 struct types (PRs welcome)</p>
+  <p class="prose"><a href="{{ $measurements }}/comptime/results.md">measured</a> over 1,000 struct types (PRs welcome)</p>
 </div></section>
 
 {{ partial "carousel.html" (dict "title" "Basics" "cards" hugo.Data.basics) }}
