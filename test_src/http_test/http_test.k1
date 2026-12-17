@@ -95,8 +95,8 @@ fn(test) test-parsers() {
   assert-equals(http/date/to-string(951782400), "Tue, 29 Feb 2000 00:00:00 GMT")
 
   let req = http/request/new(:POST, url/parse("/login?next=%2Fhome").!) | .{ body = "who=alice".span-bytes() }
-  req.head.headers.append(.{ name = "content-type", value = "application/x-www-form-urlencoded; charset=utf-8" })
-  req.head.headers.append(.{ name = "Cookie", value = "who=bob" })
+  req.add-header("content-type", "application/x-www-form-urlencoded; charset=utf-8")
+  req.add-header("Cookie", "who=bob")
   assert(pair/find(req.head.url.query-pairs(), "next") == :some "/home")
   assert(pair/find(req.body-form-fields().!, "who") == :some "alice")
   assert(req.cookie("who") == :some "bob")
@@ -104,7 +104,7 @@ fn(test) test-parsers() {
   assert(plain.body-form-fields() is :none)
   assert(plain.cookies().is-empty())
   assert(not plain.accepts-encoding("br"))
-  plain.head.headers.append(.{ name = "accept-encoding", value = "gzip,, BR;q=0.5, zstd;q=0.0" })
+  plain.add-header("accept-encoding", "gzip,, BR;q=0.5, zstd;q=0.0")
   assert(plain.accepts-encoding("br"))
   assert(not plain.accepts-encoding("zstd"))
   assert(not plain.accepts-encoding("deflate"))
@@ -119,6 +119,23 @@ fn(test) test-parsers() {
   assert-equals("${zero.status}", "200 OK")
   assert(http/status/from-code(431) == :some :request-header-fields-too-large)
   assert(http/status/from-code(299).is-none())
+}
+
+fn(test) cloned-request-outlives-its-source() {
+  let source = core/arena/init(4 * core/arena/kb)
+  let request: http/request = mem/with-arena(source, {
+    let built = http/request/json(:POST, url/parse("https://example.test/a?n=${1}").!, "[${2}]")
+    built.add-header("X-Trace", "t${3}")
+    built
+  })
+  let copy = request.cloned-in(mem/current-arena())
+  source.reset()
+  assert(request.head.url.text != copy.head.url.text)
+  assert-equals(copy.head.url.text, "https://example.test/a?n=1")
+  assert(copy.head.find-header("Content-Type") == :some "application/json")
+  assert(copy.head.find-header("X-Trace") == :some "t3")
+  assert-equals(string/wrap-bytes(copy.body), "[2]")
+  source.release()
 }
 
 fn drain(src: byte-source): string {
@@ -138,7 +155,7 @@ fn(test) test-brotli() {
   let plain = response/text(:ok, text).compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
   assert(http/header-field/find(plain.other-headers.as-span(), "Vary") == :some "Accept-Encoding")
   assert(http/header-field/find(plain.other-headers.as-span(), "Content-Encoding") is :none)
-  req.head.headers.append(.{ name = "Accept-Encoding", value = "gzip, br" })
+  req.add-header("Accept-Encoding", "gzip, br")
   let small = response/text(:ok, "hi").compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)
   assert(small.other-headers.is-empty())
   let whole = response/text(:ok, text).compress-brotli(req, quality = 5, window-bits = 20, min-size = 1024)

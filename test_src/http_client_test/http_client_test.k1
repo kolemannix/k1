@@ -288,9 +288,9 @@ fn redirect-to(status: u16, location: string): reply {
 
 fn authorized-get(url: string): http/request {
   let request = get(url)
-  request.head.headers.append(.{ name = "Authorization", value = "Bearer secret" })
-  request.head.headers.append(.{ name = "cookie", value = "who=bob" })
-  request.head.headers.append(.{ name = "X-Trace", value = "abc" })
+  request.add-header("Authorization", "Bearer secret")
+  request.add-header("cookie", "who=bob")
+  request.add-header("X-Trace", "abc")
   request
 }
 
@@ -324,7 +324,7 @@ fn(test-runtime) redirect-methods() {
   let http = make-client()
   defer http.close()
   let request = request-to(:POST, server.base-url) | .{ body = form.span-bytes() }
-  request.head.headers.append(.{ name = "Content-Type", value = "application/x-www-form-urlencoded" })
+  request.add-header("Content-Type", "application/x-www-form-urlencoded")
   let _ = http.fetch(request).!
   let _ = http.fetch(request).!
   let _ = http.fetch(request-to(:HEAD, server.base-url)).!

@@ -109,6 +109,18 @@ type request = {
 
 ns for request {
   fn new(llhttp/method, url/url): request { .0 | .{ head = request-head/new(method, url) } }
+  fn json(llhttp/method, url/url, body: string): request {
+    let request = new(method, url) | .{ body = body.span-bytes() }
+    request.add-header("Content-Type", "application/json")
+    request
+  }
+  fn add-header(self: *request, name: string, value: string) { self.head.headers.append(.{ name, value }) }
+
+  fn cloned-in[a: allocator](self: request, alloc: a): request {
+    let headers: list[header-field] = list/new-in(alloc, self.head.headers.len())
+    for self.head.headers { headers.append-in(alloc, .{ name = it.name.cloned-in(alloc), value = it.value.cloned-in(alloc) }) }
+    .{ head = self.head | .{ url = self.head.url.cloned-in(alloc), headers }, body = self.body.cloned-in(alloc) }
+  }
 
   fn accepts-encoding(self: request, coding: string): bool { self.head.accepts-encoding(coding) }
   fn cookies(self: request): span[pair] { self.head.cookies() }
