@@ -616,7 +616,7 @@ ns internal {
         d.begin-seq().try
         let mark = scratch.len
         while d.begin-item(scratch.len - mark).try { scratch.append(decode-value(d, arena, scratch, members).try) }
-        let items = scratch.as-span().drop(mark).cloned-in(arena)
+        let items = scratch.as-span().drop(mark).copied-in(arena)
         scratch.len = mark
         :ok :array items
       },
@@ -627,7 +627,7 @@ ns internal {
           require d.read-key(members.len - mark).try is :some key else { break }
           members.append(.{ key, value = decode-value(d, arena, scratch, members).try })
         }
-        let out = members.as-span().drop(mark).cloned-in(arena)
+        let out = members.as-span().drop(mark).copied-in(arena)
         members.len = mark
         :ok :object out
       }

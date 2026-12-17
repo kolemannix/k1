@@ -208,7 +208,7 @@ fn main(): i32 {
   }
   built.conn.db.exec-raw("commit").!
   let build-ms = time/elapsed-ms(build-start)
-  let image = built.as-image().cloned()
+  let image = built.as-image().copied()
   built.close()
 
   let load-start = time/read-cpu-counter()

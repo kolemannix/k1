@@ -71,12 +71,12 @@ ns for span {
     wrap-raw(t.as[ptr], 1)
   }
 
-  fn(inline) cloned[t](self: span[t]): span[t] {
-    .{ buffer = self.buffer.cloned() }
+  fn(inline) copied[t](self: span[t]): span[t] {
+    .{ buffer = self.buffer.copied() }
   }
 
-  fn(inline) cloned-in[t, a: allocator](self: span[t], a): span[t] {
-    .{ buffer = self.buffer.cloned-in(a) }
+  fn(inline) copied-in[t, a: allocator](self: span[t], a): span[t] {
+    .{ buffer = self.buffer.copied-in(a) }
   }
 
   fn to-array[t, n: static size](self: span[t]): array[t, n] {

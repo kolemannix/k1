@@ -54,14 +54,14 @@ ns reload {
     defer load-lock.unlock()
     let descriptor = if find-descriptor(ns-path) is {
       :some d -> d,
-      :none -> return :err :no-descriptor .{ ns-path = heap-string/cloned(ns-path) },
+      :none -> return :err :no-descriptor .{ ns-path = heap-string/from-string(ns-path) },
     }
 
     let dylib-path = artifact-path(descriptor)
     if not files/exists(dylib-path) {
       return :err :dlopen-failed .{
-        path = heap-string/cloned(dylib-path),
-        message = heap-string/cloned("artifact missing"),
+        path = heap-string/from-string(dylib-path),
+        message = heap-string/from-string("artifact missing"),
       }
     }
 
@@ -79,8 +79,8 @@ ns reload {
           :none -> "unknown dlopen failure"
         }
         return :err :dlopen-failed .{
-          path = heap-string/cloned(dylib-path),
-          message = heap-string/cloned(message),
+          path = heap-string/from-string(dylib-path),
+          message = heap-string/from-string(message),
         }
       }
     }
@@ -89,12 +89,12 @@ ns reload {
     let hash-raw = if dylib/sym(handle, dylib_hash_symbol) is {
       :some(raw) -> raw,
       :none -> return :err :symbol-missing .{
-        symbol = heap-string/cloned(dylib_hash_symbol),
-        path = heap-string/cloned(dylib-path),
+        symbol = heap-string/from-string(dylib_hash_symbol),
+        path = heap-string/from-string(dylib-path),
       }
     }
     if hash-raw.ref[u64].* != descriptor.api-hash {
-      return :err :api-changed .{ ns-path = heap-string/cloned(ns-path) }
+      return :err :api-changed .{ ns-path = heap-string/from-string(ns-path) }
     }
 
     // Resolve every fn before patching anything, so a load fully succeeds or does not occur
@@ -104,8 +104,8 @@ ns reload {
       let addr = if dylib/sym(handle, string/wrap-c(e.symbol)) is {
         :some(a) -> a,
         :none -> return :err :symbol-missing .{
-          symbol = heap-string/cloned(string/wrap-c(e.symbol)),
-          path = heap-string/cloned(dylib-path),
+          symbol = heap-string/from-string(string/wrap-c(e.symbol)),
+          path = heap-string/from-string(dylib-path),
         }
       }
       addrs.append(addr)

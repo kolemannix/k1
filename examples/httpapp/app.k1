@@ -201,7 +201,7 @@ fn render-big-json(out: *string-builder, rows: size) {
 // The bus takes rc'd payloads; text publishers copy to the heap once here.
 // A publisher already holding heap-bytes would .to-rc() them directly.
 fn publish-text(*pubsub/bus[span[u8]], topic: string, data: string) {
-  bus.publish(topic, heap-bytes/cloned(data.span-bytes()).to-rc())
+  bus.publish(topic, heap-bytes/from-span(data.span-bytes()).to-rc())
 }
 
 let(mutable) game-tick: u64 = 0

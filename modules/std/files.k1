@@ -88,7 +88,7 @@ ns files {
     defer dir-close(dir)
     let names: list[string] = list/empty()
     while dir-next(dir) is :some(name) {
-      if name != "." and name != ".." { names.append-in(alloc, name.cloned-in(alloc)) }
+      if name != "." and name != ".." { names.append-in(alloc, name.copied-in(alloc)) }
     }
     :ok(names)
   }

@@ -797,7 +797,7 @@ ability as-span[impl t] {
     self.as-span().inner-buffer().first-diff(other.inner-buffer())
   }
   fn sorted(self): span[t] where t: comparable {
-    let b = self.as-span().inner-buffer().cloned()
+    let b = self.as-span().inner-buffer().copied()
     b.sort()
     span/wrap-buffer(b)
   }

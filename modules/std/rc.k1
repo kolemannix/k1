@@ -53,13 +53,13 @@ ability owned[impl raw] {
 
 // Bytes/strings whose backing memory is owned by the system heap. The type is
 // the declaration of provenance: holders must free() or hand ownership
-// onward (to-rc). Construct with cloned (copies from anywhere) or adopt
-// (asserts the memory is already a system-heap allocation).
+// onward (to-rc). from-span and from-string copy from anywhere; adopt
+// asserts the memory is already a system-heap allocation.
 type heap-bytes = { raw: span[u8] }
 type heap-string = { raw: string }
 
 ns for heap-bytes {
-  fn cloned(bytes: span[u8]): heap-bytes { .{ raw = bytes.cloned-in(heap) } }
+  fn from-span(bytes: span[u8]): heap-bytes { .{ raw = bytes.copied-in(heap) } }
 }
 
 impl owned[raw = span[u8]] for heap-bytes {
@@ -69,7 +69,7 @@ impl owned[raw = span[u8]] for heap-bytes {
 }
 
 ns for heap-string {
-  fn cloned(s: string): heap-string { .{ raw = s.cloned-in(heap) } }
+  fn from-string(s: string): heap-string { .{ raw = s.copied-in(heap) } }
 }
 
 impl owned[raw = string] for heap-string {

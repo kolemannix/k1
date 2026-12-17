@@ -26,9 +26,11 @@ Hello, Dr. Ada, you are 5 ft 6 in
 
 ## list, span, and buffer
 
-Name a better duo than `ptr` and `len`, I'll wait. `list` in `k1` is the growable one (a dynamic array), backed by a `buffer`.
+These are your `ptr` + `len` types. `list` in `k1` is the growable one (a 'dynamic array'), backed by a `buffer`.
 
-`buffer[t]` is the raw construct that means 'this is memory that holds `t`s'. `span[t]` is your read-only, typically borrowed view of a buffer often called a slice, but I don't like how that implies cutting or partiality. Those closures disappear at runtime, by the way
+`buffer[t]` is the raw construct that means 'this is memory that holds `t`s' contiguously.
+
+`span[t]` is your read-only, typically borrowed view of a buffer often called a slice. Those closures disappear at runtime, by the way
 
 ```k1 path=modules/core/builtin.k1
 type list[t] = { buffer[t], len: size }
@@ -212,7 +214,7 @@ nothing positive
 
 ## First-class functions and lambdas
 
-Lambdas compile to bare metal functions. `some fn int -> int`, shorthand for `some fn(int) -> int`, selects the physical representation for each argument: a direct call for a named function or a lambda, an indirect call through a `*fn`, a dynamic call through a `dyn[fn]`.
+Lambdas compile to bare metal functions. `some fn int -> int` selects the physical representation for each argument: a direct call for a named function or a lambda, an indirect call through a `*fn`, a dynamic call through a `dyn[fn]`.
 
 ```k1
 fn inc(x: int): int { x + 1 }

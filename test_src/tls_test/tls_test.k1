@@ -96,7 +96,7 @@ fn exchange(*tls/client): string {
   client.write-all(REQUEST.span-bytes()).!
   let buffer: array[u8, 16] = .0
   let n = client.read(buffer.data-ptr(), buffer.len()).!
-  string/wrap-raw(buffer.data-ptr(), n).cloned()
+  string/wrap-raw(buffer.data-ptr(), n).copied()
 }
 
 fn(test-runtime) handshake-and-close-notify() {

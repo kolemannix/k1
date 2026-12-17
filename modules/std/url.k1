@@ -241,7 +241,7 @@ fn remove-dot-segments(path: string): string {
 }
 
 ns for url {
-  fn cloned-in[a: allocator](self, alloc: a): url { self | .{ text = self.text.cloned-in(alloc) } }
+  fn copied-in[a: allocator](self, alloc: a): url { self | .{ text = self.text.copied-in(alloc) } }
 
   fn(inline) _slice(self, start: u32, end: u32): string { self.text.slice(start.as-size(), end.as-size()) }
 

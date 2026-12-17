@@ -79,7 +79,7 @@ ns for worker-pool {
 
   fn create-group(*self, name: string, max-active: u32, is-blocking: bool): *job-group {
     locked(self.shared, _s, {
-      self.arena.push[job-group](.{ name = name.cloned-in(self.arena), max-active, is-blocking, active = 0, backlog = .0 })
+      self.arena.push[job-group](.{ name = name.copied-in(self.arena), max-active, is-blocking, active = 0, backlog = .0 })
     })
   }
 

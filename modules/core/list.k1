@@ -43,13 +43,13 @@ ns for list {
 
   fn(inline) single[t](value: t): list[t] { filled[t](1, value) }
   fn(inline) wrap-buffer[t](buffer[t]): list[t] { .{ len = buffer.len, buffer } }
-  fn(inline) from-span[t](span[t]): list[t] { .{ len = span.len(), buffer = span.buffer.cloned() } }
-  fn(inline) to-buffer[t](self: list[t]): buffer[t] { self.as-buffer().cloned() }
+  fn(inline) from-span[t](span[t]): list[t] { .{ len = span.len(), buffer = span.buffer.copied() } }
+  fn(inline) to-buffer[t](self: list[t]): buffer[t] { self.as-buffer().copied() }
 
   fn to-array[t, n: static size](self: list[t], count: n): *array[t, n] {
     let count-val = count.from-static()
     assert-equals(self.len, count-val)
-    let base: ptr = self.as-buffer().cloned().data-ptr()
+    let base: ptr = self.as-buffer().copied().data-ptr()
     base.ref[array[t, n]]
   }
 
@@ -63,12 +63,12 @@ ns for list {
     self.buffer = .{ data, len = new-cap }
   }
 
-  fn(inline) cloned-in[t, a: allocator](self: list[t], alloc: a): list[t] {
-    .{ len = self.len, buffer = self.buffer.cloned-in(alloc) }
+  fn(inline) copied-in[t, a: allocator](self: list[t], alloc: a): list[t] {
+    wrap-buffer(self.as-buffer().copied-in(alloc))
   }
 
-  fn(inline) cloned[t](self: list[t]): list[t] {
-    self.cloned-in(mem/current-arena())
+  fn(inline) copied[t](self: list[t]): list[t] {
+    self.copied-in(mem/current-arena())
   }
 
   fn(inline) append-in[t, a: allocator](self: *list[t], alloc: a, elem: t) {
@@ -94,9 +94,9 @@ ns for list {
   }
 
   fn reversed[t](self: list[t]): list[t] {
-    let clone = self.cloned()
-    clone.reverse()
-    clone
+    let out = self.copied()
+    out.reverse()
+    out
   }
 
   fn concat[t](self: list[t], other: list[t]): list[t] {

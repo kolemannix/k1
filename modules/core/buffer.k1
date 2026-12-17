@@ -30,12 +30,12 @@ ns for buffer {
   fn(inline) wrap-ref[t](data: *t, len: size): buffer[t] { .{ len, data = data.as[ptr] } }
 
   fn(inline) from-array[t, n: static size](*array[t, n]): buffer[t] {
-    array.as-span().inner-buffer().cloned()
+    array.as-span().inner-buffer().copied()
   }
 
-  fn(inline) from-span[t](span[t]): buffer[t] { span.inner-buffer().cloned() }
+  fn(inline) from-span[t](span[t]): buffer[t] { span.inner-buffer().copied() }
 
-  fn(inline) cloned[t](self: buffer[t]): buffer[t] { self._enlarged-clone(new-count = self.len) }
+  fn(inline) copied[t](self: buffer[t]): buffer[t] { self.copied-in(mem/current-arena()) }
 
   fn fill[t](self: buffer[t], value: t): empty {
     #if types/schema[t] is {
@@ -85,14 +85,10 @@ ns for buffer {
     alloc.realloc(old-ptr = data, old-size = old-count * stride, align = align, new-size = new-count * stride)
   }
 
-  fn(inline) _enlarged-clone-in[t, a: allocator](self: buffer[t], alloc: a, new-count: size): buffer[t] {
+  fn(inline) _enlarged-copy-in[t, a: allocator](self: buffer[t], alloc: a, new-count: size): buffer[t] {
     let new = allocate-in[t = t](alloc, new-count)
     buffer/copy(src = self, dst = new)
     new
-  }
-
-  fn(inline) _enlarged-clone[t](self: buffer[t], new-count: size): buffer[t] {
-    self._enlarged-clone-in(mem/current-arena(), new-count)
   }
 
   fn(inline) copy[t](src: buffer[t], dst: buffer[t]) {
@@ -105,8 +101,8 @@ ns for buffer {
     mem/move(dst = dst.data, src = src.data, count = src.size-bytes())
   }
 
-  fn(inline) cloned-in[t, a: allocator](self: buffer[t], alloc: a): buffer[t] {
-    self._enlarged-clone-in(alloc, new-count = self.len)
+  fn(inline) copied-in[t, a: allocator](self: buffer[t], alloc: a): buffer[t] {
+    self._enlarged-copy-in(alloc, new-count = self.len)
   }
 
   fn(inline) _remove-raw(data: ptr, len: size, stride: size, index: size) {
@@ -303,7 +299,7 @@ ns for buffer {
   }
 
   fn concat[t](self: buffer[t], other: buffer[t]): buffer[t] {
-    let new = self._enlarged-clone-in(mem/current-arena(), self.len + other.len)
+    let new = self._enlarged-copy-in(mem/current-arena(), self.len + other.len)
     buffer/copy(src = other, dst = new.slice(self.len, self.len + other.len))
     new
   }

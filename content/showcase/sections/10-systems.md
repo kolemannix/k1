@@ -631,8 +631,8 @@ and only then patch the slots:
       let addr = if dylib/sym(handle, string/wrap-c(e.symbol)) is {
         :some(a) -> a,
         :none -> return :err :symbol-missing .{
-          symbol = heap-string/cloned(string/wrap-c(e.symbol)),
-          path = heap-string/cloned(dylib-path),
+          symbol = heap-string/from-string(string/wrap-c(e.symbol)),
+          path = heap-string/from-string(dylib-path),
         }
       }
       addrs.append(addr)

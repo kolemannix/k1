@@ -58,7 +58,7 @@ ns pubsub {
     // Any thread. Takes ownership of one reference to `value`.
     fn publish[t](self: *bus[t], topic: string, value: rc[t]) {
       self.ingress.send(heap.new[event[t]](.{
-        topic = heap-string/cloned(topic).to-rc(),
+        topic = heap-string/from-string(topic).to-rc(),
         data = value,
         link = :none,
       }))
@@ -75,7 +75,7 @@ ns pubsub {
       )
       let sub: *subscription[t] = heap.new(.{
         bus = self,
-        topic = heap-string/cloned(topic).to-rc(),
+        topic = heap-string/from-string(topic).to-rc(),
         chan,
       })
       sub.to-dyn()
@@ -103,7 +103,7 @@ ns pubsub {
       // synchronously and detach its subscription from subscribers, so never
       // wake while iterating that list. One flush per subscriber also
       // coalesces multi-event batches.
-      let to-flush: list[*subscription[t]] = mem/with-arena(mem/tmp(), self.subscribers.cloned())
+      let to-flush: list[*subscription[t]] = mem/with-arena(mem/tmp(), self.subscribers.copied())
       for sub in to-flush { sub.chan.flush() }
     }
   }

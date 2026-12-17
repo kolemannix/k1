@@ -121,14 +121,14 @@ fn(test) test-parsers() {
   assert(http/status/from-code(299).is-none())
 }
 
-fn(test) cloned-request-outlives-its-source() {
+fn(test) deep-copied-request-outlives-its-source() {
   let source = core/arena/init(4 * core/arena/kb)
   let request: http/request = mem/with-arena(source, {
     let built = http/request/json(:POST, url/parse("https://example.test/a?n=${1}").!, "[${2}]")
     built.add-header("X-Trace", "t${3}")
     built
   })
-  let copy = request.cloned-in(mem/current-arena())
+  let copy = request.deep-copied-in(mem/current-arena())
   source.reset()
   assert(request.head.url.text != copy.head.url.text)
   assert-equals(copy.head.url.text, "https://example.test/a?n=1")
@@ -426,7 +426,7 @@ fn(test) test-sse-decoder() {
     if events.pull() is {
       :chunk group -> for part in group {
         for e in part {
-          seen.append(e | .{ event = e.event.cloned(), data = e.data.cloned(), id = if e.id is :some id :some id.cloned() else :none })
+          seen.append(.{ event = e.event.copied(), data = e.data.copied(), id = if e.id is :some id :some id.copied() else :none, retry-ms = e.retry-ms })
         }
       },
       :done -> break,
@@ -450,7 +450,7 @@ fn(test-runtime) test-server() {
     max-connections = 4, max-body-size = 1024, max-url-size = 32, max-header-size = 90, header-timeout-ms = 200, idle-timeout-ms = 300, drain-timeout-ms = 500,
     handle-signals = false,
   }
-  startup-state = "startup-lifetime".cloned()
+  startup-state = "startup-lifetime".copied()
   let bus = uv/bus/create[span[u8]](
     libuv/default_loop().get(),
     subscriber-cap-count = 1024,

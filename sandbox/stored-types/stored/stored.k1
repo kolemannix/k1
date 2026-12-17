@@ -101,10 +101,10 @@ fn read-view-text(stmt: optref[sqlite3/stmt], col: i32): string {
   let len = sqlite3/column_bytes(stmt, col)
   if len == 0 "" else string/wrap-raw(text.inner, len.as[size])
 }
-fn read-owned-text(stmt: optref[sqlite3/stmt], col: i32): string { read-view-text(stmt, col).cloned() }
+fn read-owned-text(stmt: optref[sqlite3/stmt], col: i32): string { read-view-text(stmt, col).copied() }
 
 fn read-view-inline[t](stmt: optref[sqlite3/stmt], col: i32): t { decode-inline[t](read-blob(stmt, col)) }
-fn read-owned-inline[t](stmt: optref[sqlite3/stmt], col: i32): t { decode-inline[t](read-blob(stmt, col).cloned()) }
+fn read-owned-inline[t](stmt: optref[sqlite3/stmt], col: i32): t { decode-inline[t](read-blob(stmt, col).copied()) }
 
 fn read-blob(stmt: optref[sqlite3/stmt], col: i32): span[u8] {
   let data = sqlite3/column_blob(stmt, col)

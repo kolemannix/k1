@@ -6,12 +6,12 @@ ns for string {
     self.span().as-byte-span()
   }
 
-  fn(inline) cloned(self: string): string {
-    wrap-span(self.span.cloned())
+  fn(inline) copied(self: string): string {
+    wrap-span(self.span.copied())
   }
 
-  fn(inline) cloned-in[a: allocator](self: string, alloc: a): string {
-    wrap-span(self.span.cloned-in(alloc))
+  fn(inline) copied-in[a: allocator](self: string, alloc: a): string {
+    wrap-span(self.span.copied-in(alloc))
   }
 
   fn wrap-span(span[char]): string {
@@ -39,13 +39,11 @@ ns for string {
   }
 
   fn from-bytes(buffer[byte]): string {
-    let copied: buffer[byte] = buffer.cloned()
-    wrap-byte-buffer(copied)
+    wrap-byte-buffer(buffer.copied())
   }
 
   fn from-buffer(buffer[char]): string {
-    let copied = buffer.cloned()
-    wrap-buffer(copied)
+    wrap-buffer(buffer.copied())
   }
 
   fn join[t, iter, i](items: i, sep: string): string
@@ -61,7 +59,7 @@ ns for string {
 
   fn concat-char-in[a: allocator](self: string, alloc: a, c: char): string {
     let new-length = self.len() + 1
-    let new-buffer = self.span.inner-buffer()._enlarged-clone-in(alloc, new-length)
+    let new-buffer = self.span.inner-buffer()._enlarged-copy-in(alloc, new-length)
     new-buffer.[self.len()] = c
     wrap-buffer(new-buffer)
   }
@@ -200,13 +198,13 @@ ns for string {
     wrap-raw(ptr = c-string.as[ptr], len = c-string-len(c-string))
   }
 
-  fn from-c(c-string: *u8): string { wrap-c(c-string).cloned() }
+  fn from-c(c-string: *u8): string { wrap-c(c-string).copied() }
 
   fn capitalize-ascii(self: string): string {
     if self.first() is :some c and c.is-ascii-lower() {
-      let clone-chars: buffer[char] = self.span.buffer.cloned()
-      clone-chars.[0] = c.to-ascii-upper()
-      wrap-buffer(clone-chars)
+      let chars = self.span.buffer.copied()
+      chars.[0] = c.to-ascii-upper()
+      wrap-buffer(chars)
     } else self
   }
 

@@ -230,7 +230,7 @@ ns for connection {
       return :err(if net/is-timeout(last-code) :timeout else :connect(last-code))
     }
     let self = heap.alloc-t[connection]
-    self.origin = target.origin.cloned-in(heap)
+    self.origin = target.origin.copied-in(heap)
     self.stream = stream
     self.secure = :none
     self.parser.init(config.max-header-size)

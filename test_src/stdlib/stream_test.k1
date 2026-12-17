@@ -92,11 +92,11 @@ fn check-rc-retain-release() {
   r2.release()
   assert-equals(drop-count, 1)
 
-  let payload = heap-bytes/cloned("hello".span-bytes()).to-rc()
+  let payload = heap-bytes/from-span("hello".span-bytes()).to-rc()
   assert-equals(payload.bytes().len(), 5)
   payload.release()
 
-  let s = heap-string/cloned("topic").to-rc()
+  let s = heap-string/from-string("topic").to-rc()
   assert(s.get().* == "topic")
   let s2 = s.retain()
   s.release()
@@ -104,7 +104,7 @@ fn check-rc-retain-release() {
 }
 
 fn check-rc-byte-stream() {
-  let payloads: span[rc-bytes] = [heap-bytes/cloned("ab".span-bytes()).to-rc(), heap-bytes/cloned("cde".span-bytes()).to-rc()]
+  let payloads: span[rc-bytes] = [heap-bytes/from-span("ab".span-bytes()).to-rc(), heap-bytes/from-span("cde".span-bytes()).to-rc()]
   let src = source/through(source/from-span(payloads, chunk-size = 1), rc-byte-stream/new())
   src.start(waker/noop())
   if src.pull() is { :chunk g -> assert-equals(g.[0].len(), 2), _ -> crash("expected chunk") }

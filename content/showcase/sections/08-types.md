@@ -394,7 +394,7 @@ Plain old data, as a recursive walk over the schema:
 Then `memcpy` and `memcmp` are safe:
 
 ```k1
-fn clone-pod[t: pred is-pod](src: *t): *t {
+fn copy-pod[t: pred is-pod](src: *t): *t {
   let dst: *t = mem/tmp().alloc-layout(types/size[t], types/align[t]).ref()
   mem/copy(dst = dst.as[ptr], src = src.as[ptr], count = types/size[t])
   dst
@@ -413,7 +413,7 @@ type shape = either { sphere({ center: vec3, radius: f32 }), box({ min: vec3, ma
   println("${w.value}")
 
   let s: shape = :sphere .{ center = .{ x = 1.0, y = 2.0, z = 3.0 }, radius = 0.5 }
-  let copy = clone-pod(s.&)
+  let copy = copy-pod(s.&)
   println("${same-bytes(s.&, copy)} ${copy.* is :sphere _}")
   println("${is-pod[shape]()} ${is-pod[string]()} ${is-pod[array[vec3, 4]]()} ${is-pod[?*vec3]()}")
 ```
@@ -431,7 +431,7 @@ type user = { id: u64, name: string }
 
 fn main(): i32 {
   let u: user = .{ id = 1, name = "ada" }
-  let _ = clone-pod(u.&)
+  let _ = copy-pod(u.&)
   0
 }
 ```
@@ -443,12 +443,12 @@ fn main(): i32 {
 │   
 │   fn main(): i32 {
 │     let u: user = .{ id = 1, name = "ada" }
-│ ->  let _ = clone-pod(u.&)
-│             ^^^^^^^^^^^^^^
+│ ->  let _ = copy-pod(u.&)
+│             ^^^^^^^^^^^^^
 │     0
 │   }
 ├─────
-│  Predicate 'is-pod' failed on type user. Therefore, cannot call function 'clone-pod' with given types: user({ id: u64, name: string({ span: span[char]({ buffer: buffer[char]({ data: ptr, len: i64 }) }) }) })
+│  Predicate 'is-pod' failed on type user. Therefore, cannot call function 'copy-pod' with given types: user({ id: u64, name: string({ span: span[char]({ buffer: buffer[char]({ data: ptr, len: i64 }) }) }) })
 └────────────────────────────────────────╴
 Module types_predicates_wrong failed compiling with 1 errors
 ```

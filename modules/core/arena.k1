@@ -159,7 +159,7 @@ ns for arena {
   }
 
   fn try-push-span[t](self: *arena, ts: span[t]): result[buffer[t], empty] {
-    if self._has-room(ts.buffer.size-bytes(), types/align[t]) :ok ts.buffer.cloned-in(self) else :err
+    if self._has-room(ts.buffer.size-bytes(), types/align[t]) :ok ts.buffer.copied-in(self) else :err
   }
 
   fn alloc-buffer[t](self: *arena, size): buffer[t] {
@@ -167,7 +167,7 @@ ns for arena {
   }
 
   fn try-push-string(self: *arena, s: string): result[string, empty] {
-    if self._has-room(s.len(), 1) :ok s.cloned-in(self) else :err
+    if self._has-room(s.len(), 1) :ok s.copied-in(self) else :err
   }
 
   fn alloc-list[t](self: *arena, cap: size): list[t] {
@@ -240,7 +240,7 @@ ns for arena {
   }
 
   fn push-many[t](self: *arena, values: span[t]): span-handle[t] {
-    self.handle-from-many(values.cloned-in(self))
+    self.handle-from-many(values.copied-in(self))
   }
 
   fn alloc-many[t](self: *arena, len: size): span-handle[t] {
