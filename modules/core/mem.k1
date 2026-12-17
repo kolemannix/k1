@@ -196,6 +196,29 @@ ns mem {
 
   fn(extern) strlen(c-str: *u8): size
 
+  fn compare(p1: ptr, p2: ptr, len: size): ordering {
+    let i = 0
+    while i + 8 <= len {
+      let a = ptr/read-unaligned[u64](p1.add-bytes(i))
+      let b = ptr/read-unaligned[u64](p2.add-bytes(i))
+      if a != b return a.swap-bytes().compare(b.swap-bytes())
+      i = i + 8
+    }
+    if i + 4 <= len {
+      let a = ptr/read-unaligned[u32](p1.add-bytes(i))
+      let b = ptr/read-unaligned[u32](p2.add-bytes(i))
+      if a != b return a.swap-bytes().compare(b.swap-bytes())
+      i = i + 4
+    }
+    while i < len {
+      let a = ptr/read-unaligned[u8](p1.add-bytes(i))
+      let b = ptr/read-unaligned[u8](p2.add-bytes(i))
+      if a != b return a.compare(b)
+      i = i + 1
+    }
+    :equal
+  }
+
   fn(noinline) equals(p1: ptr, p2: ptr, len: size): bool {
     if k1/is-static return equals-memcmp(p1, p2, len)
     if len <= 16 {

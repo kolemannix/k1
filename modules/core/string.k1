@@ -241,15 +241,8 @@ impl to-string for string {
 
 impl comparable for string {
   fn compare(self: string, other: string): ordering {
-    let shared = self.len().min(other.len())
-    let i: size = 0
-    while i < shared {
-      let mine = self.[i]
-      let theirs = other.[i]
-      if mine != theirs { return mine.compare(theirs) }
-      i = i + 1
-    }
-    self.len().compare(other.len())
+    let shared = mem/compare(self.data-ptr(), other.data-ptr(), self.len().min(other.len()))
+    if shared is :equal { self.len().compare(other.len()) } else shared
   }
 }
 

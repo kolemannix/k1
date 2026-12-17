@@ -1,0 +1,311 @@
+ns for buffer {
+
+  let INSERTION_SORT_MAX: size = 8
+  let MERGE_SORT_MAX: size = 32
+  let SORT_LONG_RUN_DIVISOR: size = 8
+  let RADIX_MIN_PER_DIGIT: size = 48
+
+  fn sort[t](self: buffer[t]) where t: comparable { self.sort-by(fn x. x) }
+
+  fn sort-by[t, k](self: buffer[t], key: some fn t -> k) where k: comparable {
+    let compare = fn[key](a: t, b: t) key(a).compare(key(b))
+    #if types/schema[k] is {
+      :int _ or :float _ or :char ->
+        self._sort-with-scratch(compare, fn[key, compare](unordered, scratch) {
+          if unordered.len >= types/size[k] * RADIX_MIN_PER_DIGIT unordered._radix-sort(scratch, key)
+          else unordered._quicksort(scratch, compare)
+        }),
+      _ -> self.sort-with(compare)
+    }
+  }
+
+  fn sort-with[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
+    self._sort-with-scratch(compare, fn[compare](unordered, scratch) unordered._quicksort(scratch, compare))
+  }
+
+  fn _sort-with-scratch[t](
+    self: buffer[t],
+    compare: some fn(t, t) -> ordering,
+    sort-unordered: some fn(buffer[t], buffer[t])
+  ) {
+    if self.len <= INSERTION_SORT_MAX {
+      self._insertion-sort(compare)
+      return
+    }
+    let arena = mem/current-arena()
+    let before = arena.mark()
+    let scratch = buffer/allocate[t](self.len)
+    let allocated = arena.mark()
+    if self.len <= MERGE_SORT_MAX self._merge-sort(scratch, compare)
+    else self._sort-runs(scratch, compare, sort-unordered)
+    if arena.mark() == allocated arena.pop-to-mark(before)
+  }
+
+  fn _sort-runs[t](
+    self: buffer[t],
+    scratch: buffer[t],
+    compare: some fn(t, t) -> ordering,
+    sort-unordered: some fn(buffer[t], buffer[t])
+  ) {
+    let run = self._leading-run(compare)
+    if run == self.len return
+    if run < self.len / SORT_LONG_RUN_DIVISOR {
+      sort-unordered(self, scratch)
+      return
+    }
+    self.drop(run)._sort-runs(scratch, compare, sort-unordered)
+
+    // Merge from the end
+    let rest = scratch.take(self.len - run)
+    buffer/copy(src = self.drop(run), dst = rest)
+    let i = run
+    let j = rest.len
+    while i > 0 and j > 0 {
+      let l = self.index-unchecked(i - 1)
+      let r = rest.index-unchecked(j - 1)
+      let left-last = compare(r.*, l.*) is :less
+      self.index-unchecked(i + j - 1).* = (if left-last l else r).*
+      let step = left-last.as-u8().as-size()
+      i = i - step
+      j = j - 1 + step
+    }
+    buffer/copy(src = rest.take(j), dst = self.take(j))
+  }
+
+  fn _leading-run[t](self: buffer[t], compare: some fn(t, t) -> ordering): size {
+    let descending = self.len > 1 and compare(self.index-unchecked(1).*, self.index-unchecked(0).*) is :less
+    let end = 1
+    while end < self.len {
+      let descends = compare(self.index-unchecked(end).*, self.index-unchecked(end - 1).*) is :less
+      if descends != descending break
+      end = end + 1
+    }
+    if descending self.take(end).reverse()
+    end
+  }
+
+  fn _quicksort[t](self: buffer[t], scratch: buffer[t], compare: some fn(t, t) -> ordering) {
+    self._quicksort-above(scratch, :none, 2 * self.len.u().bit-length(), compare)
+  }
+
+  fn _quicksort-above[t](
+    self: buffer[t],
+    scratch: buffer[t],
+    floor: ?t,
+    depth-limit: size,
+    compare: some fn(t, t) -> ordering
+  ) {
+    let unsorted = self
+    let depth-limit = depth-limit
+    while unsorted.len > MERGE_SORT_MAX and depth-limit > 0 {
+      depth-limit = depth-limit - 1
+      let pivot = unsorted.index-unchecked(unsorted._median-index(0, unsorted.len / 8, compare)).*
+      if floor is :some f and not (compare(f, pivot) is :less) {
+        let equal = unsorted._partition(scratch, fn[pivot, compare] x. not (compare(pivot, x) is :less))
+        unsorted = unsorted.drop(equal)
+      } else {
+        let less = unsorted._partition(scratch, fn[pivot, compare] x. compare(x, pivot) is :less)
+        unsorted.drop(less)._quicksort-above(scratch, :some pivot, depth-limit, compare)
+        unsorted = unsorted.take(less)
+      }
+    }
+    unsorted._merge-sort(scratch, compare)
+  }
+
+  fn(inline) _partition[t](self: buffer[t], scratch: buffer[t], goes-left: some fn t -> bool): size {
+    let left = 0
+    let i = 0
+    while i < self.len {
+      let value = self.index-unchecked(i)
+      let is-left = goes-left(value.*)
+      #if types/size[t] <= 16 {
+        let value = value.*
+        self.index-unchecked(left).* = value
+        scratch.index-unchecked(i - left).* = value
+      } else {
+        let side = if is-left self.index-unchecked(left) else scratch.index-unchecked(i - left)
+        side.* = value.*
+      }
+      left = left + is-left.as-u8().as-size()
+      i = i + 1
+    }
+    buffer/copy(src = scratch.take(self.len - left), dst = self.drop(left))
+    left
+  }
+
+  fn(noinline) _median-index[t](self: buffer[t], start: size, step: size, compare: some fn(t, t) -> ordering): size {
+    let a = start
+    let b = start + step * 4
+    let c = start + step * 7
+    if step >= 8 {
+      a = self._median-index(a, step / 8, compare)
+      b = self._median-index(b, step / 8, compare)
+      c = self._median-index(c, step / 8, compare)
+    }
+    let va = self.index-unchecked(a).*
+    let vb = self.index-unchecked(b).*
+    let vc = self.index-unchecked(c).*
+    let a-first = compare(va, vb) is :less
+    if a-first != (compare(va, vc) is :less) a
+    else if a-first == (compare(vb, vc) is :less) b
+    else c
+  }
+
+  fn _merge-sort[t](self: buffer[t], scratch: buffer[t], compare: some fn(t, t) -> ordering) {
+    if self.len <= INSERTION_SORT_MAX {
+      self._insertion-sort(compare)
+      return
+    }
+    let mid = self.len / 2
+    let halves = scratch.take(self.len)
+    self.take(mid)._merge-sort-into(halves.take(mid), compare)
+    self.drop(mid)._merge-sort-into(halves.drop(mid), compare)
+    halves._merge-halves(self, compare)
+  }
+
+  fn _merge-sort-into[t](self: buffer[t], into: buffer[t], compare: some fn(t, t) -> ordering) {
+    let mid = self.len / 2
+    self.take(mid)._merge-sort(into, compare)
+    self.drop(mid)._merge-sort(into, compare)
+    self._merge-halves(into, compare)
+  }
+
+  fn(noinline) _merge-halves[t](self: buffer[t], into: buffer[t], compare: some fn(t, t) -> ordering) {
+    let half = self.len / 2
+    let i = 0
+    let j = half
+    let i-last = half - 1
+    let j-last = self.len - 1
+    let out = 0
+    while out < half {
+      let l = self.index-unchecked(i)
+      let r = self.index-unchecked(j)
+      let right-first = compare(r.*, l.*) is :less
+      into.index-unchecked(out).* = (if right-first r else l).*
+      let step = right-first.as-u8().as-size()
+      i = i + 1 - step
+      j = j + step
+
+      let l-last = self.index-unchecked(i-last)
+      let r-last = self.index-unchecked(j-last)
+      let left-last = compare(r-last.*, l-last.*) is :less
+      into.index-unchecked(self.len - 1 - out).* = (if left-last l-last else r-last).*
+      let step-last = left-last.as-u8().as-size()
+      i-last = i-last - step-last
+      j-last = j-last - 1 + step-last
+      out = out + 1
+    }
+    let left-over = i-last + 1 - i
+    if left-over < 0 or left-over > self.len % 2 crash("sort: the comparator does not define an order")
+    if self.len % 2 == 1 { into.index-unchecked(half).* = self.index-unchecked(if left-over == 1 i else j).* }
+  }
+
+  fn(noinline) _insertion-sort[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
+    let i = 1
+    if self.len >= 4 {
+      self._sort-4(compare)
+      i = 4
+    }
+    while i < self.len {
+      let value = self.index-unchecked(i).*
+      let j = i
+      while j > 0 and compare(value, self.index-unchecked(j - 1).*) is :less {
+        self.index-unchecked(j).* = self.index-unchecked(j - 1).*
+        j = j - 1
+      }
+      self.index-unchecked(j).* = value
+      i = i + 1
+    }
+  }
+
+  fn(inline) _sort-4[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
+    let v0 = self.index-unchecked(0)
+    let v1 = self.index-unchecked(1)
+    let v2 = self.index-unchecked(2)
+    let v3 = self.index-unchecked(3)
+    let swap-01 = compare(v1.*, v0.*) is :less
+    let swap-23 = compare(v3.*, v2.*) is :less
+    let a = if swap-01 v1 else v0
+    let b = if swap-01 v0 else v1
+    let c = if swap-23 v3 else v2
+    let d = if swap-23 v2 else v3
+    let c-first = compare(c.*, a.*) is :less
+    let b-last = compare(d.*, b.*) is :less
+    let mid-left = if c-first a else if b-last c else b
+    let mid-right = if b-last d else if c-first b else c
+    let swap-mid = compare(mid-right.*, mid-left.*) is :less
+    let s0 = (if c-first c else a).*
+    let s1 = (if swap-mid mid-right else mid-left).*
+    let s2 = (if swap-mid mid-left else mid-right).*
+    let s3 = (if b-last b else d).*
+    v0.* = s0
+    v1.* = s1
+    v2.* = s2
+    v3.* = s3
+  }
+
+  fn _radix-bits[k](key: k): u64 {
+    #if types/schema[k] is {
+      :float _ -> _radix-bits(key.total-order-key()),
+      :char -> key.as-u8(),
+      :int :i8 or :int :i16 or :int :i32 or :int :i64 -> {
+        let wide: i64 = key
+        wide.u() ^ (1u64 << (types/size[k] * 8 - 1))
+      },
+      _ -> key
+    }
+  }
+
+  fn _radix-sort[t, k](self: buffer[t], scratch: buffer[t], key: some fn t -> k) {
+    let digits = types/size[k]
+    let arena = mem/current-arena()
+    let before = arena.mark()
+    let counts = buffer/allocate-in[t = array[size, 256]](arena, digits)
+    let allocated = arena.mark()
+    let i = 0
+    while i < self.len {
+      let bits = _radix-bits(key(self.index-unchecked(i).*))
+      let d = 0
+      while d < digits {
+        let count = counts.[d].[(bits >> (d * 8)).low[u8].as-size()].&
+        count.* = count.* + 1
+        d = d + 1
+      }
+      i = i + 1
+    }
+
+    let first = _radix-bits(key(self.[0]))
+    let src = self
+    let dst = scratch.take(self.len)
+    let d = 0
+    while d < digits {
+      let shift = d * 8
+      let starts = counts.[d].&
+      if starts.[(first >> shift).low[u8].as-size()] != self.len {
+        let total = 0
+        let b = 0
+        while b < 256 {
+          let count = starts.[b]
+          starts.[b] = total
+          total = total + count
+          b = b + 1
+        }
+        let i = 0
+        while i < self.len {
+          let value = src.index-unchecked(i).*
+          let start = starts.[(_radix-bits(key(value)) >> shift).low[u8].as-size()].&
+          let at = start.*
+          start.* = at + 1
+          dst.[at] = value
+          i = i + 1
+        }
+        let done = src
+        src = dst
+        dst = done
+      }
+      d = d + 1
+    }
+    if src.data-ptr() != self.data-ptr() buffer/copy(src = src, dst = self)
+    if arena.mark() == allocated arena.pop-to-mark(before)
+  }
+}

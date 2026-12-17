@@ -16,35 +16,45 @@ fn(test) append-grows-and-remove() {
   assert(xs.last() is :some 99)
 }
 
-fn(test) sorts-input-shapes() {
-  let n = 40
-  let descending = list/empty[int]()
-  let organ-pipe = list/empty[int]()
-  let scattered = list/empty[int]()
-  for i in 0.until(n) {
-    descending.append(n - i)
-    organ-pipe.append(if i < (n / 2) i else n - i)
-    scattered.append((i * 2654435761) % 1000)
+fn assert-stably-sorted(records: list[sort-rec], len: int) {
+  assert-equals(records.len(), len)
+  for i in 1.until(len) {
+    let a = records.[i - 1]
+    let b = records.[i]
+    assert(a.key < b.key or (a.key == b.key and a.ord < b.ord))
   }
-  for shape in [descending, organ-pipe, scattered] {
-    let values = shape
-    values.sort()
-    for i in 1.until(values.len()) {
-      assert(values.[i - 1] <= values.[i])
+}
+
+fn(test) sort-is-stable-at-every-size() {
+  for n in [0, 1, 4, 8, 9, 32, 33, 100] {
+    let descending = list/empty[sort-rec]()
+    let organ-pipe = list/empty[sort-rec]()
+    let scattered = list/empty[sort-rec]()
+    let appended-to = list/empty[sort-rec]()
+    for i in 0.until(n) {
+      let scatter = (i * 2654435761) % 7 - 3
+      descending.append(.{ key = (n - i) / 3, ord = i })
+      organ-pipe.append(.{ key = i.min(n - i), ord = i })
+      scattered.append(.{ key = scatter, ord = i })
+      appended-to.append(.{ key = if i < n / 2 i else scatter, ord = i })
+    }
+    for records in [descending, organ-pipe, scattered, appended-to] {
+      let by-key = records.as-span().to-list()
+      let arena-used = mem/current-arena().used-bytes()
+      records.sort()
+      assert-equals(mem/current-arena().used-bytes(), arena-used)
+      assert-stably-sorted(records, n)
+      by-key.sort-by(fn r. r.key.low[i8])
+      assert-stably-sorted(by-key, n)
     }
   }
 }
 
-fn(test) sort-is-stable() {
-  let records = list/empty[sort-rec]()
-  for i in 0.until(50) { records.append(.{ key = i % 7, ord = i }) }
-  records.sort()
-  for i in 1.until(records.len()) {
-    let a = records.[i - 1]
-    let b = records.[i]
-    assert(a.key <= b.key)
-    if a.key == b.key { assert(a.ord < b.ord) }
-  }
+fn(test) sort-floats-across-zero() {
+  let values = list/empty[f32]()
+  for i in 0.until(200) { values.append(((i * 7919) % 200 - 100).to-f32()) }
+  values.sort()
+  for i in 0.until(200) { assert-equals(values.[i], (i - 100).to-f32()) }
 }
 
 fn(test) filter-in-place-keeps-matches() {

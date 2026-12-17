@@ -104,6 +104,12 @@ fn(test) numeric-from-string-bounds() {
 fn(test) string-compare-and-sort() {
   assert("ab".compare("abc") is :less)
   assert("Z".compare("a") is :less)
+  for at in 0.until(15) {
+    let shared = "mmmmmmmmmmmmmmm".take(at)
+    let lower = "${shared}a${"zzzzzzzzzzzzzzz".drop(at + 1)}"
+    let higher = "${shared}b${"mmmmmmmmmmmmmmm".drop(at + 1)}"
+    assert(lower.compare(higher) is :less and higher.compare(lower) is :greater)
+  }
   let words: list[string] = ["pear", "apple", "fig", "apple", ""]
   words.sort()
   assert-equals(string/join(words, "|"), "|apple|apple|fig|pear")
