@@ -689,7 +689,7 @@ impl TypedProgram {
                         companion_type_id: None,
                         parent_id: Some(module_ns_id),
                         parsed_id: ParsedId::Namespace(parsed_namespace_id),
-                        lib_name: None,
+                        extern_provider: None,
                         reload: false,
                     });
                     self.scopes.set_scope_owner_id(ns_scope_id, ScopeOwnerId::Namespace(ns_id));

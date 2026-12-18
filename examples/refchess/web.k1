@@ -1,5 +1,5 @@
 #if k1/platform-wasi ns web {
-  ns(lib("host")) host {
+  ns(wasm-import("host")) host {
     fn(extern) progress(nodes: i64, board: u32, from: square, to: square)
   }
 

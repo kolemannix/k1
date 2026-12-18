@@ -267,9 +267,9 @@ ns platform {
 
     // WASI preview1; a wasm32 ABI even under memory64, so pointers cross as u32
     ns wasi {
-      fn(extern("proc_exit"), lib("wasi_snapshot_preview1")) proc-exit(code: i32): never
-      fn(extern("fd_write"), lib("wasi_snapshot_preview1")) fd-write(fd: i32, iovs: u32, iovs-len: u32, nwritten: u32): i32
-      fn(extern("fd_fdstat_get"), lib("wasi_snapshot_preview1")) fd-fdstat-get(fd: i32, stat: u32): i32
+      fn(extern("proc_exit"), wasm-import("wasi_snapshot_preview1")) proc-exit(code: i32): never
+      fn(extern("fd_write"), wasm-import("wasi_snapshot_preview1")) fd-write(fd: i32, iovs: u32, iovs-len: u32, nwritten: u32): i32
+      fn(extern("fd_fdstat_get"), wasm-import("wasi_snapshot_preview1")) fd-fdstat-get(fd: i32, stat: u32): i32
 
       let FILETYPE_CHARACTER_DEVICE: u8 = 2
       let EINTR: i32 = 27

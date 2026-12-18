@@ -33,7 +33,7 @@ Some of the std code, and the included `modules`, are more AI-assisted than I'd 
 
 Consider joining me in making it even better and building software with it.
 
-## [Tenets](https://k1lang.org/tenets/)
+## [Tenets](https://k1lang.org/#tenets)
 
 1. Programming is worth doing
 2. Provide the programmer power and control; do not take it away

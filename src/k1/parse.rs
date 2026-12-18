@@ -5,7 +5,7 @@ use crate::kmem::{self, Handle, List, MSS2, MSlice};
 use crate::rawref::RawRef;
 use crate::typer;
 use crate::typer::types::IntegerType;
-use crate::typer::{Linkage, MessageLevel, ModuleId};
+use crate::typer::{ExternProvider, Linkage, MessageLevel, ModuleId};
 use crate::vpool::VPool;
 use crate::{impl_copy_if_small, kpath, lex::*, nz_u32_id, static_assert_size};
 use TokenKind as K;
@@ -1328,8 +1328,8 @@ pub struct ParsedNamespace {
     pub name_span: Span,
     pub span: Span,
     pub is_type_companion: bool,
-    /// `ns(lib("uv")) uv`: default library for extern fns in this namespace
-    pub lib_name: Option<StringId>,
+    /// `ns(lib("uv")) uv`: default provider for externs in this namespace
+    pub extern_provider: Option<ExternProvider>,
     pub reload: bool,
     pub compile_condition: Option<ParsedExprId>,
     pub typer_state: typer::DeclareOutcome<typer::NamespaceId>,
@@ -1344,7 +1344,7 @@ impl ParsedNamespace {
             name_span: Span::NONE,
             span: Span::NONE,
             is_type_companion: false,
-            lib_name: None,
+            extern_provider: None,
             reload: false,
             compile_condition: None,
             typer_state: typer::DeclareOutcome::Parsed,
@@ -2204,6 +2204,7 @@ pub const FN_MODIFIERS: &[&str] = &[
     "extern",
     "export",
     "lib",
+    "wasm-import",
     "native",
     "inline",
     "noinline",
@@ -2215,7 +2216,7 @@ pub const FN_MODIFIERS: &[&str] = &[
 const LET_MODIFIERS: &[&str] = &["context", "returned"];
 const GLOBAL_MODIFIERS: &[&str] = &["mutable", "tls", "extern", "export"];
 const TYPE_MODIFIERS: &[&str] = &["alias"];
-const NS_MODIFIERS: &[&str] = &["lib", "reload"];
+const NS_MODIFIERS: &[&str] = &["lib", "wasm-import", "reload"];
 const USE_MODIFIERS: &[&str] = &["expose"];
 
 impl<'toks, 'ast> Parser<'toks, 'ast> {
@@ -2443,6 +2444,26 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
             }
         }
         self.expect_kind(K::CloseParen)?;
+        Ok(())
+    }
+
+    fn eat_extern_provider(
+        &mut self,
+        modifier: &str,
+        token: Token,
+        provider: &mut Option<ExternProvider>,
+    ) -> ParseResult<()> {
+        if provider.is_some() {
+            return Err(self.error_expected("a single lib or wasm-import modifier", token));
+        }
+        self.expect_kind(K::OpenParen)?;
+        let name = self.expect_dq_ident()?;
+        self.expect_kind(K::CloseParen)?;
+        *provider = Some(if modifier == "lib" {
+            ExternProvider::Lib(name)
+        } else {
+            ExternProvider::WasmImport(name)
+        });
         Ok(())
     }
 
@@ -4515,7 +4536,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                         None
                     };
                     linkage = if modifier == "extern" {
-                        Linkage::External { module_id: p.module_id, lib_name: None, link_name }
+                        Linkage::External { module_id: p.module_id, provider: None, link_name }
                     } else {
                         Linkage::Exported { link_name }
                     };
@@ -5039,8 +5060,8 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let fn_keyword = self.expect_kind(K::KeywordFn)?;
         let mut linkage: Option<Linkage> = None;
         let mut builtin: Option<ParsedBuiltin> = None;
-        let mut lib_name: Option<StringId> = None;
-        let mut lib_token: Option<Token> = None;
+        let mut provider: Option<ExternProvider> = None;
+        let mut provider_token: Option<Token> = None;
         let mut is_native = false;
         let mut inlining = Inlining::Auto;
         let mut is_cold = false;
@@ -5071,18 +5092,16 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                         "extern" => {
                             linkage = Some(Linkage::External {
                                 module_id: p.module_id,
-                                lib_name: None,
+                                provider: None,
                                 link_name: symbol,
                             })
                         }
                         _ => linkage = Some(Linkage::Exported { link_name: symbol }),
                     }
                 }
-                "lib" => {
-                    p.expect_kind(K::OpenParen)?;
-                    lib_name = Some(p.expect_dq_ident()?);
-                    lib_token = Some(token);
-                    p.expect_kind(K::CloseParen)?;
+                "lib" | "wasm-import" => {
+                    p.eat_extern_provider(modifier, token, &mut provider)?;
+                    provider_token = Some(token);
                 }
                 "native" => is_native = true,
                 "inline" | "noinline" => {
@@ -5108,18 +5127,12 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             }
             Ok(())
         })?;
-        let linkage = match (linkage, lib_name) {
-            (Some(Linkage::External { module_id, link_name, .. }), lib_name) => {
-                Linkage::External { module_id, lib_name, link_name }
-            }
-            (_, Some(_)) => {
-                return Err(
-                    self.error_expected("lib(..) requires the extern modifier", lib_token.unwrap())
-                );
-            }
-            (Some(linkage), None) => linkage,
-            (None, None) => Linkage::Standard,
-        };
+        let linkage = linkage.unwrap_or(Linkage::Standard).with_default_provider(provider);
+        if let Some(token) = provider_token
+            && !linkage.is_external()
+        {
+            return Err(self.error_expected("the extern modifier beside lib or wasm-import", token));
+        }
         let (func_name, func_name_id) = self.expect_ident()?;
         self.emit_semantic_token(fn_keyword, SemanticTokenKind::Keyword);
         let mut type_params: List<ParsedTypeParam, _> = self.ast.mem.new_list(0);
@@ -5496,14 +5509,12 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     ) -> ParseResult<ParsedNamespaceId> {
         let keyword = self.expect_kind(K::KeywordNs)?;
         self.emit_semantic_token(keyword, SemanticTokenKind::Keyword);
-        let mut lib_name: Option<StringId> = None;
+        let mut extern_provider: Option<ExternProvider> = None;
         let mut reload = false;
-        self.eat_modifiers("ns", NS_MODIFIERS, |p, modifier, _| {
+        self.eat_modifiers("ns", NS_MODIFIERS, |p, modifier, token| {
             match modifier {
-                "lib" => {
-                    p.expect_kind(K::OpenParen)?;
-                    lib_name = Some(p.expect_dq_ident()?);
-                    p.expect_kind(K::CloseParen)?;
+                "lib" | "wasm-import" => {
+                    p.eat_extern_provider(modifier, token, &mut extern_provider)?
                 }
                 "reload" => reload = true,
                 _ => unreachable!(),
@@ -5566,7 +5577,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             name_span,
             span,
             is_type_companion: is_type,
-            lib_name,
+            extern_provider,
             reload,
             compile_condition: if enclosing.is_empty() { condition } else { None },
             typer_state: typer::DeclareOutcome::Parsed,
@@ -5581,7 +5592,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 name_span: self.tok_span(*token),
                 span,
                 is_type_companion: false,
-                lib_name: None,
+                extern_provider: None,
                 reload: false,
                 compile_condition: if index == 0 { condition } else { None },
                 typer_state: typer::DeclareOutcome::Parsed,

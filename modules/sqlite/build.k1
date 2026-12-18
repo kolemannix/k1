@@ -4,7 +4,7 @@ let params: { compile-defines: span[string] } = k1/module-params(.{ compile-defi
 
 fn module(): k1/module {
   .0 | .{
-    link = [.{ name = "sqlite3", link-type = :static }],
+    libs = [.{ name = "sqlite3", kind = :static }],
     setup-inputs = ["vendor"],
     setup-outputs = ["libs/libsqlite3.a", "libs/libsqlite3.${k1/host-platform.dylib-ext()}", "sqlite3.k1"],
   }

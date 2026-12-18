@@ -1,7 +1,7 @@
 use std/process
 
 fn module(b: k1/build-config): k1/module {
-  let link-args: list[string] = list/empty()
+  let libs: list[k1/library-ref] = [.{ name = "sdl3", kind = :static }]
   if (b.target is :arm64-macos) {
     // SDL's own link list for this build config: Libs.private in the
     // setup-generated .k1-out/sdl3-build/sdl3.pc; re-check on vendor bumps
@@ -10,13 +10,11 @@ fn module(b: k1/build-config): k1/module {
       "ForceFeedback", "Carbon", "CoreAudio", "AudioToolbox", "AVFoundation",
       "Foundation", "GameController", "Metal", "QuartzCore", "CoreHaptics",
     ] {
-      link-args.append("-framework")
-      link-args.append(it)
+      libs.append(.{ name = it, kind = :framework })
     }
   }
   .0 | .{
-    link          = [.{ name = "sdl3", link-type = :static }],
-    link-args,
+    libs,
     setup-inputs  = ["vendor"],
     setup-outputs = ["libs/libsdl3.a", "c.k1"],
   }
@@ -30,7 +28,7 @@ fn setup(ctx: k1/setup-ctx) {
   process/sh-verbose(`
     mkdir -p libs
     cmake -S vendor -B .k1-out/sdl3-build ${deploy-target} \
-      -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+      -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF \
       -DCMAKE_BUILD_TYPE=Release
     cmake --build .k1-out/sdl3-build -j 10
     cp .k1-out/sdl3-build/libSDL3.a libs/libsdl3.a

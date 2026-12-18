@@ -9,12 +9,12 @@ fn module(b: k1/build-config): k1/module {
   let link-args: list[string] = list/empty()
   if not is-macos { link-args.append("-Wl,--start-group") }
   for files/list-dir(llvm-lib).! {
-    if it.starts-with("lib") and it.ends-with(".a") { link-args.append("$llvm-lib/$it") }
+    if it.starts-with("lib") and it.ends-with(".a") and it != "libclang.a" { link-args.append("$llvm-lib/$it") }
   }
   if is-macos {
     link-args.append("-lc++")
   } else {
     for ["-Wl,--end-group", "-Wl,-Bstatic", "-lstdc++", "-Wl,-Bdynamic"] { link-args.append(it) }
   }
-  .0 | .{ link-args, ignore = ["test"] }
+  .0 | .{ libs = [.{ name = "clang", kind = :static }], libs-dir = llvm-lib, link-args, ignore = ["test"] }
 }

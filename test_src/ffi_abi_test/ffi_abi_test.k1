@@ -419,3 +419,11 @@ fn(test-runtime) test-globals() {
   assert-equals(foo/tls-counter, 8)
   assert-equals(foo/tls-counter-get(), 8)
 }
+
+#if k1/platform-macos ns(lib("z")) zlib { fn(extern("crc32")) crc32(crc: u64, bytes: *u8, len: u32): u64 }
+#if k1/platform-macos ns(lib("CoreFoundation")) cf { fn(extern) CFStringGetSystemEncoding(): u32 }
+
+#if k1/platform-macos fn(test) test-system-libraries() {
+  assert-equals(zlib/crc32(0, "123456789".to-c-tmp(), 9), 0xCBF43926)
+  assert-equals(cf/CFStringGetSystemEncoding(), 0)
+}

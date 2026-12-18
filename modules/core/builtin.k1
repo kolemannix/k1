@@ -993,11 +993,9 @@ ns k1 {
     msg: string
   )
 
-  type link-kind = either(u8) { default, static, dynamic }
-
   type library-ref = {
     name: string,
-    link-type: link-kind,
+    kind: either(u8) { system, framework, static, dynamic },
   }
 
   type target = either(u8) { intel64-linux, arm64-macos, wasm64-wasi, intel64-bare, arm64-bare, wasm64-bare }
@@ -1037,7 +1035,8 @@ ns k1 {
     configure: code,
     submodules: list[submodule],
     ignore: list[string],
-    link: list[library-ref],
+    libs: list[library-ref],
+    libs-dir: string,
     link-args: list[string],
     setup-inputs: list[string],
     setup-outputs: list[string],

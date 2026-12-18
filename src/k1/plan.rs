@@ -1,21 +1,44 @@
 use std::path::{Path, PathBuf};
 
 use crate::SV8;
-use crate::compiler::{BuildConfig, SetupRequest, Target};
+use crate::compiler::{BuildConfig, Platform, SetupRequest};
 use crate::kmem::{MList, MSlice, Mem};
 use crate::kpath;
 use crate::parse::{IdentPool, Interner, StringId};
 use crate::snap::{InputsHash, SnapReader, SnapWriter};
-use crate::typer::{LibRefLinkType, ModuleId, ModuleKind};
+use crate::typer::{ModuleId, ModuleKind};
 
 pub struct PlanMem;
 
 pub const BUILD_FILE_NAME: &str = "build.k1";
+pub const LIBS_DIR_NAME: &str = "libs";
+
+crate::tag_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LibKind {
+        System,
+        Framework,
+        Static,
+        Dynamic,
+    }
+}
+
+impl LibKind {
+    pub fn to_str(&self) -> &'static str {
+        match self {
+            LibKind::System => "system",
+            LibKind::Framework => "framework",
+            LibKind::Static => "static",
+            LibKind::Dynamic => "dynamic",
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct PlannedLib {
     pub name: StringId,
-    pub link_type: LibRefLinkType,
+    pub kind: LibKind,
+    pub dir: StringId,
 }
 
 #[derive(Clone, Copy)]
@@ -138,6 +161,23 @@ impl BuildPlan {
         self.modules().get(id.as_u32() as usize - 1)
     }
 
+    pub fn get_module_libs(&self, module: &PlannedModule) -> &[PlannedLib] {
+        let declaring = match module.submodule_owner {
+            Some(owner) => self.get_module(owner).unwrap(),
+            None => module,
+        };
+        self.mem.getn(declaring.libs)
+    }
+
+    pub fn get_module_lib(&self, module_id: ModuleId, name: &str) -> Option<PlannedLib> {
+        let libs = self.get_module_libs(self.get_module(module_id)?);
+        libs.iter().copied().find(|lib| self.get(lib.name) == name)
+    }
+
+    pub fn get_dylib_path(&self, lib: PlannedLib, platform: Platform) -> String {
+        format!("{}/lib{}.{}", self.get(lib.dir), self.get(lib.name), platform.dylib_ext())
+    }
+
     pub fn primary(&self) -> &PlannedModule {
         self.modules().last().unwrap()
     }
@@ -214,11 +254,11 @@ impl BuildPlan {
             self.strings.intern("core"),
             self.strings.intern(core_path.as_str()),
         );
-        let runtime =
-            if self.config.target == Target::Intel64Linux { "k1rt-linux" } else { "k1rt" };
+        let runtime_dir = kpath::join_tmp(tmp, idents, core_path.as_str(), LIBS_DIR_NAME);
         core.libs = self.mem.pushn(&[PlannedLib {
-            name: self.strings.intern(runtime),
-            link_type: LibRefLinkType::Static,
+            name: self.strings.intern("k1rt"),
+            kind: LibKind::Static,
+            dir: self.strings.intern(runtime_dir.as_str()),
         }]);
         modules.push(core);
         if !self.config.no_std {

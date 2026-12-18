@@ -51,8 +51,8 @@ use crate::typer::types::{
     Type, TypeId,
 };
 use crate::typer::{
-    FunctionId, K1Result, Linkage as TyperLinkage, NamespaceId, StaticRawContainer, StaticValue,
-    StaticValueId, TypedGlobal, TypedGlobalId, TypedProgram,
+    ExternProvider, FunctionId, K1Result, Linkage as TyperLinkage, NamespaceId, StaticRawContainer,
+    StaticValue, StaticValueId, TypedGlobal, TypedGlobalId, TypedProgram,
 };
 use crate::{SV4, SV8, ir, kbail, kmem};
 
@@ -4828,12 +4828,17 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
 
         if self.k1.plan.config.target.arch() == compiler::Arch::Wasm {
-            if let TyperLinkage::External { lib_name: Some(lib_name), .. } = typed_function_linkage
+            if let TyperLinkage::External {
+                provider: Some(ExternProvider::WasmImport(import_module)),
+                ..
+            } = typed_function_linkage
             {
                 function_value.add_attribute(
                     AttributeLoc::Function,
-                    self.ctx
-                        .create_string_attribute("wasm-import-module", self.k1.ident_str(lib_name)),
+                    self.ctx.create_string_attribute(
+                        "wasm-import-module",
+                        self.k1.ident_str(import_module),
+                    ),
                 );
                 function_value.add_attribute(
                     AttributeLoc::Function,

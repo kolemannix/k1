@@ -57,6 +57,13 @@ pub(crate) fn module_inputs_hash(
     if let Some(p) = m.params {
         hash = hash.add(&[plan.get(p.text).as_bytes()]);
     }
+    for lib in plan.get_module_libs(m) {
+        hash = hash.add(&[
+            plan.get(lib.name).as_bytes(),
+            lib.kind.to_str().as_bytes(),
+            plan.get(lib.dir).as_bytes(),
+        ]);
+    }
     for f in files {
         hash = hash.add(&[f.path.as_bytes(), &f.content_hash.to_le_bytes()]);
     }

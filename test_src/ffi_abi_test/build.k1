@@ -1,3 +1,8 @@
-fn module(): k1/module {
-  .0 | .{ link = [.{ name = "foo", link-type = :static }] }
+fn module(b: k1/build-config): k1/module {
+  let libs: list[k1/library-ref] = [.{ name = "foo", kind = :static }]
+  if (b.target is :arm64-macos) {
+    libs.append(.{ name = "z", kind = :system })
+    libs.append(.{ name = "CoreFoundation", kind = :framework })
+  }
+  .0 | .{ libs }
 }

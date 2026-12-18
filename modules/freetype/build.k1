@@ -2,7 +2,7 @@ use std/process
 
 fn module(): k1/module {
   .0 | .{
-    link = [.{ name = "freetype", link-type = :dynamic }],
+    libs = [.{ name = "freetype", kind = :dynamic }],
     setup-inputs = ["ft.h"],
     setup-outputs = ["libs/libfreetype.dylib", "c.k1"],
   }

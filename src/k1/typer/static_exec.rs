@@ -1,3 +1,4 @@
+use crate::plan::LibKind;
 use crate::vm::k1_types;
 
 use super::trace::{FrameId, TraceKind};
@@ -484,7 +485,8 @@ impl TypedProgram {
         }
 
         let reload_ns = if self.namespaces.get(owner_ns).reload { Some(owner_ns) } else { None };
-        let linkage = parsed.linkage.with_default_lib(self.namespaces.get(owner_ns).lib_name);
+        let linkage =
+            parsed.linkage.with_default_provider(self.namespaces.get(owner_ns).extern_provider);
         let global_id = self.globals.next_id();
         let variable_id = self.variables.add(Variable {
             name: parsed.name,
@@ -1874,14 +1876,23 @@ impl TypedProgram {
         name: StringId,
         span: Span,
     ) -> K1Result<*mut std::ffi::c_void> {
-        let Linkage::External { module_id, lib_name, .. } = linkage else {
+        let Linkage::External { module_id, provider, .. } = linkage else {
             self.ice_span(span, "extern symbol lookup for a non-extern item")
         };
-        let handle = match lib_name {
-            None => self.vm_process_dlopen_handle,
-            Some(lib_name) => self.get_dylib_handle(module_id, lib_name, span)?,
-        };
         let symbol = linkage.link_symbol(name).unwrap();
+        let handle = match provider {
+            None => self.vm_process_dlopen_handle,
+            Some(ExternProvider::Lib(lib_name)) => {
+                self.get_dylib_handle(module_id, lib_name, span)?
+            }
+            Some(ExternProvider::WasmImport(import_module)) => kbail!(
+                self,
+                span,
+                "'{}' is a wasm import from '{}'; it cannot run at compile time",
+                symbol,
+                import_module
+            ),
+        };
         let symbol_cstr = std::ffi::CString::new(self.ident_str(symbol)).unwrap();
         let address = unsafe { libc::dlsym(handle, symbol_cstr.as_ptr()) };
         if address.is_null() {
@@ -1893,52 +1904,37 @@ impl TypedProgram {
     pub fn get_dylib_handle(
         &mut self,
         module_id: ModuleId,
-        lib_name_ident: StringId,
+        lib_name: StringId,
         span: Span,
     ) -> K1Result<*mut std::ffi::c_void> {
-        if let Some(handle) = self.vm_dylib_handles.get(&(module_id, lib_name_ident)) {
+        if let Some(handle) = self.vm_dylib_handles.get(&(module_id, lib_name)) {
             return Ok(*handle);
         }
 
-        let lib_name_str = self.ast.idents.get_string(lib_name_ident);
-        let ext = self.host_platform().dylib_ext();
-        debug!("cwd is: {}", std::env::current_dir().unwrap().display());
-        debug!("src_path is: {}", self.ast.idents.get_string(self.config.src_path));
-
-        let search_path = kpath::join_tmp(
-            self.get_tmp_unsafe(),
-            &self.ast.idents,
-            self.modules.get(module_id).home_dir,
-            (compiler::LIBS_DIR_NAME, format_args!("lib{lib_name_str}.{ext}")),
-        );
-        if let Some(handle) = self.attempt_dlopen(search_path.as_str()) {
-            self.vm_dylib_handles.insert((module_id, lib_name_ident), handle);
-            return Ok(handle);
+        let name = self.ident_str(lib_name);
+        let lib = self.plan.get_module_lib(module_id, name).unwrap();
+        let platform = self.host_platform();
+        let path = match lib.kind {
+            LibKind::System => format!("lib{name}.{}", platform.dylib_ext()),
+            LibKind::Framework => {
+                format!("/System/Library/Frameworks/{name}.framework/{name}")
+            }
+            LibKind::Static | LibKind::Dynamic => self.plan.get_dylib_path(lib, platform),
+        };
+        let path = std::ffi::CString::new(path).unwrap();
+        let handle = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_LAZY) };
+        if handle.is_null() {
+            let reason = unsafe { std::ffi::CStr::from_ptr(libc::dlerror()) }.to_string_lossy();
+            kbail!(
+                self,
+                span,
+                "Compile-time code loads the dynamic build of library '{}', which failed: {}",
+                name,
+                reason
+            );
         }
-
-        // System lookup
-        let logical_lib_path = lib_name_str;
-        if let Some(handle) = self.attempt_dlopen(logical_lib_path) {
-            self.vm_dylib_handles.insert((module_id, lib_name_ident), handle);
-            return Ok(handle);
-        }
-        // For the system lookup, we call dlerror() to see everywhere it tried.
-        let dlopen_error_message =
-            unsafe { std::ffi::CStr::from_ptr(libc::dlerror()) }.to_string_lossy();
-        Err(kerr!(
-            self,
-            span,
-            "Failed to dlopen library: '{}'. I tried the project's libs: `{}`, then tried a system lookup: {}",
-            lib_name_str,
-            search_path,
-            dlopen_error_message
-        ))
-    }
-
-    pub fn attempt_dlopen(&self, name: &str) -> Option<*mut c_void> {
-        let c_lib_name = std::ffi::CString::new(name).unwrap();
-        let handle = unsafe { libc::dlopen(c_lib_name.as_ptr(), libc::RTLD_LAZY) };
-        if handle.is_null() { None } else { Some(handle) }
+        self.vm_dylib_handles.insert((module_id, lib_name), handle);
+        Ok(handle)
     }
 }
 

@@ -1,10 +1,7 @@
 fn main() {
-  let words = "the quick brown fox".split(" ").to-list()
-  let last-two = words.slice(2, 4)
-  println(last-two)
-  let lengths = words.map(fn w. w.len())
-  let long = words.filter(fn w. w.len() > 3)
-  println("$lengths $long ${lengths.sum()}")
-  let s = "hello world"
-  println(s.slice(6, 11))
+  let text: string = "the quick brown fox"
+  let words: list[string]    = text.split(" ").to-list()
+  let last-two: span[string] = words.slice(2, 4)
+  let lengths: list[int]       = words.map(fn w. w.len())
+  let long-words: list[string] = words.filter(fn w. w.len() > 3)
 }

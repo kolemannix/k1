@@ -4,13 +4,12 @@
     "blurb": "",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "fn greeting(name: string, height-cm: int, formal: bool): string {\n  let title = if formal \"Dr. \" else \"\"\n  let inches = height-cm * 100 / 254\n  \"Hello, $title$name, you are ${inches / 12} ft ${inches % 12} in\"\n}\n\nfn main() {\n  let name = \"Dennis\"\n  let line = greeting(name, height-cm = 180, formal = false)\n  println(line)\n  println(greeting(\"Ada\", height-cm = 170, formal = true))\n}",
         "path": "site/examples/basics_functions.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "Hello, Dennis, you are 5 ft 10 in\nHello, Dr. Ada, you are 5 ft 6 in"
       }
@@ -18,23 +17,22 @@
   },
   {
     "title": "list, span, and buffer",
-    "blurb": "These are your `ptr` + `len` types. `list` in `k1` is the growable one (a 'dynamic array'), backed by a `buffer`.\n\n`buffer[t]` is the raw construct that means 'this is memory that holds `t`s' contiguously.\n\n`span[t]` is your read-only, typically borrowed view of a buffer often called a slice. Those closures disappear at runtime, by the way",
+    "blurb": "These are all `ptr` + `len` types. `list` in `k1` is the growable one (a 'dynamic array'), backed by a `buffer`.\n\n    Most of modern reasonably performant programming comes from laying out data contiguously, so `k1`'s core types are all variants of this contiguous 'array' concept. (The alternative is pointer soup; tons of indirection)\n\n`buffer[t]` is the raw construct that means 'this is memory that *can* hold `t`s' contiguously, but may not be fully initialized\n\n`span[t]` is a read-only, fully constructed, typically 'borrowed', though `k1` has no formal notion of ownership, view of a buffer (often called a slice), which always holds valid values for its entire length.\n\nThe closures in the below examples have no runtime cost, by the way",
     "blocks": [
       {
         "label": "in core",
         "kind": "k1",
-        "code": "type list[t] = { buffer[t], len: size }\ntype span[t] = { buffer[t] }\ntype string = { span[char] }"
+        "code": "type buffer[t] = { data: ptr, len: size }\ntype span[t] = { buffer[t] }\ntype list[t] = { buffer[t], len: size }\ntype string = { span[char] }"
       },
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
-        "code": "fn main() {\n  let words = \"the quick brown fox\".split(\" \").to-list()\n  let last-two = words.slice(2, 4)\n  println(last-two)\n  let lengths = words.map(fn w. w.len())\n  let long = words.filter(fn w. w.len() > 3)\n  println(\"$lengths $long ${lengths.sum()}\")\n  let s = \"hello world\"\n  println(s.slice(6, 11))\n}",
+        "code": "fn main() {\n  let text: string = \"the quick brown fox\"\n  let words: list[string]    = text.split(\" \").to-list()\n  let last-two: span[string] = words.slice(2, 4)\n  let lengths: list[int]       = words.map(fn w. w.len())\n  let long-words: list[string] = words.filter(fn w. w.len() > 3)\n}",
         "path": "site/examples/basics_spans.k1"
       },
       {
-        "label": "output",
         "kind": "text",
-        "code": "[brown,fox]\n[3,5,5,3] [quick,brown] 16\nworld"
+        "code": ""
       }
     ]
   },
@@ -43,13 +41,12 @@
     "blurb": "Structs let us say 'and' at the type level. They're the basic building block of all data composition. `k1` has both named and anonymous structs, and understands their structure and lets you talk about it like typescript. More on that later",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "type point = { x: int, y: int }\n\nns for point {\n  fn shifted(self, dx: int, dy: int): point {\n    .{ x = self.x + dx, y = self.y + dy }\n  }\n}\n\nfn main() {\n  let p = point.{ x = 1, y = 2 }\n  println(p.shifted(dx = 10, dy = 10))\n  let origin = point.0\n  let up = origin | .{ y = 5 }\n  println(\"$origin $up\")\n}",
         "path": "site/examples/basics_structs.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": ".{ x = 11, y = 12 }\n.{ x = 0, y = 0 } .{ x = 0, y = 5 }"
       }
@@ -65,13 +62,12 @@
         "code": "type opt[t] = either { none = null, some(t) }\ntype result[t, e] = either { ok(t), err(e) }"
       },
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "type level = either { low = 1, mid = 5, high = 10 }\n\ntype shape = either {\n  circle(f64),\n  rect({ w: f64, h: f64 }),\n  dot,\n}\n\nfn area(s: shape): f64 {\n  if s is {\n    :circle r -> 3.14159 * r * r,\n    :rect .{ w, h } -> w * h,\n    :dot -> 0.0,\n  }\n}\n\nfn main() {\n  println(\"${level:high} is ${level:high.value}\")\n  println(area(:rect .{ w = 2.0, h = 3.0 }))\n}",
         "path": "site/examples/basics_enums.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "high is 10\n6.0"
       }
@@ -82,13 +78,12 @@
     "blurb": "",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "fn find-even(xs: list[int]): ?int {\n  for x in xs { if x % 2 == 0 { return :some x } }\n  :none\n}\n\nfn doubled-even(xs: list[int]): ?int {\n  let x = find-even(xs).try\n  :some(x * 2)\n}\n\nfn parse-age(s: string): result[int, string] {\n  require i64/from-string(s) is :ok n else { return :err \"not a number: $s\" }\n  if n < 0 :err \"negative\" else :ok n\n}\n\nfn main() {\n  println(doubled-even([1, 3, 4]))\n  println(doubled-even([1, 3]) ? -1)\n  println(parse-age(\"21\"))\n  println(parse-age(\"abc\"))\n}",
         "path": "site/examples/basics_optionals.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": ":some 8\n-1\n:ok(21)\n:err(not a number: abc)"
       }
@@ -99,13 +94,12 @@
     "blurb": "loops with value-breaks, a `never` type that models divergence, user-accessible `.try` for error returns, and my favorite, a _binding and matching_ early return construct, which can be chained, called `require`",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "fn first-square-over(limit: int): int {\n  let i = 0\n  loop {\n    i = i + 1\n    if i * i > limit { break i * i }\n  }\n}\n\nfn describe-int(n: ?int): string {\n  require n is :some x and x > 0 else { return \"nothing positive\" }\n  let parity = if x % 2 == 0 \"even\" else \"odd\"\n  \"$x is $parity\"\n}\n\nfn give-up(why: string): never {\n  crash(\"giving up: $why\")\n}\n\nfn half(n: int): ?int {\n  if n % 2 == 0 :some(n / 2) else :none\n}\n\nfn quarter(n: int): ?int {\n  let h = half(n).try\n  half(h)\n}\n\nfn main() {\n  println(describe-int(:some 7))\n  println(describe-int(:none))\n  let square = first-square-over(50)\n  let side = if square == 64 8 else give-up(\"$square is not 64\")\n  println(\"$square $side\")\n  println(\"${quarter(12)} ${quarter(6)}\")\n}",
         "path": "site/examples/basics_control_flow.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "7 is odd\nnothing positive\n64 8\n:some 3 :none"
       }
@@ -116,13 +110,12 @@
     "blurb": "Lambdas compile to bare metal functions. `some fn int -> int` selects the physical representation for each argument: a direct call for a named function or a lambda, an indirect call through a `*fn`, a dynamic call through a `dyn[fn]`.",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "fn inc(x: int): int { x + 1 }\n\nfn main() {\n  let inc-ptr: *fn(int) -> int = inc.&\n  let step = 5\n  let add-step: dyn[fn(int) -> int] = (fn[step](x: int) x + step).to-dyn()\n  println(apply-twice(1, inc))\n  println(apply-twice(1, inc-ptr))\n  println(apply-twice(1, add-step))\n  println(apply-twice(1, fn x. x * 10))\n\n  let total = 0\n  let add = fn[step, total.&](x: int) { total.* = total.* + x + step }\n  add(1)\n  add(2)\n  println(total)\n}\n\nfn apply-twice(x: int, f: some fn int -> int): int {\n  f(f(x))\n}",
         "path": "site/examples/basics_lambdas.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "3\n3\n11\n100\n13"
       }
@@ -144,7 +137,6 @@
         }
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "woof, I am Rex, your best friend\nmeow, I am Ada, your roommate"
       }
@@ -155,13 +147,12 @@
     "blurb": "Types and functions can accept types as parameters; this is your standard parametric polymorphism ('inputs over shapes') that allows writing code we call 'generic'. This happens entirely at compile-time, and understands abilities as type-bounds.",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "type pair[a, b] = { a, b }\n\nns for pair {\n  fn swap[a, b](self: pair[a, b]): pair[b, a] {\n    .{ a = self.b, b = self.a }\n  }\n}\n\nfn largest[t: comparable](xs: list[t]): t {\n  let best = xs.[0]\n  for x in xs { if x.compare(best) is :greater { best = x } }\n  best\n}\n\nfn main() {\n  let p: pair[int, string] = .{ a = 1, b = \"one\" }\n  println(p.swap())\n  println(largest([3, 9, 2]))\n  println(largest([\"pear\", \"apple\"]))\n}",
         "path": "site/examples/basics_generics.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": ".{ a = one, b = 1 }\n9\npear"
       }
@@ -169,16 +160,15 @@
   },
   {
     "title": "References",
-    "blurb": "These are really just pointers. They are nonnull, but it's not that hard to manufacture a null one; I'm not too interested in stopping you. The untyped one, your `void*`, is called `ptr`.",
+    "blurb": "These are really just pointers. They are nonnull, but it's not that hard to manufacture a null one; I'm not too interested in stopping you. The untyped pointer, always a word-sized address is called `ptr`.",
     "blocks": [
       {
-        "label": "program",
+        "label": "",
         "kind": "k1",
         "code": "fn bump(n: *int) {\n  n.* = n.* + 1\n}\n\ntype point = { x: int, y: int }\n\nfn main() {\n  let x = 1\n  bump(x.&)\n  bump(x.&)\n  println(x)\n\n  let boxed: *int = mem/new(41)\n  bump(boxed)\n  println(boxed.*)\n\n  let raw: ptr = boxed.as[ptr]\n  let back: *int = raw.ref[int]\n  println(back.*)\n\n  let p = point.{ x = 1, y = 2 }\n  let r = p.&\n  bump(r.y.&)\n  println(\"${r.x + r.y} $p\")\n}",
         "path": "site/examples/basics_references.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "3\n42\n42\n4 .{ x = 1, y = 3 }"
       }
@@ -200,7 +190,6 @@
         }
       },
       {
-        "label": "output",
         "kind": "text",
         "code": "5628750601\n[0,1,1,2,3,5,8,13,21,34]"
       }

@@ -31,7 +31,6 @@ pub use static_value::{
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::ffi::c_void;
 use std::fmt::Write;
 use std::fmt::{Display, Formatter};
 use std::io::IsTerminal;
@@ -86,17 +85,23 @@ nz_u32_id!(TypedStmtId);
 nz_u32_id!(TypedExprId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternProvider {
+    Lib(StringId),
+    WasmImport(StringId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Linkage {
     Standard,
-    External { module_id: ModuleId, lib_name: Option<StringId>, link_name: Option<StringId> },
+    External { module_id: ModuleId, provider: Option<ExternProvider>, link_name: Option<StringId> },
     Exported { link_name: Option<StringId> },
 }
 
 impl Linkage {
-    pub fn with_default_lib(self, default_lib: Option<StringId>) -> Linkage {
+    pub fn with_default_provider(self, default_provider: Option<ExternProvider>) -> Linkage {
         match self {
-            Linkage::External { module_id, lib_name: None, link_name } => {
-                Linkage::External { module_id, lib_name: default_lib, link_name }
+            Linkage::External { module_id, provider: None, link_name } => {
+                Linkage::External { module_id, provider: default_provider, link_name }
             }
             other => other,
         }
@@ -1800,9 +1805,9 @@ pub struct Namespace {
     pub companion_type_id: Option<TypeId>,
     pub parent_id: Option<NamespaceId>,
     pub parsed_id: ParsedId,
-    /// default library for extern fns in this namespace.
+    /// default provider for externs in this namespace.
     /// re-opened ns: any opening may declare it; disagreeing openings are an error.
-    pub lib_name: Option<StringId>,
+    pub extern_provider: Option<ExternProvider>,
     /// Set when the function is declared in an ns(reload)
     /// re-opened ns: any opening may declare it; all openings share it.
     pub reload: bool,
@@ -2267,16 +2272,6 @@ pub enum ModuleKind {
     Executable,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum LibRefLinkType {
-    /// Will result in a normal linker flag passed to search by just logical name
-    Default,
-    /// Will result in an explicit filepath passed to linker at module's libs/
-    Static,
-    /// Will result in an explicit filepath passed to linker at module's libs/
-    Dynamic,
-}
-
 #[derive(Clone, Copy)]
 pub struct Module {
     pub id: ModuleId,
@@ -2723,7 +2718,7 @@ impl TypedProgram {
             companion_type_id: None,
             parent_id: None,
             parsed_id: ParsedId::Namespace(ParsedNamespaceId::ONE),
-            lib_name: None,
+            extern_provider: None,
             reload: false,
         };
         let root_namespace_id = namespaces.add(root_namespace);
@@ -3083,7 +3078,7 @@ impl TypedProgram {
             companion_type_id: None,
             parent_id: Some(parent_id),
             parsed_id: ParsedId::Namespace(parsed_namespace_id),
-            lib_name: None,
+            extern_provider: None,
             reload: false,
         });
         self.scopes.set_scope_owner_id(scope_id, ScopeOwnerId::Namespace(namespace_id));
@@ -14074,7 +14069,11 @@ impl TypedProgram {
 
         let is_builtin = ast_fn.builtin.is_some()
             || matches!(impl_info, Some(info) if info.impl_kind.is_builtin() && !info.is_default);
-        let linkage = ast_fn.linkage.with_default_lib(self.namespaces.get(namespace_id).lib_name);
+        if let Linkage::External { module_id, provider: Some(provider), .. } = ast_fn.linkage {
+            self.check_extern_provider(module_id, provider, ast_fn.signature_span)?;
+        }
+        let linkage =
+            ast_fn.linkage.with_default_provider(self.namespaces.get(namespace_id).extern_provider);
         self.check_c_varargs_params(
             param_types.as_slice(),
             linkage.is_external(),
@@ -15095,7 +15094,7 @@ impl TypedProgram {
                     companion_type_id: None,
                     parent_id: Some(parent_namespace_id),
                     parsed_id: ParsedId::Ability(parsed_ability_id),
-                    lib_name: None,
+                    extern_provider: None,
                     reload: false,
                 };
                 let namespace_id = self.namespaces.add(ability_namespace);
@@ -16235,7 +16234,7 @@ impl TypedProgram {
             companion_type_id: None,
             parent_id: Some(parent_ns_id),
             parsed_id: ParsedId::Namespace(parsed_namespace_id),
-            lib_name: ast_namespace.lib_name,
+            extern_provider: ast_namespace.extern_provider,
             reload: ast_namespace.reload,
         };
         let namespace_id = self.namespaces.add(namespace);
@@ -16265,6 +16264,26 @@ impl TypedProgram {
         let _ = self.scopes.add_type(companion_scope_id, self.ast.idents.b.self_, type_id);
     }
 
+    fn check_extern_provider(
+        &self,
+        module_id: ModuleId,
+        provider: ExternProvider,
+        span: Span,
+    ) -> K1Result<()> {
+        if let ExternProvider::Lib(name) = provider
+            && self.plan.get_module_lib(module_id, self.ident_str(name)).is_none()
+        {
+            kbail!(
+                self,
+                span,
+                "Library '{}' is not in this module's libs; list it in {}",
+                name,
+                crate::plan::BUILD_FILE_NAME
+            );
+        }
+        Ok(())
+    }
+
     fn declare_namespace(
         &mut self,
         parsed_namespace_id: ParsedNamespaceId,
@@ -16289,6 +16308,9 @@ impl TypedProgram {
             .as_namespace()
             .expect("namespace must be defined directly inside another namespace");
         self.fail_if_reload_ns(parent_ns, ast_namespace.span, "nested namespaces")?;
+        if let Some(provider) = ast_namespace.extern_provider {
+            self.check_extern_provider(self.get_scope_module(parent_scope), provider, name_span)?;
+        }
 
         let namespace_id = if let Some(existing) =
             self.find_ns_child_by_name(parent_ns, ast_namespace.name)
@@ -16309,18 +16331,16 @@ impl TypedProgram {
                 }
                 self.namespaces.get_mut(existing).reload = true;
             }
-            if let Some(lib_name) = ast_namespace.lib_name {
+            if let Some(provider) = ast_namespace.extern_provider {
                 let existing_ns = self.namespaces.get_mut(existing);
-                match existing_ns.lib_name {
-                    None => existing_ns.lib_name = Some(lib_name),
-                    Some(existing_lib) if existing_lib != lib_name => {
+                match existing_ns.extern_provider {
+                    None => existing_ns.extern_provider = Some(provider),
+                    Some(existing_provider) if existing_provider != provider => {
                         kbail!(
                             self,
                             name_span,
-                            "Namespace {} already declares lib \"{}\"; conflicting lib \"{}\"",
-                            self.ident_str(ast_namespace.name).blue(),
-                            self.ident_str(existing_lib),
-                            self.ident_str(lib_name)
+                            "Openings of namespace {} disagree on lib or wasm-import",
+                            self.ident_str(ast_namespace.name).blue()
                         );
                     }
                     Some(_) => {}

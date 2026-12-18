@@ -39,13 +39,3 @@ disableKinds = ['taxonomy', 'term', 'rss']
   description = 'a very good programming language, designed for both the programmer and the computer'
   repo = 'https://github.com/kolemannix/k1'
   discord = 'https://discord.com/invite/rrfYR3DepJ'
-
-[[menu.main]]
-  name = 'tenets'
-  url = '/tenets/'
-  weight = 3
-
-[[menu.main]]
-  name = 'install'
-  url = '/#install'
-  weight = 5

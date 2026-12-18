@@ -2,7 +2,7 @@ use std/process
 
 fn module(): k1/module {
   .0 | .{
-    link = [.{ name = "harfbuzz", link-type = :dynamic }],
+    libs = [.{ name = "harfbuzz", kind = :dynamic }],
     setup-inputs = ["hb-all.h"],
     setup-outputs = ["libs/libharfbuzz.dylib", "c.k1"],
   }

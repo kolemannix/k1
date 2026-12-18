@@ -3,12 +3,12 @@ ns wasi {
   use core/platform/impls/wasi/a32
   use core/platform/impls/wasi/iovec
 
-  fn(extern("fd_read"), lib("wasi_snapshot_preview1")) fd-read(fd: i32, iovs: u32, iovs-len: u32, nread: u32): i32
-  fn(extern("environ_sizes_get"), lib("wasi_snapshot_preview1")) environ-sizes-get(count: u32, buf-size: u32): i32
-  fn(extern("environ_get"), lib("wasi_snapshot_preview1")) environ-get(environ: u32, buf: u32): i32
-  fn(extern("clock_time_get"), lib("wasi_snapshot_preview1")) clock-time-get(id: u32, precision: u64, time: u32): i32
-  fn(extern("random_get"), lib("wasi_snapshot_preview1")) random-get(buf: u32, buf-len: u32): i32
-  fn(extern("poll_oneoff"), lib("wasi_snapshot_preview1")) poll-oneoff(subs: u32, events: u32, nsubscriptions: u32, nevents: u32): i32
+  fn(extern("fd_read"), wasm-import("wasi_snapshot_preview1")) fd-read(fd: i32, iovs: u32, iovs-len: u32, nread: u32): i32
+  fn(extern("environ_sizes_get"), wasm-import("wasi_snapshot_preview1")) environ-sizes-get(count: u32, buf-size: u32): i32
+  fn(extern("environ_get"), wasm-import("wasi_snapshot_preview1")) environ-get(environ: u32, buf: u32): i32
+  fn(extern("clock_time_get"), wasm-import("wasi_snapshot_preview1")) clock-time-get(id: u32, precision: u64, time: u32): i32
+  fn(extern("random_get"), wasm-import("wasi_snapshot_preview1")) random-get(buf: u32, buf-len: u32): i32
+  fn(extern("poll_oneoff"), wasm-import("wasi_snapshot_preview1")) poll-oneoff(subs: u32, events: u32, nsubscriptions: u32, nevents: u32): i32
 
   fn read(file-no: i32, buffer: ptr, count: size): i64 {
     let iov: iovec = .{ buf = a32(buffer), len = count.low[u32] }

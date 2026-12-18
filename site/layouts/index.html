@@ -1,47 +1,64 @@
 {{ define "main" }}
 {{ $t := hugo.Data.timing }}
 {{ $measurements := printf "%s/blob/master/site/measurements" .Site.Params.repo }}
-<main>
-<section class="hero"><div class="wrap hero-grid">
-  <div>
+<main class="wrap">
     <h1>a very good programming language</h1>
-    <p class="sub">designed for <em>both</em> the programmer and the computer</p>
+    <p>designed for <em>both</em> the programmer and the computer</p>
 
-    <p class="sub">I spent years building the language I wished existed, and I hope you like it.</p>
-    <p class="sub">native performance, <a href="#compile-times">very fast compile times</a>, <a href="#compile-time-sql-queries-and-schema-driven-codegen">limitless metaprogramming</a>, <a href="#one-line-reflection">one-line reflection</a>, <a href="#typesafe-runtime-optimal-http-routing">machine-optimal algebraic data types with pattern matching</a>, <a href="#simd-in-the-standard-library">automatic portable SIMD</a>, <a href="#abilities">ad-hoc polymorphism</a>, <a href="#an-embedded-html+k1-language-implemented-with-code-token-macros-and-eval">extensible syntax</a>, <a href="#generics">real generics</a>, fully programmable builds, <a href="#control-flow">control flow</a> with <code>never</code>, <code>defer</code> and <code>require</code>, precise and convenient memory management, <a href="#compile-time-sql-queries-and-schema-driven-codegen">C in</a>, C out, and no runtime</p>
-    {{ partial "btns.html" . }}
-  </div>
-  <div class="demo">
+    <p>I spent years building the language I wished existed, and I hope you like it.</p>
+    <p>native performance, <a href="#compile-times">very fast compile times</a>, <a href="#compile-time-sql-queries-and-schema-driven-codegen">limitless metaprogramming</a>, <a href="#one-line-reflection">one-line reflection</a>, <a href="#typesafe-runtime-optimal-http-routing">machine-optimal algebraic data types with pattern matching</a>, <a href="#simd-in-the-standard-library">automatic portable SIMD</a>, <a href="#abilities">ad-hoc polymorphism</a>, <a href="#an-embedded-html+k1-language-implemented-with-code-token-macros-and-eval">extensible syntax</a>, <a href="#generics">real generics</a>, fully programmable builds, <a href="#control-flow">control flow</a> with <code>never</code>, <code>defer</code> and <code>require</code>, precise and convenient memory management, <a href="#compile-time-sql-queries-and-schema-driven-codegen">C in</a>, C out, and no runtime</p>
     {{ partial "perft.html" . }}
-  </div>
-</div></section>
+    {{ partial "btns.html" . }}
 
-<section class="blk" id="compile-times"><div class="wrap">
+<nav class="tabs"><a href="#examples" aria-current="true">Examples</a><a href="#performance">Performance</a><a href="#tenets">Tenets</a><a href="#install">Install</a></nav>
+<noscript><style>.tab[hidden] { display: block; }</style></noscript>
+
+<div class="tab" id="examples">
+<div class="toc">
+  {{ range slice (dict "title" "Basics" "cards" hugo.Data.basics) (dict "title" "Beyond the basics" "cards" hugo.Data.carousel) }}
+  <div><h2>{{ .title }}</h2><ul>{{ range .cards }}<li><a href="#{{ .title | urlize }}">{{ .title | markdownify }}</a></li>{{ end }}</ul></div>
+  {{ end }}
+</div>
+{{ range hugo.Data.basics }}{{ partial "show.html" . }}{{ end }}
+{{ range hugo.Data.carousel }}{{ partial "show.html" . }}{{ end }}
+<p class="pn"><a class="prev"></a><a class="next"></a></p>
+</div>
+
+<div class="tab" id="performance" hidden>
+<section id="compile-times">
   <h2>k1 typechecks {{ $t.stress.lines_per_s | lang.FormatNumber 0 }} lines per second.</h2>
   <p>how? deep, prolonged care and striving, and data-oriented design.</p>
   {{ partial "bars.html" $t.compile }}
-  <p class="prose"><a href="{{ $measurements }}/compile-times/results.md">the same</a> {{ $t.lines | lang.FormatNumber 0 }}-line program. (PRs welcome)</p>
-</div></section>
+  <p><a href="{{ $measurements }}/compile-times/results.md">the same</a> {{ $t.lines | lang.FormatNumber 0 }}-line program. (PRs welcome)</p>
+</section>
 
-<section class="blk"><div class="wrap">
+<section>
   <h2>compile-time execution costs microseconds</h2>
   <p>so you're never discouraged from using it.</p>
   <p>k1 has its own SSA IR, which it optimizes before lowering to bytecode and executing in its VM.</p>
   {{ partial "bars.html" $t.comptime }}
-  <p class="prose"><a href="{{ $measurements }}/comptime/results.md">measured</a> over 1,000 struct types (PRs welcome)</p>
-</div></section>
+  <p><a href="{{ $measurements }}/comptime/results.md">measured</a> over 1,000 struct types (PRs welcome)</p>
+</section>
 
-{{ partial "carousel.html" (dict "title" "Basics" "cards" hugo.Data.basics) }}
+</div>
 
-{{ partial "carousel.html" (dict "title" "Beyond the basics" "cards" hugo.Data.carousel) }}
+<div class="tab" id="tenets" hidden>
+<section>
+  <ol class="tenet">
+    {{ range hugo.Data.tenets }}
+    <li><div class="mt">{{ .title }}</div>{{ with .body }}<p>{{ . | markdownify }}</p>{{ end }}</li>
+    {{ end }}
+  </ol>
+</section>
+</div>
 
-<section class="blk" id="install"><div class="wrap">
+<div class="tab" id="install" hidden>
+<section>
   <h2>Install</h2>
-  <p class="prose">To start using k1, you just need to download the compiler and the core library. Run the following command to do so. <a href="/install.sh">read the script first</a> if that is your thing. This will put the compiler, language server, and some k1 modules I have written (libuv, sqlite, sdl3) under <code>~/.k1</code>.</p>
+  <p>To start using k1, you just need to download the compiler and the core library. Run the following command to do so. <a href="/install.sh">read the script first</a> if that is your thing. This will put the compiler, language server, and some k1 modules I have written (libuv, sqlite, sdl3) under <code>~/.k1</code>.</p>
   <button class="cmd" type="button" onclick="navigator.clipboard.writeText(this.firstChild.textContent).then(() => { const s = this.lastChild; s.textContent = 'copied'; setTimeout(() => s.textContent = 'click to copy', 1500) })"><code>curl -fsSL https://k1lang.org/install.sh | sh</code><span>click to copy</span></button>
-</div></section>
-
-<section class="close"><div class="wrap">
+</section>
+<section>
     <h2>Status</h2>
     <p>Obviously this is a passion project. k1 is for me; for the sake of building, and learning. A place where I get to Care, and seek Quality, on my own terms.</p>
     <p>But, I believe it has reached a compelling place as an artifact as well, and wanted to share it with others.</p>
@@ -50,7 +67,9 @@
     in the long term, antithetical to the project. I'd love community support and help to build out the ecosystem with craft and care.</p>
     <p>Consider joining me in making it even better and building software with it.</p>
   {{ partial "btns.html" . }}
-</div></section>
+</section>
+</div>
+
 </main>
-{{ with resources.Get "js/carousel.js" | minify | fingerprint }}<script src="{{ .RelPermalink }}" defer></script>{{ end }}
+{{ with resources.Get "js/home.js" | minify | fingerprint }}<script src="{{ .RelPermalink }}" defer></script>{{ end }}
 {{ end }}

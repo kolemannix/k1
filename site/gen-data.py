@@ -83,7 +83,7 @@ def quote(label, path, first="", end="}"):
     return {"label": label, "kind": "k1" if path.endswith(".k1") else "text", "code": "\n".join(lines[start:stop + 1]), "path": path}
 
 def output(path):
-    return {"label": "output", "kind": "text", "code": run(f"k1 run {path}")}
+    return {"kind": "text", "code": run(f"k1 run {path}")}
 
 def core_types(*names):
     lines = (repo / "modules/core/builtin.k1").read_text().splitlines()
@@ -92,8 +92,9 @@ def core_types(*names):
 
 def basic(title, name, blurb, core=None, ir=None):
     path = f"site/examples/basics_{name}.k1"
-    program = quote("program", path, end=None)
+    program = quote("", path, end=None)
     if ir:
+        program["label"] = "program"
         cmd = f"site/ir.sh {path} {ir}"
         program["alt"] = {"label": "llvm ir", "kind": "text", "code": f"$ {cmd}\n{run(cmd)}"}
     blocks = [program, output(path)]
@@ -105,12 +106,16 @@ basics = [
   basic("Functions and variables", "functions",
     ""),
   basic("list, span, and buffer", "spans",
-    """These are your `ptr` + `len` types. `list` in `k1` is the growable one (a 'dynamic array'), backed by a `buffer`.
+    """These are all `ptr` + `len` types. `list` in `k1` is the growable one (a 'dynamic array'), backed by a `buffer`.
 
-`buffer[t]` is the raw construct that means 'this is memory that holds `t`s' contiguously.
+    Most of modern reasonably performant programming comes from laying out data contiguously, so `k1`'s core types are all variants of this contiguous 'array' concept. (The alternative is pointer soup; tons of indirection)
 
-`span[t]` is your read-only, typically borrowed view of a buffer often called a slice. Those closures disappear at runtime, by the way""",
-    core=core_types("list", "span", "string")),
+`buffer[t]` is the raw construct that means 'this is memory that *can* hold `t`s' contiguously, but may not be fully initialized
+
+`span[t]` is a read-only, fully constructed, typically 'borrowed', though `k1` has no formal notion of ownership, view of a buffer (often called a slice), which always holds valid values for its entire length.
+
+The closures in the below examples have no runtime cost, by the way""",
+    core=core_types("buffer", "span", "list", "string")),
   basic("Structs", "structs",
     "Structs let us say 'and' at the type level. They're the basic building block of all data composition. `k1` has both named and anonymous structs, and understands their structure and lets you talk about it like typescript. More on that later"),
   basic("either", "enums",
@@ -128,7 +133,7 @@ basics = [
   basic("Generics", "generics",
     "Types and functions can accept types as parameters; this is your standard parametric polymorphism ('inputs over shapes') that allows writing code we call 'generic'. This happens entirely at compile-time, and understands abilities as type-bounds."),
   basic("References", "references",
-    "These are really just pointers. They are nonnull, but it's not that hard to manufacture a null one; I'm not too interested in stopping you. The untyped one, your `void*`, is called `ptr`."),
+    "These are really just pointers. They are nonnull, but it's not that hard to manufacture a null one; I'm not too interested in stopping you. The untyped pointer, always a word-sized address is called `ptr`."),
   basic("Early execution", "early",
     "`k1` can run any code at compile-time. It's really useful, really fast, and really fun. Many more examples in Beyond",
     ir="'println|memcpy|10 x i64]' fib"),
@@ -142,7 +147,7 @@ cards = [
      quote("macro definition", "modules/http/routing.k1", "macro define(name: code, body: span[code-token]) {"),
      quote("usage; handling a request", "examples/httpapp/app.k1", "  if route/parse-request(req.head) is {", "  }"),
    ]},
-  {"title": "An embedded html+k1 language, implemented with code-token macros and `eval`",
+  {"title": "html+k1 templating dsl, implemented with a macro",
    "blurb": "`html/markup` is just a macro in std. Tags, attributes, k1 expressions, `#for`, and `#if` are parsed while compiling and become calls that directly build up the rendered html; skipping an intermediate AST/DOM tree.",
    "blocks": [
      quote("usage", "site/excerpts/sign_in.k1", "fn render-sign-in-form"),

@@ -1,17 +1,13 @@
     <article class="show" id="{{ .title | urlize }}">
-      <div class="say">
-        <h3>{{ .title | markdownify }}</h3>
-        {{ with .blurb }}{{ range split . "\n\n" }}<p class="prose">{{ . | markdownify }}</p>{{ end }}{{ end }}
-      </div>
-      {{ if .blocks }}<div class="code">
+      <h3>{{ .title | markdownify }}</h3>
+      {{ with .blurb }}{{ range split . "\n\n" }}<p>{{ . | markdownify }}</p>{{ end }}{{ end }}
         {{ range .blocks }}
         <figure>
           {{ if .alt }}<figcaption class="label"><button type="button" class="tog" aria-pressed="true">{{ .label }}</button><button type="button" class="tog" aria-pressed="false">{{ .alt.label }}</button></figcaption>
           {{ partial "pre.html" . }}
           {{ partial "pre.html" (merge .alt (dict "hidden" true)) }}
-          {{ else }}<figcaption class="label">{{ .label }}</figcaption>
+          {{ else }}{{ with .label }}<figcaption class="label">{{ . }}</figcaption>{{ end }}
           {{ partial "pre.html" . }}{{ end }}
         </figure>
         {{ end }}
-      </div>{{ end }}
     </article>

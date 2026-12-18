@@ -148,7 +148,6 @@
         "path": "site/examples/palette_oklch.k1"
       },
       {
-        "label": "output",
         "kind": "text",
         "code": ":root {\n  --bg: #16181d;\n  --panel: #1f2229;\n  --hilite: #2b303b;\n  --edge: #3b414f;\n  --gray: #8a91a3;\n  --fg: #e9ecf1;\n  --blue: #78a0f7;\n  --green: #9dcd6a;\n  --orange: #e0ae67;\n}"
       }

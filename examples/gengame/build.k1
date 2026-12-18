@@ -1,8 +1,7 @@
 fn module(): k1/module {
-  let link-args: list[string] = list/empty()
+  let libs: list[k1/library-ref] = [.{ name = "raylib", kind = :static }]
   for ["Cocoa", "OpenGL", "IOKit", "CoreAudio", "CoreVideo", "AudioToolbox"] {
-    link-args.append("-framework")
-    link-args.append(it)
+    libs.append(.{ name = it, kind = :framework })
   }
-  .0 | .{ link = [.{ name = "raylib", link-type = :static }], link-args }
+  .0 | .{ libs }
 }

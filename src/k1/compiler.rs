@@ -7,10 +7,8 @@ use std::path::Path;
 use crate::kmem::{self, MStr, Mem};
 use crate::lex::Span;
 use crate::parse::{IdentPool, Interner, StringId, write_source_location};
-use crate::typer::{
-    HostProgram, K1Message, K1Result, LibRefLinkType, MemTmp, MessageLevel, NamespaceId,
-    TypedProgram,
-};
+use crate::plan::{BuildPlan, LibKind, PlannedLib};
+use crate::typer::{HostProgram, K1Message, K1Result, MessageLevel, NamespaceId, TypedProgram};
 use crate::{SV8, ir, kbail, kpath, typer};
 use anyhow::{Result, bail};
 use inkwell::context::Context;
@@ -310,48 +308,7 @@ impl BuildRequest {
     }
 }
 
-pub const LIBS_DIR_NAME: &str = "libs";
 pub const OUT_DIR_NAME: &str = ".k1-out";
-
-fn logical_name_to_lib_filename(
-    idents: &IdentPool,
-    mem: &mut Mem<MemTmp>,
-    module_libs_dir: &str,
-    target: Target,
-    link_type: LibRefLinkType,
-    logical_name: &str,
-) -> MStr<MemTmp> {
-    // Static archives are arch artifacts: wasm objects get their own -wasm builds
-    if target.arch() == Arch::Wasm {
-        if link_type != LibRefLinkType::Static {
-            panic!("Only static libraries are supported on wasm targets");
-        }
-        return kpath::join_tmp(
-            mem,
-            idents,
-            module_libs_dir,
-            format_args!("lib{logical_name}-wasm.a"),
-        );
-    }
-    match (target.platform(), link_type) {
-        (_, LibRefLinkType::Static) => {
-            kpath::join_tmp(mem, idents, module_libs_dir, format_args!("lib{logical_name}.a"))
-        }
-        (Platform::PosixLinux, LibRefLinkType::Dynamic) => {
-            kpath::join_tmp(mem, idents, module_libs_dir, format_args!("lib{logical_name}.so"))
-        }
-        // In Windows we'd skip the 'lib' prefix and add extension dll or lib
-        (Platform::PosixMacos, LibRefLinkType::Dynamic) => {
-            kpath::join_tmp(mem, idents, module_libs_dir, format_args!("lib{logical_name}.dylib"))
-        }
-        (Platform::PosixLinux | Platform::PosixMacos, LibRefLinkType::Default) => {
-            mem.push_str(logical_name)
-        }
-        (Platform::Wasi | Platform::Bare, _) => {
-            panic!("Only static libraries are supported on {} targets", target.to_str())
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -1662,61 +1619,47 @@ pub enum LinkOutputKind {
     Dylib,
 }
 
-struct ModuleLibs {
-    libs_dir: String,
-    link_args: Vec<String>,
-    libs: Vec<(LibRefLinkType, String)>,
+fn get_static_lib_path(plan: &BuildPlan, lib: PlannedLib) -> String {
+    let (dir, name) = (plan.get(lib.dir), plan.get(lib.name));
+    let target_suffix = match plan.config.target {
+        Target::Intel64Linux if name == "k1rt" => "-linux",
+        target if target.arch() == Arch::Wasm => "-wasm",
+        _ => "",
+    };
+    let filc_suffix = if plan.config.filc { "-filc" } else { "" };
+    format!("{dir}/lib{name}{target_suffix}{filc_suffix}.a")
 }
 
-fn collect_all_module_libs(k1: &TypedProgram) -> Vec<ModuleLibs> {
-    let idents = &k1.ast.idents;
-    let plan = &k1.plan;
-    let filc = plan.config.filc;
-    let mut out: Vec<ModuleLibs> = vec![];
+fn push_module_lib_args(plan: &BuildPlan, args: &mut Vec<String>) -> Result<()> {
+    let target = plan.config.target;
     for module in plan.modules() {
-        let module_libs_dir =
-            kpath::join_tmp(k1.get_tmp_unsafe(), idents, plan.module_dir(module), LIBS_DIR_NAME);
-        let mut link_args: Vec<String> = vec![];
-        for link_arg in plan.mem.getn(module.link_args) {
-            link_args.push(plan.get(*link_arg).to_string());
-        }
-        let mut libs: Vec<(LibRefLinkType, String)> = vec![];
         for lib in plan.mem.getn(module.libs) {
-            let logical_name_str = plan.get(lib.name);
-            let logical_name =
-                if filc { format!("{logical_name_str}-filc") } else { logical_name_str.into() };
-            let filename = logical_name_to_lib_filename(
-                idents,
-                k1.get_tmp_unsafe(),
-                module_libs_dir.as_str(),
-                plan.config.target,
-                lib.link_type,
-                &logical_name,
-            );
-            libs.push((lib.link_type, filename.as_str().to_string()));
+            let name = plan.get(lib.name);
+            match (lib.kind, target.platform()) {
+                (LibKind::Static, _) => args.push(get_static_lib_path(plan, *lib)),
+                (LibKind::System, Platform::PosixLinux | Platform::PosixMacos) => {
+                    args.push(format!("-l{name}"))
+                }
+                (LibKind::Dynamic, platform @ (Platform::PosixLinux | Platform::PosixMacos)) => {
+                    args.push(plan.get_dylib_path(*lib, platform))
+                }
+                (LibKind::Framework, Platform::PosixMacos) => {
+                    args.push("-framework".to_string());
+                    args.push(name.to_string());
+                }
+                (kind, _) => bail!(
+                    "{} cannot link {} library '{name}' of module '{}'",
+                    target.to_str(),
+                    kind.to_str(),
+                    plan.get(module.name)
+                ),
+            }
         }
-        out.push(ModuleLibs { libs_dir: module_libs_dir.as_str().to_string(), link_args, libs });
-    }
-    out
-}
-
-fn push_module_lib_args(k1: &TypedProgram, args: &mut Vec<String>) {
-    for module_libs in collect_all_module_libs(k1) {
-        if !module_libs.libs.is_empty() {
-            args.push(format!("-L{}", module_libs.libs_dir));
-        }
-        for link_arg in &module_libs.link_args {
-            args.push(link_arg.clone());
-        }
-        for (link_type, filename) in &module_libs.libs {
-            match link_type {
-                // Link via linker arg, since the name has no extension
-                LibRefLinkType::Default => args.push(format!("-l{filename}")),
-                // 'Link' via direct arg, since its an exact filepath
-                _ => args.push(filename.clone()),
-            };
+        for link_arg in plan.mem.getn(module.link_args) {
+            args.push(plan.get(*link_arg).to_string());
         }
     }
+    Ok(())
 }
 
 unsafe extern "C" {
@@ -1775,7 +1718,7 @@ pub fn write_linked_output(
     if target.arch() == Arch::Wasm {
         let mut ld_args: Vec<String> = vec!["wasm-ld".into(), "-mwasm64".into()];
         ld_args.extend_from_slice(objects);
-        push_module_lib_args(k1, &mut ld_args);
+        push_module_lib_args(&k1.plan, &mut ld_args)?;
         // stack-first makes null (0) deref trap
         ld_args.push("--stack-first".into());
         ld_args.push("-z".into());
@@ -1850,10 +1793,9 @@ pub fn write_linked_output(
     // Our actual compiled k1 code!
     build_cmd.args(objects);
 
-    // Linking with libraries.
-    // For each module, for each of its libraries, link with it as specified by the link_type
+    // Each module's libs, then its raw link args
     let mut lib_args: Vec<String> = vec![];
-    push_module_lib_args(k1, &mut lib_args);
+    push_module_lib_args(&k1.plan, &mut lib_args)?;
     build_cmd.args(lib_args);
 
     // libm is part of libSystem on darwin but a separate library on linux, and
@@ -1962,20 +1904,15 @@ pub fn write_library_archive(
     let archive_name =
         kpath::join_tmp(k1.get_tmp_unsafe(), idents, out_dir, format_args!("lib{module_name}.a"));
 
-    let mut static_libs: Vec<String> = vec![];
-    for module_libs in collect_all_module_libs(k1) {
-        for (link_type, path) in module_libs.libs {
-            if link_type == LibRefLinkType::Static && !static_libs.contains(&path) {
-                static_libs.push(path);
-            }
-        }
-    }
-
     let mut ld_cmd = std::process::Command::new("ld");
     ld_cmd.arg("-r");
     ld_cmd.args(objects);
-    for lib in &static_libs {
-        ld_cmd.arg(lib);
+    for module in k1.plan.modules() {
+        for lib in k1.plan.mem.getn(module.libs) {
+            if lib.kind == LibKind::Static {
+                ld_cmd.arg(get_static_lib_path(&k1.plan, *lib));
+            }
+        }
     }
     match target.platform() {
         Platform::PosixMacos => {
@@ -2517,6 +2454,15 @@ mod compiler_test {
             compile_program(check(&app)).ok().expect("dep-edited compile must succeed");
         assert_eq!(dep_edited.restored_module_count, 1, "an edited dep restores only core");
         assert_eq!(snapshot_count(&cache_dir), stored, "the dep's entry is replaced, not added");
+
+        let libs = "libs = [.{ name = \"z\", kind = :system }]";
+        fs::write(
+            lib.join("build.k1"),
+            format!("fn module(): k1/module {{ .0 | .{{ {libs} }} }}\n"),
+        )
+        .unwrap();
+        let libs_edited = compile_program(check(&app)).ok().expect("libs edit must succeed");
+        assert_eq!(libs_edited.restored_module_count, 1, "an edited libs list restores only core");
 
         fs::write(lib.join("lib.k1"), "fn one(): i32 { 3 }\n").unwrap();
         let mut previous = dep_edited.plan.inputs_hashes().to_vec();

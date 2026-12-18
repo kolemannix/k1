@@ -1,15 +1,16 @@
 use std/process
 
 fn module(b: k1/build-config): k1/module {
-  let link-args: list[string] =
-    if (b.target is :arm64-macos) ["-framework", "Security", "-framework", "CoreFoundation"] else list/empty()
+  let libs: list[k1/library-ref] = [
+    .{ name = "mbedtls", kind = :static },
+    .{ name = "mbedx509", kind = :static },
+    .{ name = "tfpsacrypto", kind = :static },
+  ]
+  if (b.target is :arm64-macos) {
+    for ["Security", "CoreFoundation"] { libs.append(.{ name = it, kind = :framework }) }
+  }
   .0 | .{
-    link          = [
-      .{ name = "mbedtls", link-type = :static },
-      .{ name = "mbedx509", link-type = :static },
-      .{ name = "tfpsacrypto", link-type = :static },
-    ],
-    link-args,
+    libs,
     setup-inputs  = ["vendor", "config"],
     setup-outputs = ["libs/libmbedtls.a", "libs/libmbedx509.a", "libs/libtfpsacrypto.a", "mbedtls.k1"],
   }

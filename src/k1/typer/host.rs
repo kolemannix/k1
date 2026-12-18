@@ -6,8 +6,8 @@ use crate::compiler::{
 };
 use crate::parse::Interner;
 use crate::plan::{
-    BUILD_FILE_NAME, BuildPlan, EditorSettings, PlanMem, PlannedLib, PlannedModule, PlannedParams,
-    PlannedSetup, TextOrigin,
+    BUILD_FILE_NAME, BuildPlan, EditorSettings, LIBS_DIR_NAME, LibKind, PlanMem, PlannedLib,
+    PlannedModule, PlannedParams, PlannedSetup, TextOrigin,
 };
 use crate::vm::k1_types::K1CodeSpan;
 use std::path::PathBuf;
@@ -582,17 +582,27 @@ impl TypedProgram {
             self.push_configure_requests(planner, host, false, text, &code_spans, span)?;
         }
 
+        let libs_dir = match self.field_str(manifest, "libs-dir") {
+            "" => LIBS_DIR_NAME,
+            libs_dir => libs_dir,
+        };
+        let libs_dir = if libs_dir.starts_with('/') {
+            planner.plan.strings.intern(libs_dir)
+        } else {
+            let joined = kpath::join_pathbuf(&self.ast.idents, module_dir, libs_dir);
+            planner.plan.strings.intern(joined.to_str().unwrap())
+        };
         let mut libs: SV8<PlannedLib> = SV8::new();
-        for lib in self.field_list(manifest, "link") {
-            let link_type = match self.enum_name(self.static_field(*lib, "link-type")) {
-                "static" => LibRefLinkType::Static,
-                "dynamic" => LibRefLinkType::Dynamic,
-                _ => LibRefLinkType::Default,
+        for lib in self.field_list(manifest, "libs") {
+            let (_, tag) =
+                self.static_values.get(self.static_field(*lib, "kind")).as_enum().unwrap();
+            let TypedIntValue::U8(tag) = tag else {
+                self.ice_span(span, "library kind is not a u8 enum")
             };
-            libs.push(PlannedLib {
-                name: planner.plan.strings.intern(self.field_str(*lib, "name")),
-                link_type,
-            });
+            let kind = LibKind::from_tag(tag)
+                .unwrap_or_else(|| self.ice_span(span, "unknown library kind"));
+            let name = planner.plan.strings.intern(self.field_str(*lib, "name"));
+            libs.push(PlannedLib { name, kind, dir: libs_dir });
         }
         let libs = planner.plan.mem.pushn(&libs);
         let link_args =

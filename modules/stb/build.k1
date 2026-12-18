@@ -2,7 +2,7 @@ use std/process
 
 fn module(): k1/module {
   .0 | .{
-    link = [.{ name = "stb", link-type = :static }],
+    libs = [.{ name = "stb", kind = :static }],
     setup-inputs = ["stb.c", "vendor"],
     setup-outputs = ["libs/libstb.a", "c.k1"],
   }
