@@ -1,0 +1,126 @@
+ns presence
+
+// The caller holds the Grove state lock around every state operation.
+// Only numeric data survives the request arena.
+type visitor = { id: i64, seen: i64, x: i64, y: i64, press: ?point, dragged: bool, last-rain: i64 }
+type point = { x: i64, y: i64 }
+
+let capacity: size = 256
+let timeout-ms: i64 = 12000
+let(mutable) visitors: array[visitor, capacity] = .0
+
+let names: array[string, 16] = [
+  "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Hawthorn", "Juniper",
+  "Larch", "Maple", "Oak", "Pine", "Rowan", "Spruce", "Willow", "Yew",
+]
+
+let colors: array[string, 13] = [
+  "#81aca8", "#d7a164", "#a4b878", "#c7949c", "#8ba9c6", "#c5b46e",
+  "#b9a4c6", "#cc936e", "#7bb29a", "#bd9e83", "#b6a1aa", "#e0ba8a", "#9baec3",
+]
+
+fn init() { visitors = .0 }
+
+fn name(id: i64): string { names.[(id.u() % 16).i()] }
+fn color(id: i64): string { colors.[(id.u() % 13).i()] }
+
+fn online(entry: *visitor, now: i64): bool {
+  entry.id != 0 and now - entry.seen < timeout-ms
+}
+
+fn visit(id: i64, now: i64): bool {
+  let free: ?size = :none
+  for i in (0: size).until(capacity) {
+    let entry = visitors.[i].&
+    if online(entry, now) {
+      if entry.id == id {
+        entry.seen = now
+        return false
+      }
+    } else if free is :none {
+      free = :some i
+    }
+  }
+  if free is :some i {
+    visitors.[i] = .0 | .{ id, seen = now, x = -1, y = -1 }
+    true
+  } else {
+    false
+  }
+}
+
+fn sweep(now: i64): bool {
+  let removed = false
+  for i in (0: size).until(capacity) {
+    let entry = visitors.[i].&
+    if entry.id != 0 and not online(entry, now) {
+      entry.* = .0
+      removed = true
+    }
+  }
+  removed
+}
+
+fn count(): i64 {
+  let total: i64 = 0
+  for i in (0: size).until(capacity) {
+    if visitors.[i].id != 0 { total = total + 1 }
+  }
+  total
+}
+
+fn render(id: i64, x: i64, y: i64): string {
+  let label = name(id)
+  let ink = color(id)
+  let hidden = if x < 0 or y < 0 "visibility:hidden;" else ""
+  let width = label.len() * 10 + 16
+  let label-x = if x + width + 15 > 1600 { 0 - width - 15 } else 15
+  let label-y = if y < 36 11 else -32
+  "<g id='cursor-$id' class='grove-cursor' aria-hidden='true' pointer-events='none' style='${hidden}transform:translate(${x}px,${y}px);transition:transform 55ms ease-out'><circle r='6' stroke='#17201d' stroke-width='2' fill='$ink'/><rect x='$label-x' y='$label-y' width='$width' height='26' rx='5' fill='#17201d' fill-opacity='.95' stroke='$ink' stroke-width='1'/><text x='${label-x + width / 2}' y='${label-y + 18}' text-anchor='middle' font-family='system-ui, sans-serif' font-size='15' font-weight='600' fill='$ink'>$label</text></g>"
+}
+
+type gesture = either { ignore, click, rain }
+
+fn input(id: i64, event: string, x: i64, y: i64, buttons: i64, now: i64): gesture {
+  for i in (0: size).until(capacity) {
+    let v = visitors.[i].&
+    if v.id != id continue
+    v.x = x
+    v.y = y
+    if event == "pointerdown" and buttons == 1 {
+      v.press = :some .{ x, y }
+      v.dragged = false
+      return :ignore
+    }
+    require v.press is :some origin else return :ignore
+    let dx = x - origin.x
+    let dy = y - origin.y
+    if dx * dx + dy * dy > 64 { v.dragged = true }
+    if event == "pointerup" {
+      v.press = :none
+      if not v.dragged return :click
+    } else if buttons != 1 {
+      v.press = :none
+      return :ignore
+    }
+    if v.dragged and now - v.last-rain >= 130 {
+      v.last-rain = now
+      return :rain
+    }
+    return :ignore
+  }
+  :ignore
+}
+
+fn cursors(now: i64): string {
+  let out = string-builder/new()
+  out.write("<g id='cursors' aria-hidden='true' pointer-events='none'>")
+  for i in (0: size).until(capacity) {
+    let entry = visitors.[i].&
+    if online(entry, now) {
+      out.write(render(entry.id, entry.x, entry.y))
+    }
+  }
+  out.write("</g>")
+  out.build()
+}

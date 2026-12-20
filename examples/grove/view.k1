@@ -1,0 +1,156 @@
+ns view
+
+use uv/libuv
+
+let names: span[string] = ["Ginkgo", "Japanese maple", "Blue spruce", "Silver birch", "English oak", "Japanese cherry"]
+let latin: span[string] = ["Ginkgo biloba", "Acer palmatum", "Picea pungens", "Betula pendula", "Quercus robur", "Prunus serrulata"]
+let hues: span[string] = ["#e1a42a", "#cc5e39", "#437568", "#a3aa60", "#68773a", "#d78993"]
+let templates: { layout: string, button: string } = {
+  let html = std/files/read-to-string("${k1/module-dir()}/assets/grove.html").!
+  let intro = html.split-once("%%SPECIES%%")
+  let section = intro.after.!.split-once("%%/SPECIES%%")
+  .{ layout = "${intro.before}%%CENSUS%%${section.after.!}", button = section.before.trim-ascii-space() }
+}
+let css: string = std/files/read-to-string("${k1/module-dir()}/assets/grove.css").!
+
+let stages: span[string] = ["Sapling", "Growing", "Mature", "Autumn", "Dormant"]
+let(mutable) definitions: string = ""
+
+fn init() { definitions = art/defs().copied-in(heap) }
+
+fn sql-time(us: u64): string { "<b id='sql'>${us} µs</b>" }
+fn render-time(us: u64): string { "<b id='render'>${us} µs</b>" }
+
+fn memory(): string {
+  let rss: size = 0
+  let _ = libuv/resident_set_memory(rss.&.as())
+  "<b id='rss'>${rss / 1048576} MiB</b>"
+}
+
+// Continuous growth stays on the visitor layer. The woodland advances in
+// small steps so the browser needn't repaint a thousand trees on every frame.
+fn scale(t: forest/tree, now: i64): i64 {
+  let age = forest/age(t, now)
+  if t.natural == 0 or age >= forest/mature-age 100 else 34 + (age / 5000) * 14
+}
+
+fn opacity(t: forest/tree, now: i64): i64 {
+  let left = t.expires - now
+  if left >= 5000 100 else max(0, left / 50)
+}
+
+fn changed(t: forest/tree, then: i64, now: i64): bool {
+  forest/phase(t, then) != forest/phase(t, now) or scale(t, then) != scale(t, now) or
+    opacity(t, then) != opacity(t, now)
+}
+
+fn tree(t: forest/tree, now: i64): string {
+  let species = t.species
+  let stage = forest/phase(t, now)
+  let age = forest/age(t, now)
+  let grow = if t.natural == 0 and stage < 2 {
+    "class='growing' style='animation-delay:-${age}ms'"
+  } else "transform='scale(${scale(t, now)}) scale(.01)'"
+  let ring = if t.natural == 0 and age < 1500 "<ellipse class='seed' rx='22' ry='9'/>" else ""
+  let tip = "${names.[species]} · ${latin.[species]} · ${stages.[stage]}"
+  let hit = if stage == 0 or stage == 4 "<ellipse cy='-12' rx='13' ry='15' fill='transparent'/>" else ""
+  let out = string-builder/new()
+  out.write("<g id='t${t.id}' class='tree s$species' data-tip='$tip' data-tree='${t.id}' transform='translate(${t.x} ${t.y})'>")
+  out.write("<title>$tip</title>${hit}${ring}<g $grow opacity='${opacity(t, now)}%'><use href='#shade'/>")
+  out.write(art/tree(species, t.seed, stage))
+  out.write("</g></g>")
+  out.build()
+}
+
+fn layer(trees: list[forest/tree], natural: i64, now: i64): string {
+  let out = string-builder/new()
+  out.write("<g id='wood-$natural'>")
+  let i: size = 0
+  for row in 0.until(46) {
+    out.write("<g id='row-$natural-$row'>")
+    while i < trees.len() and trees.[i].y / 20 == row {
+      if trees.[i].natural == natural { out.write(tree(trees.[i], now)) }
+      i = i + 1
+    }
+    out.write("</g>")
+  }
+  out.write("</g>")
+  out.build()
+}
+
+// Reuse bounded slots so independent visitors' rain can overlap.
+let shower-slots: i64 = 24
+
+fn shower(x: i64, y: i64, wet: list[forest/tree], slot: i64): string {
+  let out = string-builder/new()
+  out.write("<g id='rain-$slot' class='shower' transform='translate($x $y)'>")
+  for wet {
+    out.write("<ellipse class='wet' cx='${it.x - x}' cy='${it.y - y}' rx='19' ry='7'/>")
+  }
+  out.write("<g>")
+  out.write("<ellipse rx='85' ry='43' cy='-14' fill='#6bafbd' opacity='.17'/>")
+  for i in 0.until(36) {
+    let dx = i * 37 % 157 - 78
+    let dy = i * 59 % 52 - 122
+    let delay = i * 109 % 620
+    out.write("<path class='drop' style='animation-delay:-${delay}ms' d='M$dx ${dy}l-4 14'/>")
+  }
+  out.write("</g></g>")
+  out.build()
+}
+
+fn census(trees: list[forest/tree], totals: list[i64]): string {
+  let counts: array[i64, 6] = .0
+  for trees { counts.[it.species] = counts.[it.species] + 1 }
+  let total: i64 = 0
+  for totals { total = total + it }
+  let out = string-builder/new()
+  out.write("<div id='census'><div class='population'><strong>${trees.len()}</strong> trees<span>${total} planted by visitors</span></div>")
+  for i in 0.until(names.len()) {
+    for piece in templates.button.split("%%") {
+      if piece is {
+        "INDEX" -> out.write("$i"),
+        "TITLE" -> out.write("${latin.[i]} · ${totals.[i]} planted by visitors"),
+        "HUE" -> out.write(hues.[i]),
+        "SPECIES_NAME" -> out.write(names.[i]),
+        "COUNT" -> out.write("${counts.[i]}"),
+        _ -> out.write(piece),
+      }
+    }
+  }
+  out.write("</div>")
+  out.build()
+}
+
+fn page(id: i64, revision: i64, trees: list[forest/tree], totals: list[i64], now: i64, sql: u64): string {
+  let started = libuv/hrtime()
+  let canopy = layer(trees, 1, now)
+  let young = layer(trees, 0, now)
+  let legend = census(trees, totals)
+  let cursors = presence/cursors(now)
+  let render = app/elapsed(started)
+  let out = string-builder/with-capacity(definitions.len() + canopy.len() + young.len() + 32768)
+  for piece in templates.layout.split("%%") {
+    if piece is {
+      "STYLE" -> out.write("$css #cursor-$id{display:none}"),
+      "ID" -> out.write("$id"),
+      "REV" -> out.write("$revision"),
+      "ONLINE" -> out.write("${presence/count()}"),
+      "COLOR" -> out.write(presence/color(id)),
+      "NAME" -> out.write(presence/name(id)),
+      "SQL" -> out.write(sql-time(sql)),
+      "RENDER" -> out.write(render-time(render)),
+      "RSS" -> out.write(memory()),
+      "FOREST" -> { out.write(definitions); out.write(canopy) },
+      "PLANTINGS" -> out.write(young),
+      "OVERLAY" -> {
+        for slot in 0.until(shower-slots) { out.write("<g id='rain-$slot'></g>") }
+        out.write(cursors)
+      },
+      "CENSUS" -> out.write(legend),
+      _ -> out.write(piece),
+    }
+  }
+  out.build()
+}
+

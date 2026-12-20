@@ -1,0 +1,3 @@
+fn module(): k1/module {
+  .0 | .{ library = true, depend = ["sqlite"] }
+}

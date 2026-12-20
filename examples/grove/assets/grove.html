@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Grove · A shared arboretum</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23dea42e' d='M20 35 Q18 17 1 14 Q4 1 17 2 L20 13 L23 2 Q35 1 39 14 Q22 17 20 35'/%3E%3C/svg%3E">
+<style>%%STYLE%%</style>
+<script type="module" src="/datastar.js"></script>
+</head>
+<body data-signals="{_id:%%ID%%,_rev:%%REV%%,_online:%%ONLINE%%,_echo:0,_focus:'',_hover:''}"
+ data-init="@get('/events/'+$_rev,{openWhenHidden:true,retry:'always',retryMaxCount:Infinity,retryInterval:300})">
+<main>
+<header>
+  <div class="brand"><svg viewBox="0 0 52 55" width="44" height="46" aria-hidden="true">
+    <path fill="#dc9f26" d="M26 42C23 33 15 29 3 24L1 20L6 12L11 10L13 7L19 5L23 6L26 20L29 5L33 3L39 5L41 9L45 10L49 15L51 21C38 27 29 35 26 42Z"/>
+    <path d="M26 50Q28 33 11 16M26 38Q24 23 19 12M26 39Q29 22 35 11M27 37Q34 24 43 17" fill="none" stroke="#98712b" stroke-width="1.3" stroke-linecap="round"/>
+  </svg><h1>The Grove</h1></div>
+  <p class="intro">Plant on open ground. Click a tree or drag to bring rain.</p>
+  <div class="people"><span class="you" style="--ink:%%COLOR%%">%%NAME%%</span><span class="online" data-text="$_online + ' online'"></span>
+  <a href="/" target="_blank" rel="noopener" title="Open another tab as a second visitor">Second tab <span aria-hidden="true">↗</span></a></div>
+</header>
+<section class="plate" aria-label="Shared woodland">
+<div id="grove" data-attr:data-focus="$_focus"
+ data-init="el.sendPointer = evt => @post('/input', {
+   requestCancellation:'disabled',
+   payload:{id:$_id, event:evt.type, buttons:evt.buttons, width:el.clientWidth,
+            x:Math.round(evt.offsetX), y:Math.round(evt.offsetY),
+            tree:Number(evt.target.closest('.tree')?.dataset.tree || 0)}
+ })"
+ data-on:pointerdown="el.sendPointer(evt)"
+ data-on:pointermove__throttle.32ms="el.sendPointer(evt)"
+ data-on:pointerup="el.sendPointer(evt)"
+ data-on:pointerover="$_hover = evt.target.closest('.tree')?.id || ''"
+ data-on:pointerleave="$_hover=''; @post('/leave/'+$_id)">
+<svg id="canopy" viewBox="0 0 1600 900" role="group" aria-label="Plant on open ground or water trees">
+ <defs>
+   <pattern id="grass" width="171" height="131" patternUnits="userSpaceOnUse">
+     <path d="M15 29l-2 -4m5 4 1 -6M90 81l1 -4m2 4 3 -3M144 52l-3 -3m5 3 1 -4M56 115l-1 -4m4 4 2 -6" stroke="#929c68" stroke-width="1.35" opacity=".42" fill="none" stroke-linecap="round"/>
+     <path d="M20 94h2m58 -75h4m53 97h3m-87 -51h3m65 -45h1" stroke="#aaad86" stroke-width="2.2" stroke-linecap="round" opacity=".5"/>
+   </pattern>
+   <g id="shade" pointer-events="none" fill="#58613c"><ellipse cx="9" cy="-2" rx="23" ry="7" opacity=".12" transform="rotate(12)"/><ellipse rx="8" ry="2" opacity=".17"/></g>
+ </defs>
+ <rect width="1600" height="900" fill="url(#grass)"/>
+ %%FOREST%%
+</svg>
+<svg class="saplings" viewBox="0 0 1600 900">
+ %%PLANTINGS%%
+</svg>
+<svg class="overlay" aria-hidden="true" viewBox="0 0 1600 900">
+ %%OVERLAY%%
+</svg>
+</div>
+<div class="feedback" data-text="$_hover &amp;&amp; $_rev ? document.getElementById($_hover)?.dataset.tip || '' : ''"></div>
+<div id="notice" aria-live="polite"></div>
+</section>
+%%SPECIES%%
+<button type="button" value="%%INDEX%%" data-on:click="$_focus = $_focus === el.value ? '' : el.value" data-attr:aria-pressed="String($_focus === el.value)" title="%%TITLE%%"><i style="background:%%HUE%%"></i>%%SPECIES_NAME%% <b>%%COUNT%%</b></button>
+%%/SPECIES%%
+<footer>
+ <span class="stack">K1 <em>×</em> Datastar <em>×</em> SQLite</span>
+ <div class="metrics" data-on-interval__duration.4000ms.leading="@post('/pulse', {
+   payload:{id:$_id, revision:$_rev, echo:Math.round(performance.now()*1000)}
+ })">
+ <span title="Database work on the most recent grove update">SQL %%SQL%%</span>
+ <span title="K1 time to generate markup for the last update">Render %%RENDER%%</span>
+ <span title="Browser to server and back, sampled every four seconds">Round trip <b data-text="$_echo ? (performance.now()-$_echo/1000).toFixed(1)+' ms' : '…'"></b></span>
+ <span title="Resident memory of this K1 process">RSS %%RSS%%</span>
+ </div>
+</footer>
+</main>
+</body>
+</html>

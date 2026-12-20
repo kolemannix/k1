@@ -1,0 +1,29 @@
+use http/server
+use uv/libuv
+use std/rc-bytes
+use std/settings
+
+type args = { port: ?string, db: ?string }
+
+fn main(argc: u32, argv: ptr): i32 {
+  let args = if settings/from-args-c[args](argc, argv) is {
+    :ok a -> a,
+    :err msg -> { eprintln(msg); eprintln(settings/help-text[args]("The Grove")); return 1 },
+  }
+  let port: u16 = if args.port is :some p u64/from-string(p).!.low[u16] else 3141
+  let bus = uv/bus/create[span[u8]](
+    libuv/default_loop().get(),
+    subscriber-cap-count = 512,
+    subscriber-cap-weight = 4194304,
+    weight-fn = fn(payload: rc-bytes) payload.bytes().len(),
+  )
+  app/init(args.db ? "grove.sqlite")
+  let config = server/config/default() | .{ host = "127.0.0.1", port }
+  let pool = uv/worker-pool/start(target-free-count = 4, max-worker-count = 32, capacity = 512)
+  let server = server/start(config, pool, (fn[bus](req: http/request) app/handle(req, bus)).to-dyn()).!
+  app/start-clock(bus)
+  eprintln("The Grove   http://127.0.0.1:${server.port}/")
+  server.run()
+  pool.join()
+  0
+}

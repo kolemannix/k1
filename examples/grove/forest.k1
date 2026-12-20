@@ -1,0 +1,235 @@
+ns forest
+
+use dbx/query
+use dbx/update
+use dbx/update-returning
+
+type tree = { id: i64, x: i64, y: i64, species: i64, seed: i64, born: i64, watered: i64, expires: i64, natural: i64 }
+
+let schema: dbx/schema = dbx/load-schema("grove")
+$dbx/define([schema])
+
+let(mutable) connection: ?*dbx/conn = :none
+
+let lifetime: i64 = 135000
+let mature-age: i64 = 25000
+let old-woodland-expiry: i64 = 253402300799000
+
+fn init(path: string, now: i64) {
+  let db = dbx/open(heap, path, :create, busy-timeout-ms = 2000, on-statement = :none).!
+  migrate-db(db).!
+  seed-woodland(db, now).!
+  restore-woodland(db, now).!
+  connection = :some db
+  {}
+}
+
+// Read the last committed forest. Retirement and replacement happen together
+// on the clock tick, so a read between ticks must include both kinds of tree.
+fn trees(): list[tree] {
+  query[tree](`
+    select id, x, y, species, seed, born, watered, expires, natural
+    from grove_tree order by y, id
+  `).list(connection.get()).!
+}
+
+fn find-tree(id: i64, now: i64): ?tree {
+  query[tree]("select id, x, y, species, seed, born, watered, expires, natural from grove_tree where id = $id and expires > $now").find(connection.get()).!
+}
+
+fn plant(x: i64, y: i64, now: i64): ?tree {
+  if not within-world(x, y) return :none
+  let expires = now + lifetime
+  update-returning[tree](`
+    insert into grove_tree (x, y, species, seed, born, watered, expires, natural)
+    select $x, $y,
+           case when (random() & 3) = 0 then 0 else (random() & 2147483647) % 6 end,
+           random() & 2147483647, $now, 0, $expires, 0
+    where (select count(*) from grove_tree where natural = 0 and expires > $now) < 300
+      and not exists (
+        select 1 from grove_tree
+        where (natural = 1 or expires > $now) and x between $x - 25 and $x + 25
+          and (x - $x) * (x - $x) + 2 * (y - $y) * (y - $y) < 625
+      )
+    returning id, x, y, species, seed, born, watered, expires, natural
+  `).find(connection.get()).!
+}
+
+fn rain(x: i64, y: i64, now: i64): list[tree] {
+  if not within-world(x, y) return list/empty()
+  let cooled = now - 3000
+  let mature = now - mature-age
+  update-returning[tree](`
+    update grove_tree
+    set watered = $now,
+        born = case when born > $mature then max($mature, born - 8000) else born end,
+        expires = expires + 20000
+    where expires > $now and watered <= $cooled
+      and (x - $x) * (x - $x) + (y - $y) * (y - $y) <= 7225
+    returning id, x, y, species, seed, born, watered, expires, natural
+  `).list(connection.get()).!
+}
+
+// Before maturity, birth time controls growth. After maturity, the remaining
+// lifetime controls aging. Rain can bring a tree back to maturity.
+fn age(t: tree, now: i64): i64 {
+  let since-birth = now - t.born
+  if since-birth < mature-age { max(0, since-birth) }
+  else { max(mature-age, lifetime - (t.expires - now)) }
+}
+
+fn phase(t: tree, now: i64): i64 {
+  let elapsed = age(t, now)
+  if elapsed < 5000 0
+  else if elapsed < mature-age 1
+  else if elapsed < 90000 2
+  else if elapsed < 120000 3
+  else 4
+}
+
+type changes = { removed: list[i64], added: list[tree] }
+type expired-tree = { id: i64, x: i64, y: i64, species: i64, seed: i64, expires: i64, natural: i64, anchor-x: i64, anchor-y: i64 }
+
+fn tick(now: i64): changes {
+  regenerate(connection.get(), now).!
+}
+
+fn restore-woodland(db: *dbx/conn, now: i64): result[empty, dbx/db-error] {
+  dbx/in-tx(db, {
+    // Convert the original permanent woodland without changing its IDs.
+    update(`
+      update grove_tree
+      set born = $now - ((id % 1000) * 135),
+          expires = $now + $lifetime - ((id % 1000) * 135)
+      where natural = 1 and expires = $old-woodland-expiry
+    `).run(db).try
+    regenerate(db, now).try
+    {}
+  })
+  :ok
+}
+
+fn regenerate(db: *dbx/conn, now: i64): result[changes, dbx/db-error] {
+  let changed = dbx/in-tx(db, {
+    let expired = query[expired-tree](`
+      select id, x, y, species, seed, expires, natural, anchor_x, anchor_y
+      from grove_tree where expires <= $now order by expires, id
+    `).list(db).try
+    let removed: list[i64] = list/empty()
+    let added: list[tree] = list/empty()
+    for old in expired {
+      let id = old.id
+      update("delete from grove_tree where id = $id").run(db).try
+      removed.append(id)
+      if old.natural == 1 {
+        // Keep the previous tree's expiry slot, even if several generations
+        // would have passed while the server was offline.
+        let born = now - (now - old.expires) % lifetime
+        added.append(volunteer(db, old, born, now).try)
+      }
+    }
+    changes.{ removed, added }
+  })
+  :ok changed
+}
+
+fn volunteer(db: *dbx/conn, old: expired-tree, born: i64, now: i64): result[tree, dbx/db-error] {
+  let seed = next-seed(old.seed)
+  let x = old.anchor-x + seed % 25 - 12
+  let y = old.anchor-y + (seed / 25) % 25 - 12
+  let expires = born + lifetime
+  let can-move = within-world(x, y) and not query[i64](`
+    select id from grove_tree
+    where (natural = 1 or expires > $now) and x between $x - 24 and $x + 24
+      and (x - $x) * (x - $x) + 2 * (y - $y) * (y - $y) < 576
+    limit 1
+  `).exists(db).try
+  let x = if can-move x else old.x
+  let y = if can-move y else old.y
+  update-returning[tree](`
+    insert into grove_tree (x, y, species, seed, born, watered, expires, natural, anchor_x, anchor_y)
+    values ($x, $y, ${old.species}, $seed, $born, 0, $expires, 1, ${old.anchor-x}, ${old.anchor-y})
+    returning id, x, y, species, seed, born, watered, expires, natural
+  `).unique(db)
+}
+
+fn totals(): list[i64] {
+  query[i64]("select planted from grove_total order by species").list(connection.get()).!
+}
+
+fn within-world(x: i64, y: i64): bool {
+  x >= 0 and x <= 1600 and y >= 0 and y <= 900
+}
+
+type patch = { x: i64, y: i64, rx: i64, ry: i64, species: i64 }
+
+let patches: span[patch] = [
+  .{ x = 162, y = 325, rx = 190, ry = 230, species = 2 },
+  .{ x = 345, y = 235, rx = 196, ry = 151, species = 3 },
+  .{ x = 558, y = 193, rx = 159, ry = 112, species = 1 },
+  .{ x = 845, y = 234, rx = 208, ry = 164, species = 0 },
+  .{ x = 1053, y = 254, rx = 180, ry = 152, species = 0 },
+  .{ x = 1340, y = 233, rx = 210, ry = 152, species = 5 },
+  .{ x = 1515, y = 417, rx = 126, ry = 206, species = 1 },
+  .{ x = 1324, y = 552, rx = 186, ry = 159, species = 4 },
+  .{ x = 1444, y = 761, rx = 144, ry = 137, species = 2 },
+  .{ x = 1158, y = 779, rx = 184, ry = 114, species = 3 },
+  .{ x = 864, y = 738, rx = 202, ry = 145, species = 4 },
+  .{ x = 538, y = 741, rx = 179, ry = 146, species = 5 },
+  .{ x = 289, y = 651, rx = 209, ry = 159, species = 1 },
+  .{ x = 112, y = 772, rx = 110, ry = 118, species = 2 },
+  .{ x = 464, y = 412, rx = 184, ry = 127, species = 0 },
+]
+
+fn woodland-species(x: i64, y: i64, chance: i64): ?i64 {
+  let best: i64 = 1000
+  let species: i64 = 0
+  for patch in patches {
+    let dx = x - patch.x
+    let dy = y - patch.y
+    let distance = 1000 * dx * dx / (patch.rx * patch.rx)
+                 + 1000 * dy * dy / (patch.ry * patch.ry)
+    if distance < best {
+      best = distance
+      species = patch.species
+    }
+  }
+  // Let the edges feather out, leaving open ground between groves.
+  if best < 650 + chance % 350 {
+    :some (if chance % 7 == 0 { (chance / 7) % 6 } else species)
+  } else :none
+}
+
+fn next-seed(seed: i64): i64 { (seed * 48271) % 2147483647 }
+
+fn seed-woodland(db: *dbx/conn, now: i64): result[empty, dbx/db-error] {
+  dbx/in-tx(db, {
+    if not query[i64]("select id from grove_tree where natural = 1 limit 1").exists(db).try {
+      let seed = 217417
+      let planted: size = 0
+      let attempts = 0
+      while planted < 1000 and attempts < 12000 {
+        attempts = attempts + 1
+        let x = 18 + seed % 1565
+        seed = next-seed(seed)
+        let y = 116 + seed % 774
+        seed = next-seed(seed)
+        if woodland-species(x, y, seed) is :some species {
+          let born = now - planted * 135
+          let expires = born + lifetime
+          planted = planted + update(`
+            insert into grove_tree (x, y, species, seed, born, watered, expires, natural, anchor_x, anchor_y)
+            select $x, $y, $species, $seed, $born, 0, $expires, 1, $x, $y
+            where not exists (
+              select 1 from grove_tree
+              where x between $x - 24 and $x + 24
+                and (x - $x) * (x - $x) + 2 * (y - $y) * (y - $y) < 576
+            )
+          `).run-counting(db).try
+        }
+        seed = next-seed(seed)
+      }
+    }
+  })
+  :ok
+}

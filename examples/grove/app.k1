@@ -1,0 +1,209 @@
+ns app
+
+use http/response
+use std/heap-bytes
+use std/json
+use std/owned
+use std/pubsub
+use std/stream/source
+use std/stream/rc-byte-stream
+use uv/libuv
+
+let client: string = std/files/read-to-string("${k1/module-dir()}/assets/datastar-1.0.4.js").!
+let topic: string = "grove"
+type state = { revision: i64, last-tick: i64, shower: i64, refresh: bool }
+let(mutable) world: uv/mutex[state] = .0
+
+fn now-ms(): i64 { (std/time/unix-nanos() / 1000000).i() }
+
+fn init(path: string) {
+  let now = now-ms()
+  forest/init(path, now)
+  view/init()
+  presence/init()
+  world.init(.{ revision = now, last-tick = now, shower = 0, refresh = false })
+}
+
+$http/routing/define(route) {
+  get home "/"
+  get client-js "/datastar.js"
+  get events "/events/{revision: i64}"
+  post pulse "/pulse"
+  post leave "/leave/{id: i64}"
+  post input "/input"
+}
+
+type heartbeat = { id: i64, revision: i64, echo: i64 }
+type pointer = { id: i64, event: string, x: i64, y: i64, width: i64, buttons: i64, tree: i64 }
+
+fn publish(*pubsub/bus[span[u8]], events: string) {
+  bus.publish(topic, heap-bytes/from-span(events.span-bytes()).to-rc())
+}
+
+fn elements(markup: string, options: string): string {
+  "event: datastar-patch-elements\n${options}data: elements $markup\n\n"
+}
+
+fn svg(markup: string): string { elements(markup, "data: namespace svg\n") }
+
+fn signals(data: string): string { "event: datastar-patch-signals\ndata: signals $data\n\n" }
+
+fn reply(events: string): response { response/from-string(:ok, "text/event-stream", events) }
+
+fn elapsed(start: u64): u64 { (libuv/hrtime() - start) / 1000 }
+
+fn presence-event(now: i64): string {
+  svg(presence/cursors(now)).concat(signals("{\"_online\":${presence/count()}}"))
+}
+
+fn handle(req: http/request, *pubsub/bus[span[u8]]): response {
+  require route/parse-request(req.head) is :ok r else return response/not-found()
+  if r is :client-js {
+    let js = response/from-string(:ok, "text/javascript", client)
+    js.add-header("Cache-Control", "public, max-age=86400")
+    return js
+  }
+  if r is :events p {
+    uv/locked(world, state, {
+      if p.revision != state.revision { state.refresh = true }
+    })
+    return response/sse(source/through(bus.subscribe(topic), rc-byte-stream/new()))
+  }
+  if r is :home {
+    let id = std/sys/random(2147483646).as[i64] + 1
+    let page = uv/locked(world, state, {
+      let now = now-ms()
+      let start = libuv/hrtime()
+      let trees = forest/trees()
+      let totals = forest/totals()
+      view/page(id, state.revision, trees, totals, now, elapsed(start))
+    })
+    let res = response/html(page)
+    res.add-header("Cache-Control", "no-store")
+    return res.compress-brotli(req, quality = 3, window-bits = 20, min-size = 4096)
+  }
+  let body = string/wrap-bytes(req.body)
+  let held = world.lock()
+  defer { held.unlock() }
+  let state = held.value
+  let now = now-ms()
+  if r is {
+    :pulse -> {
+      require json/parse[heartbeat](body) is :ok p else return response/new(:bad-request)
+      require p.id > 0 and p.id <= 2147483647 else return response/new(:bad-request)
+      let left = presence/sweep(now)
+      if presence/visit(p.id, now) or left { publish(bus, presence-event(now)) }
+      if state.revision != p.revision { state.refresh = true }
+      let probe = signals("{\"_echo\":${p.echo}}").concat(elements(view/memory(), ""))
+      reply("${presence-event(now)}$probe")
+    },
+    :leave p -> {
+      let _ = presence/input(p.id, "leave", -1, -1, 0, now)
+      publish(bus, svg(presence/render(p.id, -1, -1)))
+      response/no-content()
+    },
+    :input -> {
+      require json/parse[pointer](body) is :ok p else return response/new(:bad-request)
+      require p.event == "pointerdown" or p.event == "pointermove" or p.event == "pointerup" else return response/new(:bad-request)
+      require p.id > 0 and p.id <= 2147483647 and p.width > 0 and p.width <= 100000 and
+        p.x >= 0 and p.y >= 0 and p.x <= p.width and p.y <= p.width else return response/new(:bad-request)
+      let x = (p.x * 1600 + p.width / 2) / p.width
+      let y = min(900, (p.y * 1600 + p.width / 2) / p.width)
+      let joined = presence/visit(p.id, now)
+      let gesture = presence/input(p.id, p.event, x, y, p.buttons, now)
+      publish(bus, if joined presence-event(now) else svg(presence/render(p.id, x, y)))
+      if gesture is :ignore return response/no-content()
+      let start = libuv/hrtime()
+      if gesture is :click {
+        if p.tree == 0 {
+          require forest/plant(x, y, now) is :some t else return notice("Try a little more open ground")
+          let trees = forest/trees()
+          let totals = forest/totals()
+          let sql = elapsed(start)
+          let rendering = libuv/hrtime()
+          let added = addition(t, now)
+          let stats = elements(view/census(trees, totals), "")
+          state.revision = state.revision + 1
+          publish(bus, "${added}${stats}${metrics(state.revision, sql, elapsed(rendering))}")
+          return notice("Planted · ${view/names.[t.species]}")
+        }
+        require forest/find-tree(p.tree, now) is :some target else return notice("That tree has faded")
+        x = target.x
+        y = target.y
+      }
+      let wet = forest/rain(x, y, now)
+      let sql = elapsed(start)
+      if wet.len() == 0 {
+        if gesture is :rain return response/no-content()
+        return notice("No thirsty trees here")
+      }
+      let rendering = libuv/hrtime()
+      let changed = string-builder/new()
+      for wet { changed.write(svg(view/tree(it, now))) }
+      state.shower = (state.shower + 1) % view/shower-slots
+      let rain = view/shower(x, y, wet, state.shower)
+      changed.write(elements(rain, "data: namespace svg\ndata: mode replace\n"))
+      state.revision = state.revision + 1
+      publish(bus, changed.build().concat(metrics(state.revision, sql, elapsed(rendering))))
+      notice(if wet.len() == 1 "Watered · 1 tree" else "Watered · ${wet.len()} trees")
+    },
+    _ -> response/not-found(),
+  }
+}
+
+fn addition(t: forest/tree, now: i64): string {
+  elements(view/tree(t, now), "data: namespace svg\ndata: selector #row-${t.natural}-${t.y / 20}\ndata: mode append\n")
+}
+
+fn notice(message: string): response {
+  reply(elements("<div id='notice' aria-live='polite'><div class='feedback'>$message</div></div>", "data: mode replace\n"))
+}
+
+fn metrics(revision: i64, sql: u64, render: u64): string {
+  let timing = elements(view/sql-time(sql).concat(view/render-time(render)), "")
+  timing.concat(signals("{\"_rev\":$revision}"))
+}
+
+// Drive the simulation independently of HTTP requests. A late tick compares
+// two wall times, so a sleeping machine skips straight to the current season.
+fn start-clock(*pubsub/bus[span[u8]]) {
+  let thread: *libuv/thread = heap.alloc-t()
+  uv/check(libuv/thread_create(thread.as(), fn arg. {
+    let bus = arg.ref[pubsub/bus[span[u8]]]
+    loop {
+      libuv/sleep(1000)
+      mem/tmp().reset()
+      uv/locked(world, state, { advance(state, bus, now-ms()) })
+    }
+  }, arg = bus.as[ptr])).!
+}
+
+fn advance(*state, *pubsub/bus[span[u8]], now: i64) {
+  let start = libuv/hrtime()
+  let delta = forest/tick(now)
+  let then = state.last-tick
+  state.last-tick = now
+  state.revision = state.revision + 1
+  if presence/sweep(now) { publish(bus, presence-event(now)) }
+  if presence/count() == 0 return
+  let trees = forest/trees()
+  let renew-census = state.refresh or delta.removed.len() != delta.added.len()
+  let totals = if renew-census forest/totals() else list/empty[i64]()
+  let sql = elapsed(start)
+  let rendering = libuv/hrtime()
+  let out = string-builder/new()
+  if state.refresh {
+    out.write(svg(view/layer(trees, 1, now)))
+    out.write(svg(view/layer(trees, 0, now)))
+    state.refresh = false
+  } else {
+    for delta.removed { out.write(elements("", "data: selector #t$it\ndata: mode remove\n")) }
+    for delta.added { out.write(addition(it, now)) }
+    for trees {
+      if view/changed(it, then, now) { out.write(svg(view/tree(it, now))) }
+    }
+  }
+  if renew-census { out.write(elements(view/census(trees, totals), "")) }
+  out.write(metrics(state.revision, sql, elapsed(rendering)))
+  publish(bus, out.build())
+}

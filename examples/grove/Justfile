@@ -1,0 +1,8 @@
+run: build
+  ./.k1-out/grove
+
+build:
+  k1 build --optimize .
+
+check:
+  k1 check .

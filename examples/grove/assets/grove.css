@@ -1,0 +1,98 @@
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f9f8ef;--ink:#263e32;--muted:#646e5d;--rule:#d9dacb;--mono:ui-monospace,'SF Mono',Menlo,monospace}
+body{margin:0;color:var(--ink);background:var(--paper);font:14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+main{width:min(96%,max(970px,calc((100svh - 226px) * 16 / 9)));max-width:1920px;margin:auto}
+header,.brand,.people,.people a,footer,.metrics,#census,#census button{display:flex;align-items:center}
+header{gap:24px;padding:21px 0 18px}
+.brand{gap:10px;white-space:nowrap}
+h1{font:normal 39px/1 Georgia,serif;letter-spacing:-1.9px;margin:0}
+.intro{margin:4px auto 0 0;color:var(--muted);font-size:14px}
+.people{gap:16px;font-size:13px;white-space:nowrap}
+.people a{gap:6px;border:1px solid #c0c7b6;border-radius:6px;color:inherit;text-decoration:none;padding:8px 12px}
+.people a:hover,#census button:hover{background:#e9ebdd}
+.people a span{font-size:17px;line-height:1}
+.you:before,.online:before,#census i{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink);margin-right:7px;vertical-align:1px}
+.online:before{background:#508763;width:6px;height:6px;vertical-align:2px}
+.plate{position:relative;background:radial-gradient(ellipse at 49% 47%,#f3f0d9,#e6e7cf);overflow:hidden;border-radius:9px;box-shadow:inset 0 0 0 1px #4954371c}
+#grove{position:relative;display:block;width:100%;aspect-ratio:16/9;touch-action:none;user-select:none;cursor:crosshair;-webkit-user-select:none}
+.tree{cursor:pointer}
+#canopy{display:block;width:100%;height:100%}
+.saplings .tree{pointer-events:visiblePainted}
+.overlay,.saplings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;will-change:transform}
+#grove[data-focus="0"] .tree:not(.s0),#grove[data-focus="1"] .tree:not(.s1),#grove[data-focus="2"] .tree:not(.s2),#grove[data-focus="3"] .tree:not(.s3),#grove[data-focus="4"] .tree:not(.s4),#grove[data-focus="5"] .tree:not(.s5){opacity:.18}
+.feedback{position:absolute;bottom:14px;background:#fcfbf3ed;border:1px solid #2736212b;box-shadow:0 2px 6px #263e320d;border-radius:6px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:none}
+.feedback{left:14px;pointer-events:none;font:italic 15px Georgia,serif;padding:9px 15px}
+.feedback:empty{display:none}
+#notice .feedback{left:auto;right:14px;animation:notice 1.9s both}
+@keyframes notice{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}
+#census{justify-content:space-between;padding:16px 0;gap:4px}
+.population{font:17px Georgia,serif;white-space:nowrap}
+.population strong{font-weight:normal;font-size:25px;letter-spacing:-.8px}
+.population span{display:block;color:var(--muted);font:11px/1.5 system-ui,sans-serif}
+#census button{border-radius:5px;padding:6px 7px;white-space:nowrap;font-size:13px}
+#census button[aria-pressed="true"]{background:#e1e5d6}
+#census b{margin-left:7px;font:12px var(--mono);color:var(--muted)}
+footer{justify-content:space-between;gap:16px;padding:16px 0 22px;border-top:1px solid var(--rule);font:12px var(--mono)}
+.stack{white-space:nowrap}
+.stack em{font-style:normal;color:#939c88}
+.metrics{gap:22px;flex-wrap:wrap;color:var(--muted)}
+.metrics b{font-weight:500;color:var(--ink)}
+.metrics span{white-space:nowrap}
+.growing{animation:grow 25s linear both}
+@keyframes grow{0%{transform:scale(.05)}2%{transform:scale(.4)}5%{transform:scale(.32)}20%{transform:scale(.52)}100%{transform:scale(1)}}
+.wet,.seed{transform-box:fill-box;transform-origin:center;fill:none;stroke-width:2.4;stroke:#508baa;animation:pool 3s ease-out forwards;pointer-events:none}
+.seed{stroke:#8c7432;animation-duration:1.5s}
+@keyframes pool{from{transform:scale(.4);opacity:1}to{transform:scale(1.75);opacity:0}}
+.shower{animation:shower 3s forwards}
+@keyframes shower{0%{opacity:0}8%,70%{opacity:1}100%{opacity:0}}
+.drop{stroke:#487da0;stroke-width:2.4;stroke-linecap:round;animation:rain .65s linear 5 both}
+@keyframes rain{0%{opacity:0}20%,65%{opacity:.93}100%{transform:translate(-17px,85px);opacity:0}}
+@media(min-width:1081px) and (max-height:840px){
+ main{width:min(96%,max(944px,calc((100svh - 156px) * 16 / 9)))}
+ header{padding:9px 0;gap:16px}
+ h1{font-size:33px}
+ .intro{font-size:13px}
+ #census{padding:6px 0}
+ #census button{padding:6px 2px;font-size:12px}
+ #census b{margin-left:4px;font-size:11px}
+ .population strong{font-size:21px}
+ footer{padding:10px 0 8px;font-size:11px}
+}
+@media(max-width:1080px){
+ main{width:96%}
+ #census{display:grid;grid-template-columns:1fr repeat(3,auto);justify-content:stretch}
+ .population{grid-row:span 2}
+ .you{display:none}
+ header{gap:14px}
+ h1{font-size:33px}
+ .intro{font-size:13px}
+ .metrics{gap:12px}
+ footer{font-size:11px}
+}
+@media(max-width:780px){
+ header{flex-wrap:wrap;justify-content:space-between;gap:10px;padding:15px 0}
+ .intro{order:3;width:100%;margin:0}
+ .brand{gap:4px}
+ .brand svg{width:30px;height:34px}
+ .people{gap:10px;font-size:12px}
+ .people a{padding:6px 8px}
+ h1{font-size:29px}
+ .population{grid-column:1/-1;grid-row:auto;display:flex;align-items:baseline;gap:6px}
+ .population span{margin-left:auto}
+ #census{grid-template-columns:repeat(3,1fr);gap:6px 0;padding:12px 0}
+ #census button{font-size:12px;padding:4px 1px}
+ #census b{font-size:11px}
+ #notice .feedback{right:7px;bottom:auto;top:7px}
+ .feedback{bottom:7px;left:7px;padding:6px;font-size:12px;max-width:60%}
+ footer{flex-direction:column;align-items:start;gap:10px}
+ .metrics{gap:9px 16px}
+}
+@media(max-width:525px){
+ main{width:94%}
+ #census{grid-template-columns:repeat(2,1fr)}
+ .intro{font-size:12px}
+ #census button{padding:5px 2px}
+ .people{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){.growing,.drop,.grove-cursor{animation:none;transition:none!important}.drop{transform:translateY(35px)}}

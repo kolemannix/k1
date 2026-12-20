@@ -1,0 +1,117 @@
+use std/files
+use std/fnv1a
+
+type schema = { name: string, migrations: span[migration], column-types: span[column-type] }
+
+type column-type = { column: string, types/type-id }
+
+type migration = { name: string, sql: string, checksum: u64 }
+
+ns for migration {
+  fn format-checksum-line(self: migration): string { "${self.name} ${self.checksum}" }
+}
+
+macro load-schema(name: code) { `dbx/load-schema-from-dir($name, "\${k1/module-dir()}/schema")` }
+
+fn load-schema-from-dir(name: string, dir: string): schema {
+  let file-names: list[string] = list/empty()
+  for files/list-dir(dir).! {
+    if it.ends-with(".sql") { file-names.append(it) }
+  }
+  file-names.sort()
+  let migrations: list[migration] = list/empty()
+  for file-name in file-names {
+    let number = it-index + 1
+    let prefix = "${number:03}_"
+    if not file-name.starts-with(prefix) crash("migration $file-name in $dir must be named ${prefix}…")
+    let sql = files/read-to-string("$dir/$file-name").!
+    let checksum = fnv1a/hash-bytes(sql.span-bytes())
+    migrations.append(.{ name = file-name, sql, checksum })
+  }
+  let released: size = 0
+  for line in files/read-to-string("$dir/checksums").!.split("\n") {
+    if line.is-empty() continue
+    if released >= migrations.len() crash("$dir/checksums lists `$line` but there is no such migration; released migrations cannot be removed")
+    let m = migrations.[released]
+    let checksum-line = m.format-checksum-line()
+    if line != checksum-line crash("$dir/${m.name} changed after release: checksums has `$line`, the file is now `$checksum-line`")
+    released = released + 1
+  }
+  .{ name, migrations = migrations.as-span(), column-types = [] }
+}
+
+fn make-schema(name: string, migrations: span[string]): schema {
+  let numbered: list[migration] = list/empty()
+  for sql in migrations {
+    let checksum = fnv1a/hash-bytes(sql.span-bytes())
+    numbered.append(.{ name = "${it-index + 1:03}", sql, checksum })
+  }
+  .{ name, migrations = numbered.as-span(), column-types = [] }
+}
+
+ns for conn {
+  fn migrate-db(*self, schemas: span[schema]): result[empty, db-error] {
+    sql(`-- dbx/create-version-table
+      create table if not exists dbx_version (
+        schema text primary key,
+        version integer not null
+      ) strict, without rowid
+    `).run(self).try
+    for schema in schemas {
+      let version = sql("-- dbx/find-schema-version\nselect version from dbx_version where schema = ${schema.name}")
+        .find[size](self).try ? 0
+      let known = schema.migrations.len()
+      if version > known {
+        return :err .{
+          stmt-name   = k1/location().function,
+          sql         = "",
+          kind        = :newer-database,
+          sqlite-code = 0,
+          message     = "${schema.name} is at version $version, and this binary knows $known migrations",
+        }
+      }
+      for migration in schema.migrations {
+        let target = it-index + 1
+        if target > version { internal/apply-migration(self, schema.name, migration, target).try }
+      }
+    }
+    :ok
+  }
+}
+
+ns internal {
+  fn apply-migration(db: *conn, schema-name: string, migration, version: size): result[empty, db-error] {
+    in-tx(db, {
+      db.exec-script("$schema-name/${migration.name}", migration.sql).try
+      sql(`-- dbx/record-schema-version
+        insert into dbx_version (schema, version) values ($schema-name, $version)
+        on conflict (schema) do update set version = excluded.version
+      `).run(db).try
+    })
+    :ok
+  }
+}
+
+#if k1/test ns migrate-test {
+  fn(test) migrate-db-refuses-a-newer-database() {
+    let db = open-memory().!
+    defer { db.close() }
+    let first = "create table a (n integer) strict"
+    assert(db.migrate-db([make-schema("a", [first, "create table a2 (n integer) strict"])]) is :ok)
+    let e = db.migrate-db([make-schema("a", [first])]).get-error()
+    assert(e.kind is :newer-database)
+    assert-equals("$e", "dbx/conn/migrate-db: a is at version 2, and this binary knows 1 migrations")
+  }
+
+  fn(test) a-failed-migration-rolls-back() {
+    let db = open-memory().!
+    defer { db.close() }
+    let schema = make-schema("a", [
+      "create table a (n integer) strict",
+      "create table a2 (n integer) strict; insert into missing values (1)",
+    ])
+    assert-equals("${db.migrate-db([schema]).get-error()}", "a/002: exec: no such table: missing")
+    assert(db.exec-raw-to-int("select count(*) from sqlite_schema where name = 'a2'") is :ok 0)
+    assert(db.exec-raw-to-int("select version from dbx_version where schema = 'a'") is :ok 1)
+  }
+}
