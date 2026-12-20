@@ -1,0 +1,19 @@
+use dbx/query
+
+let schema: dbx/schema = dbx/make-schema("plans", [`
+  create table plan (
+    id   integer primary key,
+    name text not null,
+    note text
+  ) strict`])
+$dbx/define([schema])
+
+type plan-line = { id: i64, name: string, note: string }
+
+fn main(): i32 {
+  let conn = dbx/open-memory().!
+  migrate-db(conn).!
+
+  println(query[plan-line]("select id, name, note from plan order by id").list(conn).!.len())
+  0
+}

@@ -1,0 +1,7 @@
+type node = { next: *node, value: int }
+
+fn main() {
+  require types/schema[node] is :struct s else crash("not a struct")
+  let kinds = s.fields.map(fn f. f.type-id.schema().tag)
+  assert(kinds == [:reference, :int])
+}
