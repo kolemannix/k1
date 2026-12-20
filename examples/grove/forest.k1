@@ -1,8 +1,9 @@
 ns forest
 
-use dbx/query
-use dbx/update
-use dbx/update-returning
+use sqlite/dbx
+use sqlite/dbx/query
+use sqlite/dbx/update
+use sqlite/dbx/update-returning
 
 type tree = { id: i64, x: i64, y: i64, species: i64, seed: i64, born: i64, watered: i64, expires: i64, natural: i64 }
 

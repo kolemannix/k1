@@ -11,7 +11,7 @@ k1 build --optimize .
 ./.k1-out/grove
 ```
 
-If your installed K1 predates enum reflection via `members`, use the compiler built in this checkout from the Grove directory with `K1_HOME="$(cd ../.. && pwd)" ../../target/debug/k1 build --optimize .`.
+If your installation predates `sqlite/dbx`, use the compiler and modules from this checkout. From the Grove directory, run `K1_HOME="$(cd ../.. && pwd)" ../../target/debug/k1 build --optimize .`.
 
 Open [The Grove](http://127.0.0.1:3141/) and use **Second tab**. Tile the two views side by side. Each page gets a fresh visitor ID. Move your pointer over the trees to see your cursor in the other view.
 
@@ -43,23 +43,21 @@ SQL measures elapsed database calls for the latest page or successful grove chan
 ## How it works
 
 - [art.k1](art.k1) draws six species using seeded variations of branching, foliage, scale and orientation. SVG definitions share branches and leaf clusters across specimens. Growth scales each tree about its trunk.
-- [forest.k1](forest.k1) uses dbx to check queries against [the schema](schema/001_init.sql). The database trigger keeps lifetime counts after visitor trees expire.
+- [forest.k1](forest.k1) uses [sqlite/dbx](../../modules/sqlite/dbx.k1) to check queries against [the schema](schema/001_init.sql). The database trigger keeps lifetime counts after visitor trees expire.
 - [app.k1](app.k1) serializes state changes and broadcasts ordered server-sent events through K1's pub/sub bus. An initial page contains the current forest. A clock thread advances the forest every second with or without visitors. Connected tabs receive changes to individual trees. A revision mismatch queues a full refresh on the next tick.
 - [presence.k1](presence.k1) tracks up to 256 transient visitors. A tab is forgotten after 12 seconds without a pointer event or pulse. K1 uses the pointer position, buttons and tree ID to distinguish clicking from dragging and to pace showers.
 - [view.k1](view.k1) caches the SVG definitions and renders updates, including SQL, render time and RSS. [The template](assets/grove.html) contains all the Datastar expressions. Pointer events and heartbeats post JSON to `/input` and `/pulse`. Hover, species highlighting and round-trip timing stay local to each tab. CSS animates visitor growth, rain and temporary feedback. Woodland growth advances in steps to keep the dense canopy from repainting continuously. There is no separate application script or canvas.
 
 ## Outyear reuse inventory
 
-Copied from the local Outyear checkout on December 17, 2026. Its HEAD was `893c65dd458f8306312d412ab07ca659528e6e77`. Both dbx source files had uncommitted changes there. The digests below identify the actual copies.
+Copied from the local Outyear checkout on December 17, 2026. Its HEAD was `893c65dd458f8306312d412ab07ca659528e6e77`. Both dbx source files had uncommitted changes there. The digests identify the original imports before the move into K1's SQLite module.
 
-| Outyear source | Grove destination | SHA-256 |
+| Outyear source | Current location in K1 | Original SHA-256 |
 |---|---|---|
-| `deps/dbx/build.k1` | Same path | `9dbbfc71c66419d0b8d8f17d2e8cc629ab1b4c87cbfe20667103ff5a9bd1ff40` |
-| `deps/dbx/dbx.k1` | Same path | `5d1677214536c42cb173194d67301607b6c1cde8a554140d28677cf9ed301cab` |
-| `deps/dbx/migrate.k1` | Same path | `dc6697734a4887b4a54c56b66f2cd7799a42f5c0a52b0146cd984ff21425b1b7` |
-| `wren/assets/datastar-1.0.4.js` | `assets/datastar-1.0.4.js` | `727844adfc825ee651fb93c544a2a739986f9a21820a94524b35f0cac470cf91` |
-
-**Share dbx first.** Keep schema checking, bound queries, migrations and their existing Outyear tests together as a standalone K1 library. Replace the local build dependency once both applications consume the same version.
+| `deps/dbx/build.k1` | Removed when dbx joined SQLite | `9dbbfc71c66419d0b8d8f17d2e8cc629ab1b4c87cbfe20667103ff5a9bd1ff40` |
+| `deps/dbx/dbx.k1` | `modules/sqlite/dbx.k1` | `5d1677214536c42cb173194d67301607b6c1cde8a554140d28677cf9ed301cab` |
+| `deps/dbx/migrate.k1` | `modules/sqlite/migrate.k1` | `dc6697734a4887b4a54c56b66f2cd7799a42f5c0a52b0146cd984ff21425b1b7` |
+| `wren/assets/datastar-1.0.4.js` | `examples/grove/assets/datastar-1.0.4.js` | `727844adfc825ee651fb93c544a2a739986f9a21820a94524b35f0cac470cf91` |
 
 **Share the Datastar transport next.** Wren's patch formatting in `wren/serve.k1` and Grove's small helpers in `app.k1` overlap. A common module could own the pinned bundle, element and signal framing, namespaces, modes, selectors and multiline escaping. Grove currently emits single-line fragments. Keep one SVG root per patch with this bundle. Its SVG parser moves nodes out of a live child list and skips alternating siblings.
 

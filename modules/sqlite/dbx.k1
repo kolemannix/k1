@@ -1,8 +1,9 @@
+ns dbx
+
 use std/files
 use std/fixmap
 use std/codec
 use std/json
-use sqlite/sqlite3
 use std/owned
 
 // Errors
@@ -346,7 +347,7 @@ ns for table {
 // Macros
 
 macro define(schemas: code) {
-  let image = if meta/eval[result[internal/schema-image, string]]("dbx/internal/build-schema-image($schemas)") is {
+  let image = if meta/eval[result[internal/schema-image, string]]("sqlite/dbx/internal/build-schema-image($schemas)") is {
     :ok image -> image,
     :err message -> crash("dbx: the schema doesn't build: $message"),
   }
@@ -356,7 +357,7 @@ macro define(schemas: code) {
 
   $tables
 
-  fn migrate-db(*dbx/conn): result[empty, dbx/db-error] { conn.migrate-db($schemas) }`
+  fn migrate-db(*sqlite/dbx/conn): result[empty, sqlite/dbx/db-error] { conn.migrate-db($schemas) }`
 }
 
 macro query[r](sql: span[code-token]) { internal/emit/build-statement(sql, :query, :some types/id[r]()) }
@@ -812,9 +813,9 @@ ns internal/emit {
   fn to-value-body-for-type(id: types/type-id): code {
     let cb = code-builder/new()
     if internal/reflect/get-column-encoding(id) is {
-      :option _ -> cb.line(`if self is :some x { dbx/internal/encode-value(x) } else { :null }`),
-      :json-array -> cb.line(`:text json/to-string-with[o = dbx/internal/default-json-opts](self)`),
-      :lone-field f -> cb.line(`dbx/internal/encode-value(self.${f.name})`),
+      :option _ -> cb.line(`if self is :some x { sqlite/dbx/internal/encode-value(x) } else { :null }`),
+      :json-array -> cb.line(`:text json/to-string-with[o = sqlite/dbx/internal/default-json-opts](self)`),
+      :lone-field f -> cb.line(`sqlite/dbx/internal/encode-value(self.${f.name})`),
       :enum names -> {
         cb.write(`:text (if self is { `)
         for name in names {
@@ -824,8 +825,8 @@ ns internal/emit {
         cb.line(`})`)
       },
       :other -> {
-        if id == types/id[sql] crash("dbx: a `dbx/sql` is SQL code, not a value: it goes in the SQL text, and never binds")
-        crash("dbx: ${id.name()} has no column codec; implement dbx/sql-value for it")
+        if id == types/id[sql] crash("dbx: a `sqlite/dbx/sql` is SQL code, not a value: it goes in the SQL text, and never binds")
+        crash("dbx: ${id.name()} has no column codec; implement sqlite/dbx/sql-value for it")
       },
     }
     cb.build()
@@ -841,7 +842,7 @@ ns internal/emit {
       :json-array -> {
         let array-type = id.spell()
         cb.line(`require v is :text s else return :err "expected JSON text, got \${v.kind-name()}"`)
-        cb.line(`json/parse-with[$array-type, dbx/internal/default-json-opts](s).map-err(fn(e: codec/error) e.to-string())`)
+        cb.line(`json/parse-with[$array-type, sqlite/dbx/internal/default-json-opts](s).map-err(fn(e: codec/error) e.to-string())`)
       },
       :lone-field f -> {
         let field-type = f.type-id.spell()
@@ -855,7 +856,7 @@ ns internal/emit {
         }
         cb.line(`:err "not a ${id.name()}: \$s"`)
       },
-      :other -> crash("dbx: ${id.name()} has no column codec; implement dbx/sql-value for it"),
+      :other -> crash("dbx: ${id.name()} has no column codec; implement sqlite/dbx/sql-value for it"),
     }
     cb.build()
   }
@@ -865,35 +866,35 @@ ns internal/emit {
     if internal/reflect/get-row-shape(id) is {
       :optional-row inner -> {
         let inner-type = inner.spell()
-        let column-count = meta/eval[size]("dbx/sql-row@($inner-type)/list-columns().len()")
-        cb.line(`dbx/internal/read-optional-nested-row[$inner-type](reader, $column-count)`)
+        let column-count = meta/eval[size]("sqlite/dbx/sql-row@($inner-type)/list-columns().len()")
+        cb.line(`sqlite/dbx/internal/read-optional-nested-row[$inner-type](reader, $column-count)`)
       },
       :fields fields -> {
         cb.line(`:ok .{`)
         for f in fields {
           let field-type = f.type-id.spell()
-          cb.line(`${f.name} = dbx/sql-row@($field-type)/read-row(reader).try,`)
+          cb.line(`${f.name} = sqlite/dbx/sql-row@($field-type)/read-row(reader).try,`)
         }
         cb.line(`}`)
       },
-      :column -> cb.line(`dbx/internal/read-next-column[${id.spell()}](reader)`),
+      :column -> cb.line(`sqlite/dbx/internal/read-next-column[${id.spell()}](reader)`),
     }
     cb.build()
   }
 
   fn list-columns-body-for-type(id: types/type-id): code {
     let cb = code-builder/new()
-    cb.line(`let columns: list[dbx/row-column] = list/empty()`)
+    cb.line(`let columns: list[sqlite/dbx/row-column] = list/empty()`)
     if internal/reflect/get-row-shape(id) is {
       :optional-row inner -> {
         let inner-type = inner.spell()
-        cb.line(`for dbx/sql-row@($inner-type)/list-columns() { columns.append(it | .{ shape = it.shape | .{ nullable = true } }) }`)
+        cb.line(`for sqlite/dbx/sql-row@($inner-type)/list-columns() { columns.append(it | .{ shape = it.shape | .{ nullable = true } }) }`)
       },
       :fields fields -> {
         for f in fields {
           let field-type = f.type-id.spell()
           let field-name = meta/str-lit(f.name)
-          cb.line(`dbx/add-field-columns[$field-type](columns.&, $field-name)`)
+          cb.line(`sqlite/dbx/add-field-columns[$field-type](columns.&, $field-name)`)
         }
       },
       :column -> {
@@ -948,10 +949,10 @@ ns internal/emit {
 
     fn expand(self): code {
       let cb = code-builder/new()
-      cb.write("dbx/internal/build-sql([")
+      cb.write("sqlite/dbx/internal/build-sql([")
       cb.join-with(self.texts, ", ", fn[cb.&] text. cb.write(meta/str-lit(text)))
       cb.write("], [")
-      cb.join-with(self.exprs, ", ", fn[cb.&] expr. cb.write("dbx/internal/build-expr-sql($expr)"))
+      cb.join-with(self.exprs, ", ", fn[cb.&] expr. cb.write("sqlite/dbx/internal/build-expr-sql($expr)"))
       cb.write("])")
       cb.build()
     }
@@ -968,7 +969,7 @@ ns internal/emit {
     cb.join-with(s.fields, ", ", fn[cb.&] field. {
       let param-name = internal/snake-case-from-kebab(field.name)
       let param-name-literal = meta/str-lit(param-name)
-      let encoded-value = "dbx/internal/encode-value(values.${field.name})"
+      let encoded-value = "sqlite/dbx/internal/encode-value(values.${field.name})"
       cb.write(`.{ name = $param-name-literal, value = $encoded-value }`)
     })
     cb.write("]")
@@ -977,9 +978,9 @@ ns internal/emit {
 
   fn read-expr-kind(expr: code): expr-kind {
     if is-sql-code(meta/type-of(expr)) {
-      :sql-code meta/eval("dbx/sql-code/to-sql($expr)")
+      :sql-code meta/eval("sqlite/dbx/sql-code/to-sql($expr)")
     } else {
-      :param meta/eval("dbx/sql-param@(type-of($expr))/get-param-template()")
+      :param meta/eval("sqlite/dbx/sql-param@(type-of($expr))/get-param-template()")
     }
   }
 
@@ -1002,7 +1003,7 @@ ns internal/emit {
     }
     let sql = interpolated.spell-sql(expr-kinds.as-span())
     let row-columns: ?internal/checked-row = if row is :some id {
-      :some .{ name = id.name(), columns = meta/eval[list[row-column]]("dbx/sql-row@(${id.spell()})/list-columns()") }
+      :some .{ name = id.name(), columns = meta/eval[list[row-column]]("sqlite/dbx/sql-row@(${id.spell()})/list-columns()") }
     } else :none
     let checked = check-statement(schema-image, sql, positional-count + named-names.len(), kind, row-columns)
     if checked is :err message tok.fail("dbx: $message\n  $sql")
@@ -1022,7 +1023,7 @@ ns internal/emit {
         if written > 0 { cb.write(", ") }
         written = written + 1
         if expr-kind is {
-          :param _ -> cb.write("dbx/sql-param/to-param($expr)"),
+          :param _ -> cb.write("sqlite/dbx/sql-param/to-param($expr)"),
           :sql-code code -> cb.write(meta/baked-value-expr(code.params.positional.[it])),
         }
       }
@@ -1038,7 +1039,7 @@ ns internal/emit {
         }
       }
     }
-    cb.write("] } } }: dbx/stmt[$row-type])")
+    cb.write("] } } }: sqlite/dbx/stmt[$row-type])")
     cb.build()
   }
 
@@ -1047,7 +1048,7 @@ ns internal/emit {
     for table in tables {
       let name = internal/kebab-case-from-snake(table.name)
       let table-name-literal = meta/str-lit(table.name)
-      sb.write("let $name: dbx/table = .{ name = $table-name-literal, columns = [")
+      sb.write("let $name: sqlite/dbx/table = .{ name = $table-name-literal, columns = [")
       sb.join-with(table.columns, ", ", fn[sb.&] column. sb.write(meta/str-lit(column.name)))
       sb.write("] }\ntype ${name}-row = { ")
       sb.join-with(table.columns, ", ", fn[sb.&] column. sb.write("${column.field-name}: ${column.field-type}"))
@@ -1074,15 +1075,15 @@ ns internal/emit {
       let key-type = key.field-type
       let row-param = if inserted.is-empty() "_row" else "row"
       sb.write("type(alias) new-${name}-row = #type types/remove-fields[${name}-row]([\"${key.field-name}\"])\n")
-      sb.write("fn insert-$name(*dbx/conn, $row-param: new-${name}-row): result[$key-type, dbx/db-error] { dbx/update(\"")
+      sb.write("fn insert-$name(*sqlite/dbx/conn, $row-param: new-${name}-row): result[$key-type, sqlite/dbx/db-error] { sqlite/dbx/update(\"")
       write-insert-values(sb, table.name, inserted.as-span())
-      sb.write("\").run(conn).try; dbx/internal/read-last-rowid[$key-type](conn) }\n")
-      sb.write("fn insert-${name}-rows(*dbx/conn, rows: span[new-${name}-row]): result[list[$key-type], dbx/db-error] { :ok dbx/in-tx(conn, { let keys = list/new[$key-type](capacity = rows.len()); for rows { keys.append(insert-$name(conn, it).try) }; keys }) }")
+      sb.write("\").run(conn).try; sqlite/dbx/internal/read-last-rowid[$key-type](conn) }\n")
+      sb.write("fn insert-${name}-rows(*sqlite/dbx/conn, rows: span[new-${name}-row]): result[list[$key-type], sqlite/dbx/db-error] { :ok sqlite/dbx/in-tx(conn, { let keys = list/new[$key-type](capacity = rows.len()); for rows { keys.append(insert-$name(conn, it).try) }; keys }) }")
     } else {
-      sb.write("fn insert-$name(*dbx/conn, row: ${name}-row): result[empty, dbx/db-error] { dbx/update(\"")
+      sb.write("fn insert-$name(*sqlite/dbx/conn, row: ${name}-row): result[empty, sqlite/dbx/db-error] { sqlite/dbx/update(\"")
       write-insert-values(sb, table.name, inserted.as-span())
       sb.write("\").run(conn) }\n")
-      sb.write("fn insert-${name}-rows(*dbx/conn, rows: span[${name}-row]): result[empty, dbx/db-error] { dbx/in-tx(conn, { for rows { insert-$name(conn, it).try } }); :ok }")
+      sb.write("fn insert-${name}-rows(*sqlite/dbx/conn, rows: span[${name}-row]): result[empty, sqlite/dbx/db-error] { sqlite/dbx/in-tx(conn, { for rows { insert-$name(conn, it).try } }); :ok }")
     }
   }
 
@@ -1099,11 +1100,11 @@ ns internal/emit {
   }
 
   fn write-find-fn(sb: *string-builder, table: internal/table-def, name: string) {
-    sb.write("fn find-$name(*dbx/conn")
+    sb.write("fn find-$name(*sqlite/dbx/conn")
     for table.columns {
       if table.key-columns.contains(it.name) { sb.write(", ${it.field-name}: ${it.field-type}") }
     }
-    sb.write("): result[?${name}-row, dbx/db-error] { dbx/query[${name}-row](\"select ")
+    sb.write("): result[?${name}-row, sqlite/dbx/db-error] { sqlite/dbx/query[${name}-row](\"select ")
     sb.join-with(table.columns, ", ", fn[sb] column. sb.write(column.name))
     sb.write(" from ${table.name} where ")
     let written = 0
@@ -1117,7 +1118,7 @@ ns internal/emit {
   }
 
   fn write-upsert-fn(sb: *string-builder, table: internal/table-def, name: string) {
-    sb.write("fn upsert-$name(*dbx/conn, row: ${name}-row): result[empty, dbx/db-error] { dbx/update(\"")
+    sb.write("fn upsert-$name(*sqlite/dbx/conn, row: ${name}-row): result[empty, sqlite/dbx/db-error] { sqlite/dbx/update(\"")
     write-insert-values(sb, table.name, table.columns)
     sb.write(" on conflict (")
     sb.join-with(table.key-columns, ", ", fn[sb] key. sb.write(key))
@@ -1269,7 +1270,7 @@ ns internal {
     else if t == "REAL" { "f64" }
     else if t == "TEXT" { "string" }
     else if t == "BLOB" { "span[u8]" }
-    else { "dbx/value" }
+    else { "sqlite/dbx/value" }
   }
 
   fn open-image-db(image: span[u8]): result[?*sqlite3/db, string] {

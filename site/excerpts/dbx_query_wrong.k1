@@ -1,5 +1,5 @@
-use dbx/query
-
+use sqlite/dbx
+use sqlite/dbx/query
 let schema: dbx/schema = dbx/make-schema("plans", [`
   create table plan (
     id   integer primary key,

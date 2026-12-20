@@ -1,6 +1,6 @@
 fn module(): k1/module {
   .0 | .{
-    depend = ["./deps/dbx", "sqlite", "http", "uv"],
+    depend = ["sqlite", "http", "uv"],
     configure = `.{ http = .{ tlog = false } }`,
   }
 }

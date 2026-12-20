@@ -1,3 +1,5 @@
+ns dbx
+
 use std/files
 use std/fnv1a
 
@@ -11,7 +13,7 @@ ns for migration {
   fn format-checksum-line(self: migration): string { "${self.name} ${self.checksum}" }
 }
 
-macro load-schema(name: code) { `dbx/load-schema-from-dir($name, "\${k1/module-dir()}/schema")` }
+macro load-schema(name: code) { `sqlite/dbx/load-schema-from-dir($name, "\${k1/module-dir()}/schema")` }
 
 fn load-schema-from-dir(name: string, dir: string): schema {
   let file-names: list[string] = list/empty()
@@ -100,7 +102,7 @@ ns internal {
     assert(db.migrate-db([make-schema("a", [first, "create table a2 (n integer) strict"])]) is :ok)
     let e = db.migrate-db([make-schema("a", [first])]).get-error()
     assert(e.kind is :newer-database)
-    assert-equals("$e", "dbx/conn/migrate-db: a is at version 2, and this binary knows 1 migrations")
+    assert-equals("$e", "sqlite/dbx/conn/migrate-db: a is at version 2, and this binary knows 1 migrations")
   }
 
   fn(test) a-failed-migration-rolls-back() {
