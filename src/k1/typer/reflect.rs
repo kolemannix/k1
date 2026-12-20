@@ -504,7 +504,7 @@ impl TypedProgram {
             Type::Sum(typed_sum) => {
                 let target_sum_variants = typed_sum.variants;
                 let either_payload_type_id =
-                    get_schema_variant(self, self.ast.idents.b.either).payload.unwrap();
+                    get_schema_variant(self, self.ast.idents.b.sum).payload.unwrap();
                 let variants_span_type_id =
                     self.get_struct_field(either_payload_type_id, 2).type_id;
                 let variant_struct_type_id = self
@@ -571,7 +571,7 @@ impl TypedProgram {
                     either_payload_type_id,
                     &[tag_type_value_id, payload_offset_value_id, variants_span_value_id],
                 );
-                make_variant(self, self.ast.idents.b.either, Some(payload_value_id))
+                make_variant(self, self.ast.idents.b.sum, Some(payload_value_id))
             }
             Type::Opaque(opaque) => {
                 // FIXME: Proper opaque type schema

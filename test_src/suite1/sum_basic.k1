@@ -53,13 +53,14 @@ fn(test) sum-variants-and-tags() {
   assert(test-compile({ let t: either { none, some(*int) } = no-ref; t }) is :some _)
   let end: link = .0
   let static-end: int = #static { if (.0: link) is { :end -> 1, :more _ -> 2 } }
-  assert(end is :end and end.tag == 1 and static-end == 1)
+  assert(end is :end and end.tag.value == 1 and static-end == 1)
 
   let ea: e = :a
   let ec: e = :c(42)
-  assert-equals(ea.tag, 4)
-  assert-equals(ec.tag, 9)
-  assert-equals(ec.sum-name(), "c")
+  assert-equals(ea.tag.value, 4)
+  assert-equals(ec.tag.value, 9)
+  assert(ec.tag == :c and ec.sum-tag() == :c and ec.sum-tag().value == 9)
+  assert-equals(ec.tag.enum-name(), "c")
   assert-equals(ec.as-c(), 43)
   assert-equals("$ea", ":a")
   assert-equals("$ec", ":c 42")

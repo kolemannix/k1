@@ -51,7 +51,7 @@ fn(test) zero-literals() {
   let vf32: f32 = .0
   assert(vf32 == 0.0)
   let o: ?zpoint = .0
-  assert-equals(o.tag, 0)
+  assert-equals(o.tag.value, 0)
 
   let p: zpoint = .{ x = 1, y = 2, z = 3 }
   p = .0

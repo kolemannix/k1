@@ -9,7 +9,7 @@ fn make(x: i32, a: act): odd {
 }
 
 fn act-tag(o: odd): u64 {
-  o.act.tag
+  o.act.tag.value
 }
 
 fn(test) odd-size-struct-in-list-keeps-tags() {
@@ -19,10 +19,10 @@ fn(test) odd-size-struct-in-list-keeps-tags() {
   items.append(make(3, :bare))
   items.append(make(4, :other))
 
-  assert-equals(items.[0].act.tag, 0)
-  assert-equals(items.[1].act.tag, 0)
-  assert-equals(items.[2].act.tag, 1)
-  assert-equals(items.[3].act.tag, 2)
+  assert-equals(items.[0].act.tag.value, 0)
+  assert-equals(items.[1].act.tag.value, 0)
+  assert-equals(items.[2].act.tag.value, 1)
+  assert-equals(items.[3].act.tag.value, 2)
 
   let n: u64 = 0
   for o in items {

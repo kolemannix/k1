@@ -99,12 +99,12 @@ fn(test) shrunk-subtype-has-no-view() {
 }
 
 fn(test) tags() {
-  assert-equals((shape:circle(.{ radius = 1 })).tag, 0b011)
-  assert-equals((shape:oval(.{ rx = 1, ry = 2 })).tag, 0b001)
-  assert-equals((shape:square(.{ len = 1 })).tag, 0b010)
-  assert-equals((shape:rect(.{ w = 1, h = 2 })).tag, 0b110)
-  assert-equals((shape:line(.{ len = 1 })).tag, 0b000)
-  assert-equals(shape:dot.tag, 0b100)
+  assert-equals((shape:circle(.{ radius = 1 })).tag.value, 0b011)
+  assert-equals((shape:oval(.{ rx = 1, ry = 2 })).tag.value, 0b001)
+  assert-equals((shape:square(.{ len = 1 })).tag.value, 0b010)
+  assert-equals((shape:rect(.{ w = 1, h = 2 })).tag.value, 0b110)
+  assert-equals((shape:line(.{ len = 1 })).tag.value, 0b000)
+  assert-equals(shape:dot.tag.value, 0b100)
 
   assert-equals(tone:red.value, 0b010)
   assert-equals(tone:orange.value, 0b011)
@@ -135,9 +135,9 @@ fn(test) narrow() {
   let even: shape-even = r.as-even().!
   assert(even is :rect(p) and p.w == 2 and p.h == 5)
   assert((not even.rounded()))
-  assert-equals(even.tag, r.tag)
+  assert-equals(even.tag.value, r.tag.value)
   assert(even.as-shape() is :rect(p) and p.h == 5)
-  assert-equals(even.as-shape().tag, 0b110)
+  assert-equals(even.as-shape().tag.value, 0b110)
 
   let s: tone = :sky
   let bright: tone-bright = s.as-bright().!

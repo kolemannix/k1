@@ -202,12 +202,12 @@ fn get-shape(id: types/type-id): shape {
     :array .{ element-type-id, size } -> :seq .{ elem = element-type-id, kind = :array size.! },
     :reference .{ inner-type-id } -> :reference inner-type-id,
     :struct .{ fields } -> :struct fields,
-    :enum .{ values, partial = false } -> {
-      let variants: list[shape:either.t] = list/new(capacity = values.len())
-      for values { variants.append(.{ name = it.name, tag = it.value, payload = :none, null = false }) }
+    :enum .{ members, partial = false } -> {
+      let variants: list[shape:either.t] = list/new(capacity = members.len())
+      for members { variants.append(.{ name = it.name, tag = it.value, payload = :none, null = false }) }
       :either variants.as-span()
     },
-    :either .{ variants } -> :either variants,
+    :sum .{ variants } -> :either variants,
     _ -> crash("codec: ${id.name()} has no data shape")
   }
 }

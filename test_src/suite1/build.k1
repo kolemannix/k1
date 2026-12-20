@@ -1,0 +1,1 @@
+fn module(): k1/module { .0 | .{ submodules = [.{ dir = "pre", depend = [] }] } }

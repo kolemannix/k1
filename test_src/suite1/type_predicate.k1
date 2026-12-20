@@ -1,16 +1,3 @@
-ns pre {
-  fn no-password[t](): bool {
-    require types/schema[t] is :struct s else { return true }
-    not s.fields.exists(fn f. f.name == "password")
-  }
-
-  fn is-int[t](): bool {
-    types/schema[t] is :int _
-  }
-
-  fn is-allocator[t: allocator](): bool { true }
-}
-
 ns type-predicate-test
 
 type int-wrapper[t: pred pre/is-int] = { value: t }

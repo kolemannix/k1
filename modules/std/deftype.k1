@@ -244,7 +244,7 @@ macro flag-sum(type-name: span[code-token], flag-names: span[code-token], member
   let variants = variants.as-span()
   let tag-type = internal/spell-backing-uint(declared.backing, max-tag.bit-length())
 
-  let tag-field = if is-enum "value" else "tag"
+  let tag-field = if is-enum "value" else "tag.value"
   let reinterpreted = "core/types/enum/enum-from-value-unchecked(self.value)"
   let subtypes = code-builder/new()
   for flag in flags {

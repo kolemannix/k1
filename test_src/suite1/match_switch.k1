@@ -93,11 +93,11 @@ fn(test) payload-sum-with-guards() {
   assert-equals(area(:rect .{ w = 7, h = 3 }), 21)
   assert-equals(area(:label "big"), 1000)
   assert-equals(area(:label "small"), 1)
-  assert-equals[string](shape:dot.sum-name(), "dot")
+  assert-equals[string](shape:dot.tag.enum-name(), "dot")
   let lx: shape = :label "x"
   let c3: shape = :circle 3
   let c4: shape = :circle 4
-  assert-equals[string](lx.sum-name(), "label")
+  assert-equals[string](lx.tag.enum-name(), "label")
   assert-equals[string](c3.to-string(), ":circle 3")
   assert(c3 == c3)
   assert(c3 != c4)
@@ -147,7 +147,7 @@ fn(test) explicit-tag-values() {
   assert-equals(tagged-rank(:a), 1)
   assert-equals(tagged-rank(:b), 2)
   assert-equals(tagged-rank(:c 77), 77)
-  assert-equals[string](tagged:b.sum-name(), "b")
+  assert-equals[string](tagged:b.tag.enum-name(), "b")
 }
 
 fn(test) ref-scrutinee() {

@@ -142,11 +142,11 @@ bundle-linux:
   podman build --platform linux/amd64 -t k1-linux-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}} --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
   podman run --platform linux/amd64 --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v k1-linux-target:/work/target k1-linux-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
 
-# The bundle-linux tarball installed at /opt/k1 on Debian with build-essential, for CI and Linux builds
+# Produces the k1 linux base docker image; with k1 installed + c toolchain + cmake
 image tag="local":
   podman build --platform linux/amd64 --build-arg BASE={{debian}} --build-arg BUNDLE={{linux-bundle}} -t {{image}}:{{tag}} -f builds/Dockerfile-image builds
 
-# Builds both bundles from a clean, pushed master, pushes the image as `tag`, and uploads the bundles as a draft GitHub release `tag` (vYYYY.MM.NN)
+# Builds both bundles from a clean, pushed master, pushes the image as `tag`, and records it with the bundles in a draft GitHub release `tag` (vYYYY.MM.NN)
 release tag title=(trim_start_match(tag, "v") + " alpha build"):
   #!/usr/bin/env bash
   set -euo pipefail
@@ -159,8 +159,12 @@ release tag title=(trim_start_match(tag, "v") + " alpha build"):
   just bundle-macos
   just bundle-linux
   just image {{tag}}
-  podman push {{image}}:{{tag}}
-  gh release create {{tag}} --draft --target "$(git rev-parse HEAD)" --title "{{title}}" --generate-notes builds/k1-macos.tar.gz builds/{{linux-bundle}}.tar.gz
+  digest_file=$(mktemp)
+  trap 'rm -f "$digest_file"' EXIT
+  podman push --digestfile "$digest_file" {{image}}:{{tag}}
+  image_digest=$(cat "$digest_file")
+  printf -v image_notes '### Container image\n\n`%s`\n\nImmutable digest: `%s@%s`' '{{image}}:{{tag}}' '{{image}}' "$image_digest"
+  gh release create {{tag}} --draft --target "$(git rev-parse HEAD)" --title "{{title}}" --generate-notes --notes "$image_notes" builds/k1-macos.tar.gz builds/{{linux-bundle}}.tar.gz
 
 # After changing llvm/: bump llvm-release, run llvm-linux and llvm-macos, upload both files from builds/ as a
 # release of that name, and set the two sha256s

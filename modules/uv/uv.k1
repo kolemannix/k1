@@ -80,7 +80,7 @@ fn(inline) check(code: i32): result[empty, libuv/errno] {
   let is-pointer = fn(id: types/type-id -> bool) {
     if id.schema() is {
       :ptr or :reference _ -> true,
-      :either e -> e.payload-offset == 0,
+      :sum e -> e.payload-offset == 0,
       _ -> false,
     }
   }

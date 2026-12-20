@@ -420,7 +420,7 @@ impl TypedProgram {
                     }
                 });
                 match member {
-                    Some(kind) => self.eval_type_member(base_type, kind, acc.span),
+                    Some(kind) => Ok(self.eval_type_member(base_type, kind)),
                     None => {
                         kbail!(
                             self,
@@ -1297,27 +1297,27 @@ impl TypedProgram {
         }
     }
 
-    pub fn eval_type_member(
-        &mut self,
-        base_type: TypeId,
-        kind: TypeMemberKind,
-        span: Span,
-    ) -> K1Result<TypeId> {
+    pub fn eval_type_member(&mut self, base_type: TypeId, kind: TypeMemberKind) -> TypeId {
         match kind {
-            TypeMemberKind::Type(type_id) => Ok(type_id),
+            TypeMemberKind::Type(type_id) => type_id,
             TypeMemberKind::TagEnum => {
                 let sum = *self.types.get(base_type).expect_sum();
-                let mut members = self.tmp.new_list(sum.variants.len());
-                for variant in self.mem.getn(sum.variants) {
-                    members.push(EitherVariantPart {
-                        name: variant.name,
-                        name_span: variant.name_span,
-                        payload: None,
-                        tag: Some(variant.tag_value),
-                        is_null: false,
-                    })
+                let mut member_values: TmpList<ScalarEnumValue> =
+                    self.tmp.new_list(sum.variants.len());
+                for v in self.mem.getn(sum.variants) {
+                    member_values.push(ScalarEnumValue {
+                        name: v.name,
+                        int_value: v.tag_value,
+                        name_span: v.name_span,
+                    });
                 }
-                self.add_either_type(sum.tag_type, members.as_slice(), false, span)
+                self.add_type_with_storage(|mem| {
+                    Type::Enum(ScalarEnumType {
+                        member_values: mem.pushn(member_values.as_slice()),
+                        int_type: sum.tag_type,
+                        partial: false,
+                    })
+                })
             }
         }
     }

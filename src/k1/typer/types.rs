@@ -474,6 +474,7 @@ pub struct AbilityObjectType {
 #[derive(Clone, Copy)]
 pub enum BuiltinMemberKind {
     Field(TypeId),
+    TagEnum,
     Method(TypeId),
     ToTarget,
     ToDyn(Option<TypeId>),
@@ -2101,7 +2102,7 @@ impl TypedProgram {
     ) {
         let b = &self.ast.idents.b;
         match self.types.get(self.get_type_id_dereferenced(receiver_type)) {
-            Type::Sum(sum) => visit(b.tag, BuiltinMemberKind::Field(sum.tag_type.type_id())),
+            Type::Sum(_) => visit(b.tag, BuiltinMemberKind::TagEnum),
             Type::Enum(e) => visit(b.value, BuiltinMemberKind::Field(e.int_type.type_id())),
             Type::Array(_) => visit(b.len, BuiltinMemberKind::Method(SIZE_TYPE_ID)),
             _ => {}

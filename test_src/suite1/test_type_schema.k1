@@ -48,13 +48,13 @@ fn(test) schema-and-instance-reflection() {
   assert-equals(schema[**bool].as-reference().!.inner-type-id, types/id[*bool])
   assert(schema[either { yes }] is :enum _)
   require schema[either { yes, no, maybe-so(string) }]
-    is :either .{ variants, payload-offset }
+    is :sum .{ variants, payload-offset }
     and payload-offset == 8
     and variants.[2].payload is :some type-id
     and type-id == types/id[string]
     else crash("")
   require schema[either { yes(int) }:yes] is :int :i64 else crash("")
-  require schema[?*int] is :either .{ variants, payload-offset }
+  require schema[?*int] is :sum .{ variants, payload-offset }
     and payload-offset == 0
     and variants.[0].null
     and not variants.[1].null

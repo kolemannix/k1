@@ -1,0 +1,19 @@
+let pi: f32 = 3.14
+fn make-point(name: string): code {
+  "type $name = { x: i32, y: i32 }"
+}
+macro make-point-macro(name: code) {
+  "type $name = { x: i32, y: i32 }"
+}
+macro make-point-twice(name: code) {
+  "\$pre/make-point-macro($name)"
+}
+macro define-scaled(factor: code) {
+  `macro scaled(x: code) { pre/scaled-code(x, $factor) }`
+}
+fn scaled-code(x: code, factor: int): code { "($x * $factor)" }
+macro define-evaluated(name: code, e: code) { "let $name: int = ${meta/eval[int](e)}" }
+fn emit-pi-use(): code { "use pre/pi as emitted-pi" }
+macro define-name-of(t: types/type-id, tag: int) {
+  "ns for ${t.name()} { fn name-of(): string { ${meta/str-lit(t.name())} } fn tag-of(): int { $tag } }"
+}

@@ -14,9 +14,9 @@ ns type_synthesis {
 
   type status = either(i16) { ok = 0, busy = 7, gone = -2 }
   type status-err = #type {
-    require types/schema[status] is :enum .{ int-kind, values } else crash("status is an enum")
+    require types/schema[status] is :enum .{ int-kind, members } else crash("status is an enum")
     let variants: list[types/make-either.variants.t] = []
-    for v in values {
+    for v in members {
       if v.name != "ok" { variants.append(.{ name = v.name, payload = :none, tag = :some v.value }) }
     }
     types/make-either(:some(int-kind.type-id()), variants.as-span())
@@ -67,7 +67,7 @@ ns type_synthesis {
     require s is :circle(r) and r == 5 else crash("circle payload")
     assert-equals(types/id[shape], types/id[either { circle(i64), square }])
 
-    require types/id[shape].schema() is :either .{ tag-type, variants }
+    require types/id[shape].schema() is :sum .{ tag-type, variants }
       and tag-type is :u8
       and variants.len() == 2
       and variants.[0].name == "circle"
@@ -96,11 +96,11 @@ ns type_synthesis {
       .{ name = "exec",  payload = :none, tag = :none },
     ])
     assert-equals(flags, types/id[either(u32) { read = 1, write = 2, exec }])
-    require flags.schema() is :enum .{ int-kind, values }
+    require flags.schema() is :enum .{ int-kind, members }
       and int-kind is :u32
-      and values.[0].value is :u32(1)
-      and values.[1].value is :u32(2)
-      and values.[2].value is :u32(3)
+      and members.[0].value is :u32(1)
+      and members.[1].value is :u32(2)
+      and members.[2].value is :u32(3)
       else crash("flags schema mismatch")
 
     assert-equals(types/int-kind:u32.type-id(), types/id[u32])

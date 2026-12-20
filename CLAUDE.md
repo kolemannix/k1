@@ -22,6 +22,7 @@ The coherence post-pass follows the erasure question on every change, once it wo
 
 - Code gets no comments beyond inlined-section headers (Rust style); share them with me instead, with a removal pass if needed.
 - Leave work uncommitted unless told otherwise; I annotate it with //review comments as we iterate.
+- Commit messages should be 2–3 words and lowercase.
 - Wrapups include the change's net LOC.
 - Lists of items, findings or tasks go in a compact artifact with status and note fields for me.
 

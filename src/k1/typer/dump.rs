@@ -901,7 +901,7 @@ impl TypedProgram {
             }
             TypedExpr::SumGetTag(get_tag) => {
                 self.display_expr_id(get_tag.sum_expr, w, indentation)?;
-                w.write_str(".tag")?;
+                w.write_str(".tag.value")?;
                 Ok(())
             }
             TypedExpr::SumGetPayload(get_payload_expr) => {

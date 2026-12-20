@@ -100,17 +100,16 @@ ns types {
 
     fn members(): span[self] {
       #static {
-        require types/schema[self] is :enum .{ values } else crash("members: not an enum")
-        let out: list[self] = list/new(capacity = values.len())
-        for m in values { out.append(enum-from-value-unchecked(m.value.to[v])) }
+        require types/schema[self] is :enum .{ members } else crash("members: not an enum")
+        let out: list[self] = list/new(capacity = members.len())
+        for m in members { out.append(enum-from-value-unchecked(m.value.to[v])) }
         out.as-span()
       }
     }
   }
 
-  ability sum[impl v] {
-    fn(builtin) sum-tag(self): v
-    fn(builtin) sum-name(self): string
+  ability sum[impl tag] {
+    fn(builtin) sum-tag(self): tag
   }
 
   // This implements equals for all enums, in userspace B-)
@@ -206,7 +205,7 @@ ns types {
     float(float-kind),
     enum({
       int-kind,
-      values: span[{
+      members: span[{
         name: string,
         value: int-value,
       }],
@@ -236,7 +235,7 @@ ns types {
         offset: size
       }],
     }),
-    either({
+    sum({
       tag-type: int-kind,
       payload-offset: size,
       variants: span[{

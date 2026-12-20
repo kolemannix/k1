@@ -1,13 +1,3 @@
-// If you'd like to write some code that you need available
-// for metaprogramming, you can place it in your module's `pre`
-// namespace. The pre namespace is not different than any other
-// namespace, except that it gets fully compiled before the rest
-// of its enclosing module.
-
-// It's effectively the same thing as defining a 
-// separate module, but more convenient
-
-// Usage can even appear above the pre ns
 #meta pre/make-point("my-meta-point")
 
 // Macros are invoked at definition level with the '$' sentinel;
@@ -19,28 +9,6 @@ $pre/define-evaluated(evaluated-at-definition, 40 + 2)
 $pre/define-evaluated(evaluated-from-group) { 40 + 3 }
 #meta pre/emit-pi-use()
 #meta { let _ = emitted-pi; "" }
-
-ns pre {
-  let pi: f32 = 3.14
-  fn make-point(name: string): code {
-    "type $name = { x: i32, y: i32 }"
-  }
-  macro make-point-macro(name: code) {
-    "type $name = { x: i32, y: i32 }"
-  }
-  macro make-point-twice(name: code) {
-    "\$pre/make-point-macro($name)"
-  }
-  macro define-scaled(factor: code) {
-    `macro scaled(x: code) { pre/scaled-code(x, $factor) }`
-  }
-  fn scaled-code(x: code, factor: int): code { "($x * $factor)" }
-  macro define-evaluated(name: code, e: code) { "let $name: int = ${meta/eval[int](e)}" }
-  fn emit-pi-use(): code { "use pre/pi as emitted-pi" }
-  macro define-name-of(t: types/type-id, tag: int) {
-    "ns for ${t.name()} { fn name-of(): string { ${meta/str-lit(t.name())} } fn tag-of(): int { $tag } }"
-  }
-}
 
 ns test_meta
 
@@ -93,7 +61,7 @@ w.write("\"${f.name}\":");
       code.writeln(`w.write(if $name "true": string else "false");`)
     },
     :int _ -> code.writeln(`$name.print-to(w);`),
-    :either _ -> {
+    :sum _ -> {
       let t-name = type-id.name()
       crash("Cannot yet create a JSON writer for either: $t-name")
     },

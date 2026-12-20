@@ -315,6 +315,11 @@ pub fn collect_completions(
                         items.push(CompletionCandidate::new(label, NameKind::Field, detail, 0));
                         return;
                     }
+                    BuiltinMemberKind::TagEnum => {
+                        let detail = format!("{}.tag-enum", k1.type_id_to_string(base_type_id));
+                        items.push(CompletionCandidate::new(label, NameKind::Field, detail, 0));
+                        return;
+                    }
                     BuiltinMemberKind::Method(type_id) => ("", k1.type_id_to_string(type_id), 1),
                     BuiltinMemberKind::ToTarget => ("[t]", "'t".to_string(), 2),
                     BuiltinMemberKind::ToDyn(None) => ("[t]", "dyn['t]".to_string(), 2),
@@ -452,9 +457,7 @@ pub fn collect_completions(
                 }
             });
             for &(name, kind) in members.iter() {
-                let Ok(member_type_id) = k1.eval_type_member(type_id, kind, Span::NONE) else {
-                    continue;
-                };
+                let member_type_id = k1.eval_type_member(type_id, kind);
                 items.push(CompletionCandidate::new(
                     k1.ident_str(name),
                     NameKind::Type,
@@ -801,11 +804,7 @@ mod completion_tests {
         let mut request = CompileRequest::new(path, Command::Check, None).unwrap();
         request.tools.cache = false;
         request.build.editor = true;
-        request.lsp = LspCompileOptions {
-            source_overlay,
-            completion,
-            ..Default::default()
-        };
+        request.lsp = LspCompileOptions { source_overlay, completion, ..Default::default() };
         match compile_program(request) {
             Ok(program) => Box::new(program),
             Err(CompileProgramError::TyperFailure(program)) => program,
@@ -1302,30 +1301,25 @@ fn use-it(): int { call-greet(3) }
     }
 
     const DEFN_MACRO_SRC: &str = r#"
-$pre/make-ns(my-ns)
-
-ns pre {
-  macro make-ns(name: code) {
-    "ns $name { fn go(): int { 7 } }"
-  }
-}
+use std/deftype
+$deftype/string-enum(color) { red, green }
 
 ns lsp-defn-macro
 
-fn use-it(): int { my-ns/go() }
+fn use-it(c: color): string { c.to-value() }
 "#;
 
     #[test]
-    fn goto_definition_of_macro_generated_ns() {
+    fn goto_definition_of_macro_generated_type() {
         let k1 = compile_check("goto_defn_macro", DEFN_MACRO_SRC, None);
         assert_eq!(k1.messages.borrow().len(), 0, "expected a clean compile");
-        let entity =
-            entity_at(&k1, "goto_defn_macro", DEFN_MACRO_SRC, "my-ns/go()").expect("entity at ns");
+        let entity = entity_at(&k1, "goto_defn_macro", DEFN_MACRO_SRC, "color): string")
+            .expect("entity at type");
         let definition = get_entity_definition_span(&k1, entity.kind);
         let source = k1.ast.sources.source_by_span(definition);
         assert_eq!(source.file_id, main_file_id(&k1, "goto_defn_macro"));
-        assert_eq!(k1.ast.sources.get_span_content(&k1.ast.mem, definition), "my-ns");
-        let (line, col) = point_of(DEFN_MACRO_SRC, "my-ns)");
+        assert_eq!(k1.ast.sources.get_span_content(&k1.ast.mem, definition), "color");
+        let (line, col) = point_of(DEFN_MACRO_SRC, "color)");
         let defn_line = source.get_line_for_span_start(&k1.ast.mem, definition).unwrap();
         assert_eq!(defn_line.line_index, line);
         assert_eq!(
@@ -1333,19 +1327,22 @@ fn use-it(): int { my-ns/go() }
             col
         );
 
-        let go = entity_at(&k1, "goto_defn_macro", DEFN_MACRO_SRC, "go() }").expect("entity at go");
-        let go_definition = get_entity_definition_span(&k1, go.kind);
-        assert_eq!(k1.ast.sources.get_span_content(&k1.ast.mem, go_definition), "go");
-        let generated = k1.ast.sources.source_by_span(go_definition);
+        let method = entity_at(&k1, "goto_defn_macro", DEFN_MACRO_SRC, "to-value() }")
+            .expect("entity at method");
+        let method_definition = get_entity_definition_span(&k1, method.kind);
+        assert_eq!(k1.ast.sources.get_span_content(&k1.ast.mem, method_definition), "to-value");
+        let generated = k1.ast.sources.source_by_span(method_definition);
         let generated_path = k1.ast.idents.get_string(generated.file_path).to_string();
         let on_disk = std::fs::read_to_string(&generated_path).unwrap();
         assert_eq!(on_disk, generated.content(&k1.ast.mem));
-        let go_line = generated.get_line_for_span_start(&k1.ast.mem, go_definition).unwrap();
-        let go_col =
-            generated.local_from_global_offset(go_definition.global_start) - go_line.start_char;
-        let inside = find_entity_at_point(&k1, generated.file_id, go_line.line_index, go_col)
-            .expect("entity inside the generated file");
-        assert_eq!(get_entity_definition_span(&k1, inside.kind), go_definition);
+        let method_line =
+            generated.get_line_for_span_start(&k1.ast.mem, method_definition).unwrap();
+        let method_col = generated.local_from_global_offset(method_definition.global_start)
+            - method_line.start_char;
+        let inside =
+            find_entity_at_point(&k1, generated.file_id, method_line.line_index, method_col)
+                .expect("entity inside the generated file");
+        assert_eq!(get_entity_definition_span(&k1, inside.kind), method_definition);
 
         let list_generated = || {
             let mut names = vec![];
@@ -1358,7 +1355,7 @@ fn use-it(): int { my-ns/go() }
         let before = list_generated();
         compile_check("goto_defn_macro", DEFN_MACRO_SRC, None);
         assert_eq!(list_generated(), before);
-        compile_check("goto_defn_macro", &DEFN_MACRO_SRC.replace("{ 7 }", "{ 8 }"), None);
+        compile_check("goto_defn_macro", &DEFN_MACRO_SRC.replace("red", "blue"), None);
         assert!(!std::path::Path::new(&generated_path).exists());
         assert_eq!(list_generated().len(), before.len());
     }

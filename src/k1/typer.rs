@@ -1910,7 +1910,6 @@ pub enum BuiltinTyperFunction {
     EnumAbilityFromValue,
     EnumAbilityFromValueUnchecked,
     SumAbilityGetTag,
-    SumAbilityGetName,
     SumEquals,
     StructEquals,
     StructPrintTo,
@@ -1928,7 +1927,6 @@ impl BuiltinTyperFunction {
                 "enum_ability_from_value_unchecked"
             }
             BuiltinTyperFunction::SumAbilityGetTag => "sum_ability_get_tag",
-            BuiltinTyperFunction::SumAbilityGetName => "sum_ability_get_name",
             BuiltinTyperFunction::SumEquals => "sum_equals",
             BuiltinTyperFunction::StructEquals => "struct_equals",
             BuiltinTyperFunction::StructPrintTo => "struct_print_to",
@@ -2216,7 +2214,7 @@ pub struct FunctionAbilityImplContextInfo {
     pub is_default: bool,
 }
 
-// Passed to compile_function_declaration to inform
+// Passed to declare_function to inform
 // behavior
 pub struct FunctionAbilityContextInfo {
     ability_id: AbilityId,
@@ -3020,6 +3018,7 @@ impl TypedProgram {
             }
         }
         self.typecheck_module(module_id, parsed_namespace_id)?;
+        self.module_in_progress = None;
         self.completed_module_count += 1;
         self.compile_all_pending_ir(Span::NONE)?;
         Ok(module_id)
@@ -4452,10 +4451,10 @@ impl TypedProgram {
             }
         }
         if target_base_ability_id == self.builtin_abilities.sum {
-            if let Type::Sum(sum) = self.types.get(self_type_id) {
-                // ability sum[impl v]
-                // Assign 'v' to the integer type of the sum!
-                let impl_arguments = self.intern_type_slice(&[sum.tag_type.type_id()]);
+            if let Type::Sum(_) = self.types.get(self_type_id) {
+                // ability sum[impl tag]: the sum's tag enum
+                let tag_enum = self.eval_type_member(self_type_id, TypeMemberKind::TagEnum);
+                let impl_arguments = self.intern_type_slice(&[tag_enum]);
                 let impl_handle = self.generate_builtin_ability_impl(
                     self_type_id,
                     target_base_ability_id,
@@ -5420,18 +5419,6 @@ impl TypedProgram {
             ctx.scope_id,
         );
 
-        // Builtin fields: sum.tag, enum.value
-        let is_tag = field_access.field_name == self.ast.idents.b.tag;
-        if (is_tag || field_access.field_name == self.ast.idents.b.value)
-            && self.get_builtin_member(field_access.field_name, raw_base_expr_type).is_some()
-        {
-            return Ok(if is_tag {
-                self.synth_sum_get_tag(base_agg_expr, span)
-            } else {
-                self.synth_enum_get_value(base_agg_expr, span)
-            });
-        }
-
         match self.types.get(base_type_id) {
             Type::StaticValue(svt) => {
                 let Some(struct_type) = self.types.get(svt.family_type_id).as_struct() else {
@@ -5528,13 +5515,24 @@ impl TypedProgram {
                     span,
                 ))
             }
-            _ => Err(kerr!(
-                self,
-                span,
-                "Field {} does not exist on type {}",
-                self.ast.idents.get_string(field_access.field_name),
-                base_type_id
-            )),
+            // Builtin fields: sum.tag, enum.value
+            _ => match self.get_builtin_member(field_access.field_name, raw_base_expr_type) {
+                Some(BuiltinMemberKind::TagEnum) => {
+                    let tag_int = self.synth_sum_get_tag(base_agg_expr, span);
+                    let tag_enum = self.eval_type_member(base_type_id, TypeMemberKind::TagEnum);
+                    Ok(self.synth_cast(tag_int, tag_enum, CastType::Reinterpret, Some(span)))
+                }
+                Some(BuiltinMemberKind::Field(_)) => {
+                    Ok(self.synth_enum_get_value(base_agg_expr, span))
+                }
+                _ => Err(kerr!(
+                    self,
+                    span,
+                    "Field {} does not exist on type {}",
+                    self.ast.idents.get_string(field_access.field_name),
+                    base_type_id
+                )),
+            },
         }
     }
 
@@ -12675,9 +12673,6 @@ impl TypedProgram {
                 "sum-tag" if base == b.sum => {
                     Some(Builtin::TyperPhysicalFunction(BuiltinTyperFunction::SumAbilityGetTag))
                 }
-                "sum-name" if base == b.sum => {
-                    Some(Builtin::TyperPhysicalFunction(BuiltinTyperFunction::SumAbilityGetName))
-                }
                 "equals" | "not-equals" if base == b.equals => {
                     let is_equals = fn_name_str == "equals";
                     match t {
@@ -13201,7 +13196,8 @@ impl TypedProgram {
                 kbail!(
                     self,
                     predicate_constraint_fn_qident.name_span,
-                    "Predicate function not found; try declaring it in the pre namespace or in a dependency module"
+                    "Predicate function '{}' not found; outside a function body, a bound sees only core, std, dependencies and submodules",
+                    predicate_constraint_fn_qident
                 );
             };
             let predicate_result = match self.types.get(passed_type).as_type_parameter().copied() {
@@ -14761,8 +14757,8 @@ impl TypedProgram {
             BuiltinTyperFunction::SumAbilityGetTag => {
                 let sum_param = *self.mem.get_nth(params, 0);
                 let sum_param_expr = self.synth_variable_expr(sum_param.variable_id, fn_span);
-                let value_expr = self.synth_sum_get_tag(sum_param_expr, fn_span);
-                Ok(value_expr)
+                let tag_int = self.synth_sum_get_tag(sum_param_expr, fn_span);
+                Ok(self.synth_cast(tag_int, return_type, CastType::Reinterpret, Some(fn_span)))
             }
             BuiltinTyperFunction::SumEquals => {
                 let sum_param_a = *self.mem.get_nth(params, 0);
@@ -14814,31 +14810,6 @@ impl TypedProgram {
                 };
                 let match_expr_id = self.add_match_expr(match_expr, BOOL_TYPE_ID, fn_span);
                 Ok(match_expr_id)
-            }
-            BuiltinTyperFunction::SumAbilityGetName => {
-                let sum_param = *self.mem.get_nth(params, 0);
-                let sum_param_expr = self.synth_variable_expr(sum_param.variable_id, fn_span);
-                let sum_type_id = self.exprs.get_type(sum_param_expr);
-                let sum_arg_int_expr = self.synth_sum_get_tag(sum_param_expr, fn_span);
-                let Type::Sum(sum_type) = self.types.get(sum_type_id) else {
-                    self.ice_span(fn_span, "not a sum");
-                };
-                let mut arms: List<TypedMatchArm, _> = self.mem.new_list(sum_type.variants.len());
-                for variant in self.mem.getn(sum_type.variants) {
-                    let case = self.static_values.add_int(variant.tag_value);
-                    let member_name_expr = self.synth_string_literal(variant.name, fn_span);
-                    arms.push(TypedMatchArm {
-                        case: Some(case),
-                        condition: MatchingCondition { instrs: MSlice::empty() },
-                        consequent_expr: member_name_expr,
-                    });
-                }
-                let match_expr = TypedMatchExpr {
-                    subject_defn: None,
-                    scrutinee: Some(sum_arg_int_expr),
-                    arms: arms.to_slice(),
-                };
-                Ok(self.add_match_expr(match_expr, self.builtin_types.string(), fn_span))
             }
             BuiltinTyperFunction::StructEquals => {
                 let struct_param_a = *self.mem.get_nth(params, 0);
@@ -15225,7 +15196,7 @@ impl TypedProgram {
                 Some(FunctionAbilityContextInfo::ability_id_only(ability_id)),
             )?
             else {
-                // Note: compile_function_declaration only returns None when conditional
+                // Note: declare_function only returns None when conditional
                 // compilation disables it, but I don't think we should allow conditionally
                 // including or excluding ability functions? Or maybe its fine, an ability could
                 // have an extra function on Windows only for example? Still, maybe you'd rather push
@@ -15681,12 +15652,7 @@ impl TypedProgram {
         Ok(())
     }
 
-    fn compile_definition_body(
-        &mut self,
-        parsed_defn_id: ParsedId,
-        scope_id: ScopeId,
-        skip_defns: &[ParsedId],
-    ) {
+    fn compile_definition_body(&mut self, parsed_defn_id: ParsedId, scope_id: ScopeId) {
         self.tmp.reset(false);
         match parsed_defn_id {
             ParsedId::Use(use_id) => {
@@ -15695,7 +15661,7 @@ impl TypedProgram {
                 }
             }
             ParsedId::Namespace(namespace) => {
-                self.compile_ns_body(namespace, skip_defns);
+                self.compile_ns_body(namespace);
             }
             ParsedId::Global(global_id) => {
                 if let Err(e) = self.eval_global_body_from_parsed(global_id) {
@@ -15777,18 +15743,13 @@ impl TypedProgram {
         }
     }
 
-    fn register_definitions(
-        &mut self,
-        defns: &[ParsedId],
-        parsed_namespace_id: ParsedNamespaceId,
-        skip_defns: &[ParsedId],
-    ) {
+    fn register_definitions(&mut self, defns: &[ParsedId], parsed_namespace_id: ParsedNamespaceId) {
         let Some((_, namespace_scope_id)) = self.declared_namespace_scope(parsed_namespace_id)
         else {
             return;
         };
         for &defn in defns {
-            self.register_definition(defn, namespace_scope_id, skip_defns, false);
+            self.register_definition(defn, namespace_scope_id, false);
         }
     }
 
@@ -15800,16 +15761,7 @@ impl TypedProgram {
     /// (`in_order`), as the metaprogram walk reaches it, so its condition can
     /// force anything above it. A false condition means no registration: the
     /// name never exists, and an alternate defn of the same name doesn't collide.
-    fn register_definition(
-        &mut self,
-        defn: ParsedId,
-        namespace_scope_id: ScopeId,
-        skip_defns: &[ParsedId],
-        in_order: bool,
-    ) {
-        if skip_defns.contains(&defn) {
-            return;
-        }
+    fn register_definition(&mut self, defn: ParsedId, namespace_scope_id: ScopeId, in_order: bool) {
         match defn {
             ParsedId::Global(global_id) => {
                 let parsed = self.ast.get_global(global_id);
@@ -15902,7 +15854,7 @@ impl TypedProgram {
                 }
                 let child_defns =
                     self.ast.namespaces.get(child).definitions.as_slice(&self.ast.mem);
-                self.register_definitions(child_defns, child, skip_defns)
+                self.register_definitions(child_defns, child)
             }
             ParsedId::AbilityImpl(parsed_id) => {
                 let parsed = self.ast.get_ability_impl(parsed_id);
@@ -15938,23 +15890,16 @@ impl TypedProgram {
         Ok(())
     }
 
-    fn declare_namespace_abilities(
-        &mut self,
-        parsed_namespace_id: ParsedNamespaceId,
-        skip_defns: &[ParsedId],
-    ) {
+    fn declare_namespace_abilities(&mut self, parsed_namespace_id: ParsedNamespaceId) {
         let Some((_, namespace_scope_id)) = self.declared_namespace_scope(parsed_namespace_id)
         else {
             return;
         };
         let parsed_namespace = self.ast.namespaces.get(parsed_namespace_id);
         for defn in parsed_namespace.definitions.as_slice(&self.ast.mem) {
-            if skip_defns.contains(defn) {
-                continue;
-            }
             let tmp_mark = self.tmp.mark();
             match *defn {
-                ParsedId::Namespace(ns) => self.declare_namespace_abilities(ns, skip_defns),
+                ParsedId::Namespace(ns) => self.declare_namespace_abilities(ns),
                 ParsedId::Ability(parsed_ability_id) => {
                     if let Err(e) =
                         self.compile_ability_definition(parsed_ability_id, namespace_scope_id)
@@ -15968,11 +15913,7 @@ impl TypedProgram {
         }
     }
 
-    fn declare_namespace_definitions(
-        &mut self,
-        parsed_namespace_id: ParsedNamespaceId,
-        skip_defns: &[ParsedId],
-    ) {
+    fn declare_namespace_definitions(&mut self, parsed_namespace_id: ParsedNamespaceId) {
         let Some((namespace_id, namespace_scope_id)) =
             self.declared_namespace_scope(parsed_namespace_id)
         else {
@@ -15988,15 +15929,12 @@ impl TypedProgram {
         }
         let parsed_namespace = self.ast.namespaces.get(parsed_namespace_id);
         for defn in parsed_namespace.definitions.as_slice(&self.ast.mem) {
-            if skip_defns.contains(defn) {
-                continue;
-            }
             // Declarations write into permanent pools/mem; tmp is per-declaration scratch
             let tmp_mark = self.tmp.mark();
             match *defn {
                 ParsedId::Use(_use_id) => {}
                 ParsedId::Namespace(namespace_id) => {
-                    self.declare_namespace_definitions(namespace_id, skip_defns)
+                    self.declare_namespace_definitions(namespace_id)
                 }
                 ParsedId::Global(constant_id) => {
                     if let Err(e) = self.declare_global(constant_id, namespace_scope_id) {
@@ -16159,17 +16097,14 @@ impl TypedProgram {
         Some((namespace_id, self.namespaces.get(namespace_id).scope_id))
     }
 
-    fn compile_ns_body(&mut self, ast_namespace_id: ParsedNamespaceId, skip_defns: &[ParsedId]) {
+    fn compile_ns_body(&mut self, ast_namespace_id: ParsedNamespaceId) {
         let ast_namespace = self.ast.namespaces.get(ast_namespace_id);
         let ast_definitions = &ast_namespace.definitions;
         let Some((_, ns_scope_id)) = self.declared_namespace_scope(ast_namespace_id) else {
             return;
         };
         for defn in ast_definitions.as_slice(&self.ast.mem) {
-            if skip_defns.contains(defn) {
-                continue;
-            }
-            self.compile_definition_body(*defn, ns_scope_id, skip_defns);
+            self.compile_definition_body(*defn, ns_scope_id);
         }
     }
 
@@ -16356,11 +16291,7 @@ impl TypedProgram {
         Ok(namespace_id)
     }
 
-    fn run_definition_metaprograms(
-        &mut self,
-        parsed_namespace_id: ParsedNamespaceId,
-        skip_defns: &[ParsedId],
-    ) {
+    fn run_definition_metaprograms(&mut self, parsed_namespace_id: ParsedNamespaceId) {
         let ast_namespace = self.ast.namespaces.get(parsed_namespace_id);
         let Some((_, namespace_scope_id)) = self.declared_namespace_scope(parsed_namespace_id)
         else {
@@ -16380,12 +16311,9 @@ impl TypedProgram {
 
         while let Some(defn) = defn_stack.pop() {
             new_defns.push_grow(&mut self.ast.mem, defn);
-            if skip_defns.contains(&defn) {
-                continue;
-            }
-            self.register_definition(defn, namespace_scope_id, skip_defns, true);
+            self.register_definition(defn, namespace_scope_id, true);
             match defn {
-                ParsedId::Namespace(ns) => self.run_definition_metaprograms(ns, skip_defns),
+                ParsedId::Namespace(ns) => self.run_definition_metaprograms(ns),
                 ParsedId::StaticDefn(static_expr_id) => {
                     let ParsedExpr::Static(s) = self.ast.exprs.get(static_expr_id) else {
                         unreachable!()
@@ -16426,7 +16354,7 @@ impl TypedProgram {
                         Ok(StaticExecutionResult::TypedExpr(_)) => unreachable!(),
                     };
                     let emitted = self.ast.mem.getn(newly_parsed_defns);
-                    self.register_definitions(emitted, parsed_namespace_id, skip_defns);
+                    self.register_definitions(emitted, parsed_namespace_id);
                     for &d in emitted.iter().rev() {
                         defn_stack.push_grow(&mut self.tmp, d);
                     }
@@ -16445,14 +16373,12 @@ impl TypedProgram {
         }
     }
 
-    pub fn typecheck_module(
+    fn typecheck_module(
         &mut self,
         module_id: ModuleId,
         module_root_parsed_namespace: ParsedNamespaceId,
     ) -> K1Result<()> {
-        self.module_in_progress = Some(module_id);
         let is_core = module_id == MODULE_ID_CORE;
-        let module_root_namespace_scope_id = self.modules.get(module_id).namespace_scope_id;
         if let Some(params) = self.plan.get_module(module_id).and_then(|m| m.params) {
             // The module's params `let`, assembled by the host from build.k1 fragments
             let mut table: SV4<CodeChunkPos> = smallvec![];
@@ -16472,42 +16398,6 @@ impl TypedProgram {
             )?;
         }
 
-        let mut skip_defns: SV4<ParsedId> = smallvec![];
-        if !is_core {
-            let mut pre_ns_parsed_ids: SV4<ParsedNamespaceId> = smallvec![];
-            let parsed_ns = self.ast.namespaces.get(module_root_parsed_namespace);
-            for defn in parsed_ns.definitions.as_slice(&self.ast.mem) {
-                let Some(ns_id) = defn.as_namespace_id() else { continue };
-                if self.ast.namespaces.get(ns_id).name == self.ast.idents.b.pre {
-                    pre_ns_parsed_ids.push(ns_id);
-                }
-            }
-            for pre_ns_parsed_id in pre_ns_parsed_ids {
-                debug!(">> Phase 0.5 compile pre namespace");
-                self.declare_namespace(pre_ns_parsed_id, module_root_namespace_scope_id)?;
-                self.run_all_phases_on_ns(pre_ns_parsed_id, module_id, &[])?;
-                skip_defns.push(ParsedId::Namespace(pre_ns_parsed_id));
-            }
-        }
-
-        self.run_all_phases_on_ns(module_root_parsed_namespace, module_id, &skip_defns)?;
-
-        if is_core {
-            self.add_core_prelude_to_root()?;
-        }
-
-        self.module_in_progress = None;
-
-        Ok(())
-    }
-
-    fn run_all_phases_on_ns(
-        &mut self,
-        module_root_parsed_namespace: ParsedNamespaceId,
-        module_id: ModuleId,
-        skip_defns: &[ParsedId],
-    ) -> K1Result<()> {
-        let is_core = module_id == MODULE_ID_CORE;
         macro_rules! check_for_errors {
             () => {
                 if let Some(e) = self.first_typer_error() {
@@ -16518,14 +16408,14 @@ impl TypedProgram {
 
         debug!(">> Pass 1 declare namespaces and run global #meta programs");
         let pass = self.trace_push(TraceKind::PassNamespaces, module_id.as_u32(), 0);
-        let root_defns = self
+        let defns = self
             .ast
             .namespaces
             .get(module_root_parsed_namespace)
             .definitions
             .as_slice(&self.ast.mem);
-        self.register_definitions(root_defns, module_root_parsed_namespace, skip_defns);
-        self.run_definition_metaprograms(module_root_parsed_namespace, skip_defns);
+        self.register_definitions(defns, module_root_parsed_namespace);
+        self.run_definition_metaprograms(module_root_parsed_namespace);
         self.trace_pop(pass);
         check_for_errors!();
 
@@ -16535,7 +16425,7 @@ impl TypedProgram {
         if is_core {
             self.drain_pending_type_defns();
         }
-        self.declare_namespace_abilities(module_root_parsed_namespace, skip_defns);
+        self.declare_namespace_abilities(module_root_parsed_namespace);
         while let Some(pending) = self.impls_pending_declaration.pop_front() {
             self.declare_pending_impl(pending);
         }
@@ -16581,7 +16471,7 @@ impl TypedProgram {
         // Everything else declaration phase
         debug!(">> Pass 3 declare rest of definitions (functions, globals)");
         let pass = self.trace_push(TraceKind::PassDeclarations, module_id.as_u32(), 0);
-        self.declare_namespace_definitions(module_root_parsed_namespace, skip_defns);
+        self.declare_namespace_definitions(module_root_parsed_namespace);
         self.trace_pop(pass);
         check_for_errors!();
         if self.global_id_k1_arena.is_none() {
@@ -16590,7 +16480,7 @@ impl TypedProgram {
 
         debug!(">> Pass 4 bodies (functions, globals, abilities, non-metaprogram statics)");
         let pass = self.trace_push(TraceKind::PassBodies, module_id.as_u32(), 0);
-        self.compile_ns_body(module_root_parsed_namespace, skip_defns);
+        self.compile_ns_body(module_root_parsed_namespace);
         let mut i = 0;
         while i < self.functions_pending_body.len() {
             let function_id = self.functions_pending_body[i];
@@ -16603,6 +16493,10 @@ impl TypedProgram {
         self.trace_pop(pass);
 
         check_for_errors!();
+
+        if is_core {
+            self.add_core_prelude_to_root()?;
+        }
 
         Ok(())
     }

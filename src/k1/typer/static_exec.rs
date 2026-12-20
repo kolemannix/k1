@@ -1203,7 +1203,7 @@ impl TypedProgram {
                 kbail!(
                     self,
                     span,
-                    "Unknown macro '{}'; a definition-level macro must live in the module's `pre` namespace or an upstream module",
+                    "Unknown macro '{}'; a definition-level call sees only core, std, dependencies and submodules",
                     &call.name
                 );
             };
