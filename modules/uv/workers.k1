@@ -47,7 +47,7 @@ type worker-pool = {
   shared: monitor[worker-pool-shared],
 }
 
-let(mutable, tls) current-worker: ?*worker = :none
+@mutable @tls let current-worker: ?*worker = :none
 
 ns for worker-pool {
   fn start(target-free-count: u32, max-worker-count: u32, capacity: size): *worker-pool {

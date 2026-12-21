@@ -20,8 +20,8 @@ type deps = {
   *pubsub/bus[span[u8]],
 }
 
-let(mutable) db-path: string = "httpapp.sqlite"
-let(mutable, tls) worker-deps: ptr = ptr/null
+@mutable let db-path: string = "httpapp.sqlite"
+@mutable @tls let worker-deps: ptr = ptr/null
 
 type db = { conn: *sqlite3/db }
 
@@ -36,8 +36,8 @@ ns for db {
     db
   }
 
-  fn fail(self: db, what: string): never {
-    crash("sqlite $what failed: ${string/wrap-c(sqlite3/errmsg(self.conn.as()).get())}")
+  fn fail(self: db, operation: string): never {
+    crash("sqlite $operation failed: ${string/wrap-c(sqlite3/errmsg(self.conn.as()).get())}")
   }
 
   fn prepare(self: db, sql: string): *sqlite3/stmt {
@@ -204,7 +204,7 @@ fn publish-text(*pubsub/bus[span[u8]], topic: string, data: string) {
   bus.publish(topic, heap-bytes/from-span(data.span-bytes()).to-rc())
 }
 
-let(mutable) game-tick: u64 = 0
+@mutable let game-tick: u64 = 0
 fn spawn-tick-publisher-thread(*pubsub/bus[span[u8]]) {
   let thread-id: *libuv/thread = heap.alloc-t()
   uv/check(libuv/thread_create(thread-id.as(), fn arg. {

@@ -1,7 +1,7 @@
 let LITERAL-COST-PROLOGUE-LENGTH: size = 2000
 let LITERAL-COST-MULTIPLIER: f64 = 0.35 / 2000.0
 
-fn(inline) utf8-position(last: size, c: size, clamp: size): size {
+@inline fn utf8-position(last: size, c: size, clamp: size): size {
   if c < 128 0
   else if c >= 192 clamp.min(1)
   else if last < 0xE0 0

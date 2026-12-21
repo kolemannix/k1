@@ -14,15 +14,15 @@ ns for span {
   // Constructor functions
 
   // Only safe if you have exclusive access to buffer
-  fn(inline) wrap-buffer[t](buffer[t]): span[t] {
+  @inline fn wrap-buffer[t](buffer[t]): span[t] {
     .{ buffer }
   }
 
-  fn(inline) wrap-raw[t](ptr, len: size): span[t] {
+  @inline fn wrap-raw[t](ptr, len: size): span[t] {
     .{ buffer = buffer/wrap-raw(ptr, len) }
   }
 
-  fn(inline) wrap-ref[t](base: *t, len: size): span[t] {
+  @inline fn wrap-ref[t](base: *t, len: size): span[t] {
     .{ buffer = buffer/wrap-ref(base, len) }
   }
 
@@ -34,18 +34,18 @@ ns for span {
     wrap-raw(entries, len)
   }
 
-  fn(inline) inner-buffer[t](self: span[t]): buffer[t] {
+  @inline fn inner-buffer[t](self: span[t]): buffer[t] {
     self.buffer
   }
 
-  fn(inline) data-ptr[t](self: span[t]): ptr {
+  @inline fn data-ptr[t](self: span[t]): ptr {
     self.buffer.data-ptr()
   }
   fn data-ref[t](self: span[t]): *t {
     self.buffer.data-ref()
   }
 
-  fn(inline) empty[t](): span[t] { .0 }
+  @inline fn empty[t](): span[t] { .0 }
 
   fn from-array[t, n: static size](*array[t, n]): span[t] {
     let buffer = buffer/from-array[t, n](array)
@@ -71,11 +71,11 @@ ns for span {
     wrap-raw(t.as[ptr], 1)
   }
 
-  fn(inline) copied[t](self: span[t]): span[t] {
+  @inline fn copied[t](self: span[t]): span[t] {
     .{ buffer = self.buffer.copied() }
   }
 
-  fn(inline) copied-in[t, a: allocator](self: span[t], a): span[t] {
+  @inline fn copied-in[t, a: allocator](self: span[t], a): span[t] {
     .{ buffer = self.buffer.copied-in(a) }
   }
 
@@ -83,11 +83,11 @@ ns for span {
     array/from-buffer[t, n](self.buffer)
   }
 
-  fn(inline) slice[t](self: span[t], start: size, end: size): span[t] {
+  @inline fn slice[t](self: span[t], start: size, end: size): span[t] {
     .{ buffer = self.buffer.slice(start, end) }
   }
-  fn(inline) take[t](self: span[t], count: size): span[t] { .{ buffer = self.buffer.take(count) } }
-  fn(inline) drop[t](self: span[t], count: size): span[t] { .{ buffer = self.buffer.drop(count) } }
+  @inline fn take[t](self: span[t], count: size): span[t] { .{ buffer = self.buffer.take(count) } }
+  @inline fn drop[t](self: span[t], count: size): span[t] { .{ buffer = self.buffer.drop(count) } }
 
   fn map[t, u](self: span[t], f: some fn t -> u): span[u] {
     let buf = buffer/allocate[u](self.len())
@@ -154,28 +154,28 @@ ns for span {
     .{ buffer = self.buffer.as-byte-buffer() }
   }
 
-  fn(inline) ref-iter[t](self: span[t]): buffer-ref-iterator[t] {
+  @inline fn ref-iter[t](self: span[t]): buffer-ref-iterator[t] {
     buffer-ref-iterator/from-buffer(self.buffer)
   }
 
 }
 
 impl[t] from-elements[t, size] for span[t] {
-  fn(inline) new(count: size): self { span/wrap-buffer(buffer/allocate(count)) }
-  fn(inline) init-element(*self, index: size, value: t) { self.buffer.[index] = value }
-  fn(inline) init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.buffer) }
+  @inline fn new(count: size): self { span/wrap-buffer(buffer/allocate(count)) }
+  @inline fn init-element(*self, index: size, value: t) { self.buffer.[index] = value }
+  @inline fn init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.buffer) }
 }
 
 impl[t] as-span[t] for span[t] {
-  fn(inline) as-span(self): span[t] { self }
+  @inline fn as-span(self): span[t] { self }
 }
 
 impl[t] index[key = size, t = t] for span[t] {
-  fn(inline) index-ref(self, key: size): *t { self.buffer.data.ref-at[t](checked-index(key, self.buffer.len)) }
+  @inline fn index-ref(self, key: size): *t { self.buffer.data.ref-at[t](checked-index(key, self.buffer.len)) }
 }
 
 impl[t] iterable[t, buffer-iterator[t]] for span[t] {
-  fn(inline) iterator(self): i { .{ buf = self.buffer, pos = 0 } }
+  @inline fn iterator(self): i { .{ buf = self.buffer, pos = 0 } }
 }
 
 impl[t: print] print for span[t] {

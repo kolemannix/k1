@@ -3,39 +3,45 @@ ns use_test
 use std/libc/files/SEEK_END as SEEKEND
 
 ns foo {
-  type(alias) intalias = int
+  alias intalias = int
   fn get-one(): int { 1 }
 }
 
 ns exposing {
-  use(expose) foo/intalias as int-exposed
-  use(expose) foo/get-one as get-one-exposed
+  @expose use foo/intalias as int-exposed
+  @expose use foo/get-one as get-one-exposed
   use foo/get-one as get-one-hidden
 }
 
 ns chain {
-  use(expose) use_test/chain/d as e
-  use(expose) use_test/chain/c as d
-  use(expose) use_test/chain/b as c
-  use(expose) use_test/chain/a as b
-  use(expose) use_test/foo as a
+  @expose use use_test/chain/d as e
+  @expose use use_test/chain/c as d
+  @expose use use_test/chain/b as c
+  @expose use use_test/chain/a as b
+  @expose use use_test/foo as a
 }
 ns foo/deeper/deepest { fn get-two(): int { get-one() + 1 } }
 
 use foo/intalias
 type use-test = { i: intalias, v: foo/intalias }
+type through-later-alias = { v: later-alias/inner }
+alias later-alias = use-test
+ns for use-test { alias inner = int }
 
-fn(test) use-aliases-and-exposes() {
+@test fn use-aliases-and-exposes() {
   assert(SEEKEND == std/libc/files/SEEK_END)
 
   use core/opt as optional
   let hello-opt: optional[string] = :some("Hello")
   assert(hello-opt.! == "Hello")
+  use comparable/compare as cmp
+  assert(cmp(1, 2) is :less)
 
   assert(exposing/get-one-exposed() == 1)
   use use_test/exposing/int-exposed as via-expose
   let n: via-expose = 5
   assert(n == 5)
+  assert(through-later-alias.{ v = n }.v == 5)
   assert(test-compile(exposing/get-one-hidden()).is-some())
 
   assert(chain/e/get-one() == 1)

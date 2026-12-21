@@ -1,43 +1,43 @@
 ns inline_test
 
-fn(inline) add3(a: int, b: int, c: int): int { a + b + c }
+@inline fn add3(a: int, b: int, c: int): int { a + b + c }
 
-fn(inline) clamp(x: int, lo: int, hi: int): int {
+@inline fn clamp(x: int, lo: int, hi: int): int {
   if x < lo return lo
   if x > hi return hi
   x
 }
 
 type pair = { a: int, b: string }
-fn(inline) mk-pair(a: int): pair { .{ a = a, b = "p" } }
+@inline fn mk-pair(a: int): pair { .{ a = a, b = "p" } }
 
-let(mutable) hits: int = 0
-fn(inline) bump() { hits = hits + 1 }
+@mutable let hits: int = 0
+@inline fn bump() { hits = hits + 1 }
 
-fn(inline) first-over(xs: span[int], limit: int): opt[int] {
+@inline fn first-over(xs: span[int], limit: int): opt[int] {
   for x in xs {
     if x > limit return :some(x)
   }
   :none
 }
 
-fn(inline) ident[t](x: t): t { x }
+@inline fn ident[t](x: t): t { x }
 
-fn(inline) twice(x: int): int { add3(x, x, 0) }
+@inline fn twice(x: int): int { add3(x, x, 0) }
 
-fn(noinline) sub1(x: int): int { x - 1 }
+@inline:never fn sub1(x: int): int { x - 1 }
 
-fn(inline) sign(x: int): int {
+@inline fn sign(x: int): int {
   if x < 0 { return -1 }
   if x == 0 { return 0 }
   1
 }
 
-fn(inline) boom(): never { crash("boom") }
+@inline fn boom(): never { crash("boom") }
 
 type pair2 = { a: int, b: int }
-fn(inline) swap(p: pair2): pair2 { .{ a = p.b, b = p.a } }
-fn(inline) mk-pair2(x: int): pair2 { .{ a = x, b = x + 1 } }
+@inline fn swap(p: pair2): pair2 { .{ a = p.b, b = p.a } }
+@inline fn mk-pair2(x: int): pair2 { .{ a = x, b = x + 1 } }
 
 fn nrvo(): int {
   let q: pair2 = .{ a = 1, b = 2 }
@@ -52,18 +52,18 @@ fn back-to-back(c: bool): int {
   a + f
 }
 
-fn(inline) grade(score: int, curve: int): int {
+@inline fn grade(score: int, curve: int): int {
   let adjusted = score + curve
   if adjusted >= 90 { return 4 }
   if adjusted >= 80 { return 3 }
   if adjusted >= 70 { 2 } else { 1 }
 }
 
-fn(inline) bucket(kind: u8, n: int): int {
+@inline fn bucket(kind: u8, n: int): int {
   if kind is { 0 -> n * 2, 1 -> n * 3, _ -> n - 1 }
 }
 
-fn(inline) count-up(n: int): int {
+@inline fn count-up(n: int): int {
   let acc = 0
   let i = 0
   while i < n {
@@ -73,7 +73,7 @@ fn(inline) count-up(n: int): int {
   acc
 }
 
-fn(test) inlined-calls-preserve-semantics() {
+@test fn inlined-calls-preserve-semantics() {
   assert-equals(add3(1, 2, 3), 6)
   assert-equals(clamp(-5, 0, 10), 0)
   assert-equals(clamp(50, 0, 10), 10)

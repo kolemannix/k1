@@ -19,10 +19,10 @@ ns for map {
   let DELETED: u8 = 1
   let FULL: u8 = 128
 
-  fn(inline) _h2(h: u64): u8 { (h >> 57).low[u8] | FULL }
-  fn(inline) _is-full(c: u8): bool { (c & FULL) != 0 }
+  @inline fn _h2(h: u64): u8 { (h >> 57).low[u8] | FULL }
+  @inline fn _is-full(c: u8): bool { (c & FULL) != 0 }
 
-  fn(inline) _capacity-of(buckets: size): size { (buckets >> 3) * 7 }
+  @inline fn _capacity-of(buckets: size): size { (buckets >> 3) * 7 }
 
   fn _buckets-for(min-capacity: size): size {
     let b = MIRROR
@@ -59,24 +59,24 @@ ns for map {
   fn is-empty[k, v](self: *map[k, v]): bool { self.count == 0 }
   fn non-empty[k, v](self: *map[k, v]): bool { self.count != 0 }
 
-  fn(inline) cap[k, v](self: *map[k, v]): size { _capacity-of(self.entries.len) }
+  @inline fn cap[k, v](self: *map[k, v]): size { _capacity-of(self.entries.len) }
 
-  fn(inline) _group[k, v](self: *map[k, v], pos: size): vector[u8, GROUP] {
+  @inline fn _group[k, v](self: *map[k, v], pos: size): vector[u8, GROUP] {
     vector/load-unchecked[u8, GROUP](self.ctrl.data-ptr().ref-at[u8](pos).as[ptr])
   }
 
-  fn(inline) _lanes(v: vector[u8, GROUP]): u64 {
+  @inline fn _lanes(v: vector[u8, GROUP]): u64 {
     #if k1/arch is {
       :arm64 -> v.to-u64() & 0x8080808080808080,
       :intel64 or :wasm64 -> v.to-mask()
     }
   }
-  fn(inline) _match-h2(g: vector[u8, GROUP], h2: u8): u64 { _lanes(g.eq-lanes(vector/splat[u8, GROUP](h2))) }
-  fn(inline) _match-empty(g: vector[u8, GROUP]): u64 { _lanes(g.eq-lanes(vector/splat[u8, GROUP](EMPTY))) }
-  fn(inline) _match-empty-or-deleted(g: vector[u8, GROUP]): u64 { _lanes(g.bit-not()) }
-  fn(inline) _lane(m: u64): size { m.trailing-zeros() >> LANE-SHIFT }
-  fn(inline) _lead(m: u64): size { (m << (64 - MASK-BITS)).leading-zeros() >> LANE-SHIFT }
-  fn(inline) _trail(m: u64): size { m.trailing-zeros() >> LANE-SHIFT }
+  @inline fn _match-h2(g: vector[u8, GROUP], h2: u8): u64 { _lanes(g.eq-lanes(vector/splat[u8, GROUP](h2))) }
+  @inline fn _match-empty(g: vector[u8, GROUP]): u64 { _lanes(g.eq-lanes(vector/splat[u8, GROUP](EMPTY))) }
+  @inline fn _match-empty-or-deleted(g: vector[u8, GROUP]): u64 { _lanes(g.bit-not()) }
+  @inline fn _lane(m: u64): size { m.trailing-zeros() >> LANE-SHIFT }
+  @inline fn _lead(m: u64): size { (m << (64 - MASK-BITS)).leading-zeros() >> LANE-SHIFT }
+  @inline fn _trail(m: u64): size { m.trailing-zeros() >> LANE-SHIFT }
 
   fn _set-ctrl[k, v](self: *map[k, v], idx: size, c: u8) {
     let mirror = ((idx - MIRROR) & (self.entries.len - 1)) + MIRROR
@@ -95,7 +95,7 @@ ns for map {
       let m = _match-h2(g, h2)
       while m != 0 {
         let idx = (pos + _lane(m)) & mask
-        if view[out = q]@(k)/view(self.entries.index-unchecked(idx).key.&) == key return :some idx
+        if view/view[self = k, out = q](self.entries.index-unchecked(idx).key.&) == key return :some idx
         m = m & (m - 1)
       }
       if _match-empty(g) != 0 break :none
@@ -170,13 +170,13 @@ ns for map {
     self.used = self.count
   }
 
-  fn(inline) _claim[k, v](self: *map[k, v], idx: size, h: u64) {
+  @inline fn _claim[k, v](self: *map[k, v], idx: size, h: u64) {
     if self.ctrl.index-unchecked(idx).* == EMPTY { self.used = self.used + 1 }
     self._set-ctrl(idx, _h2(h))
     self.count = self.count + 1
   }
 
-  fn(noinline) _make-room[k, v, a: allocator](self: *map[k, v], alloc: a, h: u64): size where k: hash {
+  @inline:never fn _make-room[k, v, a: allocator](self: *map[k, v], alloc: a, h: u64): size where k: hash {
     if self.entries.len == 0 {
       self.* = _allocate(alloc, MIRROR)
     } else {
@@ -189,7 +189,7 @@ ns for map {
     self._find-insert-slot(h)
   }
 
-  fn(inline) _prepare-insert[k, v, a: allocator](self: *map[k, v], alloc: a, h: u64): size where k: hash {
+  @inline fn _prepare-insert[k, v, a: allocator](self: *map[k, v], alloc: a, h: u64): size where k: hash {
     let idx = if self.entries.len == 0 {
       self._make-room(alloc, h)
     } else {
@@ -457,7 +457,7 @@ type fixmap[k, v, n: static size] = {
 
 ns for fixmap {
 
-  fn(inline) _slots[k, v, n: static size](_self: *fixmap[k, v, n]): size { n }
+  @inline fn _slots[k, v, n: static size](_self: *fixmap[k, v, n]): size { n }
 
   fn new[k, v, n: static size](): fixmap[k, v, n] {
     if (n & (n - 1)) != 0 or n < map/MIRROR {
@@ -466,11 +466,11 @@ ns for fixmap {
     .0
   }
 
-  fn(inline) cap[k, v, n](self: *fixmap[k, v, n]): size { self._slots() - 1 }
-  fn(inline) len[k, v, n](self: *fixmap[k, v, n]): size { self.count.as-size() }
-  fn(inline) is-empty[k, v, n](self: *fixmap[k, v, n]): bool { self.count == 0 }
-  fn(inline) non-empty[k, v, n](self: *fixmap[k, v, n]): bool { self.count != 0 }
-  fn(inline) is-full[k, v, n](self: *fixmap[k, v, n]): bool { self.len() == self.cap() }
+  @inline fn cap[k, v, n](self: *fixmap[k, v, n]): size { self._slots() - 1 }
+  @inline fn len[k, v, n](self: *fixmap[k, v, n]): size { self.count.as-size() }
+  @inline fn is-empty[k, v, n](self: *fixmap[k, v, n]): bool { self.count == 0 }
+  @inline fn non-empty[k, v, n](self: *fixmap[k, v, n]): bool { self.count != 0 }
+  @inline fn is-full[k, v, n](self: *fixmap[k, v, n]): bool { self.len() == self.cap() }
 
   fn clear[k, v, n](self: *fixmap[k, v, n]) {
     self.ctrl.memset(0)
@@ -479,7 +479,7 @@ ns for fixmap {
     self.used = 0
   }
 
-  fn(inline) _table[k, v, n](self: *fixmap[k, v, n]): map[k, v] {
+  @inline fn _table[k, v, n](self: *fixmap[k, v, n]): map[k, v] {
     .{
       count = self.count.as-size(),
       used = self.used.as-size(),
@@ -488,19 +488,19 @@ ns for fixmap {
     }
   }
 
-  fn(inline) _store[k, v, n](self: *fixmap[k, v, n], t: map[k, v]) {
+  @inline fn _store[k, v, n](self: *fixmap[k, v, n], t: map[k, v]) {
     self.count = t.count.low[u32]
     self.used = t.used.low[u32]
   }
 
-  fn(noinline) _make-room[k, v, n](self: *fixmap[k, v, n], h: u64): size where k: hash {
+  @inline:never fn _make-room[k, v, n](self: *fixmap[k, v, n], h: u64): size where k: hash {
     let t = self._table()
     t._rehash-in-place()
     self._store(t)
     t._find-insert-slot(h)
   }
 
-  fn(inline) _claim-slot[k, v, n](self: *fixmap[k, v, n], t: *map[k, v], h: u64): ?size where k: hash {
+  @inline fn _claim-slot[k, v, n](self: *fixmap[k, v, n], t: *map[k, v], h: u64): ?size where k: hash {
     let idx = t._find-insert-slot(h)
     if t.ctrl.index-unchecked(idx).* == map/EMPTY and t.used == self.cap() {
       if t.count == self.cap() return :none
@@ -610,11 +610,11 @@ ns for fixset {
 
   fn new[t, n](): fixset[t, n] { .{ inner = fixmap/new() } }
 
-  fn(inline) cap[t, n](self: *fixset[t, n]): size { self.inner.cap() }
-  fn(inline) len[t, n](self: *fixset[t, n]): size { self.inner.len() }
-  fn(inline) is-empty[t, n](self: *fixset[t, n]): bool { self.inner.is-empty() }
-  fn(inline) non-empty[t, n](self: *fixset[t, n]): bool { self.inner.non-empty() }
-  fn(inline) is-full[t, n](self: *fixset[t, n]): bool { self.inner.is-full() }
+  @inline fn cap[t, n](self: *fixset[t, n]): size { self.inner.cap() }
+  @inline fn len[t, n](self: *fixset[t, n]): size { self.inner.len() }
+  @inline fn is-empty[t, n](self: *fixset[t, n]): bool { self.inner.is-empty() }
+  @inline fn non-empty[t, n](self: *fixset[t, n]): bool { self.inner.non-empty() }
+  @inline fn is-full[t, n](self: *fixset[t, n]): bool { self.inner.is-full() }
 
   fn clear[t, n](self: *fixset[t, n]) { self.inner.clear() }
 

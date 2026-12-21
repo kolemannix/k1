@@ -212,7 +212,6 @@ pub enum TokenKind {
     KeywordImpl,
     KeywordIs,
     KeywordNot,
-    KeywordBuiltin,
     KeywordWhere,
     KeywordContext,
     KeywordUse,
@@ -425,7 +424,6 @@ const KW_ABILITY: u64 = make_keyword_key(b"ability");
 const KW_IMPL: u64 = make_keyword_key(b"impl");
 const KW_NOT: u64 = make_keyword_key(b"not");
 const KW_IS: u64 = make_keyword_key(b"is");
-const KW_BUILTIN: u64 = make_keyword_key(b"builtin");
 const KW_WHERE: u64 = make_keyword_key(b"where");
 const KW_CONTEXT: u64 = make_keyword_key(b"context");
 const KW_USE: u64 = make_keyword_key(b"use");
@@ -476,7 +474,6 @@ impl TokenKind {
             K::KeywordImpl => "impl",
             K::KeywordIs => "is",
             K::KeywordNot => "not",
-            K::KeywordBuiltin => "builtin",
             K::KeywordWhere => "where",
             K::KeywordContext => "context",
             K::KeywordUse => "use",
@@ -554,7 +551,6 @@ impl TokenKind {
             KW_IMPL => Some(K::KeywordImpl),
             KW_NOT => Some(K::KeywordNot),
             KW_IS => Some(K::KeywordIs),
-            KW_BUILTIN => Some(K::KeywordBuiltin),
             KW_WHERE => Some(K::KeywordWhere),
             KW_CONTEXT => Some(K::KeywordContext),
             KW_USE => Some(K::KeywordUse),

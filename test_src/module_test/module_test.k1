@@ -1,16 +1,16 @@
-fn(test) test-configure-reaches-indirect-library() {
+@test fn test-configure-reaches-indirect-library() {
   assert-equals(consumer/backlog(), 500)
   assert-equals(consumer/setup-backlog(), 500)
   assert(not consumer/tls())
   assert(not opts.verbose)
 }
 
-fn(test) test-submodules() {
+@test fn test-submodules() {
   assert-equals(store/value(), 21)
   assert-equals(web/twice-stored(), 42)
   assert-equals(web/backlog(), 500)
 }
 
-#if opts.verbose fn(test) test-cli-params() {
+#if opts.verbose @test fn test-cli-params() {
   assert-equals(consumer/backlog(), 7)
 }

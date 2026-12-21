@@ -1,23 +1,23 @@
-ns(lib("pq")) pg {
+@lib("pq") ns pg {
   let CONNECTION_OK: core/c-int = 0
   let PGRES_COMMAND_OK: core/c-int = 1
   let PGRES_TUPLES_OK: core/c-int = 2
 
-  fn(extern("PQconnectdb")) connectdb(conninfo: *u8): ptr
-  fn(extern("PQstatus")) status(conn: ptr): core/c-int
-  fn(extern("PQerrorMessage")) error-message(conn: ptr): ?*u8
-  fn(extern("PQfinish")) finish(conn: ptr)
+  @extern("PQconnectdb") fn connectdb(conninfo: *u8): ptr
+  @extern("PQstatus") fn status(conn: ptr): core/c-int
+  @extern("PQerrorMessage") fn error-message(conn: ptr): ?*u8
+  @extern("PQfinish") fn finish(conn: ptr)
 
-  fn(extern("PQexec")) exec(conn: ptr, query: *u8): ptr
-  fn(extern("PQresultStatus")) result-status(result: ptr): core/c-int
-  fn(extern("PQresultErrorMessage")) result-error-message(result: ptr): ?*u8
-  fn(extern("PQclear")) clear(result: ptr)
+  @extern("PQexec") fn exec(conn: ptr, query: *u8): ptr
+  @extern("PQresultStatus") fn result-status(result: ptr): core/c-int
+  @extern("PQresultErrorMessage") fn result-error-message(result: ptr): ?*u8
+  @extern("PQclear") fn clear(result: ptr)
 
-  fn(extern("PQntuples")) n-tuples(result: ptr): core/c-int
-  fn(extern("PQnfields")) n-fields(result: ptr): core/c-int
-  fn(extern("PQfname")) field-name(result: ptr, column: core/c-int): ?*u8
-  fn(extern("PQgetisnull")) is-null(result: ptr, row: core/c-int, column: core/c-int): core/c-int
-  fn(extern("PQgetvalue")) get-value(result: ptr, row: core/c-int, column: core/c-int): ?*u8
+  @extern("PQntuples") fn n-tuples(result: ptr): core/c-int
+  @extern("PQnfields") fn n-fields(result: ptr): core/c-int
+  @extern("PQfname") fn field-name(result: ptr, column: core/c-int): ?*u8
+  @extern("PQgetisnull") fn is-null(result: ptr, row: core/c-int, column: core/c-int): core/c-int
+  @extern("PQgetvalue") fn get-value(result: ptr, row: core/c-int, column: core/c-int): ?*u8
 }
 
 type connection = { raw: ptr }

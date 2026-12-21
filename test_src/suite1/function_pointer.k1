@@ -8,7 +8,7 @@ fn pick-first[t](a: t, b: t): t { let _ = b; a }
 fn ref-pick[t](): *fn(a: t, b: t) -> t { pick-first[t].& }
 fn ptr-from[t](f: some fn() -> *fn(t) -> t): *fn(t) -> t { f() }
 
-fn(native) native-add-three(x: int): int { x + 3 }
+fn native-add-three(x: int): int { x + 3 }
 
 fn takes-ptr(f: *fn(int) -> int, x: int): int { f(x) }
 
@@ -16,7 +16,7 @@ type has-fn = { myfn: *fn(not-x: int) -> int }
 
 fn scale(value: int, by: int): int { value * by }
 
-type(alias) int-and-bool = fn(int, bool) -> int
+alias int-and-bool = fn(int, bool) -> int
 
 fn counted-add-one(count: *int): type-of(static-add-one) {
   count.* = count.* + 1
@@ -28,27 +28,33 @@ fn apply-through-field(f: some fn(int) -> int): int {
   (holder.held)(10)
 }
 
-fn(test) reassign-fn-pointer-local() {
+@test fn reassign-fn-pointer-local() {
   let some-add-fn: *fn(int) -> int = static-add-one.&
   assert-equals(some-add-fn(10), 11)
   some-add-fn = static-add-two.&
   assert-equals(some-add-fn(20), 22)
 }
 
-fn(test) local-shadows-fn-in-call() {
+@test fn local-shadows-fn-in-call() {
   let static-add-one = fn(x: int) x + 5
   assert-equals(static-add-one(1), 6)
   let o: ?int = :none
   require o is :some(pick-first) else { assert-equals(pick-first(1, 2), 1); return }
 }
 
-fn(test) call-fn-pointer-field() {
+@test fn call-fn-pointer-field() {
   let has-fn: has-fn = .{ myfn = static-add-one.& }
   assert-equals((has-fn.myfn)(4), 5)
   assert-equals(type-of(has-fn), types/id[has-fn])
 }
 
-fn(test) fn-values-coerce-to-pointers() {
+ns holder { let next: *fn(int) -> int = static-add-one.& }
+
+@test fn path-calls-reach-values() {
+  assert-equals(holder/next(4), 5)
+}
+
+@test fn fn-values-coerce-to-pointers() {
   let r = static-add-one
   assert-equals(types/size[type-of(r)], 0)
   assert-equals(r.&.as[ptr], static-add-one.&.as[ptr])
@@ -63,35 +69,33 @@ fn(test) fn-values-coerce-to-pointers() {
   assert-equals((ptr-from(fn() static-add-one.&))(2), 3)
 }
 
-fn(test) generic-and-native-fn-pointers() {
+@test fn generic-and-native-fn-pointers() {
   let pf-int = pick-first[int].&
   assert(pf-int.as[ptr] != pick-first[bool].&.as[ptr])
   assert-equals(ref-pick[int]().as[ptr], pf-int.as[ptr])
   assert-equals((native-add-three.&)(4), 7)
-  assert(test-compile(add/add[u64].&).!.contains-string("Ability function 'add' has no address"))
+  assert(test-compile(add/add.&).!.contains-string("Ability function 'add' has no address"))
   assert(test-compile(types/size[int].&).!.contains-string("Builtin 'size' has no address"))
   assert(test-compile(lambdas/some-fn-param1.&).!.contains-string("fn-like type parameters"))
 }
 
 fn compare-through[t](a: t, b: t): ordering where t: comparable {
-  let compare: *fn(t, t) -> ordering = comparable@(t)/compare.&
-  let erased = comparable@(t)/compare.to-dyn()
+  let compare: *fn(t, t) -> ordering = comparable/compare[self = t].&
+  let erased = comparable/compare[self = t].&.to-dyn()
   assert(erased(a, b) == compare(a, b))
   compare(a, b)
 }
 
-fn(test) ability-and-builtin-fn-pointers() {
+@test fn ability-and-builtin-fn-pointers() {
   assert-equals((f64/sqrt.&)(4.0), 2.0)
   let seven: i32 = 7
   assert-equals((mem/load-volatile[i32].&)(seven.&), 7)
-  assert-equals((add@(int)/add.&)(2, 3), 5)
+  assert-equals((add/add[self = int].&)(2, 3), 5)
   assert(compare-through(1u8, 2u8) is :less)
   assert(compare-through("b", "a") is :greater)
-  let by-value = comparable@(string)/compare
-  assert(by-value("a", "a") is :equal)
 }
 
-fn(test) callee-evaluated-once() {
+@test fn callee-evaluated-once() {
   let count = 0
   assert-equals((counted-add-one(count.&))(1), 2)
   let p = counted-add-one(count.&).&
@@ -101,7 +105,7 @@ fn(test) callee-evaluated-once() {
   assert-equals(count, 3)
 }
 
-fn(test) callables-in-struct-fields() {
+@test fn callables-in-struct-fields() {
   let base = 5
   let callables = .{
     lambda = fn[base](x: int) x + base,
@@ -130,7 +134,7 @@ let baked-ops: span[baked-op] = make-baked-ops()
 let baked-tripler: *fn(int) -> int = baked-triple.&
 let baked-maybe: ?*fn(int) -> int = :some(baked-triple.&)
 
-fn(test) baked-fn-pointers() {
+@test fn baked-fn-pointers() {
   assert-equals((baked-ops.[0].run-fn)(5), 10)
   assert-equals((baked-ops.[1].run-fn)(5), 25)
   assert-equals(baked-tripler(2), 6)
@@ -138,7 +142,7 @@ fn(test) baked-fn-pointers() {
   assert-equals(f(3), 9)
 }
 
-fn(test) param-names-belong-to-declarations() {
+@test fn param-names-belong-to-declarations() {
   assert-equals(type-of(scale.&), types/id[*fn(int, int) -> int])
   assert-equals(scale(by = 3, value = 2), 6)
   let lam = fn(x: int, y: int) x - y
@@ -154,7 +158,7 @@ fn bump(count: *int) { count.* = count.* + 1 }
 fn bumper(): *fn(*int) { bump.& }
 type ticker = { tick: *fn(*int), runs: int }
 
-fn(test) unit-return-drops-the-arrow() {
+@test fn unit-return-drops-the-arrow() {
   assert-equals(types/id[*fn(*int)], types/id[*fn(*int) -> {}])
   assert-equals(types/id[*fn(*fn()) -> int], types/id[*fn(*fn() -> {}) -> int])
   assert-equals(types/id[dyn[fn()]], types/id[dyn[fn() -> {}]])

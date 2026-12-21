@@ -118,11 +118,11 @@ ns pubsub {
 
   impl[t] stream/source[t = rc[t]] for subscription[t] {
     fn pull(self: *subscription[t]): stream/pull[rc[t]] {
-      stream/source@(channel[rc[t]])/pull(self.chan)
+      stream/source/pull(self.chan)
     }
 
     fn start(self: *subscription[t], stream/waker) {
-      stream/source@(channel[rc[t]])/start(self.chan, waker)
+      stream/source/start(self.chan, waker)
       self.bus.subscribers.append-in(heap, self)
     }
 

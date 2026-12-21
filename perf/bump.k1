@@ -7,7 +7,7 @@ fn report(name: string, ops: int, start: u64, sink: u64) {
   println("${name}: ${nanos / 1_000_000} ms, ${ps} ps/op (sink ${sink & 0xff})")
 }
 
-fn(noinline) bench-push(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-push(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   for r in 0.until(ROUNDS) {
     for i in 0.until(PER_ROUND) {
@@ -19,7 +19,7 @@ fn(noinline) bench-push(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   sink
 }
 
-fn(noinline) bench-dyn(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-dyn(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   let x: u64 = 88172645463325252
   for _r in 0.until(ROUNDS) {
@@ -36,7 +36,7 @@ fn(noinline) bench-dyn(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   sink
 }
 
-fn(noinline) bench-align16(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-align16(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   let x: u64 = 88172645463325252
   for _r in 0.until(ROUNDS) {
@@ -53,7 +53,7 @@ fn(noinline) bench-align16(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   sink
 }
 
-fn(noinline) bench-list(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-list(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   for _r in 0.until(ROUNDS) {
     let i = 0
@@ -70,7 +70,7 @@ fn(noinline) bench-list(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   sink
 }
 
-fn(noinline) bench-mark(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-mark(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   for _r in 0.until(ROUNDS) {
     let i = 0
@@ -87,7 +87,7 @@ fn(noinline) bench-mark(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   sink
 }
 
-fn(noinline) bench-reg-push(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-reg-push(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   for r in 0.until(ROUNDS) {
     let cur = a.cur-addr
@@ -103,7 +103,7 @@ fn(noinline) bench-reg-push(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   sink
 }
 
-fn(noinline) bench-mem-new(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
+@inline:never fn bench-mem-new(a: *arena, ROUNDS: int, PER_ROUND: int): u64 {
   let sink: u64 = 0
   mem/push-arena(a)
   for r in 0.until(ROUNDS) {

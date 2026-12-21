@@ -1,8 +1,8 @@
 // An inline, contiguous collection of Ts with a fixed capacity.
 type fixlist[t, n: static size] = { len: u32, data: array[t, n] }
 ns for fixlist {
-  fn(inline) cap[t, n: static size](_self: *fixlist[t, n]): size { n }
-  fn(inline) len[t, n](self: *fixlist[t, n]): size { self.len.as-size() }
+  @inline fn cap[t, n: static size](_self: *fixlist[t, n]): size { n }
+  @inline fn len[t, n](self: *fixlist[t, n]): size { self.len.as-size() }
 
   fn zeroed[t, n](): fixlist[t, n] { .0 }
 
@@ -61,27 +61,27 @@ ns for fixlist {
 
 impl[t, n: static size] from-elements[t, size] for fixlist[t, n] {
   fn new(count: size): self {
-    let(returned) list: self = .{ len = count.low[u32], data = uninit }
+    @returned let list: self = .{ len = count.low[u32], data = uninit }
     if count > n { crash("${types/name[self]} cannot hold $count elements") }
     list.data.&.memset(0)
     list
   }
-  fn(inline) init-element(*self, index: size, value: t) { self.data.[index] = value }
-  fn(inline) init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.as-buffer()) }
+  @inline fn init-element(*self, index: size, value: t) { self.data.[index] = value }
+  @inline fn init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.as-buffer()) }
 }
 
 impl[t, n: static size] as-buffer[t = t] for *fixlist[t, n] {
-  fn(inline) as-buffer(self): buffer[t] {
+  @inline fn as-buffer(self): buffer[t] {
     self.data.as-buffer().slice(0, self.len())
   }
 }
 
 impl[t, n: static size] index[key = size, t = t] for *fixlist[t, n] {
-  fn(inline) index-ref(self, key: size): *t { self.as-buffer().index-ref(key) }
+  @inline fn index-ref(self, key: size): *t { self.as-buffer().index-ref(key) }
 }
 
 impl[t, n: static size] as-span[t = t] for *fixlist[t, n] {
-  fn(inline) as-span(self): span[t] {
+  @inline fn as-span(self): span[t] {
     self.data.as-span().slice(0, self.len())
   }
 }

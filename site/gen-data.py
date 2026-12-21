@@ -190,9 +190,9 @@ cards = [
      quote("core/buffer: the scan", "modules/core/buffer.k1", "  fn index-of-bytes", "  }"),
    ]},
   {"title": "hot reload",
-   "blurb": "Put your request handler, or your game tick fn, in an `ns(reload)`, and a hot-reloadable library and API is generated. The reloadable code includes the transitive closure of everything it calls, so you only need your entrypoint(s) to be reloadable!",
+   "blurb": "Put your request handler, or your game tick fn, in a `@reload ns`, and a hot-reloadable library and API is generated. The reloadable code includes the transitive closure of everything it calls, so you only need your entrypoint(s) to be reloadable!",
    "blocks": [
-     quote("the namespace", "site/examples/sys_reload.k1", "let(mutable) pokes: i64 = 0"),
+     quote("the namespace", "site/examples/sys_reload.k1", "@mutable let pokes: i64 = 0"),
      quote("poke twice, edit the greeting, k1 build", "site/excerpts/sys_reload.txt", end=None),
      quote("the program", "site/examples/sys_reload.k1", "fn main() {"),
    ]},

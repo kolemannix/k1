@@ -1,4 +1,4 @@
-// The runtime side of the ns(reload) feature
+// The runtime side of the `@reload ns` feature
 ns reload {
 
 
@@ -29,11 +29,11 @@ ns reload {
   }
   type entry = { symbol: *u8, slot: *ptr }
 
-  let(mutable) load-count: u64 = 0
+  @mutable let load-count: u64 = 0
 
   // Serializes swaps: a watch() thread and a manual load() may race, and
   // interleaved fn-addr stores would mix two versions' fns
-  let(mutable) load-lock: thread/sleep-poll-mutex = thread/sleep-poll-mutex/new()
+  @mutable let load-lock: thread/sleep-poll-mutex = thread/sleep-poll-mutex/new()
 
   // The host's descriptor for a reloadable ns, or :none if the program has no
   // such ns; the pointee is host-static and lives forever

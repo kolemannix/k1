@@ -78,7 +78,7 @@ type error-kind = either {
 }
 type location = { pos: size, input: string }
 type error-info = { kind: error-kind, ?location }
-type(alias) error = *error-info
+alias error = *error-info
 
 fn new-error(kind: error-kind, ?location): error { mem/new[error-info](.{ kind, location }) }
 
@@ -165,7 +165,7 @@ ability decoder {
   }
   fn skip-value(self): result[empty, error] { self.error(:wrong-type "value") }
   fn location(self): ?location { :none }
-  fn(inline) error[t](self, kind: error-kind): result[t, error] { :err new-error(kind, self.location()) }
+  @inline fn error[t](self, kind: error-kind): result[t, error] { :err new-error(kind, self.location()) }
 }
 
 ability decode {
@@ -185,8 +185,8 @@ type shape = either {
   opt(types/type-id),
   seq({ elem: types/type-id, kind: either { list, span, array(int) } }),
   reference(types/type-id),
-  struct(span[{ name: string, types/type-id, offset: size }]),
-  either(span[{ name: string, tag: types/int-value, payload: ?types/type-id, null: bool }]),
+  struct(types/type-schema:struct.fields),
+  either(types/type-schema:sum.variants),
 }
 
 fn get-shape(id: types/type-id): shape {
@@ -204,7 +204,11 @@ fn get-shape(id: types/type-id): shape {
     :struct .{ fields } -> :struct fields,
     :enum .{ members, partial = false } -> {
       let variants: list[shape:either.t] = list/new(capacity = members.len())
-      for members { variants.append(.{ name = it.name, tag = it.value, payload = :none, null = false }) }
+      for members {
+        variants.append(.{
+          name = it.name, tag = it.value, payload = :none, null = false, annotations = it.annotations,
+        })
+      }
       :either variants.as-span()
     },
     :sum .{ variants } -> :either variants,
@@ -215,7 +219,7 @@ fn get-shape(id: types/type-id): shape {
 ns internal {
   fn spell-name[e: encoder](kind: name-kind, name: string): string {
     let sb = string-builder/new()
-    encoder@(e)/encode-name(kind, name, sb.&)
+    encoder/encode-name[self = e](kind, name, sb.&)
     meta/str-lit(sb.build())
   }
 
@@ -272,7 +276,7 @@ ns internal {
     cb.build()
   }
 
-  fn spell-decode(id: types/type-id): string { `decode@(${id.spell()})/decode[o = o](d).try` }
+  fn spell-decode(id: types/type-id): string { `decode/decode[self = ${id.spell()}, o = o](d).try` }
 
   fn decode-code[d: decoder](o: opts, id: types/type-id): code {
     let cb = code-builder/new()
@@ -309,7 +313,7 @@ ns internal {
       },
       :reference inner -> cb.line(`:ok mem/new(${spell-decode(inner)})`),
       :struct fields -> {
-        if decoder@(d)/is-positional() {
+        if decoder/is-positional[self = d]() {
           for f in fields { cb.line(`let v$it-index = ${spell-decode(f.type-id)}`) }
         } else {
           cb.line(`d.begin-map().try`)

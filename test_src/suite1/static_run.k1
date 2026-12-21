@@ -18,7 +18,7 @@ let s1: string = {
 fn get-point(): { x: u8, y: u32, z: i64 } {
   .{ x = 1, y = 300, z = -222 }
 }
-fn(test-runtime) static-values-at-runtime() {
+@test:runtime fn static-values-at-runtime() {
   #static "Hello, Static"
 
   let point = #static {
@@ -102,12 +102,12 @@ fn(test-runtime) static-values-at-runtime() {
   .{}
 }
 
-fn(test) exits() {
+@test fn exits() {
   k1/test/expect-failure("exited with code 111")
   std/sys/exit(111)
 }
 
-fn(test) crashes() {
+@test fn crashes() {
   k1/test/expect-failure("boom")
   crash("boom")
 }

@@ -32,7 +32,7 @@ fn route-from(http/llhttp/method, target: string): result[route, http/routing/ro
   route/parse(method, url/parse(target).!)
 }
 
-fn(test) test-routing() {
+@test fn test-routing() {
   assert(route/parse-request(http/request-head/new(:GET, url/parse("/game/42/poke").!)) is :err :bad-method _)
   assert((route:game-poke .{ id = 42 }).to-string() == "/game/42/poke")
   assert("${route:files .{ path = "a b/c" }}" == "/files/a%20b/c")
@@ -62,7 +62,7 @@ fn(test) test-routing() {
   assert(route-from(:GET, "/cmd/grade-rate/x?plan-id=1&item-id=2&plan-id=1") is :err :bad-param b2 and b2.name == "plan-id")
 }
 
-fn(test) test-parsers() {
+@test fn test-parsers() {
   let c = cookie/parse-header("who=bob;junk ; x=a=b; enc=a%20b%3B; plus=a+b; empty=; raw=%zz")
   assert-equals(c.len(), 6)
   assert(pair/find(c, "who") == :some "bob")
@@ -121,7 +121,7 @@ fn(test) test-parsers() {
   assert(http/status/from-code(299).is-none())
 }
 
-fn(test) deep-copied-request-outlives-its-source() {
+@test fn deep-copied-request-outlives-its-source() {
   let source = core/arena/init(4 * core/arena/kb)
   let request: http/request = mem/with-arena(source, {
     let built = http/request/json(:POST, url/parse("https://example.test/a?n=${1}").!, "[${2}]")
@@ -147,7 +147,7 @@ fn sse(src: byte-source, event-name: string, data-prefix: string): string {
   drain(source/through(src, sse-encoder/new(event-name, data-prefix)))
 }
 
-fn(test) test-brotli() {
+@test fn test-brotli() {
   let repeated = string-builder/new()
   repeated.repeat("k1 serves brotli. ", 100)
   let text = repeated.build()
@@ -169,7 +169,7 @@ fn(test) test-brotli() {
   assert-equals(string/wrap-bytes(brotli/decompress(staged.span-bytes()).!.as-span()), text.concat("tail"))
 }
 
-fn(test) test-encoders() {
+@test fn test-encoders() {
   assert-equals(drain(source/through(source/from-printed(["0123456789abcdefg"]), chunked-encoder/new())), "11\r\n0123456789abcdefg\r\n0\r\n\r\n")
   assert-equals(drain(source/through(source/once(["".span-bytes()]), chunked-encoder/new())), "0\r\n\r\n")
 
@@ -311,17 +311,17 @@ fn on-read(stream: ?*libuv/stream, nread: size, buf: ?*libuv/buf) {
   }
 }
 
-let(mutable) srv: ptr = ptr/null
-let(mutable) startup-state: string = ""
-let(mutable) phase1-done: u32 = 0
-let(mutable) slowloris-cut: bool = false
-let(mutable) hello-idle-cut: bool = false
-let(mutable) events-cut: bool = false
-let(mutable) slow-finished: bool = false
-let(mutable) stall-cut: bool = false
-let(mutable) over-cap-rejected: bool = false
-let(mutable) body-limits-checked: bool = false
-let(mutable) worker-woke-stream: bool = false
+@mutable let srv: ptr = ptr/null
+@mutable let startup-state: string = ""
+@mutable let phase1-done: u32 = 0
+@mutable let slowloris-cut: bool = false
+@mutable let hello-idle-cut: bool = false
+@mutable let events-cut: bool = false
+@mutable let slow-finished: bool = false
+@mutable let stall-cut: bool = false
+@mutable let over-cap-rejected: bool = false
+@mutable let body-limits-checked: bool = false
+@mutable let worker-woke-stream: bool = false
 
 fn get-server(): *server { srv.ref[server] }
 
@@ -416,7 +416,7 @@ fn phase2() {
   }, 100, 0)
 }
 
-fn(test) test-sse-decoder() {
+@test fn test-sse-decoder() {
   let bytes = list/empty[u8]()
   bytes.append-span(utf8/BOM)
   bytes.append-span("retry: 3000\r\n: note\r\n\r\nevent: delta\r\ndata: one\ndata:two\nid: 7\n\ndata\n\ndata: three\r\runfinished: x\n".span-bytes())
@@ -445,7 +445,7 @@ fn(test) test-sse-decoder() {
   assert-equals(seen.[2].data, "three")
 }
 
-fn(test-runtime) test-server() {
+@test:runtime fn test-server() {
   let config = server/config/default() | .{
     max-connections = 4, max-body-size = 1024, max-url-size = 32, max-header-size = 90, header-timeout-ms = 200, idle-timeout-ms = 300, drain-timeout-ms = 500,
     handle-signals = false,

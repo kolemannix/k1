@@ -1,4 +1,4 @@
-fn(test) ordering-tag-values() {
+@test fn ordering-tag-values() {
   assert-equals(ordering:less.value, -1)
   assert-equals(ordering:equal.value, 0)
   assert-equals(ordering:greater.value, 1)
@@ -11,7 +11,7 @@ fn(test) ordering-tag-values() {
   assert(g is :greater)
 }
 
-fn(test) float-compare-total-order() {
+@test fn float-compare-total-order() {
   assert((1.5: f64).compare(2.5) is :less)
   assert((2.5: f64).compare(2.5) is :equal)
   assert((2.5: f64).compare(1.5) is :greater)
@@ -40,7 +40,7 @@ fn(test) float-compare-total-order() {
   assert(f32-neg-nan.compare(-1.0) is :less)
 }
 
-fn(test) scalar-compare() {
+@test fn scalar-compare() {
   assert(fold_test/opaque(-1i8).compare(1) is :less)
   assert(fold_test/opaque(255u8).compare(1) is :greater)
   assert(fold_test/opaque(i64/min-value).compare(i64/max-value) is :less)
@@ -62,7 +62,7 @@ impl scalar-cmp for money {
   fn ge(self, other: self): bool { self.cents >= other.cents }
 }
 
-fn(test) user-scalar-cmp-compare() {
+@test fn user-scalar-cmp-compare() {
   let a: money = .{ cents = -5 }
   let b: money = .{ cents = 7 }
   assert(fold_test/opaque(a).compare(b) is :less)

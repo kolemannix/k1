@@ -14,7 +14,7 @@ fn bump(n: *int): maybe {
   :b 'y'
 }
 
-fn(test) sum-variants-and-tags() {
+@test fn sum-variants-and-tags() {
   let a: maybe = :a
   let b: maybe = :b 'x'
   let c: maybe = :c "hello, sums"

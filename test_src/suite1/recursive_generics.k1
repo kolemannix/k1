@@ -49,23 +49,23 @@ ns recursive_generics {
   type subscription = { *bus }
 
   // common pattern in c definitions
-  type(alias) lnode = *lnode-rec
-  type(alias) lnode-get = *fn(lnode) -> int
+  alias lnode = *lnode-rec
+  alias lnode-get = *fn(lnode) -> int
   type lnode-rec = { next: lnode, getter: lnode-get, value: int }
 
   fn lnode-value(n: lnode): int { n.value }
 
   // wide mutual cycle through two pointer aliases: one alias expands while the
   // other alias's defn is still on the stack
-  type(alias) face = *face-rec
-  type(alias) slot = *slot-rec
+  alias face = *face-rec
+  alias slot = *slot-rec
   type face-rec = { glyph: slot, num: int }
   type slot-rec = { owner: face, idx: int }
 
   type pr[a, b] = { first: a, second: b }
   type pr-node[t] = pr[t, ?*pr-node[t]]
 
-  fn(test) generic-linked-lists() {
+  @test fn generic-linked-lists() {
     let l = make(4)
     assert-equals(sum(l), 10)
     assert-equals(length[int](l), 4)
@@ -76,7 +76,7 @@ ns recursive_generics {
     assert-equals(sa.next.!.value, "b")
   }
 
-  fn(test) generic-tree-through-pointers() {
+  @test fn generic-tree-through-pointers() {
     let tr: tree[int] = :branch .{
       l = mem/new(:leaf 1),
       r = mem/new(:branch .{ l = mem/new(:leaf 2), r = mem/new(:leaf 3) })
@@ -84,14 +84,14 @@ ns recursive_generics {
     assert-equals(tree-sum(tr), 6)
   }
 
-  fn(test) mutually-recursive-generics() {
+  @test fn mutually-recursive-generics() {
     let a2: *mua[int] = mem/new(.{ value = 2, b = :none })
     let b1: *mub[int] = mem/new(.{ a = a2 })
     let a1: *mua[int] = mem/new(.{ value = 1, b = :some b1 })
     assert-equals(a1.b.!.a.value, 2)
   }
 
-  fn(test) self-application-with-concrete-args() {
+  @test fn self-application-with-concrete-args() {
     let ci: *conc[int] = mem/new(.{ v = 5, link = :none })
     let cb: conc[bool] = .{ v = true, link = :some ci }
     assert-equals(cb.link.!.v, 5)
@@ -100,7 +100,7 @@ ns recursive_generics {
     assert(cb.v)
   }
 
-  fn(test) wrapper-before-self-referential-node() {
+  @test fn wrapper-before-self-referential-node() {
     let f2: *fwd-node[int] = mem/alloc-t()
     f2.* = .{ value = 2, next = f2 }
     let f1: *fwd-node[int] = mem/new(.{ value = 1, next = f2 })
@@ -108,7 +108,7 @@ ns recursive_generics {
     assert-equals(w.head.value + w.head.next.value, 3)
   }
 
-  fn(test) generic-instance-in-pointer-cycle() {
+  @test fn generic-instance-in-pointer-cycle() {
     let qn: *node[int] = mem/new(.{ value = 9, next = :none })
     let ingress: *q[int] = mem/new(.{ head = qn })
     let bus0: *bus = mem/new(.{ ingress = ingress, subscribers = list/empty() })
@@ -118,14 +118,14 @@ ns recursive_generics {
     assert-equals(bus0.subscribers.len(), 1)
   }
 
-  fn(test) pointer-alias-to-record() {
+  @test fn pointer-alias-to-record() {
     let l2: lnode = mem/alloc-t()
     l2.* = .{ next = l2, getter = lnode-value.&, value = 2 }
     let l1: lnode = mem/new(.{ next = l2, getter = lnode-value.&, value = 1 })
     assert-equals((l1.getter)(l1) + (l1.next.getter)(l1.next), 3)
   }
 
-  fn(test) recursive-generic-over-generic-instance() {
+  @test fn recursive-generic-over-generic-instance() {
     let n: *pr-node[int] = mem/new(.{ first = 1, second = :none })
     let later: { q: bool, r: u16 } = .{ q = true, r = 3 }
     let p: pr[int, ?*pr-node[int]] = .{ first = 2, second = :some n }
@@ -134,7 +134,7 @@ ns recursive_generics {
     assert(later.q)
   }
 
-  fn(test) mutual-cycle-through-two-aliases() {
+  @test fn mutual-cycle-through-two-aliases() {
     let f: face = mem/alloc-t()
     f.num = 7
     let s: slot = mem/new(.{ owner = f, idx = 3 })

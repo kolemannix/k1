@@ -14,7 +14,7 @@ let templates: { layout: string, button: string } = {
 let css: string = std/files/read-to-string("${k1/module-dir()}/assets/grove.css").!
 
 let stages: span[string] = ["Sapling", "Growing", "Mature", "Autumn", "Dormant"]
-let(mutable) definitions: string = ""
+@mutable let definitions: string = ""
 
 fn init() { definitions = art/defs().copied-in(heap) }
 

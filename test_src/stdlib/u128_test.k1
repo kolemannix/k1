@@ -13,7 +13,7 @@ fn check(a: u128, b: u128, sum: u128, difference: u128, product: u128, quotient:
   assert-equals(a < b, quotient == .0)
 }
 
-fn(test) arithmetic-matches-reference() {
+@test fn arithmetic-matches-reference() {
   check(.{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x1, hi = 0x0 },
     .{ lo = 0x0, hi = 0x0 }, .{ lo = 0xfffffffffffffffe, hi = 0xffffffffffffffff }, .{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff },
     .{ lo = 0xffffffffffffffff, hi = 0xffffffffffffffff }, .{ lo = 0x0, hi = 0x0 }, "340282366920938463463374607431768211455")
@@ -52,7 +52,7 @@ fn(test) arithmetic-matches-reference() {
     .{ lo = 0x1, hi = 0x0 }, .{ lo = 0x1, hi = 0x0 }, "18446744073709551616")
 }
 
-fn(test) shifts-overflow-and-parsing() {
+@test fn shifts-overflow-and-parsing() {
   let one = u128/from-u64(1)
   assert-equals("${one << 64}", "18446744073709551616")
   assert-equals((one << 100) >> 100, one)

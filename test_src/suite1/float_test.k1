@@ -1,4 +1,4 @@
-fn(test) float-casts-and-special-values() {
+@test fn float-casts-and-special-values() {
   assert-equals(-10.1.trunc[i32], -10)
   assert-equals((-100.0: f32).trunc[i8], -100)
   assert-equals((300.0: f32).trunc[u8], 255)
@@ -52,7 +52,7 @@ fn(test) float-casts-and-special-values() {
   }
 }
 
-fn(test) float-math() {
+@test fn float-math() {
   let neg-half = fold_test/opaque(-2.5)
   assert-equals(fold_test/opaque(2.25).sqrt(), 1.5)
   assert-equals(neg-half.floor(), -3.0)
@@ -83,7 +83,7 @@ fn(test) float-math() {
   assert-equals(folded, 3.5 + 0.1.fma(10.0, -1.0))
 }
 
-fn(test) float-constant-bits() {
+@test fn float-constant-bits() {
   assert-equals(bitcast[f64, u64](0.1), 0x3fb999999999999a)
   assert-equals(bitcast[f32, u32](0.1: f32), 0x3dcccccd)
   assert-equals(bitcast[f64, u64](-0.0), 0x8000000000000000)

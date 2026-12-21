@@ -1,6 +1,6 @@
 ns array_test
 
-let(mutable) INDEX_EVALS: int = 0
+@mutable let INDEX_EVALS: int = 0
 
 fn next-index(i: int): int {
   INDEX_EVALS = INDEX_EVALS + 1
@@ -19,7 +19,7 @@ fn mk-arr(): array[int, 3] { [7, 8, 9] }
 
 fn at-three(a: array[int, 3], i: int): int { a.[i] }
 
-fn(test) list-to-array() {
+@test fn list-to-array() {
   let list: list[u8] = list/filled-in(mem/tmp(), size = 10, value = 3)
   let a: *array[u8, 10] = list/to-array(list, 10)
   a.[4] = 1
@@ -28,12 +28,12 @@ fn(test) list-to-array() {
   }
 }
 
-fn(test) array-arg-length-must-match() {
+@test fn array-arg-length-must-match() {
   takes-three([1, 2, 3])
   assert(test-compile(takes-three([1, 2])) is :some _)
 }
 
-fn(test) indexing-evaluates-index-once() {
+@test fn indexing-evaluates-index-once() {
   INDEX_EVALS = 0
   let arr: array[int, 4] = [10, 20, 30, 40]
   assert-equals(arr.[next-index(1)], 20)
@@ -53,7 +53,7 @@ fn(test) indexing-evaluates-index-once() {
   assert(test-compile(arr.[-1]).is-some())
 }
 
-fn(test) zero-sized-element-addresses() {
+@test fn zero-sized-element-addresses() {
   let units: array[{}, 3] = [{}, {}, {}]
   let n = 0
   for units.& { n = n + 1 }
@@ -64,20 +64,20 @@ fn(test) zero-sized-element-addresses() {
   assert(heap.[1].&.as[ptr] == heap.as[ptr])
 }
 
-fn(test) print-struct-with-array-field() {
+@test fn print-struct-with-array-field() {
   let values: array[int, 3] = [1, 2, 3]
   let holder = .{ items = values, name = "grid" }
   assert-equals("$holder", ".{ items = [1,2,3], name = grid }")
 }
 
-fn(test) checks-bounds() {
+@test fn checks-bounds() {
   k1/test/expect-failure("Index out of bounds: 44 >= 10")
   let array: array[f32, 10] = .0
   let x = 44
   let _ = array.[x]
 }
 
-fn(test) checks-bounds-of-zero-length() {
+@test fn checks-bounds-of-zero-length() {
   k1/test/expect-failure("Index out of bounds: 0 >= 0")
   let array: array[int, 0] = []
   let x = 0

@@ -5,7 +5,7 @@ impl comparable for sort-rec {
   fn compare(self, other: sort-rec): ordering { self.key.compare(other.key) }
 }
 
-fn(test) append-grows-and-remove() {
+@test fn append-grows-and-remove() {
   let xs = list/empty[int]()
   assert(xs.cap() == 0)
   for i in 0.until(101) { xs.append(i) }
@@ -25,7 +25,7 @@ fn assert-stably-sorted(records: list[sort-rec], len: int) {
   }
 }
 
-fn(test) sort-is-stable-at-every-size() {
+@test fn sort-is-stable-at-every-size() {
   for n in [0, 1, 4, 8, 9, 32, 33, 100] {
     let descending = list/empty[sort-rec]()
     let organ-pipe = list/empty[sort-rec]()
@@ -50,14 +50,14 @@ fn(test) sort-is-stable-at-every-size() {
   }
 }
 
-fn(test) sort-floats-across-zero() {
+@test fn sort-floats-across-zero() {
   let values = list/empty[f32]()
   for i in 0.until(200) { values.append(((i * 7919) % 200 - 100).to-f32()) }
   values.sort()
   for i in 0.until(200) { assert-equals(values.[i], (i - 100).to-f32()) }
 }
 
-fn(test) filter-in-place-keeps-matches() {
+@test fn filter-in-place-keeps-matches() {
   let values: list[int] = [1, 2, 3, 4, 5, 6]
   values.filter-in-place(fn v. v % 2 == 0)
   assert-equals(values.to-string(), "[2,4,6]")
@@ -67,13 +67,13 @@ fn(test) filter-in-place-keeps-matches() {
   assert-equals(values.to-string(), "[9]")
 }
 
-fn(test) find-index-first-match() {
+@test fn find-index-first-match() {
   let found: list[int] = [5, 8, 13]
   assert(found.find-index(fn v. v > 6) == :some 1)
   assert(found.find-index(fn v. v > 20) == :none)
 }
 
-fn(test) fold-sum-and-product() {
+@test fn fold-sum-and-product() {
   let values: list[int] = [2, 3, 4]
   assert-equals(values.fold("", fn(s, v) "$s$v"), "234")
   assert-equals(values.sum(), 9)
@@ -83,17 +83,17 @@ fn(test) fold-sum-and-product() {
   assert-equals(none.product(), 1.0)
 }
 
-fn(test) pop-until-empty() {
+@test fn pop-until-empty() {
   let a = [1,2]
   assert(a.pop() == :some 2)
   assert(a.pop() == :some 1)
   assert(a.pop() == :none)
 }
 
-fn(noinline) two(): int { 2 }
+@inline:never fn two(): int { 2 }
 fn count-elements[t, n: static size](array[t, n]): size { n }
 
-fn(test) literals-build-from-elements-types() {
+@test fn literals-build-from-elements-types() {
   let constant: std/ring[u8] = [1, 2]
   assert-equals(constant.[1], 2)
   let three: static int = 3

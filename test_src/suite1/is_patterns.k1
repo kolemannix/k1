@@ -10,19 +10,19 @@ fn first-some(xs: span[?int]): int {
   -1
 }
 
-fn(test) is-with-early-return() {
+@test fn is-with-early-return() {
   assert-equals(early(:a), "early")
   assert-equals(early(:b), "late")
   assert-equals(first-some([:none, :some 7, :some 9]), 7)
 }
 
-fn(test) literal-patterns() {
+@test fn literal-patterns() {
   assert("hello" is "hello")
   assert(not "hello" is "world")
   assert(3.14 is 3.14)
 }
 
-fn(test) struct-patterns() {
+@test fn struct-patterns() {
   let foo = .{ x = 1, y = "asdf" }
   let else-ran = false
   if foo is .{ x = 200 } .{} else {
@@ -37,7 +37,7 @@ fn(test) struct-patterns() {
   assert(test-compile(foo is .{ x }!).is-some())
 }
 
-fn(test) opt-patterns() {
+@test fn opt-patterns() {
   let opt: ?{ x: i64 } = :some(.{ x = 1 })
   if opt is :some(.{ x = 2 }) crash("")
 

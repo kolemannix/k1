@@ -7,17 +7,17 @@ let MAX-NUM-MATCHES-H10: size = 128
 type backward-match = { distance: u32, length-and-code: u32 }
 
 ns for backward-match {
-  fn(inline) new(dist: size, len: size): backward-match {
+  @inline fn new(dist: size, len: size): backward-match {
     .{ distance = dist.low[u32], length-and-code = (len << 5).low[u32] }
   }
 
-  fn(inline) new-dictionary(dist: size, len: size, len-code: size): backward-match {
+  @inline fn new-dictionary(dist: size, len: size, len-code: size): backward-match {
     .{ distance = dist.low[u32], length-and-code = ((len << 5) | (if len == len-code 0 else len-code)).low[u32] }
   }
 
-  fn(inline) length(self: backward-match): size { (self.length-and-code >> 5).as-size() }
+  @inline fn length(self: backward-match): size { (self.length-and-code >> 5).as-size() }
 
-  fn(inline) length-code(self: backward-match): size {
+  @inline fn length-code(self: backward-match): size {
     let code = (self.length-and-code & 31).as-size()
     if code != 0 code else self.length()
   }
@@ -47,11 +47,11 @@ ns for hasher-h10 {
     self.buckets.fill(self.invalid-pos)
   }
 
-  fn(inline) hash-bytes(data: ptr): size { hash32(data, H10-BUCKET-BITS) }
+  @inline fn hash-bytes(data: ptr): size { hash32(data, H10-BUCKET-BITS) }
 
-  fn(inline) left-child-index(self: *hasher-h10, pos: size): size { 2 * (pos & self.window-mask) }
+  @inline fn left-child-index(self: *hasher-h10, pos: size): size { 2 * (pos & self.window-mask) }
 
-  fn(inline) right-child-index(self: *hasher-h10, pos: size): size { 2 * (pos & self.window-mask) + 1 }
+  @inline fn right-child-index(self: *hasher-h10, pos: size): size { 2 * (pos & self.window-mask) + 1 }
 
   fn store-and-find-matches(
     self: *hasher-h10, data: ptr, cur-ix: size, ring-buffer-mask: size, max-length: size,

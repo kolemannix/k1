@@ -4,5 +4,5 @@ ability view[out] {
   fn view(*self): out
 }
 
-impl[t] view[out = t] for t { fn(inline) view(*self): t { self.* } }
+impl[t] view[out = t] for t { @inline fn view(*self): t { self.* } }
 

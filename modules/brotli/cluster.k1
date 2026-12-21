@@ -1,11 +1,11 @@
 type histogram-pair = { idx1: u32, idx2: u32, cost-combo: f64, cost-diff: f64 }
 
-fn(inline) histogram-pair-is-less(p1: *histogram-pair, p2: *histogram-pair): bool {
+@inline fn histogram-pair-is-less(p1: *histogram-pair, p2: *histogram-pair): bool {
   if p1.cost-diff != p2.cost-diff p1.cost-diff > p2.cost-diff
   else (p1.idx2 - p1.idx1) > (p2.idx2 - p2.idx1)
 }
 
-fn(inline) cluster-cost-diff(size-a: size, size-b: size): f64 {
+@inline fn cluster-cost-diff(size-a: size, size-b: size): f64 {
   let size-c = size-a + size-b
   size-a.to-f64() * fast-log2(size-a) + size-b.to-f64() * fast-log2(size-b) - size-c.to-f64() * fast-log2(size-c)
 }

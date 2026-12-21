@@ -19,8 +19,8 @@ fn lexer_class(kind: K) -> Option<&'static str> {
         Char => "char",
         KeywordFn | KeywordLet | KeywordAnd | KeywordOr | KeywordIf | KeywordElse
         | KeywordWhile | KeywordLoop | KeywordNs | KeywordFor | KeywordIn | KeywordAbility
-        | KeywordImpl | KeywordIs | KeywordNot | KeywordBuiltin | KeywordWhere | KeywordContext
-        | KeywordUse | KeywordRequire | KeywordDefer => "kw",
+        | KeywordImpl | KeywordIs | KeywordNot | KeywordWhere | KeywordContext | KeywordUse
+        | KeywordRequire | KeywordDefer => "kw",
         OpenParen | CloseParen | OpenBracket | CloseBracket | OpenBrace | CloseBrace | Colon
         | Semicolon | Dot | Comma | Hash => "punct",
         _ => "op",

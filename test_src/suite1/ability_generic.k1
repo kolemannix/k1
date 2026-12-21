@@ -9,7 +9,7 @@ ns ability_generic {
   }
 
   ns foob {
-    type(alias) my-int = int
+    alias my-int = int
 
     impl g-add[rhs = my-int, output = my-int] for my-int {
       fn gadd(self, rhs: my-int): my-int { self + rhs }
@@ -64,7 +64,7 @@ ns ability_generic {
     heap.new(.{ value = :none, tag })
   }
 
-  fn(test) expected-type-infers-ability-fn-type-args() {
+  @test fn expected-type-infers-ability-fn-type-args() {
     let b = make-box[int](42)
     assert(b.tag == 42)
     assert(b.value.is-none())
@@ -77,7 +77,7 @@ ns ability_generic {
   ability echo { fn echo[t](self, x: t): t }
   impl echo for bool { fn echo[u](self, x: u): u { x } }
 
-  fn(test) type-args-bind-to-the-ability-signature() {
+  @test fn type-args-bind-to-the-ability-signature() {
     assert-equals(true.echo[t = u8](3), 3)
     assert(test-compile(true.echo[u = u8](3)).is-some())
     assert(test-compile(to-string/to-string[bool](3: i32)).is-some())
@@ -86,7 +86,7 @@ ns ability_generic {
   type phantom-count[t] = { n: i32 }
   fn read-u8-count(c: phantom-count[u8]): i32 { c.n }
 
-  fn(test) impl-chosen-by-rhs-type() {
+  @test fn impl-chosen-by-rhs-type() {
     let x: i32 = 4
     assert(x.gadd(read-u8-count(.{ n = 1 })) == 5)
 
@@ -97,7 +97,7 @@ ns ability_generic {
     assert(add64 == 16: i64)
   }
 
-  fn(test) blanket-impl-on-generic-point() {
+  @test fn blanket-impl-on-generic-point() {
     let p: generic-point[i32] = .{ x = 1, y = 2 }
 
     let added: generic-point[i32] = p.gadd(p)
@@ -117,7 +117,7 @@ ns ability_generic {
     fn tok(self): sealed/token { sealed/token.{ v = self } }
   }
 
-  fn(test) specialized-ability-resolves-names-where-defined() {
+  @test fn specialized-ability-resolves-names-where-defined() {
     assert-equals(sealed/conv/tok(7: i64).v, 7)
     assert-equals(sealed/conv/conv(7: i64), 7)
   }
@@ -128,13 +128,13 @@ ns ability_generic {
   impl same-as[o = keyholder] for int { fn same-as(self, o: keyholder): bool { self == o.x } }
   impl keyed[bool, int] for keyholder { fn keyed-value(self, _k: bool): int { self.x } }
 
-  fn(test) impl-param-constraint-mentions-self() {
+  @test fn impl-param-constraint-mentions-self() {
     let h: keyholder = .{ x = 3 }
     assert(h.keyed-value(true).same-as(h))
-    assert-equals(keyed[k = bool, v = int]@(keyholder)/keyed-value(h, true), 3)
+    assert-equals(keyed/keyed-value[self = keyholder, k = bool, v = int](h, true), 3)
   }
 
-  fn(test) blanket-to-from-and-wrap() {
+  @test fn blanket-to-from-and-wrap() {
     let _btoc: char = (101: u8).to()
 
     assert-equals((3: i32).to(): string, "3")

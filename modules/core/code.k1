@@ -16,10 +16,10 @@ type code-string-part = either {
 }
 
 ns for code-token {
-  fn(inline) is-ident(self): bool { self.kind is :ident }
-  fn(inline) is-string(self): bool { self.kind is :string }
-  fn(inline) is-number(self): bool { self.kind is :number }
-  fn(inline) is-joined(self): bool { self.spacing is :none }
+  @inline fn is-ident(self): bool { self.kind is :ident }
+  @inline fn is-string(self): bool { self.kind is :string }
+  @inline fn is-number(self): bool { self.kind is :number }
+  @inline fn is-joined(self): bool { self.spacing is :none }
 
   fn fail(self, msg: string): never {
     crash(context .{ filename = "", line = 0, span = self.source, function = "" })(msg)
@@ -37,19 +37,19 @@ type token-cursor = { toks: span[code-token], i: size }
 ns for token-cursor {
   fn new(toks: span[code-token]): token-cursor { .{ toks, i = 0 } }
 
-  fn(inline) is-at-end(self: *token-cursor): bool { self.i >= self.toks.len() }
+  @inline fn is-at-end(self: *token-cursor): bool { self.i >= self.toks.len() }
 
   fn fail-at-end(self: *token-cursor, msg: string): never {
     if self.toks.is-empty() crash(msg)
     self.toks.[self.toks.len() - 1].fail(msg)
   }
 
-  fn(inline) peek(self: *token-cursor): code-token {
+  @inline fn peek(self: *token-cursor): code-token {
     if self.is-at-end() self.fail-at-end("Unexpected end of input")
     self.toks.[self.i]
   }
 
-  fn(inline) peek-2(self: *token-cursor): ?{ fst: code-token, snd: code-token } {
+  @inline fn peek-2(self: *token-cursor): ?{ fst: code-token, snd: code-token } {
     if self.i + 1 < self.toks.len() :some .{ fst = self.toks.[self.i], snd = self.toks.[self.i + 1] } else :none
   }
 
@@ -61,19 +61,19 @@ ns for token-cursor {
     self.peek-joined(first) is :some n and n.text == second
   }
 
-  fn(inline) eat(self: *token-cursor): code-token {
+  @inline fn eat(self: *token-cursor): code-token {
     let t = self.peek()
     self.i = self.i + 1
     t
   }
 
-  fn(inline) skip(self: *token-cursor, n: size) { self.i = self.i + n }
+  @inline fn skip(self: *token-cursor, n: size) { self.i = self.i + n }
 
-  fn(inline) peek-text-eq(self: *token-cursor, text: string): bool {
+  @inline fn peek-text-eq(self: *token-cursor, text: string): bool {
     (not self.is-at-end()) and self.peek().text == text
   }
 
-  fn(inline) eat-if-text-eq(self: *token-cursor, text: string): bool {
+  @inline fn eat-if-text-eq(self: *token-cursor, text: string): bool {
     let hit = self.peek-text-eq(text)
     if hit self.skip(1)
     hit
@@ -118,12 +118,12 @@ type code-builder = { text: list[u8], spans: list[code-span], indent-level: size
 ns for code-builder {
   fn new(): code-builder { .0 }
 
-  fn(inline) write-spanned(self: *code-builder, text: string, source: u64) {
+  @inline fn write-spanned(self: *code-builder, text: string, source: u64) {
     self.spans.append(.{ start = self.text.len.low[u32], len = text.len().low[u32], source })
     self.write(text)
   }
 
-  fn(inline) write-token(self: *code-builder, tok: code-token) {
+  @inline fn write-token(self: *code-builder, tok: code-token) {
     self.write-spanned(tok.text, tok.source)
   }
 
@@ -183,10 +183,10 @@ ns for code-builder {
 }
 
 impl writer for *code-builder {
-  fn(inline) write-byte(self, b: u8): empty {
+  @inline fn write-byte(self, b: u8): empty {
     self.text.append(b)
   }
-  fn(inline) write-bytes(self, b: span[u8]): empty {
+  @inline fn write-bytes(self, b: span[u8]): empty {
     self.text.append-span(b)
   }
 }

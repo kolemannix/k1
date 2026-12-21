@@ -5,46 +5,46 @@ ns for list {
   ///////////////////////////
   // Construction functions
 
-  fn(inline) empty[t](): list[t] { .0 }
+  @inline fn empty[t](): list[t] { .0 }
 
-  fn(inline) len[t](self: list[t]): size { self.len }
-  fn(inline) cap[t](self: list[t]): size { self.buffer.len }
+  @inline fn len[t](self: list[t]): size { self.len }
+  @inline fn cap[t](self: list[t]): size { self.buffer.len }
 
   // pointer to the underlying buffer
   // Use at your own risk; the region past
   // len is not initialized
-  fn(inline) data-ptr[t](self: list[t]): ptr { self.buffer.data-ptr() }
-  fn(inline) data-ref[t](self: list[t]): *t { self.buffer.data-ref() }
+  @inline fn data-ptr[t](self: list[t]): ptr { self.buffer.data-ptr() }
+  @inline fn data-ref[t](self: list[t]): *t { self.buffer.data-ref() }
 
-  fn(inline) filled[t](size, value: t): list[t] {
+  @inline fn filled[t](size, value: t): list[t] {
     .{ len = size, buffer = buffer/filled(size, value) }
   }
 
-  fn(inline) filled-in[t, a: allocator](alloc: a, size, value: t): list[t] {
+  @inline fn filled-in[t, a: allocator](alloc: a, size, value: t): list[t] {
     .{ len = size, buffer = buffer/filled-in(alloc, size, value) }
   }
 
-  fn(inline) new[t](capacity: size): list[t] {
+  @inline fn new[t](capacity: size): list[t] {
     .{ len = 0, buffer = buffer/allocate[t](capacity) }
   }
 
-  fn(inline) new-in[t, a: allocator](alloc: a, capacity: size): list[t] {
+  @inline fn new-in[t, a: allocator](alloc: a, capacity: size): list[t] {
     .{ len = 0, buffer = buffer/allocate-in(alloc, capacity) }
   }
 
-  fn(inline) reserve-in[t, a: allocator](self: *list[t], alloc: a, count: size) {
+  @inline fn reserve-in[t, a: allocator](self: *list[t], alloc: a, count: size) {
     if self.cap() >= count return
     self._grow(alloc, count)
   }
 
-  fn(inline) reserve[t](self: *list[t], count: size) {
+  @inline fn reserve[t](self: *list[t], count: size) {
     if self.cap() < count self._grow(mem/current-arena(), count)
   }
 
-  fn(inline) single[t](value: t): list[t] { filled[t](1, value) }
-  fn(inline) wrap-buffer[t](buffer[t]): list[t] { .{ len = buffer.len, buffer } }
-  fn(inline) from-span[t](span[t]): list[t] { .{ len = span.len(), buffer = span.buffer.copied() } }
-  fn(inline) to-buffer[t](self: list[t]): buffer[t] { self.as-buffer().copied() }
+  @inline fn single[t](value: t): list[t] { filled[t](1, value) }
+  @inline fn wrap-buffer[t](buffer[t]): list[t] { .{ len = buffer.len, buffer } }
+  @inline fn from-span[t](span[t]): list[t] { .{ len = span.len(), buffer = span.buffer.copied() } }
+  @inline fn to-buffer[t](self: list[t]): buffer[t] { self.as-buffer().copied() }
 
   fn to-array[t, n: static size](self: list[t], count: n): *array[t, n] {
     let count-val = count.from-static()
@@ -54,42 +54,42 @@ ns for list {
   }
 
   // The possibly-uninitialized backing buffer of this list
-  fn(inline) inner-buffer[t](self: list[t]): buffer[t] { self.buffer }
+  @inline fn inner-buffer[t](self: list[t]): buffer[t] { self.buffer }
   // The uninitialized capacity past len
-  fn(inline) spare-buffer[t](self: list[t]): buffer[t] { self.buffer.drop(self.len) }
+  @inline fn spare-buffer[t](self: list[t]): buffer[t] { self.buffer.drop(self.len) }
 
-  fn(inline) _grow[t, a: allocator](self: *list[t], alloc: a, new-cap: size) {
+  @inline fn _grow[t, a: allocator](self: *list[t], alloc: a, new-cap: size) {
     let data = buffer/_grow-raw(alloc, self.buffer.data, self.buffer.len, types/stride[t], types/align[t](), new-cap)
     self.buffer = .{ data, len = new-cap }
   }
 
-  fn(inline) copied-in[t, a: allocator](self: list[t], alloc: a): list[t] {
+  @inline fn copied-in[t, a: allocator](self: list[t], alloc: a): list[t] {
     wrap-buffer(self.as-buffer().copied-in(alloc))
   }
 
-  fn(inline) copied[t](self: list[t]): list[t] {
+  @inline fn copied[t](self: list[t]): list[t] {
     self.copied-in(mem/current-arena())
   }
 
-  fn(inline) append-in[t, a: allocator](self: *list[t], alloc: a, elem: t) {
+  @inline fn append-in[t, a: allocator](self: *list[t], alloc: a, elem: t) {
     if self.len == self.buffer.len self._grow(alloc, buffer/grown-cap(self.buffer.len, types/size[t]))
     self.buffer.data.ref-at[t](self.len).* = elem
     self.len = self.len + 1
   }
 
-  fn(inline) append[t](self: *list[t], elem: t) {
+  @inline fn append[t](self: *list[t], elem: t) {
     if self.len == self.buffer.len self._grow(mem/current-arena(), buffer/grown-cap(self.buffer.len, types/size[t]))
     self.buffer.data.ref-at[t](self.len).* = elem
     self.len = self.len + 1
   }
 
-  fn(inline) pop[t](self: *list[t]): ?t {
+  @inline fn pop[t](self: *list[t]): ?t {
     if self.len == 0 return :none
     self.len = self.len - 1
     :some self.buffer.data.ref-at[t](self.len).*
   }
 
-  fn(inline) clear[t](self: *list[t]) {
+  @inline fn clear[t](self: *list[t]) {
     self.len = 0
   }
 
@@ -106,16 +106,16 @@ ns for list {
     dst
   }
 
-  fn(inline) append-list[t](self: *list[t], other: list[t]) {
+  @inline fn append-list[t](self: *list[t], other: list[t]) {
     self.append-buffer(other.as-buffer())
   }
 
-  fn(inline) append-buffer[t](self: *list[t], other: buffer[t]) {
+  @inline fn append-buffer[t](self: *list[t], other: buffer[t]) {
     let needed = self.len + other.len
     if needed > self.cap() self._grow(mem/current-arena(), needed.max(self.cap() * 2))
     self._append-reserved(other)
   }
-  fn(inline) append-buffer-in[t, a: allocator](self: *list[t], alloc: a, other: buffer[t]) {
+  @inline fn append-buffer-in[t, a: allocator](self: *list[t], alloc: a, other: buffer[t]) {
     let needed = self.len + other.len
     if needed > self.cap() self._grow(alloc, needed.max(self.cap() * 2))
     self._append-reserved(other)
@@ -125,10 +125,10 @@ ns for list {
     self.len = self.len + other.len
   }
 
-  fn(inline) append-span[t](self: *list[t], other: span[t]) {
+  @inline fn append-span[t](self: *list[t], other: span[t]) {
     self.append-buffer(other.inner-buffer())
   }
-  fn(inline) append-span-in[t, a: allocator](self: *list[t], alloc: a, other: span[t]) {
+  @inline fn append-span-in[t, a: allocator](self: *list[t], alloc: a, other: span[t]) {
     self.append-buffer-in(alloc, other.inner-buffer())
   }
 
@@ -182,19 +182,19 @@ ns for list {
 }
 
 impl[t] from-elements[t, size] for list[t] {
-  fn(inline) new(count: size): self { list/new(capacity = count) }
-  fn(inline) init-element(*self, _index: size, value: t) { self.append(value) }
-  fn(inline) init-span(*self, values: span[t]) { self.append-span(values) }
+  @inline fn new(count: size): self { list/new(capacity = count) }
+  @inline fn init-element(*self, _index: size, value: t) { self.append(value) }
+  @inline fn init-span(*self, values: span[t]) { self.append-span(values) }
 }
 
 impl writer for *list[char] {
-  fn(inline) write-byte(self, value: u8) { self.append(value.as-char()) }
-  fn(inline) write-bytes(self, bytes: span[byte]) { self.append-span(bytes.as-char-span()) }
+  @inline fn write-byte(self, value: u8) { self.append(value.as-char()) }
+  @inline fn write-bytes(self, bytes: span[byte]) { self.append-span(bytes.as-char-span()) }
 }
 
 impl writer for *list[u8] {
-  fn(inline) write-byte(self, value: u8) { self.append(value) }
-  fn(inline) write-bytes(self, bytes: span[byte]) {
+  @inline fn write-byte(self, value: u8) { self.append(value) }
+  @inline fn write-bytes(self, bytes: span[byte]) {
     self.append-span(bytes)
   }
 }
@@ -222,35 +222,35 @@ impl[t: print] print for list[t] {
 }
 
 impl[t] as-buffer[t = t] for list[t] {
-  fn(inline) as-buffer(self): buffer[t] {
+  @inline fn as-buffer(self): buffer[t] {
     .{ data = self.buffer.data, len = self.len }
   }
 }
 
 impl[t] as-buffer[t = t] for *list[t] {
-  fn(inline) as-buffer(self): buffer[t] {
+  @inline fn as-buffer(self): buffer[t] {
     self.*.as-buffer()
   }
 }
 
 impl[t] as-span[t = t] for *list[t] {
-  fn(inline) as-span(self): span[t] {
+  @inline fn as-span(self): span[t] {
     self.*.as-span()
   }
 }
 
 impl[t] index[key = size, t = t] for list[t] {
-  fn(inline) index-ref(self, key: size): *t {
+  @inline fn index-ref(self, key: size): *t {
     self.buffer.data.ref-at[t](checked-index(key, self.len))
   }
 }
 
 impl[t] iterable[item = t, i = buffer-iterator[t]] for list[t] {
-  fn(inline) iterator(self): i { .{ buf = .{ data = self.buffer.data, len = self.len }, pos = 0 } }
+  @inline fn iterator(self): i { .{ buf = .{ data = self.buffer.data, len = self.len }, pos = 0 } }
 }
 
 impl[t] iterable[item = t, i = buffer-iterator[t]] for *list[t] {
-  fn(inline) iterator(self): i {
+  @inline fn iterator(self): i {
     self.*.iterator()
   }
 }

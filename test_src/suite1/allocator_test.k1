@@ -1,6 +1,6 @@
 ns allocator_test
 
-fn(test) push-and-new-in-place() {
+@test fn push-and-new-in-place() {
   let a = arena/init-default()
 
   a.push(true)
@@ -15,7 +15,7 @@ fn(test) push-and-new-in-place() {
   assert-equals(p.*, .{ x = 4, y = 5 })
 }
 
-fn(test) fixed-buffer-arena-and-handles() {
+@test fn fixed-buffer-arena-and-handles() {
   let storage: array[byte, 1024] = .0
   let bytes = storage.&.as-buffer()
   let a = arena/init-from-buffer(bytes.slice(3, bytes.len))
@@ -29,7 +29,7 @@ fn(test) fixed-buffer-arena-and-handles() {
   assert-equals(storage.[1023], 0)
 }
 
-fn(test) pop-to-mark-frees-extra-chunks() {
+@test fn pop-to-mark-frees-extra-chunks() {
   let a = arena/init(256)
   let keep = a.push(7: u64)
   let m = a.mark()
@@ -64,7 +64,7 @@ fn assert-all-zero(b: buffer[u64]) {
   }
 }
 
-fn(test) reset-and-pop-zero-memory() {
+@test fn reset-and-pop-zero-memory() {
   let a = arena/init(512)
   a.alloc-buffer[u64](16).fill(7)
   a.reset()
@@ -94,7 +94,7 @@ fn(test) reset-and-pop-zero-memory() {
   a.release()
 }
 
-fn(test) growth-chains-chunks() {
+@test fn growth-chains-chunks() {
   // Tiny first chunk so growth chains within a few pushes
   let a = arena/init(256)
   let first = a.push(1: u64)
@@ -123,7 +123,7 @@ fn generic-new[a: allocator](alloc: a, value: int): *int {
   alloc.new(value)
 }
 
-fn(test) allocator-ability-on-arena-and-heap() {
+@test fn allocator-ability-on-arena-and-heap() {
   let a = arena/init-default()
   let p = generic-new(a, 42)
   assert-equals(p.*, 42)
@@ -144,7 +144,7 @@ fn(test) allocator-ability-on-arena-and-heap() {
   a.release()
 }
 
-fn(test) pop-to-mark-reuses-space() {
+@test fn pop-to-mark-reuses-space() {
   let a = arena/init-default()
   let before = a.push(11)
   let m = a.mark()

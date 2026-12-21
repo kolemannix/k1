@@ -47,7 +47,13 @@
           "include": "#use"
         },
         {
-          "include": "#let-modifiers"
+          "include": "#context-declaration"
+        },
+        {
+          "include": "#label"
+        },
+        {
+          "include": "#annotation"
         },
         {
           "include": "#keywords"
@@ -56,16 +62,10 @@
           "include": "#variant"
         },
         {
-          "include": "#label"
-        },
-        {
           "include": "#type-annotation"
         },
         {
           "include": "#namespace"
-        },
-        {
-          "include": "#ability-qualifier"
         },
         {
           "include": "#call"
@@ -211,17 +211,6 @@
         }
       }
     },
-    "modifiers": {
-      "patterns": [
-        {
-          "name": "storage.modifier.k1",
-          "match": "(?<![\\p{L}\\p{N}_-])(?:mutable|tls|export|extern|context|returned|alias|lib|wasm-import|reload|native|inline|noinline|cold|expose)(?![\\p{L}\\p{N}_-])"
-        },
-        {
-          "include": "#code"
-        }
-      ]
-    },
     "type-parameters": {
       "patterns": [
         {
@@ -250,22 +239,15 @@
       ]
     },
     "fn-declaration": {
-      "match": "(?<![\\p{L}\\p{N}_-])(fn)(?:\\(((?=\\s*(?:builtin|extern|export|native|inline|noinline|cold|lib|wasm-import)(?![\\p{L}\\p{N}_-]))[^()]*(?:\\([^()]*\\)[^()]*)*)\\))?\\s+([\\p{L}_][\\p{L}\\p{N}_-]*)(?:\\[((?:[^\\[\\]]|\\[[^\\[\\]]*\\])*)\\])?(?=\\()",
+      "match": "(?<![\\p{L}\\p{N}_-])(fn)\\s+([\\p{L}_][\\p{L}\\p{N}_-]*)(?:\\[((?:[^\\[\\]]|\\[[^\\[\\]]*\\])*)\\])?(?=\\()",
       "captures": {
         "1": {
           "name": "storage.type.function.k1"
         },
         "2": {
-          "patterns": [
-            {
-              "include": "#modifiers"
-            }
-          ]
-        },
-        "3": {
           "name": "entity.name.function.k1"
         },
-        "4": {
+        "3": {
           "patterns": [
             {
               "include": "#type-parameters"
@@ -286,22 +268,15 @@
       }
     },
     "type-declaration": {
-      "match": "(?<![\\p{L}\\p{N}_-])(type)(?:\\(([^()]*)\\))?\\s+([\\p{L}_][\\p{L}\\p{N}_-]*)(?:\\[((?:[^\\[\\]]|\\[[^\\[\\]]*\\])*)\\])?",
+      "match": "(?<![\\p{L}\\p{N}_-])(type|alias)\\s+([\\p{L}_][\\p{L}\\p{N}_-]*)(?:\\[((?:[^\\[\\]]|\\[[^\\[\\]]*\\])*)\\])?",
       "captures": {
         "1": {
           "name": "storage.type.k1"
         },
         "2": {
-          "patterns": [
-            {
-              "include": "#modifiers"
-            }
-          ]
-        },
-        "3": {
           "name": "entity.name.type.k1"
         },
-        "4": {
+        "3": {
           "patterns": [
             {
               "include": "#type-parameters"
@@ -354,66 +329,37 @@
       }
     },
     "ns-declaration": {
-      "match": "(?<![\\p{L}\\p{N}_-])(ns)(?:\\(([^()]*(?:\\([^()]*\\)[^()]*)*)\\))?\\s+(?:(for)\\s+([\\p{L}_][\\p{L}\\p{N}_-]*)|([\\p{L}_][\\p{L}\\p{N}_-]*))",
+      "match": "(?<![\\p{L}\\p{N}_-])(ns)\\s+(?:(for)\\s+([\\p{L}_][\\p{L}\\p{N}_-]*)|([\\p{L}_][\\p{L}\\p{N}_-]*))",
       "captures": {
         "1": {
           "name": "storage.type.k1"
         },
         "2": {
-          "patterns": [
-            {
-              "include": "#modifiers"
-            }
-          ]
-        },
-        "3": {
           "name": "keyword.control.k1"
         },
-        "4": {
+        "3": {
           "name": "entity.name.type.k1"
         },
-        "5": {
+        "4": {
           "name": "entity.name.namespace.k1"
         }
       }
     },
     "use": {
-      "match": "(?<![\\p{L}\\p{N}_-])(use)(?:\\(([^()]*)\\))?\\s+((?:[\\p{L}_][\\p{L}\\p{N}_-]*/(?!/))*)([\\p{L}_][\\p{L}\\p{N}_-]*)(?:\\s+(as)\\s+([\\p{L}_][\\p{L}\\p{N}_-]*))?",
+      "match": "(?<![\\p{L}\\p{N}_-])(use)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_-]*/(?!/))*)([\\p{L}_][\\p{L}\\p{N}_-]*)(?:\\s+(as)\\s+([\\p{L}_][\\p{L}\\p{N}_-]*))?",
       "captures": {
         "1": {
           "name": "keyword.other.k1"
         },
         "2": {
-          "patterns": [
-            {
-              "include": "#modifiers"
-            }
-          ]
-        },
-        "3": {
           "patterns": [
             {
               "include": "#namespace"
             }
           ]
         },
-        "5": {
+        "4": {
           "name": "keyword.other.k1"
-        }
-      }
-    },
-    "let-modifiers": {
-      "match": "(?<![\\p{L}\\p{N}_-])(let)\\(([^()]*(?:\\([^()]*\\)[^()]*)*)\\)",
-      "captures": {
-        "1": {
-          "name": "storage.type.k1"
-        },
-        "2": {
-          "patterns": [
-            {
-              "include": "#modifiers"
-            }
-          ]
         }
       }
     },
@@ -441,7 +387,7 @@
         },
         {
           "name": "keyword.other.k1",
-          "match": "(?<![\\p{L}\\p{N}_-])(?:use|where|builtin)(?![\\p{L}\\p{N}_-])"
+          "match": "(?<![\\p{L}\\p{N}_-])(?:use|where)(?![\\p{L}\\p{N}_-])"
         },
         {
           "name": "constant.language.boolean.k1",
@@ -466,10 +412,15 @@
       "match": ":[\\p{L}_][\\p{L}\\p{N}_-]*"
     },
     "label": {
-      "name": "entity.name.label.k1",
-      "match": "(@)[\\p{L}_][\\p{L}\\p{N}_-]*",
+      "match": "(?<![\\p{L}\\p{N}_-])(for|while|loop|break|continue)\\s+((@)[\\p{L}_][\\p{L}\\p{N}_-]*)",
       "captures": {
         "1": {
+          "name": "keyword.control.k1"
+        },
+        "2": {
+          "name": "entity.name.label.k1"
+        },
+        "3": {
           "name": "punctuation.definition.label.k1"
         }
       }
@@ -503,10 +454,6 @@
         }
       }
     },
-    "ability-qualifier": {
-      "name": "entity.name.type.ability.k1",
-      "match": "[\\p{L}_][\\p{L}\\p{N}_-]*(?=@\\()"
-    },
     "call": {
       "name": "entity.name.function.call.k1",
       "match": "[\\p{L}_][\\p{L}\\p{N}_-]*(?=\\()"
@@ -525,6 +472,42 @@
     "operator": {
       "name": "keyword.operator.k1",
       "match": "->|==|!=|<=|>=|<<|>>|\\|\\||&&|[-+*/%<>=!?|&^\\\\$@]"
+    },
+    "annotation": {
+      "match": "(@)((?:[\\p{L}_][\\p{L}\\p{N}_-]*/(?!/))*)([\\p{L}_][\\p{L}\\p{N}_-]*)(?:(:)([\\p{L}_][\\p{L}\\p{N}_-]*))?",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.annotation.k1"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#namespace"
+            }
+          ]
+        },
+        "3": {
+          "name": "storage.modifier.annotation.k1"
+        },
+        "5": {
+          "name": "variable.other.enummember.k1"
+        }
+      }
+    },
+    "context-declaration": {
+      "match": "(?<![\\p{L}\\p{N}_-])(context)\\[([^\\[\\]]*)\\]",
+      "captures": {
+        "1": {
+          "name": "storage.type.k1"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#type-parameters"
+            }
+          ]
+        }
+      }
     }
   }
 }

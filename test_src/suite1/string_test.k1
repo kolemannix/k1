@@ -1,11 +1,11 @@
-fn(test) string-escape-codes() {
+@test fn string-escape-codes() {
   let s = "\n\0\t\r\"\\"
   let codes = list/from-mapping(s, fn c. c.u8())
   assert(codes == [10, 0, 9, 13, 34, 92])
   assert('\''.u8() == 39)
 }
 
-fn(test) string-char-and-substring-search() {
+@test fn string-char-and-substring-search() {
   let s37 = "abcdefghijklmnopqrstuvwxyz0123456789!"
   assert(s37.position('p') is :some 15)
   assert(s37.position('q') is :some 16)
@@ -32,7 +32,7 @@ fn(test) string-char-and-substring-search() {
   assert("  ".drop-while(fn c. c == ' ') == "" and "ab".take-while(fn c. c == 'a') == "a")
 }
 
-fn(test) hex-encode-and-decode() {
+@test fn hex-encode-and-decode() {
   let hex-bytes: list[u8] = [0, 255, 65, 122]
   assert(hex-bytes.as-span().to-hex() == "00ff417a")
   assert("Az".to-hex() == "417a")
@@ -52,7 +52,7 @@ fn(test) hex-encode-and-decode() {
   assert(span/from-hex(long-sb.build()).! == span/wrap-buffer(long))
 }
 
-fn(test) base64-encode-and-decode() {
+@test fn base64-encode-and-decode() {
   assert-equals("f".span-bytes().to-base64(), "Zg==")
   assert-equals("fo".span-bytes().to-base64(), "Zm8=")
   assert-equals("foobar".span-bytes().to-base64(), "Zm9vYmFy")
@@ -82,14 +82,14 @@ fn(test) base64-encode-and-decode() {
   }
 }
 
-fn(test) string-split() {
+@test fn string-split() {
   assert("".split(".").to-list() == [])
   assert("a...".split(".").to-list() == ["a", "", ""])
   assert("..".split(".").to-list() == ["", ""])
   assert-equals("aaaa.bbbb.cccc.dddd.eeee.ffff.gggg".split(".").to-list().len(), 7)
 }
 
-fn(test) numeric-from-string-bounds() {
+@test fn numeric-from-string-bounds() {
   assert(u64/from-string("18446744073709551615").! == u64/max-value)
   assert(u64/from-string("18446744073709551616") is :err "u64 overflow")
   assert(u64/from-string("18446744073709551620") is :err "u64 overflow")
@@ -101,7 +101,7 @@ fn(test) numeric-from-string-bounds() {
   assert(not f64/from-string("1.5x").is-ok())
 }
 
-fn(test) string-compare-and-sort() {
+@test fn string-compare-and-sort() {
   assert("ab".compare("abc") is :less)
   assert("Z".compare("a") is :less)
   for at in 0.until(15) {
@@ -119,7 +119,7 @@ fn(test) string-compare-and-sort() {
   assert-equals(string/join(words, "|"), "|fig|pear|apple|apple")
 }
 
-fn(test) writer-join() {
+@test fn writer-join() {
   let sb = string-builder/new()
   sb.join([1, 2, 3], ", ")
   sb.write(";")

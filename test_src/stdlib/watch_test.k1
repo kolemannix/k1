@@ -3,7 +3,7 @@ use std/files
 
 use std/watch
 
-fn(test-runtime) wait-reports-file-write() {
+@test:runtime fn wait-reports-file-write() {
   let dir = "/tmp/k1-watch-test-${std/time/unix-nanos()}"
   let file = "$dir/f.txt"
   files/make-dir(dir).!

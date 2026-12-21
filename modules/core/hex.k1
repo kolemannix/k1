@@ -1,6 +1,6 @@
 ns hex
 
-fn(inline) digits(upper: bool): string { if upper "0123456789ABCDEF" else "0123456789abcdef" }
+@inline fn digits(upper: bool): string { if upper "0123456789ABCDEF" else "0123456789abcdef" }
 
 let values: array[u8, 256] = {
   let values: array[u8, 256] = uninit

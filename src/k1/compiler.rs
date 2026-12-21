@@ -1984,11 +1984,11 @@ pub fn codegen_module(ctx: &Context, k1: &mut TypedProgram) -> Result<()> {
         }
     }
     if !reload_nss.is_empty() && k1.plan.config.filc {
-        bail!("ns(reload) is not supported under --filc");
+        bail!("@reload ns is not supported under --filc");
     }
     if !k1.plan.is_executable() {
         if !reload_nss.is_empty() {
-            bail!("ns(reload) requires an executable host module");
+            bail!("@reload ns requires an executable host module");
         }
         if k1.plan.config.filc {
             bail!("library output is not supported under --filc");
@@ -2038,7 +2038,7 @@ pub fn codegen_module(ctx: &Context, k1: &mut TypedProgram) -> Result<()> {
                 Platform::PosixMacos => "-Wl,-export_dynamic",
                 Platform::PosixLinux => "-rdynamic",
                 Platform::Wasi | Platform::Bare => {
-                    bail!("ns(reload) is not supported on {}", k1.plan.config.target.to_str())
+                    bail!("@reload ns is not supported on {}", k1.plan.config.target.to_str())
                 }
             };
             link_options.push(export_flag.to_string());
@@ -2466,7 +2466,7 @@ mod compiler_test {
 
         fs::write(lib.join("lib.k1"), "fn one(): i32 { 3 }\n").unwrap();
         let mut previous = dep_edited.plan.inputs_hashes().to_vec();
-        for (restored, what) in [
+        for (restored, scenario) in [
             (1, "a dep edited since the previous check restores only core"),
             (1, "an edited dep was not stored"),
             (2, "a dep unchanged since the previous check was stored"),
@@ -2474,7 +2474,7 @@ mod compiler_test {
             let mut request = check(&app);
             request.lsp.previous_inputs_hashes = Some(previous);
             let k1 = compile_program(request).ok().expect("editor compile must succeed");
-            assert_eq!(k1.restored_module_count, restored, "{what}");
+            assert_eq!(k1.restored_module_count, restored, "{scenario}");
             previous = k1.plan.inputs_hashes().to_vec();
         }
 

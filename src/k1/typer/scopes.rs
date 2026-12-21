@@ -11,6 +11,7 @@ use crate::{
     typer::{
         AbilityId, FunctionId, K1Message, K1Result, LoopType, LsEntityKind, MemTmp, NamespaceId,
         StringId, TypeId, TypedProgram, VariableId,
+        annotations::{AnnotationTarget, CoreAnnotations},
     },
     vpool::{SliceHandle, VPool},
 };
@@ -285,6 +286,7 @@ pub struct Scopes {
     pub core_scope_id: ScopeId,
     pub k1_scope_id: ScopeId,
     pub mem_scope_id: ScopeId,
+    pub annotations_scope_id: ScopeId,
     pub types_scope_id: ScopeId,
     pub test_scope_id: ScopeId,
     pub array_scope_id: ScopeId,
@@ -315,6 +317,7 @@ impl Scopes {
             core_scope_id,
             k1_scope_id,
             mem_scope_id,
+            annotations_scope_id,
             types_scope_id,
             test_scope_id,
             array_scope_id,
@@ -335,6 +338,7 @@ impl Scopes {
             core_scope_id,
             k1_scope_id,
             mem_scope_id,
+            annotations_scope_id,
             types_scope_id,
             test_scope_id,
             array_scope_id,
@@ -376,6 +380,7 @@ impl Scopes {
             core_scope_id: r.read_t(),
             k1_scope_id: r.read_t(),
             mem_scope_id: r.read_t(),
+            annotations_scope_id: r.read_t(),
             types_scope_id: r.read_t(),
             test_scope_id: r.read_t(),
             array_scope_id: r.read_t(),
@@ -398,6 +403,7 @@ impl Scopes {
             core_scope_id: ScopeId::PENDING,
             k1_scope_id: ScopeId::PENDING,
             mem_scope_id: ScopeId::PENDING,
+            annotations_scope_id: ScopeId::PENDING,
             types_scope_id: ScopeId::PENDING,
             test_scope_id: ScopeId::PENDING,
             array_scope_id: ScopeId::PENDING,
@@ -693,6 +699,13 @@ impl Scopes {
         let target = self.use_targets.get(target_id);
         let top_level = following.is_none();
         let following = FollowedUses { target: target_id, outer: following };
+        if target.path.is_empty() {
+            return self
+                .walk_chain(scope_id, u16::MAX, |sid| {
+                    self.find_entry(sid, target.name, Some(&following), slot, payload)
+                })
+                .map(|(found, _)| found);
+        }
         let cell = self.use_caches.get(target_id);
         let mut cached = cell.get();
         let current = top_level
@@ -805,23 +818,132 @@ impl Scopes {
         use_id: ParsedUseId,
         path: impl Iterator<Item = StringId>,
         target_name: StringId,
-        provenance: Provenance,
     ) {
         let path = self.use_idents.add_slice_from_iter(path);
+        let provenance = Provenance::Use;
         let target_id =
             self.use_targets.add(UseTarget { use_id, path, name: target_name, provenance });
         self.use_caches.add(Cell::default());
         self.namespace_epoch += 1;
         let payload = EntryPayload::Use(target_id);
-        match self.get_scope(scope_id).ns_map {
-            Some(_) => {
-                let prev_entry = self.ns_entry_mut(scope_id, name, kinds::USES).uses;
-                let entry = ScopeEntry { key: name.as_u32(), prev_entry, payload };
-                let id = self.entries.add(entry);
-                self.ns_entry_mut(scope_id, name, kinds::USES).uses = Some(id);
-            }
-            None => self.entry_push(scope_id, name.as_u32(), payload),
+        if self.get_scope(scope_id).ns_map.is_some() {
+            let id = self.entries.next_id();
+            let prev_entry = self.ns_entry_mut(scope_id, name, kinds::USES).uses.replace(id);
+            self.entries.add(ScopeEntry { key: name.as_u32(), prev_entry, payload });
         }
+        self.entry_push(scope_id, name.as_u32(), payload);
+    }
+
+    fn find_use_target(
+        &self,
+        scope_id: ScopeId,
+        name: StringId,
+        use_id: ParsedUseId,
+    ) -> Option<UseTargetId> {
+        self.entry_find(self.get_scope(scope_id).entries, name.as_u32(), |e| match e.payload {
+            EntryPayload::Use(t) if self.use_targets.get(t).use_id == use_id => Some(t),
+            _ => None,
+        })
+    }
+
+    fn expose_use(&mut self, scope_id: ScopeId, name: StringId, use_id: ParsedUseId) {
+        let target_id = self.find_use_target(scope_id, name, use_id).unwrap();
+        self.use_targets.get_mut(target_id).provenance = Provenance::UseExposed;
+        self.namespace_epoch += 1;
+    }
+
+    pub fn visit_annotation_scopes(
+        &self,
+        scope_id: ScopeId,
+        annotations: StringId,
+        mut f: impl FnMut(ScopeId, ScopeId, bool) -> bool,
+    ) {
+        let mut next = Some(scope_id);
+        while let Some(level) = next {
+            let scope = self.get_scope(level);
+            next = scope.parent;
+            let own = if level == Self::ROOT_SCOPE_ID {
+                Some(self.annotations_scope_id)
+            } else if scope.kinds & (kinds::NAMESPACES | kinds::USES) == 0 {
+                continue;
+            } else {
+                self.find_namespace_scope_entry(level, annotations, None)
+                    .filter(|own| own.provenance == Provenance::Defined)
+                    .map(|own| own.value)
+            };
+            if let Some(own) = own
+                && !f(level, own, true)
+            {
+                return;
+            }
+            for entry in self.scope_entries(scope.entries) {
+                let EntryPayload::Use(target_id) = entry.payload else { continue };
+                let Some(namespace) = self.follow_use(
+                    level,
+                    target_id,
+                    None,
+                    |e| e.namespace,
+                    |e| match e.payload {
+                        EntryPayload::Namespace(ns_scope_id) => Some(ns_scope_id),
+                        _ => None,
+                    },
+                ) else {
+                    continue;
+                };
+                let Some(used) = self.find_exposed_namespace_scope(namespace.value, annotations)
+                else {
+                    continue;
+                };
+                if own != Some(used) && !f(level, used, false) {
+                    return;
+                }
+            }
+        }
+    }
+
+    pub fn find_annotation_scope(
+        &self,
+        scope_id: ScopeId,
+        name: StringId,
+        annotations: StringId,
+    ) -> Result<Option<ScopeId>, (ScopeId, ScopeId)> {
+        let mut found = Ok(None);
+        let mut found_level = None;
+        self.visit_annotation_scopes(scope_id, annotations, |level, candidate, is_own| {
+            if found_level.is_some_and(|found_level| found_level != level) {
+                return false;
+            }
+            if !self.has_exposed_type(candidate, name) {
+                return true;
+            }
+            match found {
+                Ok(Some(first)) if first != candidate => {
+                    found = Err((first, candidate));
+                    false
+                }
+                _ => {
+                    found = Ok(Some(candidate));
+                    found_level = Some(level);
+                    !is_own
+                }
+            }
+        });
+        found
+    }
+
+    pub fn find_exposed_namespace_scope(
+        &self,
+        scope_id: ScopeId,
+        name: StringId,
+    ) -> Option<ScopeId> {
+        self.find_namespace_scope_entry(scope_id, name, None).and_then(ValueInScope::exposed)
+    }
+
+    pub fn has_exposed_type(&self, scope_id: ScopeId, name: StringId) -> bool {
+        self.find_type_exposed(scope_id, name).is_some()
+            || self
+                .find_pending_type_local(scope_id, name)
+                .is_some_and(|found| found.provenance.is_exposed())
     }
 
     pub fn find_namespace_local(&self, scope_id: ScopeId, ident: StringId) -> Option<NamespaceId> {
@@ -877,29 +999,34 @@ impl Scopes {
 
     pub fn find_call_binding(&self, scope_id: ScopeId, ident: StringId) -> Option<CallBinding> {
         let kind = kinds::FUNCTIONS | kinds::VARIABLES | kinds::PENDING_GLOBALS;
-        self.walk_chain(scope_id, kind, |sid| {
-            let found = self.find_entry(
-                sid,
-                ident,
-                None,
-                |e| match (e.function, e.global) {
-                    (Some(f), _) => Some(CallBinding::Function(f)),
-                    (None, NsEntryGlobalValue::Bound(_) | NsEntryGlobalValue::Pending(_)) => {
-                        Some(CallBinding::Value)
-                    }
-                    (None, NsEntryGlobalValue::None) => None,
-                },
-                |e| match e.payload {
-                    EntryPayload::Function(f) => Some(CallBinding::Function(f)),
-                    EntryPayload::Variable(_) | EntryPayload::PendingGlobal(_) => {
-                        Some(CallBinding::Value)
-                    }
-                    _ => None,
-                },
-            )?;
-            Some(found.value)
-        })
-        .map(|(b, _)| b)
+        self.walk_chain(scope_id, kind, |sid| self.find_call_entry(sid, ident))
+            .map(|(found, _)| found.value)
+    }
+
+    fn find_call_entry(
+        &self,
+        scope_id: ScopeId,
+        ident: StringId,
+    ) -> Option<ValueInScope<CallBinding>> {
+        self.find_entry(
+            scope_id,
+            ident,
+            None,
+            |e| match (e.function, e.global) {
+                (Some(f), _) => Some(CallBinding::Function(f)),
+                (None, NsEntryGlobalValue::Bound(_) | NsEntryGlobalValue::Pending(_)) => {
+                    Some(CallBinding::Value)
+                }
+                (None, NsEntryGlobalValue::None) => None,
+            },
+            |e| match e.payload {
+                EntryPayload::Function(f) => Some(CallBinding::Function(f)),
+                EntryPayload::Variable(_) | EntryPayload::PendingGlobal(_) => {
+                    Some(CallBinding::Value)
+                }
+                _ => None,
+            },
+        )
     }
 
     pub fn find_function_local(&self, scope_id: ScopeId, ident: StringId) -> Option<FunctionId> {
@@ -1226,7 +1353,7 @@ impl Scopes {
             {
                 return Some(v);
             }
-            // Context variables are only ever function params or `let(context)`s
+            // Context variables are only ever function params or `context` bindings
             // in function bodies -- never globals -- so once the walk climbs
             // out of function-land into a namespace, there's nothing left to
             // find. (Note some paths still evaluate a function body in its own
@@ -1344,6 +1471,7 @@ impl Scopes {
                 self.find_members(scope_id, *name)
                     .into_iter()
                     .flatten()
+                    .filter(|(_, p)| *p == Provenance::Defined)
                     .map(move |(member, p)| (*name, member, p))
             })
         });
@@ -1572,9 +1700,50 @@ impl TypedProgram {
             .map_err(|miss| self.make_path_miss_error(path, miss))
     }
 
+    pub fn find_callee(
+        &mut self,
+        scope_id: ScopeId,
+        name: &QIdent,
+    ) -> K1Result<Option<CallBinding>> {
+        if !name.has_path() {
+            return Ok(self.scopes.find_call_binding(scope_id, name.name));
+        }
+        let find = |k1: &Self| {
+            let path_scope_id = k1.resolve_qident(scope_id, name)?;
+            Ok(k1.scopes.find_call_entry(path_scope_id, name.name))
+        };
+        if let Ok(Some(found)) = find(self) {
+            return Ok(found.exposed());
+        }
+
+        // Pending ability
+        let path = name.path(&self.ast.mem);
+        let parents = path.take(path.len() as usize - 1);
+        let ability = *self.ast.mem.getn(path).last().unwrap();
+        let ability_name = QIdent::make(&mut self.ast.mem, parents, ability.name, ability.span);
+        if let Ok(Some(pending)) = self.find_pending_ability_namespaced(scope_id, &ability_name) {
+            self.compile_ability_definition(pending.value, pending.scope_id)?;
+        }
+        Ok(find(self)?.and_then(ValueInScope::exposed))
+    }
+
+    pub fn apply_use_annotations(
+        &mut self,
+        scope_id: ScopeId,
+        use_id: ParsedUseId,
+    ) -> K1Result<()> {
+        let parsed_use = *self.ast.uses.get(use_id);
+        let annotations =
+            self.eval_annotations(parsed_use.annotations, scope_id, AnnotationTarget::Use)?;
+        if annotations.core.contains(CoreAnnotations::Expose) {
+            let name = parsed_use.alias.unwrap_or(parsed_use.target.name);
+            self.scopes.expose_use(scope_id, name, use_id);
+        }
+        Ok(())
+    }
+
     pub fn bind_use(&mut self, scope_id: ScopeId, use_id: ParsedUseId) {
         let parsed_use = *self.ast.uses.get(use_id);
-        let provenance = if parsed_use.exposed { Provenance::UseExposed } else { Provenance::Use };
         let path = self.ast.mem.getn(parsed_use.target.path(&self.ast.mem));
         self.scopes.add_use(
             scope_id,
@@ -1582,7 +1751,6 @@ impl TypedProgram {
             use_id,
             path.iter().map(|ident| ident.name),
             parsed_use.target.name,
-            provenance,
         );
     }
 
@@ -1595,31 +1763,21 @@ impl TypedProgram {
         }
         let path = self.ast.mem.getn(target.path(&self.ast.mem));
         let name = parsed_use.alias.unwrap_or(target.name);
-        // Resolve the use's path without following the use itself
         let scopes = &self.scopes;
-        let scope = scopes.get_scope(scope_id);
-        let head = match scope.ns_map {
-            Some(m) => scopes.ns_entry(m, name).and_then(|e| e.uses),
-            None => scope.entries,
-        };
-        let target_id = scopes
-            .entry_find(head, name.as_u32(), |e| match e.payload {
-                EntryPayload::Use(t) if scopes.use_targets.get(t).use_id == use_id => Some(t),
-                _ => None,
-            })
-            .unwrap();
-        let following = FollowedUses { target: target_id, outer: None };
-        let segments = path.iter().map(|ident| ident.name);
-        let target_scope_id = scopes
-            .find_path_scope(scope_id, segments, Some(&following), |index, found| {
-                self.emit_path_segment(path[index], found)
-            })
+        let target_id = scopes.find_use_target(scope_id, name, use_id).unwrap();
+        scopes
+            .find_path_scope(
+                scope_id,
+                path.iter().map(|ident| ident.name),
+                Some(&FollowedUses { target: target_id, outer: None }),
+                |index, found| self.emit_path_segment(path[index], found),
+            )
             .map_err(|miss| self.make_path_miss_error(path, miss))?;
         let names_something = scopes
-            .find_entry(
-                target_scope_id,
-                target.name,
-                Some(&following),
+            .follow_use(
+                scope_id,
+                target_id,
+                None,
                 |e| {
                     let defined = e.function.is_some()
                         || e.namespace.is_some()
@@ -1640,9 +1798,7 @@ impl TypedProgram {
                     _ => None,
                 },
             )
-            .is_some_and(|found| found.provenance.is_exposed())
-            || (path.first().is_some_and(|first| first.name == StringId::EMPTY)
-                && scopes.find_module_scope(target_scope_id, target.name).is_some());
+            .is_some();
         if !names_something {
             kbail!(self, target.name_span, "Unresolved use of {}", target.name);
         }

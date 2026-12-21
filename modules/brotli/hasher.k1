@@ -1,4 +1,4 @@
-fn(inline) byte-at(data: ptr, i: size): u8 { data.add-bytes(i).ref[u8].* }
+@inline fn byte-at(data: ptr, i: size): u8 { data.add-bytes(i).ref[u8].* }
 
 fn test-static-dictionary-item(len: size, word-idx: size, data: ptr, max-length: size, max-backward: size, max-distance: size, out: *hasher-search-result): bool {
   if len > max-length return false
@@ -62,7 +62,7 @@ ns for hasher-quickly {
     })
   }
 
-  fn(inline) hash-bytes(self: *hasher-quickly, data: ptr): size {
+  @inline fn hash-bytes(self: *hasher-quickly, data: ptr): size {
     let h = (ptr/read-unaligned[u64](data) << (64 - self.hash-len * 8)) * K-HASH-MUL64
     (h >> (64 - self.bucket-bits)).low[u32].as-size()
   }
@@ -86,7 +86,7 @@ ns for hasher-quickly {
     }
   }
 
-  fn(inline) store(self: *hasher-quickly, data: ptr, mask: size, ix: size) {
+  @inline fn store(self: *hasher-quickly, data: ptr, mask: size, ix: size) {
     let key = self.hash-bytes(data.add-bytes(ix & mask))
     if self.bucket-sweep == 1 {
       self.buckets.index-unchecked(key).* = ix.low[u32]
@@ -222,7 +222,7 @@ ns for hasher-longest-match {
     })
   }
 
-  fn(inline) hash-bytes(self: *hasher-longest-match, data: ptr): size {
+  @inline fn hash-bytes(self: *hasher-longest-match, data: ptr): size {
     ((load32-le(data) * K-HASH-MUL32) >> self.hash-shift).as-size()
   }
 
@@ -238,7 +238,7 @@ ns for hasher-longest-match {
     }
   }
 
-  fn(inline) store(self: *hasher-longest-match, data: ptr, mask: size, ix: size) {
+  @inline fn store(self: *hasher-longest-match, data: ptr, mask: size, ix: size) {
     let key = self.hash-bytes(data.add-bytes(ix & mask))
     let num = self.num.index-unchecked(key)
     let minor-ix = (num.*.as[u32] & self.block-mask).as-size()
@@ -361,7 +361,7 @@ ns for hasher-longest-match64 {
     })
   }
 
-  fn(inline) hash-bytes(self: *hasher-longest-match64, data: ptr): size {
+  @inline fn hash-bytes(self: *hasher-longest-match64, data: ptr): size {
     ((ptr/read-unaligned[u64](data) * self.hash-mul) >> 49).i()
   }
 
@@ -377,7 +377,7 @@ ns for hasher-longest-match64 {
     }
   }
 
-  fn(inline) store(self: *hasher-longest-match64, data: ptr, mask: size, ix: size) {
+  @inline fn store(self: *hasher-longest-match64, data: ptr, mask: size, ix: size) {
     let key = self.hash-bytes(data.add-bytes(ix & mask))
     let num = self.num.index-unchecked(key)
     let minor-ix = (num.*.as[u32] & self.block-mask).as-size()
@@ -510,7 +510,7 @@ ns for hasher-forgetful-chain {
     })
   }
 
-  fn(inline) hash-bytes(self: *hasher-forgetful-chain, data: ptr): size {
+  @inline fn hash-bytes(self: *hasher-forgetful-chain, data: ptr): size {
     ((load32-le(data) * K-HASH-MUL32) >> (32 - self.bucket-bits)).as-size()
   }
 
@@ -530,7 +530,7 @@ ns for hasher-forgetful-chain {
     mem/set(self.free-slot-idx.data-ptr(), 0, self.num-banks * 2)
   }
 
-  fn(inline) store(self: *hasher-forgetful-chain, data: ptr, mask: size, ix: size) {
+  @inline fn store(self: *hasher-forgetful-chain, data: ptr, mask: size, ix: size) {
     let key = self.hash-bytes(data.add-bytes(ix & mask))
     let bank = key & (self.num-banks - 1)
     let free-slot = self.free-slot-idx.index-unchecked(bank)
@@ -696,7 +696,7 @@ ns for hasher {
     }
   }
 
-  fn(inline) hash-type-length(self: *hasher): size {
+  @inline fn hash-type-length(self: *hasher): size {
     if self.kind is {
       :quickly _ -> 8,
       :longest-match _ -> 4,
@@ -706,7 +706,7 @@ ns for hasher {
     }
   }
 
-  fn(inline) store-lookahead(self: *hasher): size {
+  @inline fn store-lookahead(self: *hasher): size {
     if self.kind is {
       :binary-tree _ -> H10-MAX-TREE-COMP-LENGTH + H10-MAX-TREE-SEARCH-DEPTH,
       _ -> self.hash-type-length(),

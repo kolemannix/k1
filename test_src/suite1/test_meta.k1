@@ -13,7 +13,7 @@ $pre/define-evaluated(evaluated-from-group) { 40 + 3 }
 ns test_meta
 
 // Static args see every source definition in the module, even ones below
-$pre/define-name-of(types/id[forward-command], tagged@(forward-command)/tag())
+$pre/define-name-of(types/id[forward-command], tagged/tag[self = forward-command]())
 
 fn simple-increment(): i32 {
   let x = 10
@@ -87,7 +87,7 @@ fn to-json[t](t): string {
   s
 }
 
-fn(test) json-from-schema() {
+@test fn json-from-schema() {
   assert-equals(to-json(true), "true")
   let json1 = to-json(.{ x = 1, y = 2, z = .{}, d = false })
   assert-equals(json1, `{"x":1,"y":2,"z":{},"d":false}`)
@@ -97,7 +97,7 @@ fn(test) json-from-schema() {
   .{}
 }
 
-fn(test) meta-generated-code() {
+@test fn meta-generated-code() {
   simple-increment()
 
   let _x: my-meta-point = .{ x = 0, y = 42 }

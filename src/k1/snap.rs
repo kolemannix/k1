@@ -532,14 +532,14 @@ fn sweep_tmp_orphans(cache_dir: &std::path::Path) {
     }
 }
 
-pub fn assert_identical(first: &[u8], second: &[u8], what: &str) {
+pub fn assert_identical(first: &[u8], second: &[u8], label: &str) {
     if first == second {
         return;
     }
     let n = first.len().min(second.len());
     let diff_at = (0..n).find(|&i| first[i] != second[i]).unwrap_or(n);
     panic!(
-        "{what}: snapshot roundtrip mismatch at byte {diff_at} (lens {} vs {})",
+        "{label}: snapshot roundtrip mismatch at byte {diff_at} (lens {} vs {})",
         first.len(),
         second.len()
     );

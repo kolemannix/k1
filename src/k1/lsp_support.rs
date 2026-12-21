@@ -278,8 +278,8 @@ pub enum NameKind {
 
 const KEYWORDS: &[&str] = &[
     "fn", "let", "mut", "and", "or", "if", "else", "while", "loop", "ns", "for", "in", "ability",
-    "impl", "is", "not", "builtin", "where", "context", "use", "require", "defer", "return",
-    "break", "continue",
+    "impl", "is", "not", "where", "context", "use", "require", "defer", "return", "break",
+    "continue",
 ];
 
 pub fn collect_completions(
@@ -396,14 +396,31 @@ pub fn collect_completions(
                 ) else {
                     continue;
                 };
-                collect_impl_functions(
-                    k1,
-                    impl_handle.full_impl_id,
-                    scope_id,
-                    true,
-                    &mut seen_methods,
-                    &mut items,
-                );
+                let impl_id = impl_handle.full_impl_id;
+                for fn_ref in k1.mem.getn(k1.abilities.get(*ability_id).functions) {
+                    if !k1.get_function(fn_ref.function_id).is_method()
+                        || seen_methods.contains(&fn_ref.function_name)
+                    {
+                        continue;
+                    }
+                    let Ok((_, signature)) = k1.resolve_ability_impl_fn_callee(
+                        impl_id,
+                        fn_ref.index,
+                        scope_id,
+                        Span::NONE,
+                    ) else {
+                        continue;
+                    };
+                    seen_methods.insert(fn_ref.function_name);
+                    let detail =
+                        k1.function_signature_to_string(&signature, Some(fn_ref.function_id));
+                    items.push(CompletionCandidate::new(
+                        k1.ident_str(fn_ref.function_name),
+                        NameKind::Method,
+                        format!("fn {detail}"),
+                        1,
+                    ));
+                }
             }
             k1.tmp.reset_to(tmp_mark);
 
@@ -427,7 +444,20 @@ pub fn collect_completions(
             collect_scope_chain(k1, scope_id, &mut items);
             keywords = KEYWORDS;
         }
-        CompletionSite::Modifier { modifiers } => keywords = modifiers,
+        CompletionSite::Annotation { scope_id } => {
+            let k1: &TypedProgram = k1;
+            let mut seen = Seen::default();
+            k1.scopes.visit_annotation_scopes(
+                scope_id,
+                k1.ast.idents.b.annotations,
+                |_, candidate, _| {
+                    collect_completion_candidates_in_scope_immediate(
+                        k1, candidate, &mut seen, &mut items, true,
+                    );
+                    true
+                },
+            );
+        }
         CompletionSite::Path { path_scope_id, is_absolute } => {
             collect_completion_candidates_in_scope_immediate(
                 k1,
@@ -466,10 +496,6 @@ pub fn collect_completions(
                 ));
             }
             k1.tmp.reset_to(tmp_mark);
-        }
-        CompletionSite::AbilityImplFn { impl_id, scope_id } => {
-            let mut seen = FxHashSet::default();
-            collect_impl_functions(k1, impl_id, scope_id, false, &mut seen, &mut items);
         }
         CompletionSite::Variant { type_id } => {
             let type_id = match k1.types.get(type_id) {
@@ -548,35 +574,6 @@ pub fn collect_completions(
         ))
     });
     items
-}
-
-fn collect_impl_functions(
-    k1: &mut TypedProgram,
-    impl_id: AbilityImplId,
-    scope_id: ScopeId,
-    methods_only: bool,
-    seen: &mut FxHashSet<StringId>,
-    items: &mut Vec<CompletionCandidate>,
-) {
-    let (kind, sort_group) =
-        if methods_only { (NameKind::Method, 1) } else { (NameKind::Function, 3) };
-    let ability_id = k1.ability_impls.get(impl_id).ability_id;
-    for fn_ref in k1.mem.getn(k1.abilities.get(ability_id).functions) {
-        if (methods_only && !k1.get_function(fn_ref.function_id).is_method())
-            || seen.contains(&fn_ref.function_name)
-        {
-            continue;
-        }
-        let Ok((_, signature)) =
-            k1.resolve_ability_impl_fn_callee(impl_id, fn_ref.index, scope_id, Span::NONE)
-        else {
-            continue;
-        };
-        seen.insert(fn_ref.function_name);
-        let detail = k1.function_signature_to_string(&signature, Some(fn_ref.function_id));
-        let label = k1.ident_str(fn_ref.function_name);
-        items.push(CompletionCandidate::new(label, kind, format!("fn {detail}"), sort_group));
-    }
 }
 
 pub struct SignatureHelpInfo {
@@ -1127,18 +1124,21 @@ fn use-it(): int {
     }
 
     #[test]
-    fn modifier_completion() {
+    fn annotation_completion() {
         let mut k1 = compile_with_cursor(
-            "modifier",
+            "annotation",
             r#"
-ns completion-modifier
+ns completion-annotation
 
-fn(inline, @@) helper(): int { 3 }
+ns annotations { type route = { path: string } }
+
+@inline @r@@ fn helper(): int { 3 }
 "#,
         );
         let labels = labels(&mut k1);
-        assert_eq!(labels.len(), crate::parse::FN_MODIFIERS.len());
-        assert!(labels.contains(&"test-static".to_string()));
+        assert!(labels.contains(&"route".to_string()));
+        assert!(labels.contains(&"lifecycle-hook".to_string()));
+        assert!(!labels.contains(&"helper".to_string()));
     }
 
     const MACRO_SRC: &str = r#"

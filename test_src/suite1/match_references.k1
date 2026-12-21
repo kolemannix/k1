@@ -1,4 +1,4 @@
-fn(test) ref-pattern-mutates-some-payload() {
+@test fn ref-pattern-mutates-some-payload() {
   let x = opt:some 5
   let x = x.&
   while x is :some xx* {
@@ -10,14 +10,14 @@ fn(test) ref-pattern-mutates-some-payload() {
   assert-equals(x.*, :some 0)
 }
 
-fn(test) ref-pattern-binds-struct-fields() {
+@test fn ref-pattern-binds-struct-fields() {
   let point = .{ x = 5, y = 2 }
   if point.& is .{ x, y = 2 }* {
     assert-equals(x.*, 5)
   } else crash("")
 }
 
-fn(test) ref-pattern-matches-through-three-refs() {
+@test fn ref-pattern-matches-through-three-refs() {
   use core/mem/new
   let b: ***bool = new[**bool](new[*bool](new[bool](true)))
   if not b is true*** { crash("b was false!") }

@@ -1,13 +1,13 @@
 #if k1/platform-wasi ns web {
-  ns(wasm-import("host")) host {
-    fn(extern) progress(nodes: i64, board: u32, from: square, to: square)
+  @wasm-import("host") ns host {
+    @extern fn progress(nodes: i64, board: u32, from: square, to: square)
   }
 
   let INTERVAL: i64 = 20000
-  let(mutable) search-arena: opt[*arena] = :none
-  let(mutable) seen: i64 = 0
-  let(mutable) next-report: i64 = 0
-  let(mutable) snapshot: array[u8, 64] = .0
+  @mutable let search-arena: opt[*arena] = :none
+  @mutable let seen: i64 = 0
+  @mutable let next-report: i64 = 0
+  @mutable let snapshot: array[u8, 64] = .0
 
   fn report(pos: *position, m: move) {
     for sq in 0u32.until(64) {
@@ -37,8 +37,8 @@
     nodes
   }
 
-  fn(export("k1_perft")) run-perft(depth: u32): i64 {
-    let(context) ply: *arena = if search-arena is :some a a else {
+  @export("k1_perft") fn run-perft(depth: u32): i64 {
+    context ply: *arena = if search-arena is :some a a else {
       let a = arena/init(arena/mb)
       search-arena = :some(a)
       a

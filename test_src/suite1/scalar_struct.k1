@@ -9,7 +9,7 @@ fn make(v: i64): wallet { .{ c = .{ v } } }
 fn baked(): cents { #static { let c: cents = .{ v = 40 }; c.v = c.v + 2; c } }
 let RESULT_ARGS: span[types/type-id] = types/instance-info[result[int, string]].!.args
 
-fn(test) one-scalar-structs-are-their-scalar() {
+@test fn one-scalar-structs-are-their-scalar() {
   assert-equals(read(.{ v = 3 }), 3)
   assert-equals(make(5).c.v, 5)
 

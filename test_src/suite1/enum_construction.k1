@@ -3,7 +3,7 @@ ns enum_construction
 type state = either { on(empty), off(empty), zilch }
 type state-hard = either { on(?int), off(?int) }
 
-fn(test) qualified-variant-with-payload() {
+@test fn qualified-variant-with-payload() {
   let bc = /core/opt[bool]:some(true)
   assert(bc is :some(true))
   let q4 = opt[i64]:some 42
@@ -12,7 +12,7 @@ fn(test) qualified-variant-with-payload() {
   assert(q5 is :on(:some 42))
 }
 
-fn(test) empty-payload-may-be-omitted() {
+@test fn empty-payload-may-be-omitted() {
   let e1: state = :on
   assert(e1 is :on)
   let e2 = state:on

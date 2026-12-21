@@ -1,6 +1,6 @@
-let(mutable) pokes: i64 = 0
+@mutable let pokes: i64 = 0
 
-ns(reload) live {
+@reload ns live {
   fn poke() { pokes = pokes + 1 }
   fn get(): string { "hello, poked $pokes times" }
 }

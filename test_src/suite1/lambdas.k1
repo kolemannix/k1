@@ -1,8 +1,8 @@
 ns lambdas
 
 fn static-add-one(x: int): int { x + 1 }
-fn(extern) abs(x: i32): i32
-fn(export("lambdas_add_three")) exported-add-three(x: int): int { x + 3 }
+@extern fn abs(x: i32): i32
+@export("lambdas_add_three") fn exported-add-three(x: int): int { x + 3 }
 fn static-add-two(x: int): int { x + 2 }
 
 fn some-fn-param1(i: int, f: some fn int -> int): int {
@@ -54,7 +54,7 @@ fn make-thunks(counter: *int): list[dyn[fn()]] {
   ]
 }
 
-fn(test) closure-with-nested-lambda() {
+@test fn closure-with-nested-lambda() {
   let closed-over: int = 3
   let add = fn[closed-over](x: int) {
     let add-one = fn(y: int) y + 1
@@ -63,7 +63,7 @@ fn(test) closure-with-nested-lambda() {
   assert-equals(add(3), 12)
 }
 
-fn(test) capture-pointer-mutates-local() {
+@test fn capture-pointer-mutates-local() {
   let counter = 3
   let my-inc = fn[counter.&]() { counter.* = counter.* + 1 }
   my-inc()
@@ -71,7 +71,7 @@ fn(test) capture-pointer-mutates-local() {
   assert(counter == 5)
 }
 
-fn(test) nested-closures-capture() {
+@test fn nested-closures-capture() {
   let a = 10
   let outer = fn[a](x: int) {
     let inner = fn[a](y: int) a + y
@@ -80,19 +80,19 @@ fn(test) nested-closures-capture() {
   assert-equals(outer(5), 25)
 }
 
-fn(test) capture-snapshots-value() {
+@test fn capture-snapshots-value() {
   let n = 1
   let get-n = fn[n]. n
   n = 2
   assert-equals(get-n(), 1)
 }
 
-fn(test) lambda-return-type() {
+@test fn lambda-return-type() {
   let get-three = fn(-> int) { return 3 }
   assert(get-three() == 3)
 }
 
-fn(test) some-fn-params() {
+@test fn some-fn-params() {
   let static-add-one-var = static-add-one
   assert-equals(some-fn-param2(5, static-add-one, static-add-one-var), 12)
   assert-equals(some-fn-param2(5, static-add-one.&, static-add-two.&), 13)
@@ -109,7 +109,7 @@ fn(test) some-fn-params() {
   assert(some-fn-param-gen(true, fn b. not b, fn b. :some(b)) == :some(false))
 }
 
-fn(test) returned-dyn-closures() {
+@test fn returned-dyn-closures() {
   let add5 = make-adder(5)
   let add7 = make-adder(7)
   assert-equals(add5(1), 6)
@@ -134,7 +134,7 @@ fn(test) returned-dyn-closures() {
   assert-equals(count, 11)
 }
 
-fn(test) dyn-aggregate-args() {
+@test fn dyn-aggregate-args() {
   let svc: agg-svc = .{ x = 3, y = 4 }
   let s = svc.&
   let req: agg-arg = .{ a = 1, b = 0, c = 0, d = 0, e = 2 }
@@ -148,7 +148,7 @@ fn(test) dyn-aggregate-args() {
   assert-equals(forward-agg(named)(req, s), 10)
 }
 
-fn(test) comptime-closures() {
+@test fn comptime-closures() {
   let r: int = #static { let a = 40; let f = fn[a](x: int) x + a; f(2) }
   assert-equals(r, 42)
   #static assert(test-compile(

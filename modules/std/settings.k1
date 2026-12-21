@@ -28,7 +28,7 @@ fn from-args[t](args: span[string]): result[t, string] {
   #meta {
     require types/schema[t] is :struct s else crash("need a struct")
     let cb-storage = code-builder/new()
-    let(context) cb = cb-storage.&
+    context cb = cb-storage.&
     internal/emit-field-locals(s)
     cb.block("for entry in args.drop(1)", fn[cb, s]. {
       cb.block(`if not entry.starts-with("/")`, fn[cb, s]. {
@@ -49,7 +49,7 @@ fn from-env[t](entries: span[string], prefix: string): result[t, string] {
   #meta {
     require types/schema[t] is :struct s else crash("need a struct")
     let cb-storage = code-builder/new()
-    let(context) cb = cb-storage.&
+    context cb = cb-storage.&
     internal/emit-field-locals(s)
     cb.block("for entry in entries", fn[cb, s]. {
       cb.line(`let pair = entry.split-once("=")`)
@@ -88,7 +88,7 @@ ns internal {
   }
 
   fn spell-conversion(source: field-source, field-name: string, value-type: type-id, text: string): string {
-    `(if from-string@(${value-type.spell()})/from-string($text) is { :ok v -> v, :err e -> return :err "${spell-field-key(source, field-name)}: \$e" })`
+    `(if from-string/from-string[self = ${value-type.spell()}]($text) is { :ok v -> v, :err e -> return :err "${spell-field-key(source, field-name)}: \$e" })`
   }
 
   // For each field in the target type, a local variable to house its parsed data

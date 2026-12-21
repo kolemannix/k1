@@ -99,7 +99,7 @@ fn exchange(*tls/client): string {
   string/wrap-raw(buffer.data-ptr(), n).copied()
 }
 
-fn(test-runtime) handshake-and-close-notify() {
+@test:runtime fn handshake-and-close-notify() {
   with-connection("server.pem", :close-cleanly, CA, "localhost", fn(connected: result[*tls/client, tls/error]) {
     let client = connected.!
     defer client.close()
@@ -110,7 +110,7 @@ fn(test-runtime) handshake-and-close-notify() {
   })
 }
 
-fn(test-runtime) truncation-is-distinct-from-close() {
+@test:runtime fn truncation-is-distinct-from-close() {
   with-connection("server.pem", :drop-connection, CA, "localhost", fn(connected: result[*tls/client, tls/error]) {
     let client = connected.!
     defer client.close()
@@ -120,27 +120,27 @@ fn(test-runtime) truncation-is-distinct-from-close() {
   })
 }
 
-fn(test-runtime) rejects-wrong-hostname() {
+@test:runtime fn rejects-wrong-hostname() {
   assert-rejected("server.pem", CA, "wrong.example", mbedtls/X509_BADCERT_CN_MISMATCH)
 }
 
-fn(test-runtime) rejects-untrusted-ca() {
+@test:runtime fn rejects-untrusted-ca() {
   assert-rejected("server.pem", :ca-file("$FIXTURES/other-ca.pem"), "localhost", mbedtls/X509_BADCERT_NOT_TRUSTED)
 }
 
-fn(test-runtime) system-trust-rejects-the-fixture-ca() {
+@test:runtime fn system-trust-rejects-the-fixture-ca() {
   assert-rejected("server.pem", :system, "localhost", mbedtls/X509_BADCERT_NOT_TRUSTED)
 }
 
-fn(test-runtime) rejects-expired-certificate() {
+@test:runtime fn rejects-expired-certificate() {
   assert-rejected("expired.pem", CA, "localhost", mbedtls/X509_BADCERT_EXPIRED)
 }
 
-fn(test-runtime) rejects-leaf-macos-cannot-read() {
+@test:runtime fn rejects-leaf-macos-cannot-read() {
   assert-rejected("spoofed-chain.pem", CA, "localhost", mbedtls/X509_BADCERT_OTHER | mbedtls/X509_BADCERT_NOT_TRUSTED)
 }
 
-fn(test-runtime) read-timeout-keeps-the-session() {
+@test:runtime fn read-timeout-keeps-the-session() {
   with-connection("server.pem", :close-cleanly, CA, "localhost", fn(connected: result[*tls/client, tls/error]) {
     let client = connected.!
     defer client.close()

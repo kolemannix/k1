@@ -8,7 +8,7 @@ ns for nom-point {
   fn sum-of(p: nom-point): int { p.x + p.y }
 }
 
-fn(test) pipe-overrides-fields() {
+@test fn pipe-overrides-fields() {
   let breaker = false
   let make-struct = fn[breaker.&]. { if breaker.* crash(""); breaker.* = true; .{ a = 1, b = true, c = "hello", d = .{ inside = 0 } } }
   let s: { a: int, b: bool, c: string, d: { inside: int } } = make-struct() | .{ a = 4, b = false, d = .{ inside = 1 } }
@@ -32,7 +32,7 @@ fn(test) pipe-overrides-fields() {
   assert(test-compile(1 | .{ a = 2 }).is-some())
 }
 
-fn(test) type-prefixed-literals() {
+@test fn type-prefixed-literals() {
   assert-equals(nom-point.{ x = 3, y = 4 }.sum(), 7)
   let w = nom-wrap[int].{ inner = 4 }
   assert-equals(w.inner, 4)
@@ -52,14 +52,14 @@ fn(test) type-prefixed-literals() {
   assert(test-compile(nom-point.{ x = 1, y = 2 } is .{ x = 1, x = 2 }).is-some())
 }
 
-fn(test) only-self-receivers-are-methods() {
+@test fn only-self-receivers-are-methods() {
   let p = nom-point.{ x = 3, y = 4 }
   assert-equals(nom-point/sum-of(p), 7)
   assert(test-compile(p.sum-of()).is-some())
   assert(test-compile(5.value()).is-some())
 }
 
-fn(test) structural-equality-and-to-string() {
+@test fn structural-equality-and-to-string() {
   let a: { x: int, y: f32 } = .{ x = 10, y = 10.0 }
   let c: { x: int, y: f32 } = .{ x = 10, y = 10.0 }
   assert-equals(a, c)

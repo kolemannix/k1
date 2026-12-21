@@ -12,11 +12,11 @@ fn assert-not-equals[t: print and equals](context locn: k1/source-location)(a: t
   }
 }
 
-fn(inline) inc(i: *size) { i.* = i.* + 1 }
+@inline fn inc(i: *size) { i.* = i.* + 1 }
 // TODO: Would be cool to have this
-// fn incNew[t: Add and KnowledgeOfOne](i: *t): t { i.* = i.* + KnowledgeOfOne@(t)/one() }
+// fn incNew[t: Add and KnowledgeOfOne](i: *t): t { i.* = i.* + KnowledgeOfOne/one[self = t]() }
 
-fn(inline) identity[t](value: t): t { value }
+@inline fn identity[t](value: t): t { value }
 
 fn print[t: print](context locn: k1/source-location)(t) {
   // TODO: Instead of this hack, make write(Sink, span[byte]) the intrinsic.
@@ -45,16 +45,16 @@ fn eprintln(context locn: k1/source-location)(s: string) {
   eprint("\n")
 }
 
-fn(inline) get-context-writer[w: writer](context w)(): w { w }
+@inline fn get-context-writer[w: writer](context w)(): w { w }
 
 ns io {
   let stdout: platform/io/file-handle = platform/io/STDOUT
   let stderr: platform/io/file-handle = platform/io/STDERR
 
   type stdout-buffering = either(u8) { unknown, line, block }
-  type(alias) STDOUT_BUF_CAP = 8192
-  let(mutable, tls) stdout-buf: fixlist[u8, STDOUT_BUF_CAP] = .0
-  let(mutable, tls) stdout-mode: stdout-buffering = :unknown
+  alias STDOUT_BUF_CAP = 8192
+  @mutable @tls let stdout-buf: fixlist[u8, STDOUT_BUF_CAP] = .0
+  @mutable @tls let stdout-mode: stdout-buffering = :unknown
 
   fn stdout-buffering-mode(): stdout-buffering {
     if stdout-mode is :unknown {
@@ -132,10 +132,10 @@ fn assert-msg(context locn: k1/source-location)(msg: string, value: bool) {
 }
 
 ns for char {
-  fn(inline) as-u8(self: char): u8 { bitcast[char, u8](self) }
-  fn(inline) u8(self: char): u8    { bitcast[char, u8](self) }
-  fn(inline) as-i8(self: char): i8 { bitcast[char, i8](self) }
-  fn(inline) as-byte(self: char): u8 { bitcast[char, u8](self) }
+  @inline fn as-u8(self: char): u8 { bitcast[char, u8](self) }
+  @inline fn u8(self: char): u8    { bitcast[char, u8](self) }
+  @inline fn as-i8(self: char): i8 { bitcast[char, i8](self) }
+  @inline fn as-byte(self: char): u8 { bitcast[char, u8](self) }
 
   // mask to convert ASCII letters to uppercase
   let ASCII_CASE_MASK: u8 = 0b0010_0000
@@ -198,25 +198,25 @@ ns for char {
 }
 
 impl scalar-cmp for char {
-  fn(inline) lt(self, other: self): bool { (self.as-u8()).lt(other.as-u8()) }
-  fn(inline) le(self, other: self): bool { (self.as-u8()).le(other.as-u8()) }
-  fn(inline) gt(self, other: self): bool { (self.as-u8()).gt(other.as-u8()) }
-  fn(inline) ge(self, other: self): bool { (self.as-u8()).ge(other.as-u8()) }
+  @inline fn lt(self, other: self): bool { (self.as-u8()).lt(other.as-u8()) }
+  @inline fn le(self, other: self): bool { (self.as-u8()).le(other.as-u8()) }
+  @inline fn gt(self, other: self): bool { (self.as-u8()).gt(other.as-u8()) }
+  @inline fn ge(self, other: self): bool { (self.as-u8()).ge(other.as-u8()) }
 }
 
 impl comparable for char {
-  fn(inline) compare(self, other: self): ordering { self.as-u8().compare(other.as-u8()) }
+  @inline fn compare(self, other: self): ordering { self.as-u8().compare(other.as-u8()) }
 }
 
 impl scalar-cmp for ptr {
-  fn(inline) lt(self, other: self): bool { self.to-uint().lt(other.to-uint()) }
-  fn(inline) le(self, other: self): bool { self.to-uint().le(other.to-uint()) }
-  fn(inline) gt(self, other: self): bool { self.to-uint().gt(other.to-uint()) }
-  fn(inline) ge(self, other: self): bool { self.to-uint().ge(other.to-uint()) }
+  @inline fn lt(self, other: self): bool { self.to-uint().lt(other.to-uint()) }
+  @inline fn le(self, other: self): bool { self.to-uint().le(other.to-uint()) }
+  @inline fn gt(self, other: self): bool { self.to-uint().gt(other.to-uint()) }
+  @inline fn ge(self, other: self): bool { self.to-uint().ge(other.to-uint()) }
 }
 
 impl comparable for ptr {
-  fn(inline) compare(self, other: self): ordering { self.to-uint().compare(other.to-uint()) }
+  @inline fn compare(self, other: self): ordering { self.to-uint().compare(other.to-uint()) }
 }
 
 impl[t: print] to-string for t {
@@ -249,7 +249,7 @@ let DECIMAL_PAIRS: array[u16, 100] = {
   pairs
 }
 
-fn(inline) _load-byte(p: ptr, i: size): size { p.ref-at[u8](i).*.as-size() }
+@inline fn _load-byte(p: ptr, i: size): size { p.ref-at[u8](i).*.as-size() }
 
 fn format-uint[w: writer](w, value: u64, base: u64, min-digits: size) {
   let digits: array[u8, 64] = uninit
@@ -341,10 +341,10 @@ impl print for int {
 }
 
 impl[s, f: print] try[t = s, e = f] for result[s, f] {
-  fn(inline) error(e): self { :err e }
-  fn(inline) value(t): self    { :ok t }
+  @inline fn error(e): self { :err e }
+  @inline fn value(t): self    { :ok t }
 
-  fn(inline) is-ok(self): bool { self is :ok _ }
+  @inline fn is-ok(self): bool { self is :ok _ }
   fn get-value(context locn: k1/source-location)(self): t {
     if self is {
       :ok s -> s,
@@ -360,10 +360,10 @@ impl[s, f: print] try[t = s, e = f] for result[s, f] {
 }
 
 impl[s, f] try[t = s, e = f] for result[s, f] {
-  fn(inline) error(e): self { :err e }
-  fn(inline) value(t): self    { :ok t }
+  @inline fn error(e): self { :err e }
+  @inline fn value(t): self    { :ok t }
 
-  fn(inline) is-ok(self): bool { self is :ok _ }
+  @inline fn is-ok(self): bool { self is :ok _ }
   fn get-value(context locn: k1/source-location)(self): t {
     if self is {
       :ok s -> s,
@@ -379,19 +379,19 @@ impl[s, f] try[t = s, e = f] for result[s, f] {
 }
 
 impl[t: scalar-cmp] comparable for t {
-  fn(inline) compare(self: t, other: t): ordering {
+  @inline fn compare(self: t, other: t): ordering {
     let gt = self.gt(other).as-u8().i()
     let lt = self.lt(other).as-u8().i()
     bitcast[i8, ordering](gt - lt)
   }
 }
-impl neg for ordering { fn(inline) negated(self): self { bitcast(self.value.negated()) } }
+impl neg for ordering { @inline fn negated(self): self { bitcast(self.value.negated()) } }
 
 ns for u8 {
-  fn(builtin) trailing-zeros(x: u8): u8
-  fn(builtin) leading-zeros(x: u8): u8
-  fn(builtin) count-ones(x: u8): u8
-  fn(inline) to-ascii-digit(v: u8): char {
+  @builtin fn trailing-zeros(x: u8): u8
+  @builtin fn leading-zeros(x: u8): u8
+  @builtin fn count-ones(x: u8): u8
+  @inline fn to-ascii-digit(v: u8): char {
     if v < 10 {
       (v + '0'.as-u8()).as-char()
     } else if v < 36 {
@@ -403,18 +403,18 @@ ns for u8 {
     }
   }
 
-  fn(cold) _ascii-digit-out-of-range(v: u8): never {
+  @cold fn _ascii-digit-out-of-range(v: u8): never {
     crash("u8/to-ascii-digit: value $v is out of range (max 61)")
   }
 
   let min-value: u8 = 0x00
   let max-value: u8 = 0xFF
 
-  fn(inline) as-char(self: u8): char { bitcast[u8, char](self) }
-  fn(inline) i(self: u8): i8 { bitcast[u8, i8](self) }
-  fn(inline) as-size(self: u8): size { self.as[size] }
+  @inline fn as-char(self: u8): char { bitcast[u8, char](self) }
+  @inline fn i(self: u8): i8 { bitcast[u8, i8](self) }
+  @inline fn as-size(self: u8): size { self.as[size] }
 
-  fn(inline) to-bytes-ne(self): array[u8, 1] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 1] { bitcast(self) }
 
   fn write-hex[w: writer](self: u8, w, upper: bool) {
     let digits = hex/digits(upper)
@@ -424,71 +424,71 @@ ns for u8 {
 }
 
 ns for i8 {
-  fn(builtin) trailing-zeros(x: i8): i8
-  fn(builtin) leading-zeros(x: i8): i8
-  fn(builtin) count-ones(x: i8): i8
+  @builtin fn trailing-zeros(x: i8): i8
+  @builtin fn leading-zeros(x: i8): i8
+  @builtin fn count-ones(x: i8): i8
   let max-value: i8 = 0x7F
   let min-value: i8 = -0x80
 
-  fn(inline) to-bytes-ne(self): array[u8, 1] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 1] { bitcast(self) }
 
-  fn(inline) u(self: i8): u8 { bitcast[i8, u8](self) }
-  fn(inline) as-size(self: i8): size { self.as[size] }
+  @inline fn u(self: i8): u8 { bitcast[i8, u8](self) }
+  @inline fn as-size(self: i8): size { self.as[size] }
 }
 
 ns for u16 {
-  fn(builtin) trailing-zeros(x: u16): u16
-  fn(builtin) leading-zeros(x: u16): u16
-  fn(builtin) count-ones(x: u16): u16
+  @builtin fn trailing-zeros(x: u16): u16
+  @builtin fn leading-zeros(x: u16): u16
+  @builtin fn count-ones(x: u16): u16
   let min-value: u16 = 0x0000
   let max-value: u16 = 0xFFFF
 
-  fn(inline) to-bytes-ne(self): array[u8, 2] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 2] { bitcast(self) }
 
-  fn(inline) i(self: u16): i16 { bitcast[u16, i16](self) }
-  fn(inline) as-size(self: u16): size { self.as[size] }
+  @inline fn i(self: u16): i16 { bitcast[u16, i16](self) }
+  @inline fn as-size(self: u16): size { self.as[size] }
 }
 
 ns for i16 {
-  fn(builtin) trailing-zeros(x: i16): i16
-  fn(builtin) leading-zeros(x: i16): i16
-  fn(builtin) count-ones(x: i16): i16
+  @builtin fn trailing-zeros(x: i16): i16
+  @builtin fn leading-zeros(x: i16): i16
+  @builtin fn count-ones(x: i16): i16
   let max-value: i16 = 0x7FFF
   let min-value: i16 = -0x8000
 
-  fn(inline) to-bytes-ne(self): array[u8, 2] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 2] { bitcast(self) }
 
-  fn(inline) u(self: i16): u16 { bitcast[i16, u16](self) }
-  fn(inline) as-size(self: i16): size { self.as[size] }
+  @inline fn u(self: i16): u16 { bitcast[i16, u16](self) }
+  @inline fn as-size(self: i16): size { self.as[size] }
 }
 
 ns for u32 {
-  fn(builtin) trailing-zeros(x: u32): u32
-  fn(builtin) leading-zeros(x: u32): u32
-  fn(builtin) count-ones(x: u32): u32
+  @builtin fn trailing-zeros(x: u32): u32
+  @builtin fn leading-zeros(x: u32): u32
+  @builtin fn count-ones(x: u32): u32
   let min-value: u32 = 0x00000000
   let max-value: u32 = 0xFFFFFFFF
 
-  fn(inline) to-bytes-ne(self): array[u8, 4] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 4] { bitcast(self) }
 
-  fn(inline) as-bool(self: u32): bool { self != 0 }
-  fn(inline) i(self: u32): i32 { bitcast(self) }
+  @inline fn as-bool(self: u32): bool { self != 0 }
+  @inline fn i(self: u32): i32 { bitcast(self) }
 
-  fn(inline) as-size(self: u32): size { self.as[size] }
+  @inline fn as-size(self: u32): size { self.as[size] }
 }
 
 ns for i32 {
-  fn(builtin) trailing-zeros(x: i32): i32
-  fn(builtin) leading-zeros(x: i32): i32
-  fn(builtin) count-ones(x: i32): i32
+  @builtin fn trailing-zeros(x: i32): i32
+  @builtin fn leading-zeros(x: i32): i32
+  @builtin fn count-ones(x: i32): i32
   let max-value: i32 = 0x7FFFFFFF
   let min-value: i32 = -0x80000000
 
-  fn(inline) to-bytes-ne(self): array[u8, 4] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 4] { bitcast(self) }
 
-  fn(inline) as-bool(self: i32): bool { self != 0 }
-  fn(inline) u(self: i32): u32 { bitcast(self) }
-  fn(inline) as-size(self: i32): size { self.as[size] }
+  @inline fn as-bool(self: i32): bool { self != 0 }
+  @inline fn u(self: i32): u32 { bitcast(self) }
+  @inline fn as-size(self: i32): size { self.as[size] }
 
   fn abs(self: i32): i32 {
     let mask = self >> 31
@@ -497,21 +497,21 @@ ns for i32 {
 }
 
 ns for i64 {
-  fn(builtin) trailing-zeros(x: i64): i64
-  fn(builtin) leading-zeros(x: i64): i64
-  fn(builtin) count-ones(x: i64): i64
+  @builtin fn trailing-zeros(x: i64): i64
+  @builtin fn leading-zeros(x: i64): i64
+  @builtin fn count-ones(x: i64): i64
   let max-value: i64 = 0x7FFFFFFFFFFFFFFF
   let min-value: i64 = -0x8000000000000000
 
-  fn(inline) to-bytes-ne(self): array[u8, 8] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 8] { bitcast(self) }
 
-  fn(inline) u(self: i64): u64 { bitcast[i64, u64](self) }
-  fn(inline) lt-unsigned(self: i64, other: i64): bool { self.u() < other.u() }
-  fn(inline) le-unsigned(self: i64, other: i64): bool { self.u() <= other.u() }
-  fn(inline) gt-unsigned(self: i64, other: i64): bool { self.u() > other.u() }
-  fn(inline) ge-unsigned(self: i64, other: i64): bool { self.u() >= other.u() }
-  fn(builtin) mul-high(self: i64, rhs: i64): i64
-  fn(inline) to-ptr(self: i64): ptr { bitcast[i64, ptr](self) }
+  @inline fn u(self: i64): u64 { bitcast[i64, u64](self) }
+  @inline fn lt-unsigned(self: i64, other: i64): bool { self.u() < other.u() }
+  @inline fn le-unsigned(self: i64, other: i64): bool { self.u() <= other.u() }
+  @inline fn gt-unsigned(self: i64, other: i64): bool { self.u() > other.u() }
+  @inline fn ge-unsigned(self: i64, other: i64): bool { self.u() >= other.u() }
+  @builtin fn mul-high(self: i64, rhs: i64): i64
+  @inline fn to-ptr(self: i64): ptr { bitcast[i64, ptr](self) }
 
   fn from-string(s: string): result[i64, string] {
     if s.is-empty() return :err "empty string"
@@ -549,17 +549,17 @@ ns for i64 {
 }
 
 ns for u64 {
-  fn(builtin) trailing-zeros(x: u64): u64
-  fn(builtin) leading-zeros(x: u64): u64
-  fn(builtin) count-ones(x: u64): u64
+  @builtin fn trailing-zeros(x: u64): u64
+  @builtin fn leading-zeros(x: u64): u64
+  @builtin fn count-ones(x: u64): u64
   let min-value: u64 = 0
   let max-value: u64 = 0xFFFFFFFFFFFFFFFF
 
-  fn(inline) to-bytes-ne(self): array[u8, 8] { bitcast(self) }
+  @inline fn to-bytes-ne(self): array[u8, 8] { bitcast(self) }
 
-  fn(inline) i(self: u64): i64 { bitcast(self) }
-  fn(builtin) mul-high(self: u64, rhs: u64): u64
-  fn(inline) to-ptr(self: u64): ptr { bitcast[u64, ptr](self) }
+  @inline fn i(self: u64): i64 { bitcast(self) }
+  @builtin fn mul-high(self: u64, rhs: u64): u64
+  @inline fn to-ptr(self: u64): ptr { bitcast[u64, ptr](self) }
 
   fn from-string(s: string): result[u64, string] {
     if s.is-empty() return :err "empty string"
@@ -591,11 +591,11 @@ ns for u64 {
   }
 }
 
-ns(lib("k1rt")) k1rt {
-  fn(extern) _k1_print_backtrace(frame_count: c-int)
+@lib("k1rt") ns k1rt {
+  @extern fn _k1_print_backtrace(frame_count: c-int)
 
-  fn(extern("_k1_snprintf_f32")) snprintf_f32(buf: ptr, size, float: f32, places: i32): i32
-  fn(extern("_k1_snprintf_f64")) snprintf_f64(buf: ptr, size, float: f64, places: i32): i32
+  @extern("_k1_snprintf_f32") fn snprintf_f32(buf: ptr, size, float: f32, places: i32): i32
+  @extern("_k1_snprintf_f64") fn snprintf_f64(buf: ptr, size, float: f64, places: i32): i32
 
 }
 
@@ -609,20 +609,20 @@ ns float-impl {
 }
 
 ns for f64 {
-  let nan: f64 = builtin
-  let inf: f64 = builtin
-  let neg-inf: f64 = builtin
+  @builtin let nan: f64
+  @builtin let inf: f64
+  @builtin let neg-inf: f64
 
   fn abs(self: f64): f64 {
     bitcast[u64, f64](bitcast[f64, u64](self).bit-and(0x7FFFFFFFFFFFFFFF))
   }
 
-  fn(builtin) sqrt(self: f64): f64
-  fn(builtin) floor(self: f64): f64
-  fn(builtin) ceil(self: f64): f64
-  fn(builtin) round-to-zero(self: f64): f64
-  fn(builtin) round-even(self: f64): f64
-  fn(builtin) fma(self: f64, b: f64, c: f64): f64
+  @builtin fn sqrt(self: f64): f64
+  @builtin fn floor(self: f64): f64
+  @builtin fn ceil(self: f64): f64
+  @builtin fn round-to-zero(self: f64): f64
+  @builtin fn round-even(self: f64): f64
+  @builtin fn fma(self: f64, b: f64, c: f64): f64
 
   fn format[w: writer](self: f64, w, places: i64) {
     let buf: array[u8, 512] = uninit
@@ -656,9 +656,9 @@ ns for f64 {
 }
 
 ns for f32 {
-  let nan: f32 = builtin
-  let inf: f32 = builtin
-  let neg-inf: f32 = builtin
+  @builtin let nan: f32
+  @builtin let inf: f32
+  @builtin let neg-inf: f32
 
   fn format[w: writer](self: f32, w, places: i64) {
     let buf: array[u8, 512] = uninit
@@ -675,21 +675,21 @@ ns for f32 {
     bitcast[u32, f32](bitcast[f32, u32](self).bit-and(0x7FFFFFFF))
   }
 
-  fn(builtin) sqrt(self: f32): f32
-  fn(builtin) floor(self: f32): f32
-  fn(builtin) ceil(self: f32): f32
-  fn(builtin) round-to-zero(self: f32): f32
-  fn(builtin) round-even(self: f32): f32
-  fn(builtin) fma(self: f32, b: f32, c: f32): f32
+  @builtin fn sqrt(self: f32): f32
+  @builtin fn floor(self: f32): f32
+  @builtin fn ceil(self: f32): f32
+  @builtin fn round-to-zero(self: f32): f32
+  @builtin fn round-even(self: f32): f32
+  @builtin fn fma(self: f32, b: f32, c: f32): f32
 }
 
 impl equals for f32 {
-  fn(builtin) equals(self: f32, other: f32): bool
-  fn(builtin) not-equals(self: f32, other: f32): bool
+  @builtin fn equals(self: f32, other: f32): bool
+  @builtin fn not-equals(self: f32, other: f32): bool
 }
 impl equals for f64 {
-  fn(builtin) equals(self: f64, other: f64): bool
-  fn(builtin) not-equals(self: f64, other: f64): bool
+  @builtin fn equals(self: f64, other: f64): bool
+  @builtin fn not-equals(self: f64, other: f64): bool
 }
 
 impl from-string[e = string] for u64 {
@@ -743,51 +743,51 @@ impl from-string[e = string] for bool {
   }
 }
 
-impl add for f32 { fn(builtin) add(self, other: self): self }
-impl add for f64 { fn(builtin) add(self, other: self): self }
+impl add for f32 { @builtin fn add(self, other: self): self }
+impl add for f64 { @builtin fn add(self, other: self): self }
 
-impl sub for f32 { fn(builtin) sub(self, other: self): self }
-impl sub for f64 { fn(builtin) sub(self, other: self): self }
+impl sub for f32 { @builtin fn sub(self, other: self): self }
+impl sub for f64 { @builtin fn sub(self, other: self): self }
 
-impl mul for f32 { fn(builtin) mul(self, other: self): self }
-impl mul for f64 { fn(builtin) mul(self, other: self): self }
+impl mul for f32 { @builtin fn mul(self, other: self): self }
+impl mul for f64 { @builtin fn mul(self, other: self): self }
 
-impl div for f32 { fn(builtin) div(self, other: self): self }
-impl div for f64 { fn(builtin) div(self, other: self): self }
+impl div for f32 { @builtin fn div(self, other: self): self }
+impl div for f64 { @builtin fn div(self, other: self): self }
 
-impl rem for f32 { fn(builtin) rem(self, other: self): self }
-impl rem for f64 { fn(builtin) rem(self, other: self): self }
+impl rem for f32 { @builtin fn rem(self, other: self): self }
+impl rem for f64 { @builtin fn rem(self, other: self): self }
 
-impl neg for f32 { fn(builtin) negated(self): self }
-impl neg for f64 { fn(builtin) negated(self): self }
+impl neg for f32 { @builtin fn negated(self): self }
+impl neg for f64 { @builtin fn negated(self): self }
 
 impl scalar-cmp for f32 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
-  fn(builtin) min(self, other: self): self
-  fn(builtin) max(self, other: self): self
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
+  @builtin fn min(self, other: self): self
+  @builtin fn max(self, other: self): self
 }
 impl scalar-cmp for f64 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
-  fn(builtin) min(self, other: self): self
-  fn(builtin) max(self, other: self): self
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
+  @builtin fn min(self, other: self): self
+  @builtin fn max(self, other: self): self
 }
 
 // float compare is IEEE-754 totalOrder, so it stays a consistent total order
 // even for NaN. Note two divergences from the `==`/`<` operators: -0.0 compares
 // :less than +0.0, and NaN compares :greater than +inf (-NaN :less than -inf).
 impl comparable for f32 {
-  fn(inline) compare(self: f32, other: f32): ordering {
+  @inline fn compare(self: f32, other: f32): ordering {
     self.total-order-key().compare(other.total-order-key())
   }
 }
 impl comparable for f64 {
-  fn(inline) compare(self: f64, other: f64): ordering {
+  @inline fn compare(self: f64, other: f64): ordering {
     self.total-order-key().compare(other.total-order-key())
   }
 }

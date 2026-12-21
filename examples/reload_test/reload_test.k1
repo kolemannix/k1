@@ -1,4 +1,4 @@
-// tests ns(reload) across independent compiler runs
+// tests @reload ns across independent compiler runs
 use std/files
 use core/c-int
 use std/fd
@@ -9,8 +9,8 @@ let app-dir: string = "/tmp/k1-reload-driver/app"
 
 fn scene-source(greeting: string, two-arg-helper: bool, speed: i64, extra-global: bool): string {
   let sb = string-builder/new()
-  sb.writeln("ns(reload) scene {")
-  sb.writeln("  let(mutable) speed: i64 = ${speed}")
+  sb.writeln("@reload ns scene {")
+  sb.writeln("  @mutable let speed: i64 = ${speed}")
   if extra-global {
     sb.writeln("  let extra: i64 = 5")
   }

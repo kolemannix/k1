@@ -3,7 +3,7 @@ use std/time
 type piece = either(u8) { pawn, knight, bishop, rook, queen, king }
 let WEIGHTS: array[int, 6] = [100, 320, 330, 500, 900, 0]
 
-fn(noinline) material(pieces: span[piece], start: int): int {
+@inline:never fn material(pieces: span[piece], start: int): int {
   let total = start
   for p in pieces { total = total + WEIGHTS.[p.value] }
   total

@@ -1,6 +1,6 @@
 ns ability_default_fns
 
-let(mutable) I32_SPEC_COUNTER: int = 0
+@mutable let I32_SPEC_COUNTER: int = 0
 
 ability increment {
   fn inc(self): self
@@ -39,7 +39,7 @@ impl[t: increment] incr-four for t {
 }
 
 
-fn(test) specialized-fn-overrides-default() {
+@test fn specialized-fn-overrides-default() {
   let i: i32 = 554
   assert-equals(i.inc(), 555)
   assert-equals(i.inc-twice(), 556)
@@ -53,7 +53,7 @@ fn(test) specialized-fn-overrides-default() {
   .{}
 }
 
-fn(test) default-fn-without-override() {
+@test fn default-fn-without-override() {
   let u: u32 = 0
   assert-equals(u.inc-twice(), 2)
 }
@@ -69,7 +69,7 @@ use shapes/styled
 impl shapes/styled for u32 {}
 ns other { impl[t] shapes/styled for list[t] {} }
 
-fn(test) default-fn-resolves-in-its-ability() {
+@test fn default-fn-resolves-in-its-ability() {
   assert((1: u32).get-corner(2) is :round)
   assert([1].get-corner(2) is :round)
 }

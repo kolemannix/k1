@@ -1,4 +1,4 @@
-fn(test) atomic-rmw-cmpxchg-and-cell() {
+@test fn atomic-rmw-cmpxchg-and-cell() {
   let x = mem/new(41u64)
   assert-equals(atomic/fetch-add(x, 1, :seq-cst), 41)
   atomic/store(x, 10, :release)
@@ -33,7 +33,7 @@ fn(test) atomic-rmw-cmpxchg-and-cell() {
   assert(test-compile(atomic/load(x, ord)).is-some())
 }
 
-fn(test) atomic-fetch-min-max-signedness() {
+@test fn atomic-fetch-min-max-signedness() {
   let u = mem/new(10u8)
   assert-equals(atomic/fetch-min(u, 3, :seq-cst), 10)
   assert-equals(atomic/fetch-max(u, 200, :seq-cst), 3)
@@ -44,7 +44,7 @@ fn(test) atomic-fetch-min-max-signedness() {
   assert-equals(atomic/load(i, :relaxed), -100)
 }
 
-fn(test) atomic-pointer-xchg-and-cmpxchg() {
+@test fn atomic-pointer-xchg-and-cmpxchg() {
   let a = mem/new(1u8)
   let slot = mem/new(ptr/null)
   assert(atomic/xchg(slot, a.as[ptr], :seq-cst).is-null())

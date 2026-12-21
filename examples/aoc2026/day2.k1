@@ -11,7 +11,7 @@ ns for wp {
     let v2 = other.value
     if v2 == v1 { count } else if v1 < v2 { v2 - v1 } else { v2 - v1 + count }
   }
-  fn(test) test-dist() {
+  @test fn test-dist() {
     assert-equals(members.map(fn wp. dist(:r, wp)), [1, 2, 3, 4, 5, 6])
     assert-equals(dist(:v, :b), 5)
   }
@@ -57,12 +57,12 @@ fn solve-p2(input: string): int {
   walk(optimal)
 }
 
-fn(test) ttt() {
+@test fn ttt() {
   println(solve-p1(sample))
   println(solve-p1(input))
   println(solve-p2("rybryb"))
   println(solve-p2(input))
 }
 
-fn(test) p2() {
+@test fn p2() {
 }

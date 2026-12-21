@@ -9,20 +9,20 @@ let ERR-SEC-CERTIFICATE-REVOKED: i64 = -67820
 let ERR-SEC-NOT-TRUSTED: i64 = -67843
 let ERR-SEC-CREATE-CHAIN-FAILED: i64 = -25318
 
-let(extern) kCFTypeArrayCallBacks: array[ptr, 5]
+@extern let kCFTypeArrayCallBacks: array[ptr, 5]
 
-fn(extern) CFRelease(object: ptr)
-fn(extern) CFDataCreate(allocator: ptr, bytes: ptr, length: i64): ptr
-fn(extern) CFArrayCreateMutable(allocator: ptr, capacity: i64, callbacks: ptr): ptr
-fn(extern) CFArrayAppendValue(array: ptr, value: ptr)
-fn(extern) CFStringCreateWithCString(allocator: ptr, text: ptr, encoding: u32): ptr
-fn(extern) CFErrorGetCode(error: ptr): i64
-fn(extern) SecCertificateCreateWithData(allocator: ptr, data: ptr): ptr
-fn(extern) SecPolicyCreateSSL(is-server: u8, hostname: ptr): ptr
-fn(extern) SecTrustCreateWithCertificates(certificates: ptr, policies: ptr, trust: *ptr): i32
-fn(extern) SecTrustSetAnchorCertificates(trust: ptr, anchors: ptr): i32
-fn(extern) SecTrustSetAnchorCertificatesOnly(trust: ptr, is-anchors-only: u8): i32
-fn(extern) SecTrustEvaluateWithError(trust: ptr, error: *ptr): bool
+@extern fn CFRelease(object: ptr)
+@extern fn CFDataCreate(allocator: ptr, bytes: ptr, length: i64): ptr
+@extern fn CFArrayCreateMutable(allocator: ptr, capacity: i64, callbacks: ptr): ptr
+@extern fn CFArrayAppendValue(array: ptr, value: ptr)
+@extern fn CFStringCreateWithCString(allocator: ptr, text: ptr, encoding: u32): ptr
+@extern fn CFErrorGetCode(error: ptr): i64
+@extern fn SecCertificateCreateWithData(allocator: ptr, data: ptr): ptr
+@extern fn SecPolicyCreateSSL(is-server: u8, hostname: ptr): ptr
+@extern fn SecTrustCreateWithCertificates(certificates: ptr, policies: ptr, trust: *ptr): i32
+@extern fn SecTrustSetAnchorCertificates(trust: ptr, anchors: ptr): i32
+@extern fn SecTrustSetAnchorCertificatesOnly(trust: ptr, is-anchors-only: u8): i32
+@extern fn SecTrustEvaluateWithError(trust: ptr, error: *ptr): bool
 
 fn create-certificate-array(chain: ?*mbedtls/x509_crt): ptr {
   let certificates = CFArrayCreateMutable(ptr/null, 0, kCFTypeArrayCallBacks.&.as())

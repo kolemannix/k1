@@ -5,7 +5,7 @@ type rc-inner[t] = { count: u64, drop-fn: ?*fn(*t), value: t }
 // Census of live rc cells; tests assert it returns to zero to catch a dropped
 // release. Not debug-gated: the test suite builds without k1/debug, and two
 // relaxed atomics bracketing the cell's malloc/free are noise.
-let(mutable) live-cells: u64 = 0
+@mutable let live-cells: u64 = 0
 
 ns for rc {
   fn alloc[t](value: t, drop-fn: ?*fn(*t)): rc[t] {
@@ -47,7 +47,7 @@ ability owned[impl raw] {
   fn free(self)
 
   fn to-rc(self): rc[raw] {
-    rc/new-with-drop(self.raw(), fn(p: *raw) owned@(self)/adopt(p.*).free())
+    rc/new-with-drop(self.raw(), fn(p: *raw) owned/adopt[self = self](p.*).free())
   }
 }
 
@@ -83,8 +83,8 @@ impl hash for heap-string {
 }
 
 impl view[out = string] for heap-string {
-  fn(inline) view(*self): string { self.raw }
+  @inline fn view(*self): string { self.raw }
 }
 
 // Refcounted byte payloads: the common currency for zero-copy fan-out.
-type(alias) rc-bytes = rc[span[u8]]
+alias rc-bytes = rc[span[u8]]

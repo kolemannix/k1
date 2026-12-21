@@ -1,14 +1,14 @@
 use std/math/log2
 
-fn(inline) load32-le(p: ptr): u32 {
+@inline fn load32-le(p: ptr): u32 {
   bitcast[vector[u8, 4], u32](vector/load-unchecked[u8, 4](p))
 }
 
-fn(inline) store64-le(p: ptr, v: u64) {
+@inline fn store64-le(p: ptr, v: u64) {
   vector/store-unchecked[u8, 8](bitcast[u64, vector[u8, 8]](v), p)
 }
 
-fn(inline) log2-floor-nonzero(n: size): size {
+@inline fn log2-floor-nonzero(n: size): size {
   63 - n.leading-zeros()
 }
 
@@ -20,13 +20,13 @@ fn fast-log2(v: size): f64 {
 type bit-writer = { storage: ptr, pos: size }
 
 ns for bit-writer {
-  fn(inline) write-bits(self: bit-writer, n-bits: size, bits: u64): bit-writer {
+  @inline fn write-bits(self: bit-writer, n-bits: size, bits: u64): bit-writer {
     let p = self.storage.add-bytes(self.pos >> 3)
     store64-le(p, p.ref[u8].*.as[u64] | (bits << (self.pos & 7)))
     self | .{ pos = self.pos + n-bits }
   }
 
-  fn(inline) align-to-byte(self: bit-writer): bit-writer {
+  @inline fn align-to-byte(self: bit-writer): bit-writer {
     self | .{ pos = ((self.pos + 7) >> 3) << 3 }
   }
 
@@ -66,7 +66,7 @@ ns for bit-reader {
     .{ val = 0, bit-pos = 0, next = input.data-ptr(), avail = input.len() }
   }
 
-  fn(inline) fill(self: *bit-reader) {
+  @inline fn fill(self: *bit-reader) {
     if self.bit-pos > 56 return
     if self.avail >= 8 {
       self.val = self.val | (ptr/read-unaligned[u64](self.next) << self.bit-pos)
@@ -84,23 +84,23 @@ ns for bit-reader {
     }
   }
 
-  fn(inline) peek(self: *bit-reader, n-bits: size): u64 {
+  @inline fn peek(self: *bit-reader, n-bits: size): u64 {
     self.val & ((1u64 << n-bits) - 1)
   }
 
-  fn(inline) drop(self: *bit-reader, n-bits: size) {
+  @inline fn drop(self: *bit-reader, n-bits: size) {
     self.val = self.val >> n-bits
     self.bit-pos = self.bit-pos - n-bits
   }
 
-  fn(inline) read(self: *bit-reader, n-bits: size): size {
+  @inline fn read(self: *bit-reader, n-bits: size): size {
     self.fill()
     let v = self.peek(n-bits)
     self.drop(n-bits)
     v.i()
   }
 
-  fn(inline) read-symbol(self: *bit-reader, table: ptr): size {
+  @inline fn read-symbol(self: *bit-reader, table: ptr): size {
     self.fill()
     let bits = self.val
     let index = (bits & 0xFF).i()

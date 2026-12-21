@@ -30,7 +30,7 @@ ns meta_defns
 
 #meta types/define-soa[{ x: u32, y: u32, z: u8 }]("point3-list")
 
-fn(test) items-from-meta-strings() {
+@test fn items-from-meta-strings() {
   let frob: frob = .{ b = false }
   let _gated: meta-gated = .{ b = true }
 
@@ -41,7 +41,7 @@ fn(test) items-from-meta-strings() {
   assert-equals(secret/secret2(), 43)
 }
 
-fn(test) generated-soa-list() {
+@test fn generated-soa-list() {
   let ps = point3-list/empty()
   ps.append(.{ x = 5, y = 10, z = 15 })
   let p = ps.row(0)

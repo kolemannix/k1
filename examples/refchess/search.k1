@@ -26,7 +26,7 @@ ns for transposition-table {
 
   fn release(self: *transposition-table) { self.store.release() }
 
-  fn(inline) slot(self: *transposition-table, key: u64): *tt-entry {
+  @inline fn slot(self: *transposition-table, key: u64): *tt-entry {
     self.entries.[(key & (self.entries.len.u() - 1)).i()].&
   }
 
@@ -47,11 +47,11 @@ fn emit(line: string) {
   core/io/flush-stdout()
 }
 
-fn(inline) score-to-tt(score: i32, ply: i32): i32 {
+@inline fn score-to-tt(score: i32, ply: i32): i32 {
   if score > MATE_BOUND score + ply else if score < MATE_BOUND.negated() score - ply else score
 }
 
-fn(inline) score-from-tt(score: i32, ply: i32): i32 {
+@inline fn score-from-tt(score: i32, ply: i32): i32 {
   if score > MATE_BOUND score - ply else if score < MATE_BOUND.negated() score + ply else score
 }
 
@@ -141,7 +141,7 @@ ns for searcher {
     scores
   }
 
-  fn(inline) pick-next(moves: list[move], scores: buffer[i32], from: size): move {
+  @inline fn pick-next(moves: list[move], scores: buffer[i32], from: size): move {
     let best = from
     let i = from + 1
     while i < moves.len() {
@@ -167,7 +167,7 @@ ns for searcher {
       if best >= beta return best
       if best > alpha { alpha = best }
     }
-    let(context) ply-arena: *arena = self.ply
+    context ply-arena: *arena = self.ply
     let mark = ply-arena.mark()
     defer ply-arena.pop-to-mark(mark)
     let moves = gen-moves(pos, if in-check gen-mode:all else gen-mode:noisy)
@@ -218,7 +218,7 @@ ns for searcher {
       }
     }
 
-    let(context) ply-arena: *arena = self.ply
+    context ply-arena: *arena = self.ply
     let mark = ply-arena.mark()
     defer ply-arena.pop-to-mark(mark)
     let moves = gen-moves(pos, :all)
@@ -276,7 +276,7 @@ ns for searcher {
   }
 
   fn run(self: *searcher, root: *position): move {
-    let(context) ply-arena: *arena = self.ply
+    context ply-arena: *arena = self.ply
     let fallback = {
       let mark = ply-arena.mark()
       defer ply-arena.pop-to-mark(mark)

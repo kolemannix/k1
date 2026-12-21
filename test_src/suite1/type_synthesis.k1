@@ -1,16 +1,16 @@
 ns type_synthesis {
 
-  type(alias) point = #type types/make-struct(:struct, [
+  alias point = #type types/make-struct(:struct, [
     types/field[i64]("x"),
     types/field[string]("y"),
   ])
 
-  type(alias) shape = #type types/make-either-default([
+  alias shape = #type types/make-either-default([
     types/variant-data[i64]("circle"),
     types/variant-empty("square"),
   ])
 
-  type(alias) ints = #type types/make-instance(types/id[list], [types/id[i64]])
+  alias ints = #type types/make-instance(types/id[list], [types/id[i64]])
 
   type status = either(i16) { ok = 0, busy = 7, gone = -2 }
   type status-err = #type {
@@ -22,7 +22,7 @@ ns type_synthesis {
     types/make-either(:some(int-kind.type-id()), variants.as-span())
   }
 
-  fn(test) synthesized-types-match-declared() {
+  @test fn synthesized-types-match-declared() {
     let p: point = .{ x = 42, y = "hello" }
     assert-equals(p.x, 42)
     assert-equals(p.y, "hello")
@@ -179,11 +179,11 @@ ns type_synthesis {
     }`
   }
 
-  fn(test) spelled-type-ignores-the-scope-it-lands-in() {
+  @test fn spelled-type-ignores-the-scope-it-lands-in() {
     assert-equals(shadowing/make().x, 7)
   }
 
-  fn(test) spellings() {
+  @test fn spellings() {
     let named: string = #static { types/id[absolute-box[?spelled]].spell() }
     assert-equals(named, "/suite1/type_synthesis/box[/core/opt[/suite1/type_synthesis/spelled]]")
     let scalar: string = #static { types/id[int].spell() }

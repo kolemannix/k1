@@ -107,17 +107,17 @@ impl[t] sql-row for t {
 }
 
 fn add-field-columns[field](columns: *list[row-column], name: string) {
-  for sql-row@(field)/list-columns() { columns.append(if it.name is :none { it | .{ name = :some name } } else { it }) }
+  for sql-row/list-columns[self = field]() { columns.append(if it.name is :none { it | .{ name = :some name } } else { it }) }
 }
 
 ns internal {
-  fn encode-value[t: sql-value](v: t): value { sql-value@(t)/to-value(v) }
+  fn encode-value[t: sql-value](v: t): value { sql-value/to-value[self = t](v) }
 
   fn read-next-column[t](reader: *row-reader): result[t, string] {
     let stmt = reader.stmt
     let i = reader.next-column
     reader.next-column = i + 1
-    let decoded = sql-value@(t)/from-value(stmt.column-value(i))
+    let decoded = sql-value/from-value[self = t](stmt.column-value(i))
     decoded.map-err(fn[stmt, i](message: string) { "column `${stmt.column-name(i)}`: $message" })
   }
 
@@ -127,7 +127,7 @@ ns internal {
     for i in reader.next-column.until(end) {
       if not (reader.stmt.column-value(i) is :null) { is-null = false }
     }
-    require is-null else return :ok :some sql-row@(row)/read-row(reader).try
+    require is-null else return :ok :some sql-row/read-row[self = row](reader).try
     reader.next-column = end
     :ok :none
   }
@@ -232,8 +232,8 @@ ns internal {
   }
 
   fn build-expr-sql[t](expr: t): sql {
-    #if emit/is-sql-code(types/id[t]) { sql-code@(t)/to-sql(expr) }
-    else { .{ text = sql-param@(t)/get-param-template(), params = .{ positional = [sql-param@(t)/to-param(expr)], named = [] } } }
+    #if emit/is-sql-code(types/id[t]) { sql-code/to-sql[self = t](expr) }
+    else { .{ text = sql-param/get-param-template[self = t](), params = .{ positional = [sql-param/to-param[self = t](expr)], named = [] } } }
   }
 
   fn concat-params(parts: span[sql]): params {
@@ -322,7 +322,7 @@ ns internal {
 
   fn read-last-rowid[key: sql-value](context locn: k1/source-location)(*conn): result[key, db-error] {
     let rowid: value = :int sqlite3/last_insert_rowid(conn.handle)
-    sql-value@(key)/from-value(rowid).map-err(fn[locn](message: string) {
+    sql-value/from-value[self = key](rowid).map-err(fn[locn](message: string) {
       db-error.{ stmt-name = locn.function, sql = "", kind = :decode, sqlite-code = 0, message = "rowid: $message" }
     })
   }
@@ -385,7 +385,7 @@ type prepared-stmt = { db: *conn, raw: *sqlite3/stmt, name: string, sql: string,
 ns internal {
   type cached-stmt = { raw: ?*sqlite3/stmt, is-in-use: bool }
 
-  type(alias) stmt-cache = fixmap[string, cached-stmt, 256]
+  alias stmt-cache = fixmap[string, cached-stmt, 256]
 
   let connection-pragmas: span[string] = [
     "journal_mode = wal",
@@ -633,7 +633,7 @@ ns for prepared-stmt {
 
   fn read-row[row](self: prepared-stmt): result[row, db-error] {
     let reader: row-reader = .{ stmt = self, next-column = 0 }
-    sql-row@(row)/read-row(reader.&).map-err(fn[self](message: string) { self.make-error(:decode, message) })
+    sql-row/read-row[self = row](reader.&).map-err(fn[self](message: string) { self.make-error(:decode, message) })
   }
 
   fn column-value(self: prepared-stmt, i: i32): value {
@@ -795,7 +795,7 @@ ns internal/reflect {
     id.is-instance-of[list] or id.is-instance-of[span] or id.schema() is :array _
   }
 
-  type row-shape = either { optional-row(types/type-id), fields(span[{ name: string, types/type-id, offset: size }]), column }
+  type row-shape = either { optional-row(types/type-id), fields(types/type-schema:struct.fields), column }
 
   fn get-row-shape(id: types/type-id): row-shape {
     if id.instance-info() is :some info and info.parent == types/id[opt] {
@@ -837,7 +837,7 @@ ns internal/emit {
     if internal/reflect/get-column-encoding(id) is {
       :option inner -> {
         let inner-type = inner.spell()
-        cb.line(`if v is :null { :ok :none } else { :ok :some sql-value@($inner-type)/from-value(v).try }`)
+        cb.line(`if v is :null { :ok :none } else { :ok :some sql-value/from-value[self = $inner-type](v).try }`)
       },
       :json-array -> {
         let array-type = id.spell()
@@ -846,7 +846,7 @@ ns internal/emit {
       },
       :lone-field f -> {
         let field-type = f.type-id.spell()
-        cb.line(`:ok .{ ${f.name} = sql-value@($field-type)/from-value(v).try }`)
+        cb.line(`:ok .{ ${f.name} = sql-value/from-value[self = $field-type](v).try }`)
       },
       :enum names -> {
         cb.line(`require v is :text s else return :err "expected text, got \${v.kind-name()}"`)
@@ -866,14 +866,14 @@ ns internal/emit {
     if internal/reflect/get-row-shape(id) is {
       :optional-row inner -> {
         let inner-type = inner.spell()
-        let column-count = meta/eval[size]("sqlite/dbx/sql-row@($inner-type)/list-columns().len()")
+        let column-count = meta/eval[size]("sqlite/dbx/sql-row/list-columns[self = $inner-type]().len()")
         cb.line(`sqlite/dbx/internal/read-optional-nested-row[$inner-type](reader, $column-count)`)
       },
       :fields fields -> {
         cb.line(`:ok .{`)
         for f in fields {
           let field-type = f.type-id.spell()
-          cb.line(`${f.name} = sqlite/dbx/sql-row@($field-type)/read-row(reader).try,`)
+          cb.line(`${f.name} = sqlite/dbx/sql-row/read-row[self = $field-type](reader).try,`)
         }
         cb.line(`}`)
       },
@@ -888,7 +888,7 @@ ns internal/emit {
     if internal/reflect/get-row-shape(id) is {
       :optional-row inner -> {
         let inner-type = inner.spell()
-        cb.line(`for sqlite/dbx/sql-row@($inner-type)/list-columns() { columns.append(it | .{ shape = it.shape | .{ nullable = true } }) }`)
+        cb.line(`for sqlite/dbx/sql-row/list-columns[self = $inner-type]() { columns.append(it | .{ shape = it.shape | .{ nullable = true } }) }`)
       },
       :fields fields -> {
         for f in fields {
@@ -980,7 +980,7 @@ ns internal/emit {
     if is-sql-code(meta/type-of(expr)) {
       :sql-code meta/eval("sqlite/dbx/sql-code/to-sql($expr)")
     } else {
-      :param meta/eval("sqlite/dbx/sql-param@(type-of($expr))/get-param-template()")
+      :param meta/eval("sqlite/dbx/sql-param/get-param-template[self = type-of($expr)]()")
     }
   }
 
@@ -1003,7 +1003,7 @@ ns internal/emit {
     }
     let sql = interpolated.spell-sql(expr-kinds.as-span())
     let row-columns: ?internal/checked-row = if row is :some id {
-      :some .{ name = id.name(), columns = meta/eval[list[row-column]]("sqlite/dbx/sql-row@(${id.spell()})/list-columns()") }
+      :some .{ name = id.name(), columns = meta/eval[list[row-column]]("sqlite/dbx/sql-row/list-columns[self = ${id.spell()}]()") }
     } else :none
     let checked = check-statement(schema-image, sql, positional-count + named-names.len(), kind, row-columns)
     if checked is :err message tok.fail("dbx: $message\n  $sql")
@@ -1074,7 +1074,7 @@ ns internal/emit {
     if table.rowid-key is :some key {
       let key-type = key.field-type
       let row-param = if inserted.is-empty() "_row" else "row"
-      sb.write("type(alias) new-${name}-row = #type types/remove-fields[${name}-row]([\"${key.field-name}\"])\n")
+      sb.write("alias new-${name}-row = #type types/remove-fields[${name}-row]([\"${key.field-name}\"])\n")
       sb.write("fn insert-$name(*sqlite/dbx/conn, $row-param: new-${name}-row): result[$key-type, sqlite/dbx/db-error] { sqlite/dbx/update(\"")
       write-insert-values(sb, table.name, inserted.as-span())
       sb.write("\").run(conn).try; sqlite/dbx/internal/read-last-rowid[$key-type](conn) }\n")
@@ -1373,7 +1373,7 @@ ns internal {
 #if k1/test ns stmt-test {
   use std/time
 
-  fn(test) exprs-add-their-text-and-params() {
+  @test fn exprs-add-their-text-and-params() {
     let db = open-test-db()
     defer { db.close() }
     let lo: i64 = 1
@@ -1386,7 +1386,7 @@ ns internal {
     assert-equals(found.[1], 1)
   }
 
-  fn(test) a-param-and-its-value-must-match() {
+  @test fn a-param-and-its-value-must-match() {
     let db = open-test-db()
     defer { db.close() }
     let n: i64 = 1
@@ -1414,7 +1414,7 @@ ns internal {
     db
   }
 
-  fn(test) run-counting-counts-only-its-own-writes() {
+  @test fn run-counting-counts-only-its-own-writes() {
     let db = open-test-db()
     defer { db.close() }
     assert-equals(sql("update t set n = n + 1").run-counting(db).!, 2)
@@ -1423,7 +1423,7 @@ ns internal {
     assert-equals(sql("update t set n = 0 where n = 99").run-counting(db).!, 0)
   }
 
-  fn(test) a-cached-statement-has-one-holder() {
+  @test fn a-cached-statement-has-one-holder() {
     let db = open-test-db()
     defer { db.close() }
     let first = db.prepare-cached("select n from t").!
@@ -1436,7 +1436,7 @@ ns internal {
     again.finish()
   }
 
-  fn(test-runtime) bind-refuses-a-value-too-long-for-sqlite() {
+  @test:runtime fn bind-refuses-a-value-too-long-for-sqlite() {
     let db = open-test-db()
     defer { db.close() }
     let s = db.prepare-cached("select ?").!
@@ -1448,7 +1448,7 @@ ns internal {
     assert-equals(s.bind-value(1, :blob blob).get-error().sqlite-code, sqlite3/TOOBIG.low[i32])
   }
 
-  fn(test-runtime) open-mode-decides-what-the-file-allows() {
+  @test:runtime fn open-mode-decides-what-the-file-allows() {
     let path = "/tmp/dbx-test-${time/unix-nanos()}.db"
     defer { for ["", "-wal", "-shm"] { if files/remove("$path$it") is :err _ {} } }
     let missing = open(mem/current-arena(), path, :read-write, busy-timeout-ms = 0, on-statement = :none)
@@ -1466,7 +1466,7 @@ ns internal {
     assert-equals(refused.sqlite-code & 0xff, sqlite3/READONLY.low[i32])
   }
 
-  fn(test-runtime) exists-reports-a-commit-that-fails() {
+  @test:runtime fn exists-reports-a-commit-that-fails() {
     let path = "/tmp/dbx-test-${time/unix-nanos()}.db"
     defer { for ["", "-wal", "-shm"] { if files/remove("$path$it") is :err _ {} } }
     let writer = open(mem/current-arena(), path, :create, busy-timeout-ms = 0, on-statement = :none).!
@@ -1487,7 +1487,7 @@ ns internal {
 }
 
 #if k1/test ns define-test {
-  fn(test-static) define-refuses-what-it-cant-spell() {
+  @test:static fn define-refuses-what-it-cant-spell() {
     assert-equals(
       internal/build-schema-image([make-schema("t", ["create table loose (n integer)"])]).get-error(),
       "table `loose` isn't strict, so its columns' types are only affinities"

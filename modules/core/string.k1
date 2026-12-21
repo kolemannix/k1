@@ -1,16 +1,16 @@
 ns for string {
   
-  fn(inline) span(self: string): span[char] { self.span }
+  @inline fn span(self: string): span[char] { self.span }
 
   fn span-bytes(self: string): span[byte] {
     self.span().as-byte-span()
   }
 
-  fn(inline) copied(self: string): string {
+  @inline fn copied(self: string): string {
     wrap-span(self.span.copied())
   }
 
-  fn(inline) copied-in[a: allocator](self: string, alloc: a): string {
+  @inline fn copied-in[a: allocator](self: string, alloc: a): string {
     wrap-span(self.span.copied-in(alloc))
   }
 
@@ -125,14 +125,14 @@ ns for string {
     self.index-of-string(target).is-some()
   }
 
-  fn(inline) slice(self: string, start: size, end: size): string {
+  @inline fn slice(self: string, start: size, end: size): string {
     .{ span = self.span.slice(start, end) }
   }
 
-  fn(inline) take(self: string, count: size): string { .{ span = self.span.take(count) } }
-  fn(inline) drop(self: string, count: size): string { .{ span = self.span.drop(count) } }
-  fn(inline) take-right(self: string, count: size): string { .{ span = self.span.take-right(count) } }
-  fn(inline) drop-right(self: string, count: size): string { .{ span = self.span.drop-right(count) } }
+  @inline fn take(self: string, count: size): string { .{ span = self.span.take(count) } }
+  @inline fn drop(self: string, count: size): string { .{ span = self.span.drop(count) } }
+  @inline fn take-right(self: string, count: size): string { .{ span = self.span.take-right(count) } }
+  @inline fn drop-right(self: string, count: size): string { .{ span = self.span.drop-right(count) } }
 
   fn take-while(self: string, pred: some fn char -> bool): string {
     for c in self { if not pred(c) return self.take(it-index) }
@@ -160,9 +160,9 @@ ns for string {
     bitcast[span[span[char]], span[string]](char-spans)
   }
 
-  fn(inline) data-ptr(self: string): ptr { self.span.data-ptr() }
-  fn(inline) data-ref(self: string): *char { self.span.data-ref() }
-  fn(inline) data-ref-byte(self: string): *u8 { self.span.data-ref().as[*u8] }
+  @inline fn data-ptr(self: string): ptr { self.span.data-ptr() }
+  @inline fn data-ref(self: string): *char { self.span.data-ref() }
+  @inline fn data-ref-byte(self: string): *u8 { self.span.data-ref().as[*u8] }
 
   // Converts self to a c-style (NUL byte terminated) string
   fn to-c(self: string): *u8 { self.to-c-ext().ptr.ref[u8] }
@@ -218,15 +218,15 @@ ns for string {
 }
 
 impl as-span[t = char] for string {
-  fn(inline) as-span(self): span[char] { self.span }
+  @inline fn as-span(self): span[char] { self.span }
 }
 
 impl as-span[t = char] for *string {
-  fn(inline) as-span(self): span[char] { self.*.span }
+  @inline fn as-span(self): span[char] { self.*.span }
 }
 
 impl index[key = size, t = char] for string {
-  fn(inline) index-ref(self, key: size): *char { self.span.buffer.index-ref(key) }
+  @inline fn index-ref(self, key: size): *char { self.span.buffer.index-ref(key) }
 }
 
 impl from-string[e = never] for string {
@@ -245,9 +245,9 @@ impl comparable for string {
 }
 
 impl iterable[item = char, i = buffer-iterator[char]] for string {
-  fn(inline) iterator(self: string): i { self.span().iterator() }
+  @inline fn iterator(self: string): i { self.span().iterator() }
 }
 
 impl iterable[item = char, i = buffer-iterator[char]] for *string {
-  fn(inline) iterator(self: *string): i { self.*.iterator() }
+  @inline fn iterator(self: *string): i { self.*.iterator() }
 }

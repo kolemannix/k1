@@ -43,13 +43,13 @@ fn solve(input: string, mode: either { p1, p2 }): int {
   best3.product()
 }
 
-fn(test) part1-sample() {
+@test fn part1-sample() {
   let r = solve(input, :p1)
   assert-equals(r, 186276)
   {}
 }
 
-fn(test) real() {
+@test fn real() {
   let p1 = solve(day1-input, :p1)
   println("p1: $p1")
   let p2 = solve(day1-input, :p2)

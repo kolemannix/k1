@@ -18,7 +18,7 @@ fn places32(f: f32, places: i64): string {
   w.build()
 }
 
-fn(test) interpolation() {
+@test fn interpolation() {
   let world = "Budapest"
   let get-world = fn[world]. world
   let w = string-builder/new()
@@ -29,7 +29,7 @@ fn(test) interpolation() {
   assert-equals("hello ${get-world()} ${yyyy}-$dd".fmt(.{yyyy =2021,dd =3}), "hello Budapest 2021-3")
 }
 
-fn(test) integer-bases() {
+@test fn integer-bases() {
   assert-equals(to-base(1048576, 2, 0), "100000000000000000000")
   assert-equals(to-base(u64/max-value, 16, 0), "ffffffffffffffff")
   assert-equals(to-base(u64/max-value, 10, 0), "18446744073709551615")
@@ -40,7 +40,7 @@ fn(test) integer-bases() {
   assert-equals(u8/to-ascii-digit(61), 'Z')
 }
 
-fn(test) float-shortest-and-places() {
+@test fn float-shortest-and-places() {
   assert-equals("${-0.0: f64}", "-0.0")
   assert-equals("${123456.789: f64}", "123456.789")
   assert-equals("${1.0 / 3.0}", "0.3333333333333333")
@@ -65,7 +65,7 @@ fn(test) float-shortest-and-places() {
   assert-equals(places32(0.1, 20), "0.10000000149011611938")
 }
 
-fn(test) format-specs() {
+@test fn format-specs() {
   let f = 3.14159
   let n: i32 = -42
   let s = "héllo"

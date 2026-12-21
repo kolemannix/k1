@@ -10,17 +10,17 @@ ns for box { fn scaled(self, by: int): int { self.n * by } }
 
 fn sub(a: int, b: int): int { a - b }
 
-fn(test) ability-call-args-bind-by-the-ability-names() {
+@test fn ability-call-args-bind-by-the-ability-names() {
   let a: i32 = 10
   assert-equals(combine/combine(other = 3, self = a), 7)
   assert-equals(a.combine(other = 3), 7)
-  assert-equals(combine@(i32)/combine(other = 3, self = a), 7)
+  assert-equals(combine/combine[self = i32](other = 3, self = a), 7)
   assert(test-compile(a.combine(o = 3)).!.contains-string("No parameter named o"))
   let b: box = .{ n = 4 }
-  assert-equals(conv[t = int]@(box)/conv[u = bool](flag = true, x = false, self = b), 4)
+  assert-equals(conv/conv[self = box, t = int, u = bool](flag = true, x = false, self = b), 4)
 }
 
-fn(test) named-args-bind-their-param-unnamed-their-position() {
+@test fn named-args-bind-their-param-unnamed-their-position() {
   assert-equals(sub(b = 1, a = 3), 2)
   assert(test-compile(sub(b = 1, 3)).!.contains-string("Duplicate argument for parameter b"))
   let b: box = .{ n = 4 }

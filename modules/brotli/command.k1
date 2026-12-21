@@ -1,8 +1,8 @@
 type context-mode = either(u8) { lsb6, msb6, utf8, signed }
 
-fn(inline) context-lut(mode: context-mode): size { mode.value.as-size() << 9 }
+@inline fn context-lut(mode: context-mode): size { mode.value.as-size() << 9 }
 
-fn(inline) context-of(p1: u8, p2: u8, lut: size): u8 {
+@inline fn context-of(p1: u8, p2: u8, lut: size): u8 {
   k-context-lookup.[lut + p1.as-size()] | k-context-lookup.[lut + 256 + p2.as-size()]
 }
 
@@ -47,7 +47,7 @@ fn combine-length-codes(inscode: u16, copycode: u16, use-last-distance: bool): u
   }
 }
 
-fn(inline) get-length-code(insertlen: size, copylen: size, use-last-distance: bool): u16 {
+@inline fn get-length-code(insertlen: size, copylen: size, use-last-distance: bool): u16 {
   combine-length-codes(get-insert-length-code(insertlen), get-copy-length-code(copylen), use-last-distance)
 }
 
@@ -117,15 +117,15 @@ ns for command {
     }
   }
 
-  fn(inline) distance-context(self: *command): u32 {
+  @inline fn distance-context(self: *command): u32 {
     let r = self.cmd-prefix >> 6
     let c = (self.cmd-prefix & 7).as[u32]
     if (r == 0 or r == 2 or r == 4 or r == 7) and c <= 2 c else 3
   }
 
-  fn(inline) copy-length(self: *command): u32 { self.copy-len & 0x1FFFFFF }
+  @inline fn copy-length(self: *command): u32 { self.copy-len & 0x1FFFFFF }
 
-  fn(inline) copy-length-code(self: *command): u32 {
+  @inline fn copy-length-code(self: *command): u32 {
     let modifier = self.copy-len >> 25
     let delta = (modifier | ((modifier & 0x40) << 1)).low[i8].as[i32]
     ((self.copy-len & 0x1FFFFFF).i() + delta).u()

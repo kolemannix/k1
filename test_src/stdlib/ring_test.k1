@@ -2,7 +2,7 @@ ns ring_test
 
 use std/ring
 
-fn(test) wraps-removes-and-rejects() {
+@test fn wraps-removes-and-rejects() {
   let r = ring/init[int](3)
   r.append(1)
   r.append(2)

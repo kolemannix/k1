@@ -9,7 +9,7 @@ fn row[w: writer](context w)(it: item) {
   $html/write { <li data-n=${it.n}>${it.name}</li> }
 }
 
-fn(test) escaping() {
+@test fn escaping() {
   let s = "<b> & \"q\" 'a'"
   assert-equals($html/markup { <p title=$s>$s</p> }.to-string(), "<p title=\"&lt;b&gt; &amp; &quot;q&quot; &#39;a&#39;\">&lt;b&gt; &amp; &quot;q&quot; &#39;a&#39;</p>")
   assert-equals($html/markup { <p>"a < b" & c</p> }.to-string(), "<p>a &lt; b &amp; c</p>")
@@ -18,7 +18,7 @@ fn(test) escaping() {
   assert-equals($html/markup { <style>${"a > b { }"}</style> }.to-string(), "<style>a > b { }</style>")
 }
 
-fn(test) whitespace() {
+@test fn whitespace() {
   let got = $html/markup {
     <div>
       Hello, world!
@@ -29,7 +29,7 @@ fn(test) whitespace() {
   assert-equals(got.to-string(), "<div>Hello, world!<b>bold</b> and more text</div>")
 }
 
-fn(test) attributes() {
+@test fn attributes() {
   let x = 7
   assert-equals($html/markup { <input type="text" disabled data-on:click="@get('/x')"/> }.to-string(), "<input type=\"text\" disabled data-on:click=\"@get(&#39;/x&#39;)\">")
   assert-equals($html/markup { <a href="/p/$x" class=big>go</a> }.to-string(), "<a href=\"/p/7\" class=\"big\">go</a>")
@@ -41,7 +41,7 @@ fn(test) attributes() {
   assert-equals($html/markup { <input checked=$on disabled=${not on} aria-invalid=$on title=$t alt=$n/> }.to-string(), "<input checked aria-invalid=\"true\" title=\"a&lt;b\">")
 }
 
-fn(test) directives() {
+@test fn directives() {
   let items: span[item] = [.{ name = "a", n = 1 }, .{ name = "b&", n = 2 }]
   let got = $html/markup {
     <ul>
@@ -55,12 +55,12 @@ fn(test) directives() {
   assert-equals($html/markup { <p>a #if false {}</p><p>b#if false {} c</p> }.to-string(), "<p>a</p><p>b c</p>")
 }
 
-fn(test) mismatched-close-tag-error() {
+@test fn mismatched-close-tag-error() {
   let mismatched: ?string = test-compile($html/markup { <div><p>hi</div> })
   assert(mismatched.!.starts-with("</div> does not close <p>"))
 }
 
-fn(test) dom() {
+@test fn dom() {
   let items: span[item] = [.{ name = "a<b", n = 1 }, .{ name = "c", n = 2 }]
   let t: ?string = :none
   let n = h/div([h/class("card"), h/at("data-on:click", "@post('/x')"),
@@ -82,7 +82,7 @@ fn(test) dom() {
   assert-equals(baked, "<p id=\"s\">1 &lt; 2</p>")
 }
 
-fn(test) markup-keeps-a-large-node-without-copying-it() {
+@test fn markup-keeps-a-large-node-without-copying-it() {
   let big = $html/markup { <ul>#for 0.until(100) { <li>"0123456789"</li> }</ul> }
   let small = $html/markup { <i>hi</i> }
   let page = $html/markup { <main>$small $big<b>end</b></main> }
@@ -92,14 +92,14 @@ fn(test) markup-keeps-a-large-node-without-copying-it() {
   assert-equals(page.to-string(), "<main>$small $big<b>end</b></main>")
 }
 
-fn(test) an-optional-value-renders-only-when-present() {
+@test fn an-optional-value-renders-only-when-present() {
   let name: ?string = :some "a<b"
   let badge: ?h/node = :none
   assert-equals($html/markup { <p>$name$badge</p> }.to-string(), "<p>a&lt;b</p>")
   assert-equals($html/markup { <p>${h/none}</p> }.to-string(), "<p></p>")
 }
 
-fn(test) an-element-takes-attrs-as-a-value() {
+@test fn an-element-takes-attrs-as-a-value() {
   let absent: ?string = :none
   let shared: span[?h/attr] = [h/make-attr("id", "a\"b"), h/make-attr("title", absent), h/make-attr("checked", true)]
   assert-equals($html/markup { <input type="text" $shared ${h/make-attr("hidden", false)}> }.to-string(), "<input type=\"text\" id=\"a&quot;b\" checked>")

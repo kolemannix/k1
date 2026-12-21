@@ -21,15 +21,15 @@ let INVALID-BLOCK-ID: u16 = 256
 let INVALID-INDEX: u32 = 0xFFFFFFFF
 
 ability block-symbol { fn block-symbol(self): size }
-impl block-symbol for u8 { fn(inline) block-symbol(self: u8): size { self.as-size() } }
-impl block-symbol for u16 { fn(inline) block-symbol(self: u16): size { self.as-size() } }
+impl block-symbol for u8 { @inline fn block-symbol(self: u8): size { self.as-size() } }
+impl block-symbol for u16 { @inline fn block-symbol(self: u16): size { self.as-size() } }
 
-fn(inline) my-rand(seed: *u32): u32 {
+@inline fn my-rand(seed: *u32): u32 {
   seed.* = seed.* * 16807
   seed.*
 }
 
-fn(inline) bit-cost(count: size): f64 { if count == 0 -2.0 else fast-log2(count) }
+@inline fn bit-cost(count: size): f64 { if count == 0 -2.0 else fast-log2(count) }
 
 fn clear-histograms[n: static size](histograms: buffer[histogram[n]], count: size) {
   for i in 0.until(count) { histograms.index-unchecked(i).clear() }

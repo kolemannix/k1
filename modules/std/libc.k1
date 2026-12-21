@@ -3,25 +3,25 @@ ns libc {
   use core/c-int
   use core/c-long
 
-  use(expose) core/platform/impls/posix/c/exit
-  use(expose) core/platform/impls/posix/c/abort
+  @expose use core/platform/impls/posix/c/exit
+  @expose use core/platform/impls/posix/c/abort
 
-  fn(extern) memcmp(s1: ptr, s2: ptr, size): i32
-  fn(extern) malloc(size): ptr
-  use(expose) core/platform/impls/posix/c/calloc
-  use(expose) core/platform/impls/posix/c/free
-  use(expose) core/platform/impls/posix/c/realloc
+  @extern fn memcmp(s1: ptr, s2: ptr, size): i32
+  @extern fn malloc(size): ptr
+  @expose use core/platform/impls/posix/c/calloc
+  @expose use core/platform/impls/posix/c/free
+  @expose use core/platform/impls/posix/c/realloc
 
-  fn(extern) strlen(c-str: *u8): size
-  fn(extern) getenv(name: *u8): ?*u8
+  @extern fn strlen(c-str: *u8): size
+  @extern fn getenv(name: *u8): ?*u8
 
-  use(expose) core/platform/impls/posix/errno-now as errno
-  use(expose) core/platform/impls/posix/c/EINTR
+  @expose use core/platform/impls/posix/errno-now as errno
+  @expose use core/platform/impls/posix/c/EINTR
   fn EAGAIN(): c-int { k1/select-os(macos = fn. 35, linux = fn. 11) }
   fn EINPROGRESS(): c-int { k1/select-os(macos = fn. 36, linux = fn. 115) }
   fn ETIMEDOUT(): c-int { k1/select-os(macos = fn. 60, linux = fn. 110) }
-  fn(extern) strerror(errno: c-int): *u8
-  fn(extern) perror(msg: ?*u8)
+  @extern fn strerror(errno: c-int): *u8
+  @extern fn perror(msg: ?*u8)
   fn strerror-string(code: c-int): string {
     string/wrap-c(strerror(code))
   }
@@ -34,38 +34,38 @@ ns libc {
   ns files {
     let SEEK_END: i32 = 2
     let SEEK_SET: i32 = 0
-    fn(extern) fopen(path: *u8, mode: *u8): ?*FILE
-    fn(extern) fseek(stream: ?*FILE, offset: i64, whence: i32): i32
-    fn(extern) fread(buffer: ptr, size, num: size, stream: ?*FILE): size
-    fn(extern) fclose(stream: ?*FILE): c-int
-    fn(extern) ftell(stream: ?*FILE): c-long
-    fn(extern) fwrite(data-ptr: ptr, item-size: size, item-count: size, stream: ?*FILE): size
+    @extern fn fopen(path: *u8, mode: *u8): ?*FILE
+    @extern fn fseek(stream: ?*FILE, offset: i64, whence: i32): i32
+    @extern fn fread(buffer: ptr, size, num: size, stream: ?*FILE): size
+    @extern fn fclose(stream: ?*FILE): c-int
+    @extern fn ftell(stream: ?*FILE): c-long
+    @extern fn fwrite(data-ptr: ptr, item-size: size, item-count: size, stream: ?*FILE): size
   }
 
-  fn(extern) strtod(nptr: *u8, endptr: *ptr): f64
-  fn(extern) strtof(nptr: *u8, endptr: *ptr): f32
+  @extern fn strtod(nptr: *u8, endptr: *ptr): f64
+  @extern fn strtof(nptr: *u8, endptr: *ptr): f32
 
   ns math {
-    fn(extern("expf")) exp_f32(f32): f32
-    fn(extern("exp")) exp_f64(f64): f64
-    fn(extern("log2f")) log2_f32(f32): f32
-    fn(extern("log2")) log2_f64(f64): f64
-    fn(extern("powf")) pow_f32(base: f32, exponent: f32): f32
-    fn(extern("pow")) pow_f64(base: f64, exponent: f64): f64
-    fn(extern("sinf")) sin_f32(f32): f32
-    fn(extern("sin")) sin_f64(f64): f64
-    fn(extern("cosf")) cos_f32(f32): f32
-    fn(extern("cos")) cos_f64(f64): f64
-    fn(extern("tanf")) tan_f32(f32): f32
-    fn(extern("tan")) tan_f64(f64): f64
-    fn(extern("asinf")) asin_f32(f32): f32
-    fn(extern("asin")) asin_f64(f64): f64
-    fn(extern("acosf")) acos_f32(f32): f32
-    fn(extern("acos")) acos_f64(f64): f64
-    fn(extern("atanf")) atan_f32(f32): f32
-    fn(extern("atan")) atan_f64(f64): f64
-    fn(extern("atan2f")) atan2_f32(y: f32, x: f32): f32
-    fn(extern("atan2")) atan2_f64(y: f64, x: f64): f64
+    @extern("expf") fn exp_f32(f32): f32
+    @extern("exp") fn exp_f64(f64): f64
+    @extern("log2f") fn log2_f32(f32): f32
+    @extern("log2") fn log2_f64(f64): f64
+    @extern("powf") fn pow_f32(base: f32, exponent: f32): f32
+    @extern("pow") fn pow_f64(base: f64, exponent: f64): f64
+    @extern("sinf") fn sin_f32(f32): f32
+    @extern("sin") fn sin_f64(f64): f64
+    @extern("cosf") fn cos_f32(f32): f32
+    @extern("cos") fn cos_f64(f64): f64
+    @extern("tanf") fn tan_f32(f32): f32
+    @extern("tan") fn tan_f64(f64): f64
+    @extern("asinf") fn asin_f32(f32): f32
+    @extern("asin") fn asin_f64(f64): f64
+    @extern("acosf") fn acos_f32(f32): f32
+    @extern("acos") fn acos_f64(f64): f64
+    @extern("atanf") fn atan_f32(f32): f32
+    @extern("atan") fn atan_f64(f64): f64
+    @extern("atan2f") fn atan2_f32(y: f32, x: f32): f32
+    @extern("atan2") fn atan2_f64(y: f64, x: f64): f64
   }
 
 }

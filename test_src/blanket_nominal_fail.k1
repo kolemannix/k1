@@ -10,7 +10,7 @@ impl[t] a-source[t = t] for repeats[t] {
 }
 
 fn take[t, s](inst: *s): ?t where s: a-source[t = t] {
-  a-source@(s)/next(inst)
+  a-source/next[self = s](inst)
 }
 
 fn main(): i32 {

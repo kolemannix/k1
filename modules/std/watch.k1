@@ -25,8 +25,8 @@
   let NOTE_ATTRIB: u32 = 0x8
   let NOTE_RENAME: u32 = 0x20
 
-  fn(extern) kqueue(): c-int
-  fn(extern) kevent(
+  @extern fn kqueue(): c-int
+  @extern fn kevent(
     kq: c-int,
     changelist: ptr,
     nchanges: c-int,
@@ -112,8 +112,8 @@
   let IN_DELETE_SELF: u32 = 0x400
   let IN_MOVE_SELF: u32 = 0x800
 
-  fn(extern) inotify_init1(flags: c-int): c-int
-  fn(extern) inotify_add_watch(fd: c-int, path: *u8, mask: u32): c-int
+  @extern fn inotify_init1(flags: c-int): c-int
+  @extern fn inotify_add_watch(fd: c-int, path: *u8, mask: u32): c-int
 
   fn create(): result[watch/watcher, string] {
     let fd: i32 = inotify_init1(0)

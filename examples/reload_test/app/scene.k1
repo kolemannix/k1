@@ -1,5 +1,5 @@
-ns(reload) scene {
-  let(mutable) speed: i64 = 10
+@reload ns scene {
+  @mutable let speed: i64 = 10
   fn greeting(): string { "one" }
   fn helper(x: i64): i64 { x + 1 }
 }

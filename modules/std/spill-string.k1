@@ -11,7 +11,7 @@ ns for spill-string {
     out
   }
 
-  fn(inline) as-string[n](self: *spill-string[n]): string {
+  @inline fn as-string[n](self: *spill-string[n]): string {
     string/wrap-bytes(self.bytes.as-span())
   }
 
@@ -21,12 +21,12 @@ ns for spill-string {
 }
 
 impl[n: static size] writer for *spill-string[n] {
-  fn(inline) write-byte(self, value: u8) { self.bytes.append(value) }
-  fn(inline) write-bytes(self, bytes: span[u8]) { self.bytes.append-span(bytes) }
+  @inline fn write-byte(self, value: u8) { self.bytes.append(value) }
+  @inline fn write-bytes(self, bytes: span[u8]) { self.bytes.append-span(bytes) }
 }
 
 impl[n: static size] as-span[t = char] for *spill-string[n] {
-  fn(inline) as-span(self): span[char] { self.as-string().span }
+  @inline fn as-span(self): span[char] { self.as-string().span }
 }
 
 impl[n: static size] from-string[e = never] for spill-string[n] {
@@ -58,5 +58,5 @@ impl[n: static size] hash for spill-string[n] {
 }
 
 impl[n: static size] view[out = string] for spill-string[n] {
-  fn(inline) view(*self): string { self.as-string() }
+  @inline fn view(*self): string { self.as-string() }
 }

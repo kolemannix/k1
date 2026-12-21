@@ -1,4 +1,4 @@
-fn(test) test() {
+@test fn test() {
   assert(shared/base() == 21)
   assert(liba/value() == 20)
   assert(libb/value() == 22)

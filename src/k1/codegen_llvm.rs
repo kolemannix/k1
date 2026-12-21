@@ -897,6 +897,27 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
         let (reachable, referenced) = ir::compile_reachable(k1, &roots.functions)?;
 
+        // Type infos still unbuilt; building one registers the types it names
+        loop {
+            let tmp_mark = k1.tmp.mark();
+            let mut registered = k1.tmp.new_list(k1.type_infos.len() as u32);
+            for (type_id, info) in &k1.type_infos {
+                if info.is_none() && !k1.get_type_variable_counts(*type_id).is_abstract() {
+                    registered.push(*type_id);
+                }
+            }
+            let registered = registered.as_slice_mut();
+            registered.sort_unstable_by_key(|type_id| type_id.as_u32());
+            for type_id in registered.iter() {
+                k1.get_type_info(*type_id, Span::NONE)?;
+            }
+            let is_done = registered.is_empty();
+            k1.tmp.reset_to(tmp_mark);
+            if is_done {
+                break;
+            }
+        }
+
         // The globals the first unit defines
         let mut defined_globals: Vec<TypedGlobalId> = vec![];
         for global_id in k1.globals.iter_ids() {
@@ -3380,7 +3401,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
 
         let instr = match builtin_type {
             BackendBuiltin::MemCopy | BackendBuiltin::MemMove => {
-                // fn(builtin) copy(
+                // @builtin fn copy(
                 //   dst: Pointer,
                 //   src: Pointer,
                 //   count: uword
@@ -3415,7 +3436,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 self.builder.build_return(None).unwrap()
             }
             BackendBuiltin::MemSet => {
-                // fn(builtin) set(dst: ptr, value: u8, count: int): unit
+                // @builtin fn set(dst: ptr, value: u8, count: int): unit
                 let dst_arg = self.load_function_argument(function_id, 0);
                 let value_arg = self.load_function_argument(function_id, 1);
                 let count_arg = self.load_function_argument(function_id, 2);
@@ -3431,7 +3452,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 self.builder.build_return(None).unwrap()
             }
             BackendBuiltin::MemEquals => {
-                // fn(builtin) equals(p1: Pointer, p2: Pointer, size: uword): bool
+                // @builtin fn equals(p1: Pointer, p2: Pointer, size: uword): bool
                 let p1_arg = self.load_function_argument(function_id, 0);
                 let p2_arg = self.load_function_argument(function_id, 1);
                 let size_arg = self.load_function_argument(function_id, 2);
@@ -3465,7 +3486,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 self.builder.build_return(Some(&bool_equal)).unwrap()
             }
             BackendBuiltin::Exit => {
-                // fn(builtin) exit(code: i32): never
+                // @builtin fn exit(code: i32): never
                 self.builder.build_unreachable().unwrap()
             }
 
@@ -3498,8 +3519,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 let mut entries: Vec<(TypeId, StaticValueId)> =
                     Vec::with_capacity(self.k1.type_infos.len());
                 for (type_id, info_value_id) in self.k1.type_infos.iter() {
-                    // No point re-ifying types that don't exist at runtime like type parameters
-                    if !self.k1.get_type_variable_counts(*type_id).is_abstract() {
+                    if let Some(info_value_id) = info_value_id {
                         entries.push((*type_id, *info_value_id));
                     }
                 }
@@ -5276,6 +5296,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 let function_value = self.declare_llvm_function(*function_id)?;
                 function_value.as_global_value().as_pointer_value().into()
             }
+            StaticValue::Pointer(pointee) => {
+                self.make_global_for_static_value(*pointee)?.as_pointer_value().into()
+            }
             StaticValue::String(string_id) => {
                 let rust_str = self.k1.get_string(*string_id);
                 let content_hash = xxhash_rust::xxh3::xxh3_128(rust_str.as_bytes());
@@ -5641,6 +5664,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             | StaticValue::Int(_)
             | StaticValue::Enum(_, _)
             | StaticValue::FunctionPointer(_, _)
+            | StaticValue::Pointer(_)
             | StaticValue::Float(_) => {
                 self.codegen_static_value_as_const(static_value_id, false)?
             }

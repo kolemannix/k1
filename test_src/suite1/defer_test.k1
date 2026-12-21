@@ -109,7 +109,7 @@ fn value-before-defers-test(): int {
 }
 
 fn returned-var-test(): int {
-  let(returned) x = 1
+  @returned let x = 1
   defer { x = 99 }
   x
 }
@@ -134,7 +134,7 @@ fn binder-test(fail-early: bool, fail-try: bool, sensor: *int): result[int, stri
   :ok v
 }
 
-fn(test) defers-run-once-on-every-exit() {
+@test fn defers-run-once-on-every-exit() {
   // We use an integer so that we can detect if a defer
   // runs too few or too many times!
   let sensor = 0
@@ -190,7 +190,7 @@ fn(test) defers-run-once-on-every-exit() {
   .{}
 }
 
-fn(test) defer-bindings-and-return-values() {
+@test fn defer-bindings-and-return-values() {
   assert-equals(lexical-test(), 2)
   assert-equals(value-before-defers-test(), 1)
   assert-equals(returned-var-test(), 99)

@@ -9,7 +9,7 @@ ns for waker {
 
 type pull[t] = either { chunk(span[span[t]]), pending, done, fail(string) }
 
-type(alias) byte-source = dyn[source[t = u8]]
+alias byte-source = dyn[source[t = u8]]
 
 // The stream interface. Synchronous sources implement `pull` and keep the
 // default no-op lifecycle; async sources also implement `start` (which
@@ -38,14 +38,14 @@ fn run-to[t, out, k](src: dyn[source[t = t]], into: *k): out where k: sink[t = t
   src.start(waker/noop())
   loop {
     if src.pull() is {
-      :chunk group -> for c in group { sink@(k)/receive(into, c) },
+      :chunk group -> for c in group { sink/receive[self = k](into, c) },
       :pending -> crash("run-to: source returned pending; drive async sources from an event loop"),
       :done -> break,
       :fail message -> crash("run-to: stream failed: $message"),
     }
   }
   src.stop()
-  sink@(k)/finish(into)
+  sink/finish[self = k](into)
 }
 
 // Constructors: `source/` is the place to look for ways to make a stream
@@ -118,23 +118,23 @@ type piped[t, out, p] = {
 impl[t, out, p: pipe[t = t, out = out]] source[t = out] for piped[t, out, p] {
   fn start(self: *piped[t, out, p], waker) { self.upstream.start(waker) }
   fn stop(self: *piped[t, out, p]) {
-    pipe@(p)/retire(self.stage.&)
+    pipe/retire[self = p](self.stage.&)
     self.upstream.stop()
   }
   fn pull(self: *piped[t, out, p]): pull[out] {
     self.parts.clear()
-    pipe@(p)/retire(self.stage.&)
+    pipe/retire[self = p](self.stage.&)
     if self.finished { return :done }
     loop {
       if self.upstream.pull() is {
         :chunk group -> {
-          pipe@(p)/map(self.stage.&, group, self.parts.&)
+          pipe/map[self = p](self.stage.&, group, self.parts.&)
           if self.parts.non-empty() { return :chunk self.parts.as-span() }
         },
         :pending -> return :pending,
         :done -> {
           self.finished = true
-          pipe@(p)/finish(self.stage.&, self.parts.&)
+          pipe/finish[self = p](self.stage.&, self.parts.&)
           if self.parts.non-empty() { return :chunk self.parts.as-span() }
           return :done
         },
@@ -200,7 +200,7 @@ impl pipe[t = rc-bytes, out = u8] for rc-byte-stream {
 type sum-sink[t] = { total: t }
 
 ns for sum-sink {
-  fn new[t: add and zero](): sum-sink[t] { .{ total = zero@(t)/zero() } }
+  fn new[t: add and zero](): sum-sink[t] { .{ total = zero/zero[self = t]() } }
 }
 
 impl[t: add] sink[t = t, out = t] for sum-sink[t] {

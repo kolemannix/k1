@@ -12,7 +12,7 @@ use uv/libuv
 let client: string = std/files/read-to-string("${k1/module-dir()}/assets/datastar-1.0.4.js").!
 let topic: string = "grove"
 type state = { revision: i64, last-tick: i64, shower: i64, refresh: bool }
-let(mutable) world: uv/mutex[state] = .0
+@mutable let world: uv/mutex[state] = .0
 
 fn now-ms(): i64 { (std/time/unix-nanos() / 1000000).i() }
 

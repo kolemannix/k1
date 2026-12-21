@@ -3,34 +3,34 @@ use std/math/trig
 
 
 
-ns(lib("raylib")) rl {
+@lib("raylib") ns rl {
   type color = { r: u8, g: u8, b: u8, a: u8 }
   type vec2 = { x: f32, y: f32 }
 
-  fn(extern("InitWindow")) init(width: i32, height: i32, name: *u8)
-  fn(extern("CloseWindow")) close-window()
-  fn(extern("WindowShouldClose")) window-should-close(): bool
+  @extern("InitWindow") fn init(width: i32, height: i32, name: *u8)
+  @extern("CloseWindow") fn close-window()
+  @extern("WindowShouldClose") fn window-should-close(): bool
 
-  fn(extern("BeginDrawing")) begin-drawing()
-  fn(extern("EndDrawing")) end-drawing()
-  fn(extern("ClearBackground")) clear-background(color)
+  @extern("BeginDrawing") fn begin-drawing()
+  @extern("EndDrawing") fn end-drawing()
+  @extern("ClearBackground") fn clear-background(color)
 
-  fn(extern("DrawText")) draw-text(text: *u8, pos-x: i32, pos-y: i32, font-size: i32, color)
-  fn(extern("MeasureText")) measure-text(text: *u8, font-size: i32): i32
-  fn(extern("DrawCircle")) draw-circle(center-x: i32, center-y: i32, radius: f32, color)
-  fn(extern("DrawCircleLines")) draw-circle-lines(center-x: i32, center-y: i32, radius: f32, color)
-  fn(extern("DrawRectangle")) draw-rectangle(x: i32, y: i32, w: i32, h: i32, color)
-  fn(extern("DrawRectangleLines")) draw-rectangle-lines(x: i32, y: i32, w: i32, h: i32, color)
-  fn(extern("DrawPoly")) draw-poly(center: vec2, sides: i32, radius: f32, rotation: f32, color)
-  fn(extern("DrawLineEx")) draw-line-ex(start: vec2, end: vec2, thick: f32, color)
+  @extern("DrawText") fn draw-text(text: *u8, pos-x: i32, pos-y: i32, font-size: i32, color)
+  @extern("MeasureText") fn measure-text(text: *u8, font-size: i32): i32
+  @extern("DrawCircle") fn draw-circle(center-x: i32, center-y: i32, radius: f32, color)
+  @extern("DrawCircleLines") fn draw-circle-lines(center-x: i32, center-y: i32, radius: f32, color)
+  @extern("DrawRectangle") fn draw-rectangle(x: i32, y: i32, w: i32, h: i32, color)
+  @extern("DrawRectangleLines") fn draw-rectangle-lines(x: i32, y: i32, w: i32, h: i32, color)
+  @extern("DrawPoly") fn draw-poly(center: vec2, sides: i32, radius: f32, rotation: f32, color)
+  @extern("DrawLineEx") fn draw-line-ex(start: vec2, end: vec2, thick: f32, color)
 
-  fn(extern("TakeScreenshot")) take-screenshot(name: *u8)
-  fn(extern("SetTargetFPS")) set-target-fps(fps: i32)
-  fn(extern("GetFrameTime")) get-frame-time(): f32
-  fn(extern("IsKeyPressed")) is-key-pressed(key: i32): bool
-  fn(extern("IsMouseButtonPressed")) is-mouse-button-pressed(button: i32): bool
-  fn(extern("GetMouseX")) get-mouse-x(): i32
-  fn(extern("GetMouseY")) get-mouse-y(): i32
+  @extern("TakeScreenshot") fn take-screenshot(name: *u8)
+  @extern("SetTargetFPS") fn set-target-fps(fps: i32)
+  @extern("GetFrameTime") fn get-frame-time(): f32
+  @extern("IsKeyPressed") fn is-key-pressed(key: i32): bool
+  @extern("IsMouseButtonPressed") fn is-mouse-button-pressed(button: i32): bool
+  @extern("GetMouseX") fn get-mouse-x(): i32
+  @extern("GetMouseY") fn get-mouse-y(): i32
 }
 
 use core/fixlist
@@ -1228,7 +1228,7 @@ fn matched-prefix[ct: as-span[t = u8], cp: as-span[t = u8]](target: ct, player: 
 type xy = { x: i32, y: i32 }
 type rect = { x: i32, y: i32, w: i32, h: i32 }
 
-ns(reload) view {
+@reload ns view {
   fn text(s: string, x: i32, y: i32, sz: i32, col: rl/color) {
     rl/draw-text(s.to-c(), x, y, sz, col)
   }
@@ -2485,7 +2485,7 @@ fn main(): i32 {
     def-b = list/new-in(perm, capacity = MAX-ROW-TOKENS),
     out = list/new-in(perm, capacity = MAX-ROW-TOKENS),
   }
-  let(context) g = st.&
+  context g = st.&
   view/watch().!
   self-test()
 

@@ -37,8 +37,8 @@ let SEARCH_SUITE: array[search-case, 4] = [
   .{ fen = "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", depth = 4, best = "0000" },
 ]
 
-fn(test) test() {
-  let(context) ply: *arena = arena/init(arena/mb)
+@test fn test() {
+  context ply: *arena = arena/init(arena/mb)
   let failures: i32 = 0
   for c in PERFT_SUITE {
     let pos = position/from-fen(c.fen).!

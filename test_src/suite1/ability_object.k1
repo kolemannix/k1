@@ -58,7 +58,7 @@ impl named-like-object-fields for plain-cell {
   fn table(*self): int { self.n * 2 }
 }
 
-fn(test) dyn-fns-named-like-object-fields() {
+@test fn dyn-fns-named-like-object-fields() {
   let c: *plain-cell = mem/new(.{ n = 21 })
   let d = c.to-dyn[named-like-object-fields]
   assert-equals(d.state(), 21)
@@ -73,12 +73,12 @@ impl int-taker for int {
   fn plus-one(x: int): int { x + 1 }
 }
 
-fn(test) receiverless-dyn-fn-taking-the-implementor-type() {
+@test fn receiverless-dyn-fn-taking-the-implementor-type() {
   let p: *int = mem/new(41)
   assert-equals(p.to-dyn[int-taker].plus-one(9), 10)
 }
 
-fn(test) dispatch-through-dyn() {
+@test fn dispatch-through-dyn() {
   let ones: *by-ones = mem/new(.{ current = 0 })
   let d1 = ones.to-dyn[counter[t = int]]
   assert-equals(d1.bump(), 1)
@@ -104,7 +104,7 @@ fn(test) dispatch-through-dyn() {
   assert-equals(total, 5 + 10 + 20)
 }
 
-fn(test) dispatch-through-dyn-at-compile-time() {
+@test fn dispatch-through-dyn-at-compile-time() {
   let r: int = #static {
     let state: *by-tens = mem/new(.{ current = 40 })
     let d = state.to-dyn[counter[t = int]]
@@ -113,7 +113,7 @@ fn(test) dispatch-through-dyn-at-compile-time() {
   assert-equals(r, 50 + 60 + 9)
 }
 
-fn(test) generic-fns-excluded-from-dyn() {
+@test fn generic-fns-excluded-from-dyn() {
   let m: *mixed-impl = mem/new(.{ n = 7 })
   assert-equals(m.fancy(3), 3)
   assert-equals(m.to-dyn[mixed].plain(), 7)
@@ -122,13 +122,13 @@ fn(test) generic-fns-excluded-from-dyn() {
   ).is-some())
 }
 
-fn(test) static-dyn-cannot-reach-runtime() {
+@test fn static-dyn-cannot-reach-runtime() {
   #static assert(test-compile(
     { let d: dyn[counter[t = int]] = #static { let o: *by-ones = mem/new(.{ current = 0 }); o.to-dyn() }; d }
   ).is-some())
 }
 
-fn(test) core-abilities-through-dyn() {
+@test fn core-abilities-through-dyn() {
   let shown: *int = mem/new(42)
   assert-equals(shown.to-dyn[to-string].to-string(), "42")
   let shown-static: string = #static { let s: *int = mem/new(7); s.to-dyn[to-string].to-string() }
@@ -139,16 +139,16 @@ fn(test) core-abilities-through-dyn() {
   a.free(p, 16, 8)
 }
 
-fn(test) self-typed-param-blocks-dyn() {
+@test fn self-typed-param-blocks-dyn() {
   assert(test-compile({ let d: ?dyn[equals] = :none; d }).!.contains-string("'equals': parameter 'other' mentions self"))
 }
 
-fn(test) ability-args-bind-like-type-args() {
+@test fn ability-args-bind-like-type-args() {
   let ones: *by-ones = mem/new(.{ current = 0 })
   assert(test-compile(ones.to-dyn[counter[t = int, t = string]]).!.contains-string("Duplicate argument for type parameter t"))
   assert(test-compile(ones.to-dyn[counter[n = int]]).!.contains-string("No type parameter named n"))
-  assert(test-compile(counter[t = int, t = int]@(by-ones)/bump(ones)).!.contains-string("Duplicate argument for type parameter t"))
-  assert(test-compile(counter[int, t = int]@(by-ones)/bump(ones)).!.contains-string("Duplicate argument for type parameter t"))
+  assert(test-compile(counter/bump[self = by-ones, t = int, t = int](ones)).!.contains-string("Duplicate argument for type parameter t"))
+  assert(test-compile(counter/bump[int, self = by-ones](ones)).!.contains-string("Expected 0 type arguments, got 1"))
   assert-equals(ones.to-dyn[counter[int]].bump(), 1)
-  assert-equals(counter[int]@(by-ones)/bump(ones), 2)
+  assert-equals(counter/bump[self = by-ones, t = int](ones), 2)
 }

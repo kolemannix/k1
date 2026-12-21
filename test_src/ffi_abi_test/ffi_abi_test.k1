@@ -1,54 +1,54 @@
-ns(lib("foo")) foo {
+@lib("foo") ns foo {
 
   type very-small = { x: u8 }
   impl print for very-small { fn print-to[w: writer](self: very-small, w) { w.write("${ {self.x} }") } }
   impl equals for very-small { fn equals(self: very-small, other: very-small): bool { self.x == other.x } }
-  fn(extern) very_small(x: very-small, y: very-small): very-small
+  @extern fn very_small(x: very-small, y: very-small): very-small
 
   type int-wrap = { inner: i32 }
-  fn(extern("intWrap")) int-wrap(a: int-wrap, b: int-wrap): int-wrap
+  @extern("intWrap") fn int-wrap(a: int-wrap, b: int-wrap): int-wrap
 
   // Odd-sized structs: 3 bytes (i24) and 6 bytes (i48) coercions
   type rgb3 = { r: u8, g: u8, b: u8 }
-  fn(extern) rgb3(a: rgb3, b: rgb3): rgb3
+  @extern fn rgb3(a: rgb3, b: rgb3): rgb3
 
   type three-shorts = { a: i16, b: i16, c: i16 }
-  fn(extern("three_shorts")) three-shorts(a: three-shorts, b: three-shorts): three-shorts
+  @extern("three_shorts") fn three-shorts(a: three-shorts, b: three-shorts): three-shorts
 
-  fn(extern("takesRgb3Fn")) takes-rgb3-fn(f: *fn(x: rgb3) -> rgb3): rgb3
+  @extern("takesRgb3Fn") fn takes-rgb3-fn(f: *fn(x: rgb3) -> rgb3): rgb3
 
   type small = { r: u8, g: u8, b: u8, a: u8 }
-  fn(extern) small(x: small, y: small): small
+  @extern fn small(x: small, y: small): small
 
   type medium = { a: u64, b: u64 }
-  fn(extern) medium(a: medium, b: medium): medium
+  @extern fn medium(a: medium, b: medium): medium
 
   type mixed-class-medium = { f1: f32, f2: f32, i3: array[i16, 4] }
 
   type large = { med1: medium, med2: medium }
-  fn(extern) large(a: large, b: large): large
+  @extern fn large(a: large, b: large): large
 
   type HFA2 = { x: f32, y: f32 }
-  fn(extern("hfa2_add")) hfa2-add(a: HFA2, b: HFA2): HFA2
+  @extern("hfa2_add") fn hfa2-add(a: HFA2, b: HFA2): HFA2
 
   type HFA1 = { x: f32 }
   type hfa-nested3 = { a: HFA1, b: f32, c: f32 }
-  fn(extern("hfa_nested3_add")) hfa-nested3-add(a: hfa-nested3, b: hfa-nested3): hfa-nested3
+  @extern("hfa_nested3_add") fn hfa-nested3-add(a: hfa-nested3, b: hfa-nested3): hfa-nested3
 
   type HFA4 = { a: f64, b: f64, c: f64, d: f64 }
-  fn(extern("hfa4_add")) hfa4-add(a: HFA4, b: HFA4): HFA4
+  @extern("hfa4_add") fn hfa4-add(a: HFA4, b: HFA4): HFA4
 
   type union-hfa2 = union { a: array[f32, 2], p: { x: f32, y: f32 } }
-  fn(extern("union_hfa2_add")) union-hfa2-add(a: union-hfa2, b: union-hfa2): union-hfa2
+  @extern("union_hfa2_add") fn union-hfa2-add(a: union-hfa2, b: union-hfa2): union-hfa2
 
   type union-hfa3 = union { f: f32, g: array[f32, 3] }
-  fn(extern("union_hfa3_add")) union-hfa3-add(a: union-hfa3, b: union-hfa3): union-hfa3
+  @extern("union_hfa3_add") fn union-hfa3-add(a: union-hfa3, b: union-hfa3): union-hfa3
 
   type struct-union-hfa3 = { u: union-hfa2, z: f32 }
-  fn(extern("struct_union_hfa3_add")) struct-union-hfa3-add(a: struct-union-hfa3, b: struct-union-hfa3): struct-union-hfa3
+  @extern("struct_union_hfa3_add") fn struct-union-hfa3-add(a: struct-union-hfa3, b: struct-union-hfa3): struct-union-hfa3
 
   type union-mixed-float = union { d: f64, f: array[f32, 2] }
-  fn(extern("union_mixed_float_swap")) union-mixed-float-swap(a: union-mixed-float): union-mixed-float
+  @extern("union_mixed_float_swap") fn union-mixed-float-swap(a: union-mixed-float): union-mixed-float
 
   type cx-cursor-kind = either(u32) { unexposed-decl = 1, struct-decl = 2 }
   type cx-cursor = {
@@ -57,87 +57,87 @@ ns(lib("foo")) foo {
     data: array[ptr, 3]
   }
 
-  fn(extern("rtCursor")) rt-cursor(c: cx-cursor): cx-cursor
+  @extern("rtCursor") fn rt-cursor(c: cx-cursor): cx-cursor
 
   type cx-string = {
     data: ptr,
     private_flags: u32,
   }
-  fn(extern("getFileName")) get-file-name(s-file: ptr): cx-string 
+  @extern("getFileName") fn get-file-name(s-file: ptr): cx-string 
 
   type cx-source-location = {
     ptr_data: array[ptr, 2],
     int_data: u32,
   }
-  fn(extern("getCursorLocation")) get-cursor-location(c: cx-cursor): cx-source-location 
+  @extern("getCursorLocation") fn get-cursor-location(c: cx-cursor): cx-source-location 
 
-  fn(extern("takesFn")) takes-fn(f: *fn(a: u64, b: u64, c: u64, d: u64) -> i32): i32
+  @extern("takesFn") fn takes-fn(f: *fn(a: u64, b: u64, c: u64, d: u64) -> i32): i32
 
-  fn(extern("takesFnStruct")) takes-fn-struct(f: *fn(s: { a: u64, b: u64, c: u64, d: u64 }) -> i32): i32
+  @extern("takesFnStruct") fn takes-fn-struct(f: *fn(s: { a: u64, b: u64, c: u64, d: u64 }) -> i32): i32
 
   type tag-union = either(u32) { a(i32) = 0, b(i64) = 1, c(ptr) = 2 }
   // fn-level lib overrides the ns-level lib (same lib here; exercises the explicit form)
-  fn(extern("TagUnion_iszero"), lib("foo")) tag-union-iszero(x: tag-union): i32
+  @extern("TagUnion_iszero") @lib("foo") fn tag-union-iszero(x: tag-union): i32
 
   // Packed by-value: register (5), pair (11), and memory (19) lanes
   type packed5 = packed { a: u8, b: u32 }
-  fn(extern("packed5_sum")) packed5-sum(p: packed5): u64
-  fn(extern("packed5_make")) packed5-make(a: u8, b: u32): packed5
+  @extern("packed5_sum") fn packed5-sum(p: packed5): u64
+  @extern("packed5_make") fn packed5-make(a: u8, b: u32): packed5
 
   type packed11 = packed { a: u8, b: u64, c: u16 }
-  fn(extern("packed11_sum")) packed11-sum(p: packed11): u64
-  fn(extern("packed11_bump")) packed11-bump(p: packed11): packed11
+  @extern("packed11_sum") fn packed11-sum(p: packed11): u64
+  @extern("packed11_bump") fn packed11-bump(p: packed11): packed11
 
   type packed19 = packed { tag: u8, x: u64, y: u64, z: u16 }
-  fn(extern("packed19_sum")) packed19-sum(p: packed19): u64
-  fn(extern("packed19_swap")) packed19-swap(p: packed19): packed19
+  @extern("packed19_sum") fn packed19-sum(p: packed19): u64
+  @extern("packed19_swap") fn packed19-swap(p: packed19): packed19
 
-  let(extern("abi_readonly")) readonly: i32
-  let(extern("abi_counter"), mutable) counter: i32
-  let(extern("abi_tls_counter"), mutable, tls) tls-counter: i32
-  let(extern("abi_link_name_source")) renamed: i32
+  @extern("abi_readonly") let readonly: i32
+  @extern("abi_counter") @mutable let counter: i32
+  @extern("abi_tls_counter") @mutable @tls let tls-counter: i32
+  @extern("abi_link_name_source") let renamed: i32
 
-  fn(extern("v2_madd")) v2-madd(a: vector[f32, 2], b: vector[f32, 2]): vector[f32, 2]
-  fn(extern("v2i_madd")) v2i-madd(a: vector[i32, 2], b: vector[i32, 2]): vector[i32, 2]
-  fn(extern("v4_madd")) v4-madd(a: vector[f32, 4], b: vector[f32, 4]): vector[f32, 4]
-  fn(extern("v4i_madd")) v4i-madd(a: vector[i32, 4], b: vector[i32, 4]): vector[i32, 4]
-  fn(extern("v8_madd")) v8-madd(a: vector[f32, 8], b: vector[f32, 8]): vector[f32, 8]
-  fn(extern("v4b_add")) v4b-add(a: vector[u8, 4], b: vector[u8, 4]): vector[u8, 4]
-  fn(extern("v4_after_floats")) v4-after-floats(
+  @extern("v2_madd") fn v2-madd(a: vector[f32, 2], b: vector[f32, 2]): vector[f32, 2]
+  @extern("v2i_madd") fn v2i-madd(a: vector[i32, 2], b: vector[i32, 2]): vector[i32, 2]
+  @extern("v4_madd") fn v4-madd(a: vector[f32, 4], b: vector[f32, 4]): vector[f32, 4]
+  @extern("v4i_madd") fn v4i-madd(a: vector[i32, 4], b: vector[i32, 4]): vector[i32, 4]
+  @extern("v8_madd") fn v8-madd(a: vector[f32, 8], b: vector[f32, 8]): vector[f32, 8]
+  @extern("v4b_add") fn v4b-add(a: vector[u8, 4], b: vector[u8, 4]): vector[u8, 4]
+  @extern("v4_after_floats") fn v4-after-floats(
     a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, v: vector[f32, 4]
   ): f32
 
   type wrap-v4 = { a: vector[f32, 4] }
-  fn(extern("wrap_v4_reverse")) wrap-v4-reverse(w: wrap-v4): wrap-v4
+  @extern("wrap_v4_reverse") fn wrap-v4-reverse(w: wrap-v4): wrap-v4
 
   type wrap-v8 = { a: vector[f32, 8] }
-  fn(extern("wrap_v8_reverse")) wrap-v8-reverse(w: wrap-v8): wrap-v8
+  @extern("wrap_v8_reverse") fn wrap-v8-reverse(w: wrap-v8): wrap-v8
 
   type sv2 = { a: vector[f32, 4], b: vector[f32, 4] }
-  fn(extern("sv2_shuffle")) sv2-shuffle(s: sv2): sv2
-  fn(extern("sv2_after_vectors")) sv2-after-vectors(
+  @extern("sv2_shuffle") fn sv2-shuffle(s: sv2): sv2
+  @extern("sv2_after_vectors") fn sv2-after-vectors(
     a: vector[f32, 4], b: vector[f32, 4], c: vector[f32, 4], d: vector[f32, 4],
     e: vector[f32, 4], f: vector[f32, 4], g: vector[f32, 4], s: sv2
   ): f32
 
   type s3v2 = { a: vector[f32, 2], b: vector[f32, 2], c: vector[f32, 2] }
-  fn(extern("s3v2_rotate")) s3v2-rotate(s: s3v2): s3v2
+  @extern("s3v2_rotate") fn s3v2-rotate(s: s3v2): s3v2
 
   type v2-double = { a: vector[f32, 2], b: f64 }
-  fn(extern("v2_double_swap")) v2-double-swap(s: v2-double): v2-double
+  @extern("v2_double_swap") fn v2-double-swap(s: v2-double): v2-double
 
   type v2-floats = { a: vector[f32, 2], b: f32, c: f32 }
-  fn(extern("v2_floats_mix")) v2-floats-mix(s: v2-floats): v2-floats
+  @extern("v2_floats_mix") fn v2-floats-mix(s: v2-floats): v2-floats
 
-  fn(extern("hfa2_after_floats")) hfa2-after-floats(
+  @extern("hfa2_after_floats") fn hfa2-after-floats(
     a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: HFA2, z: f32
   ): f32
 
-  fn(extern("abi_counter_get")) counter-get(): i32
-  fn(extern("abi_tls_counter_get")) tls-counter-get(): i32
+  @extern("abi_counter_get") fn counter-get(): i32
+  @extern("abi_tls_counter_get") fn tls-counter-get(): i32
 }
 
-fn(test) test-all() {
+@test fn test-all() {
   assert-equals(
     foo/very_small(.{ x = 10 }, .{ x = 20 }),
     .{ x = 30 }
@@ -272,7 +272,7 @@ fn(test) test-all() {
 
 }
 
-fn(test-runtime) test-fn-ptr() {
+@test:runtime fn test-fn-ptr() {
   // We don't run this one at compile-time because there is no actual function to pass.
   // FIXME: You can't pass a k1 function to a compiled library at comptime
   //        since the function pointer doesn't exist; we'd have to JIT the function.
@@ -323,7 +323,7 @@ fn assert-f4(v: vector[f32, 4], a: f32, b: f32, c: f32, d: f32) {
   assert-equals(v.get-lane(3), d)
 }
 
-fn(test) test-vectors() {
+@test fn test-vectors() {
   assert-f2(foo/v2-madd(f2(1.0, 2.0), f2(10.0, 20.0)), 12.0, 24.0)
 
   let v2i = foo/v2i-madd(vector/splat[i32, 2](3).with-lane(1, -4), vector/splat[i32, 2](100).with-lane(1, 200))
@@ -348,7 +348,7 @@ fn(test) test-vectors() {
   assert-equals(h, 3238.0)
 }
 
-fn(test-runtime) test-vector-registers() {
+@test:runtime fn test-vector-registers() {
   assert-f4(foo/v4-madd(f4(1.0, 2.0, 3.0, 4.0), f4(10.0, 20.0, 30.0, 40.0)), 12.0, 24.0, 36.0, 48.0)
 
   let v4i = foo/v4i-madd(i4(1, -2, 3, -4), i4(100, 200, 300, 400))
@@ -363,7 +363,7 @@ fn(test-runtime) test-vector-registers() {
   assert-f4(w.a, 4.0, 3.0, 2.0, 1.0)
 }
 
-fn(test-runtime) test-vector-aggregates() {
+@test:runtime fn test-vector-aggregates() {
   let s = foo/sv2-shuffle(.{ a = f4(1.0, 2.0, 3.0, 4.0), b = f4(10.0, 20.0, 30.0, 40.0) })
   assert-f4(s.a, 10.0, 20.0, 30.0, 40.0)
   assert-f4(s.b, 11.0, 22.0, 33.0, 44.0)
@@ -387,9 +387,9 @@ fn(test-runtime) test-vector-aggregates() {
 
 let ARM64: bool = #if k1/arch is { :arm64 -> true, :intel64 or :wasm64 -> false }
 
-#if ARM64 fn(test-static) test-vector-registers-in-vm() { test-vector-registers() }
+#if ARM64 @test:static fn test-vector-registers-in-vm() { test-vector-registers() }
 
-#if ARM64 fn(test) test-wide-vectors() {
+#if ARM64 @test fn test-wide-vectors() {
   let v8 = foo/v8-madd(vector/splat[f32, 8](1.0).with-lane(7, 8.0), vector/splat[f32, 8](2.0))
   assert-equals(v8.get-lane(0), 4.0)
   assert-equals(v8.get-lane(6), 4.0)
@@ -401,12 +401,12 @@ let ARM64: bool = #if k1/arch is { :arm64 -> true, :intel64 or :wasm64 -> false 
   assert-equals(w8.a.get-lane(7), 1.0)
 }
 
-fn(test) test-globals-readonly() {
+@test fn test-globals-readonly() {
   assert-equals(foo/readonly, 7)
   assert-equals(foo/renamed, 33)
 }
 
-fn(test-runtime) test-globals() {
+@test:runtime fn test-globals() {
   assert-equals(foo/counter, 100)
   assert-equals(foo/counter-get(), 100)
   foo/counter = foo/counter + 11
@@ -420,10 +420,10 @@ fn(test-runtime) test-globals() {
   assert-equals(foo/tls-counter-get(), 8)
 }
 
-#if k1/platform-macos ns(lib("z")) zlib { fn(extern("crc32")) crc32(crc: u64, bytes: *u8, len: u32): u64 }
-#if k1/platform-macos ns(lib("CoreFoundation")) cf { fn(extern) CFStringGetSystemEncoding(): u32 }
+#if k1/platform-macos @lib("z") ns zlib { @extern("crc32") fn crc32(crc: u64, bytes: *u8, len: u32): u64 }
+#if k1/platform-macos @lib("CoreFoundation") ns cf { @extern fn CFStringGetSystemEncoding(): u32 }
 
-#if k1/platform-macos fn(test) test-system-libraries() {
+#if k1/platform-macos @test fn test-system-libraries() {
   assert-equals(zlib/crc32(0, "123456789".to-c-tmp(), 9), 0xCBF43926)
   assert-equals(cf/CFStringGetSystemEncoding(), 0)
 }

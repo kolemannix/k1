@@ -15,17 +15,16 @@
 ## [x] Ability objects; dyn[<ability expr>]
 
 ## grab bag list mid2026
-- [ ] IR alloca lifetimes
+- [x] IR alloca lifetimes
 - [x] **Prevent modules using definitions from modules they dont depend on (implicit transitive dependency problem)**
 - [ ] explicitly aligned globals
-- [ ] new link type: :runtime; this is the ideal dependency kind for libclang in k1bindgen
 - [ ] literal inference issue (a) `2 * d` vs `d * 2` differ — literal-lhs
       defaults i64 and widens the u32 rhs up, literal-rhs adopts u32 and wraps; (b) binary ops widen
       rhs into lhs type but have no least-upper-bound, so `u32 + i64` errors while `i64 + u32` works;
       (c) expected-type propagation into generic calls pins the type param before argument-driven
       inference, so `write-bits(depth.get-unchecked(i), ...)` fails where the two-line form widens fine
 - [x] std/utf8 with basics
-- [ ] Linux verification
+- [x] Linux verification
 - [x] replace fn(intern) with fn(builtin)
 - [x] add cpu feature string to k1/module
 - [x] convert the add_module train off of anyhow::error

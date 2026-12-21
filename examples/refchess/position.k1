@@ -1,7 +1,7 @@
 type color = either(u8) { white, black }
 
 ns for color {
-  fn(inline) other(self: color): color { if (self is :white) :black else :white }
+  @inline fn other(self: color): color { if (self is :white) :black else :white }
 }
 
 type kind = either(u8) { pawn, knight, bishop, rook, queen, king, none }
@@ -16,7 +16,7 @@ let START_FEN: string = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 
 type xorshift = { state: u64 }
 
 ns for xorshift {
-  fn(inline) next(self: *xorshift): u64 {
+  @inline fn next(self: *xorshift): u64 {
     self.state = self.state ^ (self.state >> 12)
     self.state = self.state ^ (self.state << 25)
     self.state = self.state ^ (self.state >> 27)
@@ -38,7 +38,7 @@ fn make-zobrist(): zobrist {
 
 let ZOBRIST: zobrist = make-zobrist()
 
-fn(inline) piece-key(c: color, k: kind, sq: square): u64 {
+@inline fn piece-key(c: color, k: kind, sq: square): u64 {
   ZOBRIST.pieces.[(c.value.as[u32] * 6 + k.value.as[u32]) * 64 + sq]
 }
 
@@ -69,22 +69,22 @@ type position = {
 }
 
 ns for position {
-  fn(inline) pieces(self: *position, c: color, k: kind): bitboard {
+  @inline fn pieces(self: *position, c: color, k: kind): bitboard {
     self.by-kind.[k.value] & self.by-color.[c.value]
   }
 
-  fn(inline) occupied(self: *position): bitboard { self.by-color.[0] | self.by-color.[1] }
+  @inline fn occupied(self: *position): bitboard { self.by-color.[0] | self.by-color.[1] }
 
-  fn(inline) king-square(self: *position, c: color): square { lsb(self.pieces(c, :king)) }
+  @inline fn king-square(self: *position, c: color): square { lsb(self.pieces(c, :king)) }
 
-  fn(inline) put(self: *position, c: color, k: kind, sq: square) {
+  @inline fn put(self: *position, c: color, k: kind, sq: square) {
     self.by-kind.[k.value] = self.by-kind.[k.value] | bit(sq)
     self.by-color.[c.value] = self.by-color.[c.value] | bit(sq)
     self.board.[sq] = k
     self.key = self.key ^ piece-key(c, k, sq)
   }
 
-  fn(inline) remove(self: *position, c: color, k: kind, sq: square) {
+  @inline fn remove(self: *position, c: color, k: kind, sq: square) {
     self.by-kind.[k.value] = self.by-kind.[k.value] ^ bit(sq)
     self.by-color.[c.value] = self.by-color.[c.value] ^ bit(sq)
     self.board.[sq] = :none
@@ -190,7 +190,7 @@ ns for position {
     :ok p
   }
 
-  fn(inline) ep-key(self: *position): u64 {
+  @inline fn ep-key(self: *position): u64 {
     if self.ep == NO_SQUARE 0 else ZOBRIST.ep-file.[file-of(self.ep)]
   }
 

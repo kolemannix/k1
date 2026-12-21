@@ -11,7 +11,17 @@ designed for *both* the programmer and the computer
 
 I spent years building the language I wished existed, and I hope you like it.
 
-native performance, very fast compile times, limitless metaprogramming, one-line reflection, machine-optimal algebraic data types with pattern matching, automatic portable SIMD, ad-hoc polymorphism, extensible syntax, real generics, fully programmable builds, control flow with `never`, `defer` and `require`, precise and convenient memory management, C in, C out, and no runtime
+k1 tries to make fewer compromises. It has abilities, generics and compile-time execution, the features that make other compilers slow, and it still builds fast.
+
+<details>
+<summary>features</summary>
+
+- *expressive*: machine-optimal algebraic data types with pattern matching, ad-hoc polymorphism, real generics, control flow with `never`, `defer` and `require`
+- *runs fast*: native performance, automatic portable SIMD, precise and convenient memory management, C in, C out, and no runtime
+- *builds fast*: very fast compile times, fully programmable builds
+- *compile time*: limitless metaprogramming, one-line reflection, extensible syntax
+
+</details>
 
 ## Install
 

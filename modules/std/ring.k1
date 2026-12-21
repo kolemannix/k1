@@ -11,13 +11,13 @@ ns for ring {
 
   fn free-in[t, a: allocator](self: *ring[t], alloc: a) { self.slots.free-in(alloc) }
 
-  fn(inline) cap[t](self: *ring[t]): size { self.slots.len }
-  fn(inline) len[t](self: *ring[t]): size { self.len }
-  fn(inline) is-empty[t](self: *ring[t]): bool { self.len == 0 }
-  fn(inline) non-empty[t](self: *ring[t]): bool { self.len != 0 }
-  fn(inline) is-full[t](self: *ring[t]): bool { self.len == self.slots.len }
+  @inline fn cap[t](self: *ring[t]): size { self.slots.len }
+  @inline fn len[t](self: *ring[t]): size { self.len }
+  @inline fn is-empty[t](self: *ring[t]): bool { self.len == 0 }
+  @inline fn non-empty[t](self: *ring[t]): bool { self.len != 0 }
+  @inline fn is-full[t](self: *ring[t]): bool { self.len == self.slots.len }
 
-  fn(inline) _slot[t](self: *ring[t], index: size): *t {
+  @inline fn _slot[t](self: *ring[t], index: size): *t {
     let at = self.head + index
     self.slots.index-unchecked(if at >= self.slots.len at - self.slots.len else at)
   }
@@ -72,9 +72,9 @@ impl[t] iterable[item = t, i = ring-iterator[t]] for *ring[t] {
 
 impl[t] from-elements[t, size] for ring[t] {
   fn new(count: size): self { ring/init(count) }
-  fn(inline) init-element(*self, _index: size, value: t) { self.append(value) }
+  @inline fn init-element(*self, _index: size, value: t) { self.append(value) }
 }
 
 impl[t] index[key = size, t = t] for *ring[t] {
-  fn(inline) index-ref(self, key: size): *t { self._slot(core/checked-index(key, self.len)) }
+  @inline fn index-ref(self, key: size): *t { self._slot(core/checked-index(key, self.len)) }
 }

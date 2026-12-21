@@ -16,7 +16,7 @@ fn try-into-plain(): int { infallible().try + infallible-nv().try }
 fn parse-all[e, t: from-string[e = e]](items: span[string]): result[list[t], e] {
   let out: list[t] = []
   for s in items {
-    out.append(from-string@(t)/from-string(s).try)
+    out.append(from-string/from-string[self = t](s).try)
   }
   :ok out
 }
@@ -27,10 +27,10 @@ fn ref-payload-is-inhabited(r: result[int, *never]): int {
 
 fn empty-of[t](): list[t] { [] }
 
-fn(builtin("llvm.trap")) trap-never(): never
-let(mutable) trap-gate: bool = false
+@builtin("llvm.trap") fn trap-never(): never
+@mutable let trap-gate: bool = false
 
-fn(test) uninhabited-payloads() {
+@test fn uninhabited-payloads() {
   assert-equals(try-into-fallible(), :ok 14)
   assert-equals(try-into-plain(), 14)
   assert-equals(infallible-nv() ? 0, 7)

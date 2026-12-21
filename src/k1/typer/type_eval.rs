@@ -1,5 +1,22 @@
 use super::*;
 
+pub(super) const BUILTIN_TYPE_DEFNS: [(&str, TypeId, Type); 14] = [
+    ("u8", U8_TYPE_ID, Type::Integer(IntegerType::U8)),
+    ("u16", U16_TYPE_ID, Type::Integer(IntegerType::U16)),
+    ("u32", U32_TYPE_ID, Type::Integer(IntegerType::U32)),
+    ("u64", U64_TYPE_ID, Type::Integer(IntegerType::U64)),
+    ("i8", I8_TYPE_ID, Type::Integer(IntegerType::I8)),
+    ("i16", I16_TYPE_ID, Type::Integer(IntegerType::I16)),
+    ("i32", I32_TYPE_ID, Type::Integer(IntegerType::I32)),
+    ("i64", I64_TYPE_ID, Type::Integer(IntegerType::I64)),
+    ("char", CHAR_TYPE_ID, Type::Char),
+    ("bool", BOOL_TYPE_ID, Type::Bool),
+    ("never", NEVER_TYPE_ID, Type::Never),
+    ("ptr", POINTER_TYPE_ID, Type::Pointer),
+    ("f32", F32_TYPE_ID, Type::Float(FloatType::F32)),
+    ("f64", F64_TYPE_ID, Type::Float(FloatType::F64)),
+];
+
 impl TypedProgram {
     pub(super) fn eval_type_defn(
         &mut self,
@@ -29,7 +46,7 @@ impl TypedProgram {
     ) -> K1Result<TypeId> {
         let parsed_type_defn = *self.ast.get_type_defn(parsed_type_defn_id);
         let is_generic_defn = !parsed_type_defn.type_params.is_empty();
-        let is_alias = parsed_type_defn.flags.is_alias();
+        let is_alias = parsed_type_defn.is_alias;
         debug!("eval_type_defn {}", self.ident_str(parsed_type_defn.name));
 
         if parsed_type_defn.name == self.ast.idents.b.some {
@@ -44,7 +61,29 @@ impl TypedProgram {
             );
         }
 
-        let reserved_type_id = if !is_alias { Some(self.reserve_type_id()) } else { None };
+        let builtin = match parsed_type_defn.value_expr {
+            Some(_) => None,
+            None => {
+                let name = self.ident_str(parsed_type_defn.name);
+                let builtin = BUILTIN_TYPE_DEFNS.iter().find(|(builtin_name, ..)| {
+                    *builtin_name == name && namespace_scope_id == self.scopes.core_scope_id
+                });
+                if builtin.is_none() {
+                    kbail!(
+                        self,
+                        parsed_type_defn.name_span,
+                        "Type {} has no definition; only core's own types are @builtin",
+                        parsed_type_defn.name
+                    );
+                }
+                builtin
+            }
+        };
+        let reserved_type_id = match builtin {
+            Some((_, type_id, _)) => Some(*type_id),
+            None if is_alias => None,
+            None => Some(self.reserve_type_id()),
+        };
         self.type_defn_context
             .stack
             .push(TypeDefnStackEntry { parsed_id: parsed_type_defn_id, reserved_type_id });
@@ -111,39 +150,13 @@ impl TypedProgram {
         let type_params_handle = type_params.to_slice();
 
         // Actually compile the RHS
-        let rhs_expr = self.ast.type_exprs.get(parsed_type_defn.value_expr);
-        let (rhs_type_id, builtin_value) = match rhs_expr {
-            ParsedTypeExpr::Builtin(_) => {
-                let defn_type_id = reserved_type_id.unwrap();
-                let type_value = match defn_type_id {
-                    CHAR_TYPE_ID => Type::Char,
-                    BOOL_TYPE_ID => Type::Bool,
-                    NEVER_TYPE_ID => Type::Never,
-                    POINTER_TYPE_ID => Type::Pointer,
-                    F32_TYPE_ID => Type::Float(FloatType::F32),
-                    F64_TYPE_ID => Type::Float(FloatType::F64),
-                    U8_TYPE_ID => Type::Integer(IntegerType::U8),
-                    U16_TYPE_ID => Type::Integer(IntegerType::U16),
-                    U32_TYPE_ID => Type::Integer(IntegerType::U32),
-                    U64_TYPE_ID => Type::Integer(IntegerType::U64),
-                    I8_TYPE_ID => Type::Integer(IntegerType::I8),
-                    I16_TYPE_ID => Type::Integer(IntegerType::I16),
-                    I32_TYPE_ID => Type::Integer(IntegerType::I32),
-                    I64_TYPE_ID => Type::Integer(IntegerType::I64),
-                    _ => {
-                        kbail!(
-                            self,
-                            parsed_type_defn.name_span,
-                            "Unknown builtin type id: {}",
-                            defn_type_id
-                        );
-                    }
-                };
-                (defn_type_id, Some(type_value))
+        let (rhs_type_id, builtin_value) = match parsed_type_defn.value_expr {
+            None => {
+                let (_, type_id, value) = builtin.unwrap();
+                (*type_id, Some(*value))
             }
-            _ => {
-                let rhs_type_id =
-                    self.eval_type_expr(parsed_type_defn.value_expr, defn_scope_id)?;
+            Some(value_expr) => {
+                let rhs_type_id = self.eval_type_expr(value_expr, defn_scope_id)?;
                 if !is_alias
                     && self.get_type_variable_counts(rhs_type_id).unresolved_static_count > 0
                 {
@@ -181,7 +194,7 @@ impl TypedProgram {
             kbail!(
                 self,
                 parsed_type_defn.name_span,
-                "Non-alias type definition must be a struct, either or opaque; not a '{}'. Perhaps you meant to create an alias `type(alias) <name> = <type>`",
+                "A type definition makes a struct, either or opaque type; '{}' is none of these",
                 rhs_type_id
             );
         }
@@ -217,10 +230,15 @@ impl TypedProgram {
             reserved_type_id.unwrap()
         };
 
-        if !is_alias && let Some(companion_namespace_id) = self.get_companion_namespace(type_id) {
-            self.attach_companion_namespace(companion_namespace_id, type_id);
-        }
         let name = parsed_type_defn.name;
+        if let Some(companion_namespace_id) = self.get_companion_namespace(type_id) {
+            if is_alias {
+                let companion_scope_id = self.namespaces.get(companion_namespace_id).scope_id;
+                let _ = self.scopes.add_namespace(namespace_scope_id, name, companion_scope_id);
+            } else {
+                self.attach_companion_namespace(companion_namespace_id, type_id);
+            }
+        }
         let added = self.scopes.add_type(namespace_scope_id, name, type_id);
         if !added {
             let span = parsed_type_defn.name_span;
@@ -264,6 +282,8 @@ impl TypedProgram {
                 self.builtin_types.types_type_schema = Some(type_id);
             } else if name == self.ast.idents.b.type_info {
                 self.builtin_types.types_type_info = Some(type_id);
+            } else if name == self.ast.idents.b.any {
+                self.builtin_types.types_any = Some(type_id);
             } else if name == self.ast.idents.b.impl_info {
                 self.builtin_types.types_impl_info = Some(type_id);
             } else if name == self.ast.idents.b.int_kind {
@@ -324,7 +344,6 @@ impl TypedProgram {
         scope_id: ScopeId,
     ) -> K1Result<TypeId> {
         match self.ast.type_exprs.get(type_expr_id) {
-            ParsedTypeExpr::Builtin(_) => unreachable!(),
             ParsedTypeExpr::Struct(struct_defn) => {
                 let struct_defn = *struct_defn;
                 let kind = match struct_defn.record_kind {
@@ -334,10 +353,14 @@ impl TypedProgram {
                 };
                 let mut fields = self.tmp.new_list(struct_defn.fields.len());
                 for ast_field in self.ast.mem.getn(struct_defn.fields) {
+                    let target = AnnotationTarget::Field;
+                    let annotations =
+                        self.eval_annotations(ast_field.annotations, scope_id, target)?.values;
                     let ty = self.eval_type_expr(ast_field.type_expr, scope_id)?;
                     fields.push(StructTypeField {
                         name: ast_field.name,
                         type_id: ty,
+                        annotations,
                         span: ast_field.name_span,
                     })
                 }
@@ -376,6 +399,9 @@ impl TypedProgram {
                     self.choose_either_tag_type(explicit_tag_type, sum.variants.len(), sum.span)?;
                 let mut variants = self.tmp.new_list(sum.variants.len());
                 for v in self.ast.mem.getn(sum.variants) {
+                    let target = AnnotationTarget::Variant;
+                    let annotations =
+                        self.eval_annotations(v.annotations, scope_id, target)?.values;
                     let payload = match v.payload {
                         None => None,
                         Some(payload_type_expr) => {
@@ -400,6 +426,7 @@ impl TypedProgram {
                         payload,
                         tag,
                         is_null,
+                        annotations,
                     });
                 }
                 self.add_either_type(tag_type, variants.as_slice(), sum.partial, sum.span)
@@ -560,6 +587,7 @@ impl TypedProgram {
                         if let Some(partial_args) = partial_args {
                             *partial_args = self.eval_call_type_args(
                                 self.mem.getn(g_params),
+                                g_params.len() as usize,
                                 self.ast.mem.getn(ty_app.args),
                                 ty_app.span,
                                 scope_id,
@@ -754,7 +782,8 @@ impl TypedProgram {
                                     &ty_app.name
                                 );
                             }
-                            let alias_rhs = self.ast.get_type_defn(pending_parsed_id).value_expr;
+                            let alias_rhs =
+                                self.ast.get_type_defn(pending_parsed_id).value_expr.unwrap();
                             self.type_defn_context.expanding_aliases.push(pending_parsed_id);
                             let rhs_result = self.eval_type_expr(alias_rhs, pending_scope_id);
                             self.type_defn_context.expanding_aliases.pop();
@@ -1075,12 +1104,23 @@ impl TypedProgram {
     pub(super) fn eval_call_type_args(
         &mut self,
         type_params: &[TypeId],
+        positional_len: usize,
         parsed_args: &[NamedTypeArg],
         span: Span,
         scope_id: ScopeId,
     ) -> K1Result<TmpSlice<CallTypeArg>> {
         if parsed_args.is_empty() {
             return Ok(MSlice::empty());
+        }
+        let positional_args = parsed_args.iter().filter(|arg| arg.name.is_none()).count();
+        if positional_args > positional_len {
+            kbail!(
+                self,
+                span,
+                "Expected {} type arguments, got {}",
+                positional_len,
+                positional_args
+            );
         }
         let mut placed_args: TmpList<Option<NamedTypeArg>> =
             self.tmp.new_list(type_params.len() as u32);
@@ -1094,17 +1134,16 @@ impl TypedProgram {
             span,
             "type ",
         )?;
-        let all_named = parsed_args.iter().all(|arg| arg.name.is_some());
+        let all_named = positional_args == 0;
         let mut call_type_args: TmpList<CallTypeArg> = self.tmp.new_list(parsed_args.len() as u32);
         for (param_index, placed_arg) in placed_args.as_slice().iter().enumerate() {
             match *placed_arg {
-                None if all_named => {}
+                None if all_named || param_index >= positional_len => {}
                 None => kbail!(
                     self,
                     span,
-                    "Expected {} type arguments, got {}",
-                    type_params.len(),
-                    parsed_args.len()
+                    "Missing type argument {}",
+                    self.get_type_parameter(type_params[param_index]).name
                 ),
                 Some(arg) => call_type_args.push(CallTypeArg {
                     param_index: param_index as u32,
@@ -1198,14 +1237,14 @@ impl TypedProgram {
         &self,
         args: AstSlice<NamedTypeArg>,
         span: Span,
-        what: StringId,
+        callee: StringId,
     ) -> K1Result<[ParsedTypeExprId; N]> {
         if args.len() as usize != N {
-            kbail!(self, span, "Expected {} type arguments for {}, got {}", N, what, args.len());
+            kbail!(self, span, "Expected {} type arguments for {}, got {}", N, callee, args.len());
         }
         for arg in self.ast.mem.getn(args) {
             if let Some(name) = arg.name {
-                kbail!(self, arg.span, "{} takes no type argument named {}", what, name);
+                kbail!(self, arg.span, "{} takes no type argument named {}", callee, name);
             }
         }
         Ok(std::array::from_fn(|index| self.ast.mem.get_nth(args, index).type_expr))
@@ -1227,7 +1266,7 @@ impl TypedProgram {
     fn eval_sized_tyapp(
         &mut self,
         ty_app: &parse::TypeApplication,
-        what: &str,
+        size_name: &str,
         scope_id: ScopeId,
     ) -> K1Result<(TypeId, TypeId)> {
         let [element_expr, size_expr] =
@@ -1235,14 +1274,14 @@ impl TypedProgram {
         let element_type = self.eval_type_expr(element_expr, scope_id)?;
         let size_type_id = self.eval_type_expr(size_expr, scope_id)?;
         let Some(static_type) = self.get_static_type_of_type(size_type_id) else {
-            kbail!(self, ty_app.span, "{} must be a static type", what);
+            kbail!(self, ty_app.span, "{} must be a static type", size_name);
         };
         if static_type.family_type_id != I64_TYPE_ID {
             kbail!(
                 self,
                 ty_app.span,
                 "{} must be an int; got {}",
-                what,
+                size_name,
                 static_type.family_type_id
             );
         }
@@ -1308,6 +1347,7 @@ impl TypedProgram {
                     member_values.push(ScalarEnumValue {
                         name: v.name,
                         int_value: v.tag_value,
+                        annotations: v.annotations,
                         name_span: v.name_span,
                     });
                 }
@@ -1402,6 +1442,7 @@ impl TypedProgram {
                 payload: v.payload,
                 tag_value,
                 is_null: v.is_null,
+                annotations: v.annotations,
                 name_span: v.name_span,
             });
         }
@@ -1415,6 +1456,7 @@ impl TypedProgram {
             member_values.push(ScalarEnumValue {
                 name: v.name,
                 int_value: v.tag_value,
+                annotations: v.annotations,
                 name_span: v.name_span,
             });
         }

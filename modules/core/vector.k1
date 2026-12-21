@@ -7,27 +7,27 @@ ns vector {
   let simd-lanes-32: size = (k1/simd-bytes) / 4
   let simd-lanes-64: size = (k1/simd-bytes) / 8
 
-  fn(builtin) splat[t, n: static size](value: t): vector[t, n]
+  @builtin fn splat[t, n: static size](value: t): vector[t, n]
 
-  fn(builtin) load-unchecked[t, n: static size](src: ptr): vector[t, n]
-  fn(builtin) store-unchecked[t, n: static size](v: vector[t, n], dst: ptr)
+  @builtin fn load-unchecked[t, n: static size](src: ptr): vector[t, n]
+  @builtin fn store-unchecked[t, n: static size](v: vector[t, n], dst: ptr)
 
-  fn(builtin) get-lane[t, n: static size](v: vector[t, n], index: size): t
-  fn(builtin) with-lane[t, n: static size](v: vector[t, n], index: size, value: t): vector[t, n]
+  @builtin fn get-lane[t, n: static size](v: vector[t, n], index: size): t
+  @builtin fn with-lane[t, n: static size](v: vector[t, n], index: size, value: t): vector[t, n]
 
   // Lane-wise compare: each lane is all-ones on equal, all-zeros otherwise.
-  fn(builtin) eq-lanes[t, n: static size](a: vector[t, n], b: vector[t, n]): vector[t, n]
+  @builtin fn eq-lanes[t, n: static size](a: vector[t, n], b: vector[t, n]): vector[t, n]
   // Lane-wise a < b; unsigned for unsigned elements, ordered for floats
-  fn(builtin) lt-lanes[t, n: static size](a: vector[t, n], b: vector[t, n]): vector[t, n]
-  fn(inline) gt-lanes[t, n: static size](a: vector[t, n], b: vector[t, n]): vector[t, n] {
+  @builtin fn lt-lanes[t, n: static size](a: vector[t, n], b: vector[t, n]): vector[t, n]
+  @inline fn gt-lanes[t, n: static size](a: vector[t, n], b: vector[t, n]): vector[t, n] {
     lt-lanes(b, a)
   }
 
   // Byte table lookup with pshufb semantics: a lane whose top bit is set
   // yields 0, any other lane yields table[idx & 15]
-  fn(builtin) shuffle-bytes(table: vector[u8, 16], idx: vector[u8, 16]): vector[u8, 16]
+  @builtin fn shuffle-bytes(table: vector[u8, 16], idx: vector[u8, 16]): vector[u8, 16]
 
-  fn(builtin) shuffle[t, n: static size](a: vector[t, n], b: vector[t, n], mask: array[size, n]): vector[t, n]
+  @builtin fn shuffle[t, n: static size](a: vector[t, n], b: vector[t, n], mask: array[size, n]): vector[t, n]
 
   fn window-mask[n: static size](start: size): array[size, n] {
     let mask: array[size, n] = uninit
@@ -41,18 +41,18 @@ ns vector {
   }
 
   // collapses lane MSBs into one bit per lane (movemask)
-  fn(builtin) to-mask[t, n: static size](v: vector[t, n]): u64
+  @builtin fn to-mask[t, n: static size](v: vector[t, n]): u64
 
   // The bitwise or of every lane; integer elements only
-  fn(builtin) reduce-or[t, n: static size](v: vector[t, n]): t
+  @builtin fn reduce-or[t, n: static size](v: vector[t, n]): t
 
   fn zeroed[t, n: static size](): vector[t, n] {
     .0
   }
 
-  fn(inline) lane-count[t, n: static size](_v: vector[t, n]): size { n }
+  @inline fn lane-count[t, n: static size](_v: vector[t, n]): size { n }
 
-  fn(inline) size-bytes[t, n: static size](_v: vector[t, n]): size {
+  @inline fn size-bytes[t, n: static size](_v: vector[t, n]): size {
     types/size[vector[t, n]]
   }
 
@@ -63,17 +63,17 @@ ns vector {
     load-unchecked[t, n](s.data-ptr().ref-at[t](start).as[ptr])
   }
 
-  fn(inline) to-u64[t, n: static size](v: vector[t, n]): u64 { bitcast(v) }
+  @inline fn to-u64[t, n: static size](v: vector[t, n]): u64 { bitcast(v) }
 
-  fn(inline) eq-mask[t, n: static size](a: vector[t, n], b: vector[t, n]): u64 {
+  @inline fn eq-mask[t, n: static size](a: vector[t, n], b: vector[t, n]): u64 {
     a.eq-lanes(b).to-mask()
   }
 
-  fn(inline) any[t, n: static size](v: vector[t, n]): bool {
+  @inline fn any[t, n: static size](v: vector[t, n]): bool {
     v.to-mask() != 0
   }
 
-  fn(inline) all[t, n: static size](v: vector[t, n]): bool {
+  @inline fn all[t, n: static size](v: vector[t, n]): bool {
     v.to-mask() == u64/bitmask-low(v.lane-count())
   }
 
@@ -84,17 +84,17 @@ ns vector {
   }
 }
 
-impl[t: add, n: static size] add for vector[t, n] { fn(builtin) add(self, rhs: self): self }
-impl[t: sub, n: static size] sub for vector[t, n] { fn(builtin) sub(self, rhs: self): self }
-impl[t: mul, n: static size] mul for vector[t, n] { fn(builtin) mul(self, rhs: self): self }
+impl[t: add, n: static size] add for vector[t, n] { @builtin fn add(self, rhs: self): self }
+impl[t: sub, n: static size] sub for vector[t, n] { @builtin fn sub(self, rhs: self): self }
+impl[t: mul, n: static size] mul for vector[t, n] { @builtin fn mul(self, rhs: self): self }
 
 impl[t: bitwise, n: static size] bitwise for vector[t, n] {
-  fn(builtin) bit-not(self): self
-  fn(builtin) bit-and(self, other: self): self
-  fn(builtin) bit-or(self, other: self): self
-  fn(builtin) xor(self, other: self): self
-  fn(builtin) shift-left(self, count: i64): self
-  fn(builtin) shift-right(self, count: i64): self
+  @builtin fn bit-not(self): self
+  @builtin fn bit-and(self, other: self): self
+  @builtin fn bit-or(self, other: self): self
+  @builtin fn xor(self, other: self): self
+  @builtin fn shift-left(self, count: i64): self
+  @builtin fn shift-right(self, count: i64): self
 }
 
 impl[t, n: static size] equals for vector[t, n] {

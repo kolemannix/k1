@@ -258,7 +258,7 @@ ns for block-splitter {
     }
   }
 
-  fn(inline) add-symbol[n: static size](self: *block-splitter[n], symbol: size, ctx: size) {
+  @inline fn add-symbol[n: static size](self: *block-splitter[n], symbol: size, ctx: size) {
     self.histograms.as-buffer().index-unchecked(self.curr-histogram-ix + ctx).add(symbol)
     self.block-size = self.block-size + 1
     if self.block-size == self.target-block-size {

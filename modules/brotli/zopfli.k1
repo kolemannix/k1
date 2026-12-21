@@ -14,22 +14,22 @@ type zopfli-node = {
 }
 
 ns for zopfli-node {
-  fn(inline) copy-length(self: *zopfli-node): u32 { self.length & 0x1FFFFFF }
+  @inline fn copy-length(self: *zopfli-node): u32 { self.length & 0x1FFFFFF }
 
-  fn(inline) length-code(self: *zopfli-node): u32 {
+  @inline fn length-code(self: *zopfli-node): u32 {
     let modifier = self.length >> 25
     self.copy-length() + 9 - modifier
   }
 
-  fn(inline) copy-distance(self: *zopfli-node): u32 { self.distance }
+  @inline fn copy-distance(self: *zopfli-node): u32 { self.distance }
 
-  fn(inline) distance-code(self: *zopfli-node): u32 {
+  @inline fn distance-code(self: *zopfli-node): u32 {
     let short-code = self.dcode-insert-length >> 27
     if short-code == 0 self.copy-distance() + NUM-DISTANCE-SHORT-CODES.low[u32] - 1
     else short-code - 1
   }
 
-  fn(inline) command-length(self: *zopfli-node): u32 {
+  @inline fn command-length(self: *zopfli-node): u32 {
     self.copy-length() + (self.dcode-insert-length & 0x7FFFFFF)
   }
 }
@@ -179,22 +179,22 @@ ns for zopfli-cost-model {
     self.min-cost-cmd = fast-log2(11).to-f32()
   }
 
-  fn(inline) command-cost(self: *zopfli-cost-model, cmdcode: u16): f32 {
+  @inline fn command-cost(self: *zopfli-cost-model, cmdcode: u16): f32 {
     self.cost-cmd.index-unchecked(cmdcode.as-size()).*
   }
 
-  fn(inline) distance-cost(self: *zopfli-cost-model, distcode: size): f32 {
+  @inline fn distance-cost(self: *zopfli-cost-model, distcode: size): f32 {
     self.cost-dist.index-unchecked(distcode).*
   }
 
-  fn(inline) literal-costs(self: *zopfli-cost-model, from: size, to: size): f32 {
+  @inline fn literal-costs(self: *zopfli-cost-model, from: size, to: size): f32 {
     self.literal-costs.index-unchecked(to).* - self.literal-costs.index-unchecked(from).*
   }
 
-  fn(inline) min-cost-cmd(self: *zopfli-cost-model): f32 { self.min-cost-cmd }
+  @inline fn min-cost-cmd(self: *zopfli-cost-model): f32 { self.min-cost-cmd }
 }
 
-fn(inline) update-zopfli-node(
+@inline fn update-zopfli-node(
   nodes: buffer[zopfli-node], pos: size, start-pos: size, len: size, len-code: size,
   dist: size, short-code: size, cost: f32,
 ) {
@@ -220,7 +220,7 @@ type start-pos-queue = {
 ns for start-pos-queue {
   fn new(): start-pos-queue { .{ q = .0, idx = 0 } }
 
-  fn(inline) size(self: *start-pos-queue): size { self.idx.min(8) }
+  @inline fn size(self: *start-pos-queue): size { self.idx.min(8) }
 
   fn push(self: *start-pos-queue, posdata: pos-data) {
     let offset = self.idx.bit-not() & 7
@@ -239,7 +239,7 @@ ns for start-pos-queue {
     }
   }
 
-  fn(inline) at(self: *start-pos-queue, k: size): *pos-data {
+  @inline fn at(self: *start-pos-queue, k: size): *pos-data {
     self.q.[(k - self.idx) & 7].&
   }
 }

@@ -39,7 +39,7 @@ macro string-enum(type-name: span[code-token], members: span[code-token]) {
         ${from-value-checks.build()}
         :none
       }
-      let members: span[$name] = types/enum@($name)/members()
+      let members: span[$name] = types/enum/members[self = $name]()
     }
     impl print for $name { fn print-to[w: writer](self, w) { w.write(self.to-value()) } }
     impl from-string[e = string] for $name {
@@ -110,7 +110,7 @@ macro flags(type-name: span[code-token], members: span[code-token]) {
       type flag = either(u8) {
         ${flag-variants.build()}
       }
-      ns for flag { let members: span[flag] = types/enum@(flag)/members() }
+      ns for flag { let members: span[flag] = types/enum/members[self = flag]() }
       ${constants.build()}
       fn from-bits(bits: $backing): $name     { .{ bits } }
       fn from-flag(flag): $name               { .{ bits = (1: $backing) << flag.value } }

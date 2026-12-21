@@ -3,29 +3,29 @@
 
 ///////////
 // Types //
-type u8          = builtin
-type u16         = builtin
-type u32         = builtin
-type u64         = builtin
-type(alias) uint  = u64
-type i8          = builtin
-type i16         = builtin
-type i32         = builtin
-type i64         = builtin
-type(alias) int   = i64
-type(alias) size  = i64
+@builtin type u8
+@builtin type u16
+@builtin type u32
+@builtin type u64
+alias uint  = u64
+@builtin type i8
+@builtin type i16
+@builtin type i32
+@builtin type i64
+alias int   = i64
+alias size  = i64
 
-type char    = builtin
-type bool    = builtin
+@builtin type char
+@builtin type bool
 
 /// An uninhabited type representing that code with this type never returns
 /// Used to signal termination and enables basic control flow analysis
-type never   = builtin
+@builtin type never
 
-type ptr = builtin
+@builtin type ptr
 
-type f32 = builtin
-type f64 = builtin
+@builtin type f32
+@builtin type f64
 
 
 type buffer[t] = { data: ptr, len: size }
@@ -38,17 +38,17 @@ type string = { span[char] }
 type opt[t] = either { none = null, some(t) }
 
 
-type(alias) c-int    = i32
-type(alias) c-long   = i64
+alias c-int    = i32
+alias c-long   = i64
 type c-varargs = {}
 
 type ordering = either(i8) { less = -1, equal = 0, greater = 1 }
 
 type result[t, e] = either { ok(t), err(e) }
 
-type(alias) empty = {}
+alias empty = {}
 
-type(alias) byte = u8
+alias byte = u8
 
 ns types {
 
@@ -61,12 +61,14 @@ ns types {
     instance: ?instance-info,
     layout,
     zero-safe: bool,
+    annotations: span[any],
   }
+  type any = { type-id, value: ptr }
   type impl-kind = either { direct, blanket, compiler }
   type impl-info = { kind: impl-kind, args: span[{ name: string, type-id }] }
   ns for type-id {
-    fn(builtin) info(self: type-id): type-info
-    fn(builtin) impl-of(self: type-id, ability-id: u32, impl-args: span[type-id]): ?impl-info
+    @builtin fn info(self: type-id): type-info
+    @builtin fn impl-of(self: type-id, ability-id: u32, impl-args: span[type-id]): ?impl-info
     fn name(self: type-id): string { self.info().name }
     fn schema(self: type-id): type-schema { self.info().schema }
     fn instance-info(self: type-id): ?instance-info { self.info().instance }
@@ -76,27 +78,27 @@ ns types {
       layout.size + ptr/get-align-offset(layout.size, layout.align)
     }
     fn align(self: type-id): size { self.info().layout.align }
-    fn(inline) is-string(self: type-id): bool { self == id[string] }
-    fn(inline) is-instance-of-type-id(self: type-id, parent: type-id): bool {
+    @inline fn is-string(self: type-id): bool { self == id[string] }
+    @inline fn is-instance-of-type-id(self: type-id, parent: type-id): bool {
       self.instance-info() is :some info and info.parent == parent
     }
-    fn(inline) is-instance-of[parent](self: type-id): bool {
+    @inline fn is-instance-of[parent](self: type-id): bool {
       self.is-instance-of-type-id(id[parent])
     }
-    fn(inline) elem-of[parent](self: type-id): ?type-id {
+    @inline fn elem-of[parent](self: type-id): ?type-id {
       require self.instance-info() is :some info and info.parent == id[parent] else return :none
       :some info.args.[0]
     }
-    fn(inline) make(inner: u64): type-id { .{ inner } }
-    fn(builtin) spell(self: type-id): string
+    @inline fn make(inner: u64): type-id { .{ inner } }
+    @builtin fn spell(self: type-id): string
   }
 
   // Magically implemented for all enums
   ability enum[impl v] {
-    fn(builtin) enum-value(self): v
-    fn(builtin) enum-name(self): string
-    fn(builtin) enum-from-value(value: v): ?self
-    fn(builtin) enum-from-value-unchecked(value: v): self
+    @builtin fn enum-value(self): v
+    @builtin fn enum-name(self): string
+    @builtin fn enum-from-value(value: v): ?self
+    @builtin fn enum-from-value-unchecked(value: v): self
 
     fn members(): span[self] {
       #static {
@@ -109,7 +111,7 @@ ns types {
   }
 
   ability sum[impl tag] {
-    fn(builtin) sum-tag(self): tag
+    @builtin fn sum-tag(self): tag
   }
 
   // This implements equals for all enums, in userspace B-)
@@ -120,14 +122,14 @@ ns types {
   // }
 
   // The size, in bytes, of type t. Unlike c's sizeof, does not include end padding
-  fn(builtin) size[t](): size
+  @builtin fn size[t](): size
   // The stride, in bytes, of type t. includes end padding
-  fn(builtin) stride[t](): size
+  @builtin fn stride[t](): size
 
   // The alignment, in bytes, of type t. Always a power of two
-  fn(builtin) align[t](): int
+  @builtin fn align[t](): int
 
-  fn(builtin) id[t](): type-id
+  @builtin fn id[t](): type-id
 
   // The id of the type `type-expr` spells where the running macro was called
   fn id-from-code(type-expr: code): type-id { meta/eval("types/id[$type-expr]") }
@@ -148,7 +150,7 @@ ns types {
 
   type tag-value = either { none, some(int-value), null }
   ns for int-kind {
-    fn(inline) bit-width(self: int-kind): size {
+    @inline fn bit-width(self: int-kind): size {
       if self is {
         :u8  -> 8,
         :u16 -> 16,
@@ -160,7 +162,7 @@ ns types {
         :i64 -> 64,
       }
     }
-    fn(inline) type-id(self: int-kind): type-id {
+    @inline fn type-id(self: int-kind): type-id {
       if self is {
         :u8  -> id[u8],
         :u16 -> id[u16],
@@ -179,10 +181,10 @@ ns types {
 
   type record-kind = either { struct = 0, union = 1, packed = 2 }
 
-  fn(builtin) make-struct(kind: record-kind, fields: span[{ name: string, type: type-id }]): type-id
+  @builtin fn make-struct(kind: record-kind, fields: span[{ name: string, type: type-id }]): type-id
   fn field[t](name: string): make-struct.fields.t { .{ name, type = types/id[t] } }
 
-  fn(builtin) make-either(
+  @builtin fn make-either(
     tag-type: ?type-id,
     variants: span[{ name: string, payload: ?type-id, tag: tag-value }]
   ): type-id
@@ -192,10 +194,10 @@ ns types {
   fn variant-empty(name: string):   make-either.variants.t { .{ name, payload = :none,             tag = :none } }
 
   // Mirrors source *: a function inner type makes a function pointer
-  fn(builtin) make-reference(inner: type-id): type-id
-  fn(builtin) make-array(element: type-id, size: int): type-id
-  fn(builtin) make-fn(params: span[type-id], return-type: type-id): type-id
-  fn(builtin) make-instance(parent: type-id, args: span[type-id]): type-id
+  @builtin fn make-reference(inner: type-id): type-id
+  @builtin fn make-array(element: type-id, size: int): type-id
+  @builtin fn make-fn(params: span[type-id], return-type: type-id): type-id
+  @builtin fn make-instance(parent: type-id, args: span[type-id]): type-id
 
   type type-schema = either {
     char,
@@ -208,6 +210,7 @@ ns types {
       members: span[{
         name: string,
         value: int-value,
+        annotations: span[any],
       }],
       partial: bool,
     }),
@@ -224,7 +227,8 @@ ns types {
       fields: span[{
         name: string,
         type-id,
-        offset: size
+        offset: size,
+        annotations: span[any],
       }],
       packed: bool,
     }),
@@ -232,7 +236,8 @@ ns types {
       fields: span[{
         name: string,
         type-id,
-        offset: size
+        offset: size,
+        annotations: span[any],
       }],
     }),
     sum({
@@ -242,7 +247,8 @@ ns types {
         name: string,
         tag: int-value,
         payload: ?type-id,
-        null: bool
+        null: bool,
+        annotations: span[any],
       }],
     }),
     never,
@@ -261,14 +267,14 @@ ns meta {
 
   /////// Static value ferrying across the runtime/comptime border:
   /////// Likely marked internal eventually
-  fn(builtin) bake-static-value[t](value: t): u64
+  @builtin fn bake-static-value[t](value: t): u64
   // Must be provided an integer literal.
   // Can only be called by generated code
-  fn(builtin) get-static-value[t](id: u64): t
+  @builtin fn get-static-value[t](id: u64): t
 
-  fn(builtin) eval[t](expr: code): t
+  @builtin fn eval[t](expr: code): t
 
-  fn(builtin) try-eval[t](expr: code): result[t, string]
+  @builtin fn try-eval[t](expr: code): result[t, string]
 
 
 }
@@ -287,10 +293,10 @@ ability writer {
   fn write-byte(self, value: u8)
   fn write-bytes(self, bytes: span[byte])
 
-  fn(inline) write-char(self, value: char) { self.write-byte(value.as-u8()) }
-  fn(inline) write-string(self, value: string) { self.write-bytes(value.span-bytes()) }
+  @inline fn write-char(self, value: char) { self.write-byte(value.as-u8()) }
+  @inline fn write-string(self, value: string) { self.write-bytes(value.span-bytes()) }
 
-  fn(inline) write(self, value: string) { self.write-string(value) }
+  @inline fn write(self, value: string) { self.write-string(value) }
 
   fn writeln(self, value: string) {
     self.write-string(value)
@@ -372,15 +378,15 @@ ability overflow-arith {
   fn sub-overflow(self, rhs: self): overflow-result[self]
   fn mul-overflow(self, rhs: self): overflow-result[self]
 
-  fn(inline) add-checked(self, rhs: self): ?self {
+  @inline fn add-checked(self, rhs: self): ?self {
     let r = self.add-overflow(rhs)
     if r.overflowed :none else :some r.value
   }
-  fn(inline) sub-checked(self, rhs: self): ?self {
+  @inline fn sub-checked(self, rhs: self): ?self {
     let r = self.sub-overflow(rhs)
     if r.overflowed :none else :some r.value
   }
-  fn(inline) mul-checked(self, rhs: self): ?self {
+  @inline fn mul-checked(self, rhs: self): ?self {
     let r = self.mul-overflow(rhs)
     if r.overflowed :none else :some r.value
   }
@@ -393,99 +399,99 @@ ability overflow-arith {
 // we could default rhs and output to self, and also somehow use
 // that information while inferring... then maybe. But i don't want
 // to achieve it by doing "try the call with every impl" for performance reasons
-impl add for u8  {   fn(builtin) add(self, rhs: self): self }
-impl add for u16 {   fn(builtin) add(self, rhs: self): self }
-impl add for u32 {   fn(builtin) add(self, rhs: self): self }
-impl add for u64 {   fn(builtin) add(self, rhs: self): self }
-impl add for i8  {   fn(builtin) add(self, rhs: self): self }
-impl add for i16 {   fn(builtin) add(self, rhs: self): self }
-impl add for i32 {   fn(builtin) add(self, rhs: self): self }
-impl add for i64 {   fn(builtin) add(self, rhs: self): self }
+impl add for u8  {   @builtin fn add(self, rhs: self): self }
+impl add for u16 {   @builtin fn add(self, rhs: self): self }
+impl add for u32 {   @builtin fn add(self, rhs: self): self }
+impl add for u64 {   @builtin fn add(self, rhs: self): self }
+impl add for i8  {   @builtin fn add(self, rhs: self): self }
+impl add for i16 {   @builtin fn add(self, rhs: self): self }
+impl add for i32 {   @builtin fn add(self, rhs: self): self }
+impl add for i64 {   @builtin fn add(self, rhs: self): self }
 
-impl sub for u8  {   fn(builtin) sub(self, rhs: self): self }
-impl sub for u16 {   fn(builtin) sub(self, rhs: self): self }
-impl sub for u32 {   fn(builtin) sub(self, rhs: self): self }
-impl sub for u64 {   fn(builtin) sub(self, rhs: self): self }
-impl sub for i8  {   fn(builtin) sub(self, rhs: self): self }
-impl sub for i16 {   fn(builtin) sub(self, rhs: self): self }
-impl sub for i32 {   fn(builtin) sub(self, rhs: self): self }
-impl sub for i64 {   fn(builtin) sub(self, rhs: self): self }
+impl sub for u8  {   @builtin fn sub(self, rhs: self): self }
+impl sub for u16 {   @builtin fn sub(self, rhs: self): self }
+impl sub for u32 {   @builtin fn sub(self, rhs: self): self }
+impl sub for u64 {   @builtin fn sub(self, rhs: self): self }
+impl sub for i8  {   @builtin fn sub(self, rhs: self): self }
+impl sub for i16 {   @builtin fn sub(self, rhs: self): self }
+impl sub for i32 {   @builtin fn sub(self, rhs: self): self }
+impl sub for i64 {   @builtin fn sub(self, rhs: self): self }
 
-impl mul for u8    { fn(builtin) mul(self, rhs: self): self }
-impl mul for u16   { fn(builtin) mul(self, rhs: self): self }
-impl mul for u32   { fn(builtin) mul(self, rhs: self): self }
-impl mul for u64   { fn(builtin) mul(self, rhs: self): self }
-impl mul for i8    { fn(builtin) mul(self, rhs: self): self }
-impl mul for i16   { fn(builtin) mul(self, rhs: self): self }
-impl mul for i32   { fn(builtin) mul(self, rhs: self): self }
-impl mul for i64   { fn(builtin) mul(self, rhs: self): self }
+impl mul for u8    { @builtin fn mul(self, rhs: self): self }
+impl mul for u16   { @builtin fn mul(self, rhs: self): self }
+impl mul for u32   { @builtin fn mul(self, rhs: self): self }
+impl mul for u64   { @builtin fn mul(self, rhs: self): self }
+impl mul for i8    { @builtin fn mul(self, rhs: self): self }
+impl mul for i16   { @builtin fn mul(self, rhs: self): self }
+impl mul for i32   { @builtin fn mul(self, rhs: self): self }
+impl mul for i64   { @builtin fn mul(self, rhs: self): self }
 
-impl div for u8    { fn(builtin) div(self, rhs: self): self }
-impl div for u16   { fn(builtin) div(self, rhs: self): self }
-impl div for u32   { fn(builtin) div(self, rhs: self): self }
-impl div for u64   { fn(builtin) div(self, rhs: self): self }
-impl div for i8    { fn(builtin) div(self, rhs: self): self }
-impl div for i16   { fn(builtin) div(self, rhs: self): self }
-impl div for i32   { fn(builtin) div(self, rhs: self): self }
-impl div for i64   { fn(builtin) div(self, rhs: self): self }
+impl div for u8    { @builtin fn div(self, rhs: self): self }
+impl div for u16   { @builtin fn div(self, rhs: self): self }
+impl div for u32   { @builtin fn div(self, rhs: self): self }
+impl div for u64   { @builtin fn div(self, rhs: self): self }
+impl div for i8    { @builtin fn div(self, rhs: self): self }
+impl div for i16   { @builtin fn div(self, rhs: self): self }
+impl div for i32   { @builtin fn div(self, rhs: self): self }
+impl div for i64   { @builtin fn div(self, rhs: self): self }
 
-impl rem for u8    { fn(builtin) rem(self, rhs: self): self }
-impl rem for u16   { fn(builtin) rem(self, rhs: self): self }
-impl rem for u32   { fn(builtin) rem(self, rhs: self): self }
-impl rem for u64   { fn(builtin) rem(self, rhs: self): self }
-impl rem for i8    { fn(builtin) rem(self, rhs: self): self }
-impl rem for i16   { fn(builtin) rem(self, rhs: self): self }
-impl rem for i32   { fn(builtin) rem(self, rhs: self): self }
-impl rem for i64   { fn(builtin) rem(self, rhs: self): self }
+impl rem for u8    { @builtin fn rem(self, rhs: self): self }
+impl rem for u16   { @builtin fn rem(self, rhs: self): self }
+impl rem for u32   { @builtin fn rem(self, rhs: self): self }
+impl rem for u64   { @builtin fn rem(self, rhs: self): self }
+impl rem for i8    { @builtin fn rem(self, rhs: self): self }
+impl rem for i16   { @builtin fn rem(self, rhs: self): self }
+impl rem for i32   { @builtin fn rem(self, rhs: self): self }
+impl rem for i64   { @builtin fn rem(self, rhs: self): self }
 
-impl neg for u8    { fn(builtin) negated(self): self }
-impl neg for u16   { fn(builtin) negated(self): self }
-impl neg for u32   { fn(builtin) negated(self): self }
-impl neg for u64   { fn(builtin) negated(self): self }
-impl neg for i8    { fn(builtin) negated(self): self }
-impl neg for i16   { fn(builtin) negated(self): self }
-impl neg for i32   { fn(builtin) negated(self): self }
-impl neg for i64   { fn(builtin) negated(self): self }
+impl neg for u8    { @builtin fn negated(self): self }
+impl neg for u16   { @builtin fn negated(self): self }
+impl neg for u32   { @builtin fn negated(self): self }
+impl neg for u64   { @builtin fn negated(self): self }
+impl neg for i8    { @builtin fn negated(self): self }
+impl neg for i16   { @builtin fn negated(self): self }
+impl neg for i32   { @builtin fn negated(self): self }
+impl neg for i64   { @builtin fn negated(self): self }
 
 impl overflow-arith for u8 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for u16 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for u32 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for u64 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for i8 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for i16 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for i32 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 impl overflow-arith for i64 {
-  fn(builtin) add-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) sub-overflow(self, rhs: self): overflow-result[self]
-  fn(builtin) mul-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn add-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn sub-overflow(self, rhs: self): overflow-result[self]
+  @builtin fn mul-overflow(self, rhs: self): overflow-result[self]
 }
 
 ability scalar-cmp {
@@ -493,71 +499,71 @@ ability scalar-cmp {
   fn le(self, other: self): bool
   fn gt(self, other: self): bool
   fn ge(self, other: self): bool
-  fn(inline) min(self, other: self): self { if self.lt(other) self else other }
-  fn(inline) max(self, other: self): self { if self.gt(other) self else other }
+  @inline fn min(self, other: self): self { if self.lt(other) self else other }
+  @inline fn max(self, other: self): self { if self.gt(other) self else other }
 }
 
 impl scalar-cmp for u8 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for u16 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for u32 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for u64 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for i8 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for i16 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for i32 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 impl scalar-cmp for i64 {
-  fn(builtin) lt(self, other: self): bool
-  fn(builtin) le(self, other: self): bool
-  fn(builtin) gt(self, other: self): bool
-  fn(builtin) ge(self, other: self): bool
+  @builtin fn lt(self, other: self): bool
+  @builtin fn le(self, other: self): bool
+  @builtin fn gt(self, other: self): bool
+  @builtin fn ge(self, other: self): bool
 }
 
 ability comparable {
   fn compare(self, other: self): ordering
 }
 
-impl comparable for u8  { fn(builtin) compare(self, other: self): ordering }
-impl comparable for u16 { fn(builtin) compare(self, other: self): ordering }
-impl comparable for u32 { fn(builtin) compare(self, other: self): ordering }
-impl comparable for u64 { fn(builtin) compare(self, other: self): ordering }
-impl comparable for i8  { fn(builtin) compare(self, other: self): ordering }
-impl comparable for i16 { fn(builtin) compare(self, other: self): ordering }
-impl comparable for i32 { fn(builtin) compare(self, other: self): ordering }
-impl comparable for i64 { fn(builtin) compare(self, other: self): ordering }
+impl comparable for u8  { @builtin fn compare(self, other: self): ordering }
+impl comparable for u16 { @builtin fn compare(self, other: self): ordering }
+impl comparable for u32 { @builtin fn compare(self, other: self): ordering }
+impl comparable for u64 { @builtin fn compare(self, other: self): ordering }
+impl comparable for i8  { @builtin fn compare(self, other: self): ordering }
+impl comparable for i16 { @builtin fn compare(self, other: self): ordering }
+impl comparable for i32 { @builtin fn compare(self, other: self): ordering }
+impl comparable for i64 { @builtin fn compare(self, other: self): ordering }
 
 ability try[impl t, impl e] {
   fn error(e): self
@@ -653,11 +659,11 @@ ability iterable[impl item, impl i: iterator[item = item]] {
   }
 
   fn sum(self): item where item: add and zero {
-    self.fold(zero@(item)/zero(), add@(item)/add)
+    self.fold(zero/zero[self = item](), fn(a, b) a + b)
   }
 
   fn product(self): item where item: mul and one {
-    self.fold(one@(item)/one(), mul@(item)/mul)
+    self.fold(one/one[self = item](), fn(a, b) a * b)
   }
 
   fn to-list(self): list[item] {
@@ -689,12 +695,12 @@ ability from-elements[impl t, impl count] {
 }
 
 impl[t, n: static size] from-elements[t, n] for array[t, n] {
-  fn(inline) new(_count: n): self {
-    let(returned) elements: self = uninit
+  @inline fn new(_count: n): self {
+    @returned let elements: self = uninit
     elements
   }
-  fn(inline) init-element(*self, index: size, value: t) { self.[index] = value }
-  fn(inline) init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.as-buffer()) }
+  @inline fn init-element(*self, index: size, value: t) { self.[index] = value }
+  @inline fn init-span(*self, values: span[t]) { buffer/copy(src = values.inner-buffer(), dst = self.as-buffer()) }
 }
 
 ability as-buffer[impl t] {
@@ -738,43 +744,43 @@ ability as-buffer[impl t] {
 ability as-span[impl t] {
   fn as-span(self): span[t]
 
-  fn(inline) len(self): size {
+  @inline fn len(self): size {
     self.as-span().inner-buffer().len
   }
-  fn(inline) is-empty(self): bool {
+  @inline fn is-empty(self): bool {
     self.as-span().inner-buffer().len == 0
   }
-  fn(inline) non-empty(self): bool {
+  @inline fn non-empty(self): bool {
     self.as-span().inner-buffer().len != 0
   }
-  fn(inline) index-opt(self, index: size): ?t {
+  @inline fn index-opt(self, index: size): ?t {
     let b = self.as-span().inner-buffer()
     if index >= b.len :none
     else :some b.[index]
   }
-  fn(inline) first(self): ?t {
+  @inline fn first(self): ?t {
     let b = self.as-span().inner-buffer()
     if b.len == 0 :none
     else :some b.[0]
   }
-  fn(inline) last(self): ?t {
+  @inline fn last(self): ?t {
     let b = self.as-span().inner-buffer()
     if b.len == 0 :none
     else :some b.[b.len - 1]
   }
-  fn(inline) slice(self, start: size, end: size): span[t] {
+  @inline fn slice(self, start: size, end: size): span[t] {
     span/wrap-buffer(self.as-span().inner-buffer().slice(start, end))
   }
-  fn(inline) take(self, count: size): span[t] {
+  @inline fn take(self, count: size): span[t] {
     span/wrap-buffer(self.as-span().inner-buffer().take(count))
   }
-  fn(inline) drop(self, count: size): span[t] {
+  @inline fn drop(self, count: size): span[t] {
     span/wrap-buffer(self.as-span().inner-buffer().drop(count))
   }
-  fn(inline) take-right(self, count: size): span[t] {
+  @inline fn take-right(self, count: size): span[t] {
     span/wrap-buffer(self.as-span().inner-buffer().take-right(count))
   }
-  fn(inline) drop-right(self, count: size): span[t] {
+  @inline fn drop-right(self, count: size): span[t] {
     span/wrap-buffer(self.as-span().inner-buffer().drop-right(count))
   }
   fn chunks(self, size): span[span[t]] {
@@ -803,7 +809,7 @@ ability as-span[impl t] {
 }
 
 impl[t, c: as-buffer[t = t]] as-span[t = t] for c {
-  fn(inline) as-span(self): span[t] { span/wrap-buffer(self.as-buffer()) }
+  @inline fn as-span(self): span[t] { span/wrap-buffer(self.as-buffer()) }
 }
 
 /////////////////////////////////
@@ -892,26 +898,26 @@ impl print-precise for string {
 ns mem {
 
   // Does not handle overlaps; memcpy
-  fn(builtin) copy-memcpy(
+  @builtin fn copy-memcpy(
     dst: ptr,
     src: ptr,
     count: size
   )
   // Handles overlaps; memmove
-  fn(builtin) move-memmove(
+  @builtin fn move-memmove(
     dst: ptr,
     src: ptr,
     count: size
   )
-  fn(builtin) set-memset(
+  @builtin fn set-memset(
     dst: ptr,
     value: u8,
     count: size
   )
-  fn(builtin) equals-memcmp(p1: ptr, p2: ptr, size: int): bool
+  @builtin fn equals-memcmp(p1: ptr, p2: ptr, size: int): bool
 
-  fn(builtin) load-volatile[t](src: *t): t
-  fn(builtin) store-volatile[t](dst: *t, value: t)
+  @builtin fn load-volatile[t](src: *t): t
+  @builtin fn store-volatile[t](dst: *t, value: t)
 
 }
 
@@ -919,23 +925,42 @@ ns mem {
 // Compiler builtins
 ns k1 {
 
+  ns annotations {
+    // A bare @builtin, @extern or @export uses the definition's own name
+    type builtin = { intrinsic: string }
+    type extern = { symbol-name: string }
+    type export = { symbol-name: string }
+    type lib = { name: string }
+    type wasm-import = { host: string }
+    type inline = either { always, never }
+    type cold = {}
+    type test = either { both, static, runtime }
+    type returned = {}
+    type mutable = {}
+    type tls = {}
+    type reload = {}
+    type expose = {}
+    type lifecycle-hook = {}
+    type static-persist = {}
+  }
+
   type source-location = { filename: string, line: u32, span: u64, function: string }
 
   // Need some way to mark this and is-static as comptime only
   let capture-prints: bool = true
 
   // is-static is set to 'true' when executing K1 code statically, at compile-time
-  let is-static: bool = builtin
+  @builtin let is-static: bool
 
-  let test: bool = builtin
-  let debug: bool = builtin
+  @builtin let test: bool
+  @builtin let debug: bool
 
   // Who provides `ns platform`: a posix flavor, WASI, or `bare` -- the
   // consumer of the emitted object provides the k1_platform_* symbols
   type platform = either { posix-linux, posix-macos, wasi, bare }
-  let platform: platform = builtin
+  @builtin let platform: platform
   // The platform the compiler runs on; static execution happens there, not on `platform`
-  let host-platform: platform = builtin
+  @builtin let host-platform: platform
   fn select-os[t](macos: some fn() -> t, linux: some fn() -> t): t {
     if is-static {
       #if host-platform is { :posix-macos -> macos(), :posix-linux or :wasi or :bare -> linux() }
@@ -965,16 +990,16 @@ ns k1 {
   }
 
   type arch = either { intel64 = 0, arm64 = 1, wasm64 = 2 }
-  let arch: arch = builtin
+  @builtin let arch: arch
 
   // The widest SIMD register the target supports;
-  let simd-bytes: size = builtin
+  @builtin let simd-bytes: size
 
-  fn(builtin) location(): source-location
+  @builtin fn location(): source-location
 
-  fn(builtin) module-dir(): string
+  @builtin fn module-dir(): string
 
-  fn(builtin) exit(code: i32): never
+  @builtin fn exit(code: i32): never
 
   fn program-exit(code: i32): never {
     io/flush-stdout()
@@ -982,11 +1007,11 @@ ns k1 {
   }
 
   ns test {
-    fn(builtin) expect-failure(needle: string)
-    fn(builtin) suite(): core/test/suite
+    @builtin fn expect-failure(needle: string)
+    @builtin fn suite(): core/test/suite
   }
 
-  fn(builtin) emit-compiler-message(
+  @builtin fn emit-compiler-message(
     locn: k1/source-location,
     level: either(u8) { info, warn, error },
     msg: string
@@ -1060,7 +1085,7 @@ ns k1 {
 
     // lets name it 'checkbox' not 'add-checkbox', immediate-mode style, since
     // the user's code is totally immediate mode style
-    fn(builtin) checkbox(name: string, get: *fn() -> bool, set: *fn(bool))
+    @builtin fn checkbox(name: string, get: *fn() -> bool, set: *fn(bool))
 
   }
 
@@ -1072,26 +1097,26 @@ ns k1 {
 ns for ptr {
   let null: ptr = bitcast[u64, ptr](0)
 
-  fn(inline) is-null(self: ptr): bool { self is null }
+  @inline fn is-null(self: ptr): bool { self is null }
 
-  fn(inline) ref[t](context locn: k1/source-location)(self: ptr): *t {
+  @inline fn ref[t](context locn: k1/source-location)(self: ptr): *t {
     if k1/debug or k1/is-static { if self is null crash("null ptr to reference") }
     bitcast[ptr, *t](self)
   }
 
-  fn(inline) opt[t](self: ptr): ?*t { self.narrow() }
+  @inline fn opt[t](self: ptr): ?*t { self.narrow() }
 
-  fn(inline) to-int(self: ptr): i64 { bitcast[ptr, i64](self) }
-  fn(inline) to-uint(self: ptr): u64 { bitcast[ptr, u64](self) }
-  fn(inline) to-size(self: ptr): size { bitcast[ptr, size](self) }
+  @inline fn to-int(self: ptr): i64 { bitcast[ptr, i64](self) }
+  @inline fn to-uint(self: ptr): u64 { bitcast[ptr, u64](self) }
+  @inline fn to-size(self: ptr): size { bitcast[ptr, size](self) }
 
   // This is an intrinsic so that we can codegen a getelementptr
   // instruction in LLVM rather than a pointer cast.
   // But we _could_ do it in userland using size-of and arithmetic which is neat!
-  fn(builtin) ref-at[t](self: ptr, index: size): *t
+  @builtin fn ref-at[t](self: ptr, index: size): *t
 
   // ref-at compiles to gep, which preserves provenance
-  fn(inline) add-bytes(self: ptr, offset: size): ptr {
+  @inline fn add-bytes(self: ptr, offset: size): ptr {
     self.ref-at[u8](offset).as[ptr]
   }
 
@@ -1106,9 +1131,9 @@ ns for ptr {
 
   type _unaligned[t] = packed { value: t }
 
-  fn(inline) read-unaligned[t](self: ptr): t { bitcast[ptr, *_unaligned[t]](self).value }
+  @inline fn read-unaligned[t](self: ptr): t { bitcast[ptr, *_unaligned[t]](self).value }
 
-  fn(inline) write-unaligned[t](self: ptr, value: t) { bitcast[ptr, *_unaligned[t]](self).value = value }
+  @inline fn write-unaligned[t](self: ptr, value: t) { bitcast[ptr, *_unaligned[t]](self).value = value }
 
   fn get-align-offset(size, alignment: size): size {
     (alignment - size) & (alignment - 1)
@@ -1127,70 +1152,70 @@ impl equals for ptr {
 }
 
 ns for bool {
-  fn(inline) as-u8(self: bool): u8 { bitcast[bool, u8](self) }
-  fn(inline) as-i8(self: bool): i8 { bitcast[bool, i8](self) }
+  @inline fn as-u8(self: bool): u8 { bitcast[bool, u8](self) }
+  @inline fn as-i8(self: bool): i8 { bitcast[bool, i8](self) }
 
-  fn(inline) from-u8(value: u8): bool { value != 0u8 }
+  @inline fn from-u8(value: u8): bool { value != 0u8 }
 }
 
-impl neg for bool { fn(builtin) negated(self: bool): bool }
+impl neg for bool { @builtin fn negated(self: bool): bool }
 impl equals for bool {
-  fn(builtin) equals(self: bool, other: bool): bool
-  fn(builtin) not-equals(self: bool, other: bool): bool
+  @builtin fn equals(self: bool, other: bool): bool
+  @builtin fn not-equals(self: bool, other: bool): bool
 }
 
 impl equals for u8 {
-  fn(builtin) equals(self: u8, other: u8): bool
-  fn(builtin) not-equals(self: u8, other: u8): bool
+  @builtin fn equals(self: u8, other: u8): bool
+  @builtin fn not-equals(self: u8, other: u8): bool
 }
 impl equals for u16 {
-  fn(builtin) equals(self: u16, other: u16): bool
-  fn(builtin) not-equals(self: u16, other: u16): bool
+  @builtin fn equals(self: u16, other: u16): bool
+  @builtin fn not-equals(self: u16, other: u16): bool
 }
 impl equals for u32 {
-  fn(builtin) equals(self: u32, other: u32): bool
-  fn(builtin) not-equals(self: u32, other: u32): bool
+  @builtin fn equals(self: u32, other: u32): bool
+  @builtin fn not-equals(self: u32, other: u32): bool
 }
 impl equals for u64 {
-  fn(builtin) equals(self: u64, other: u64): bool
-  fn(builtin) not-equals(self: u64, other: u64): bool
+  @builtin fn equals(self: u64, other: u64): bool
+  @builtin fn not-equals(self: u64, other: u64): bool
 }
 
 impl equals for i8 {
-  fn(builtin) equals(self: i8, other: i8): bool
-  fn(builtin) not-equals(self: i8, other: i8): bool
+  @builtin fn equals(self: i8, other: i8): bool
+  @builtin fn not-equals(self: i8, other: i8): bool
 }
 impl equals for i16 {
-  fn(builtin) equals(self: i16, other: i16): bool
-  fn(builtin) not-equals(self: i16, other: i16): bool
+  @builtin fn equals(self: i16, other: i16): bool
+  @builtin fn not-equals(self: i16, other: i16): bool
 }
 impl equals for i32 {
-  fn(builtin) equals(self: i32, other: i32): bool
-  fn(builtin) not-equals(self: i32, other: i32): bool
+  @builtin fn equals(self: i32, other: i32): bool
+  @builtin fn not-equals(self: i32, other: i32): bool
 }
 impl equals for i64 {
-  fn(builtin) equals(self: i64, other: i64): bool
-  fn(builtin) not-equals(self: i64, other: i64): bool
+  @builtin fn equals(self: i64, other: i64): bool
+  @builtin fn not-equals(self: i64, other: i64): bool
 }
 
 impl equals for char {
-  fn(builtin) equals(self: char, other: char): bool
-  fn(builtin) not-equals(self: char, other: char): bool
+  @builtin fn equals(self: char, other: char): bool
+  @builtin fn not-equals(self: char, other: char): bool
 }
 
-fn(builtin) discard[t](_t: t): empty
-fn(builtin) bitcast[from, to](value: from): to
-fn(cold) enum-unknown-name[v: print](type-name: string, value: v): string { "${type-name}(${value})" }
+@builtin fn discard[t](_t: t): empty
+@builtin fn bitcast[from, to](value: from): to
+@cold fn enum-unknown-name[v: print](type-name: string, value: v): string { "${type-name}(${value})" }
 fn phony[t](): t { crash("phony") }
 
 ns array {
-  fn(inline) data-ref[t, n](*array[t, n]): *t where n: static size {
+  @inline fn data-ref[t, n](*array[t, n]): *t where n: static size {
     array.[0].&
   }
-  fn(inline) data-ptr[t, n](*array[t, n]): ptr where n: static size {
+  @inline fn data-ptr[t, n](*array[t, n]): ptr where n: static size {
     array.as[ptr]
   }
-  fn(inline) size-bytes[t, n](_array: *array[t, n]): int where n: static size {
+  @inline fn size-bytes[t, n](_array: *array[t, n]): int where n: static size {
     types/size[array[t, n]]
   }
 
@@ -1217,7 +1242,7 @@ ns array {
   }
 
   fn from-buffer[t, n: static size](buffer[t]): array[t, n] {
-    let(returned) array: array[t, n] = uninit
+    @returned let array: array[t, n] = uninit
     if buffer.len() != array.len() crash("array.from-buffer with mismatching length")
 
     buffer/copy(src = buffer, dst = array.as-buffer())
@@ -1228,13 +1253,13 @@ ns array {
 }
 
 impl[t, n: static size] as-buffer[t = t] for *array[t, n] {
-  fn(inline) as-buffer(self): buffer[t] {
+  @inline fn as-buffer(self): buffer[t] {
     .{ len = self.len(), data = self.data-ptr() }
   }
 }
 
 impl[t, n: static size] as-span[t = t] for *array[t, n] {
-  fn(inline) as-span(self): span[t] {
+  @inline fn as-span(self): span[t] {
     span/wrap-raw(self.data-ptr(), self.len())
   }
 }
@@ -1247,7 +1272,7 @@ impl[t: print, n: static size] print for array[t, n] {
   }
 }
 
-fn(inline) assert(context locn: k1/source-location)(value: bool) {
+@inline fn assert(context locn: k1/source-location)(value: bool) {
   if not value crash("ASSERT FAILED")
 }
 
@@ -1256,7 +1281,7 @@ fn assertdbg(context locn: k1/source-location)(value: bool) {
   else         { let _ = locn; let _ = value; .{} }
 }
 
-let(mutable) backtrace-on-crash: bool = true
+@mutable let backtrace-on-crash: bool = true
 
 fn print-backtrace() {
   #if k1/platform is {
@@ -1290,7 +1315,7 @@ fn crash-bounds(context locn: k1/source-location)(size, index: size, msg: string
   crash("$msg: $index >= $size")
 }
 
-fn(inline) checked-index(context locn: k1/source-location)(index: size, len: size): size {
+@inline fn checked-index(context locn: k1/source-location)(index: size, len: size): size {
   if index.ge-unsigned(len) crash-bounds(len, index, "Index out of bounds")
   index
 }

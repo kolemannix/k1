@@ -6,8 +6,20 @@
     <p>designed for <em>both</em> the programmer and the computer</p>
 
     <p>I spent years building the language I wished existed, and I hope you like it.</p>
-    <p>k1 aims to include [many modern, advanced features](put the list in here) in a cohesive way retaining a small core language</p>
-    <p>native performance, <a href="#compile-times">very fast compile times</a>, <a href="#compile-time-sql-queries-and-schema-driven-codegen">limitless metaprogramming</a>, <a href="#one-line-reflection">one-line reflection</a>, <a href="#typesafe-runtime-optimal-http-routing">machine-optimal algebraic data types with pattern matching</a>, <a href="#simd-in-the-standard-library">automatic portable SIMD</a>, <a href="#abilities">ad-hoc polymorphism</a>, <a href="#html+k1-templating-dsl-implemented-with-a-macro">extensible syntax</a>, <a href="#generics">real generics</a>, fully programmable builds, <a href="#control-flow">control flow</a> with <code>never</code>, <code>defer</code> and <code>require</code>, precise and convenient memory management, <a href="#compile-time-sql-queries-and-schema-driven-codegen">C in</a>, C out, and no runtime</p>
+    <p>k1 tries to make fewer compromises. It has abilities, generics and compile-time execution, the features that make other compilers slow, and it still <a href="#compile-times">builds fast</a>.</p>
+    <details>
+      <summary>features</summary>
+      <dl>
+        <dt class="label">expressive</dt>
+        <dd><a href="#typesafe-runtime-optimal-http-routing">machine-optimal algebraic data types with pattern matching</a>, <a href="#abilities">ad-hoc polymorphism</a>, <a href="#generics">real generics</a>, <a href="#control-flow">control flow</a> with <code>never</code>, <code>defer</code> and <code>require</code></dd>
+        <dt class="label">runs fast</dt>
+        <dd>native performance, <a href="#simd-in-the-standard-library">automatic portable SIMD</a>, precise and convenient memory management, <a href="#compile-time-sql-queries-and-schema-driven-codegen">C in</a>, C out, and no runtime</dd>
+        <dt class="label">builds fast</dt>
+        <dd><a href="#compile-times">very fast compile times</a>, fully programmable builds</dd>
+        <dt class="label">compile time</dt>
+        <dd><a href="#compile-time-sql-queries-and-schema-driven-codegen">limitless metaprogramming</a>, <a href="#one-line-reflection">one-line reflection</a>, <a href="#html+k1-templating-dsl-implemented-with-a-macro">extensible syntax</a></dd>
+      </dl>
+    </details>
     {{ partial "perft.html" . }}
     {{ partial "btns.html" . }}
 

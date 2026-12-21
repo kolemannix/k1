@@ -97,6 +97,13 @@ pub mod k1_types {
         pub payload: TypeId,
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct K1Any {
+        pub type_id: TypeId,
+        pub value: *const u8,
+    }
+
     /// types/int-value: int-kind tag byte, integer payload union read as raw bits
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -515,7 +522,7 @@ pub(crate) fn resolve_global(
 }
 
 pub const STATIC_CONSTANT_WRITE_MSG: &str =
-    "Write to static constant data; only `let(mutable)` globals are writable";
+    "Write to static constant data; only `@mutable` globals are writable";
 
 #[inline(always)]
 pub fn is_static_constant(k1: &TypedProgram, addr: *const u8) -> bool {
@@ -558,6 +565,14 @@ pub fn static_value_to_vm_value(
         | StaticValue::Enum(..)
         | StaticValue::Float(_)) => Value(scalar.scalar_bits().unwrap().1),
         StaticValue::FunctionPointer(_, function_id) => Value(function_id.as_u32() as u64),
+        StaticValue::Pointer(pointee) => {
+            let mut layout = k1.get_layout(k1.get_static_value_type(pointee)).unwrap();
+            layout.size = layout.size.max(1);
+            let mut target = StaticStack::Shared;
+            let dst = push_static_layout(k1, &mut target, layout);
+            store_static_value(k1, &mut target, dst, pointee);
+            Value::ptr(dst)
+        }
         StaticValue::String(string_id) => {
             let value = string_id_to_value(k1, string_id);
             value
@@ -597,6 +612,10 @@ pub fn store_static_value(
         }
         StaticValue::FunctionPointer(_, function_id) => {
             store_scalar(ScalarType::Pointer, dst, Value(function_id.as_u32() as u64))
+        }
+        StaticValue::Pointer(_) => {
+            let address = static_value_to_vm_value(k1, static_value_id, Span::NONE);
+            store_scalar(ScalarType::Pointer, dst, address)
         }
         StaticValue::String(string_id) => {
             let value = string_id_to_value(k1, *string_id);
@@ -1074,13 +1093,13 @@ pub fn vm_value_to_static_value(
     let static_value_id = match k1.types.get(type_id) {
         Type::Pointer => {
             let addr = vm_value.as_ptr();
-            if addr.is_null() || addr.addr() == 0 {
+            if addr.is_null() {
                 StaticValuePool::NULLPTR
             } else {
                 kbail!(
                     k1,
                     span,
-                    "Only null Pointers can be statically baked; got {}",
+                    "Only null pointers can be statically baked; got {}",
                     format!("{addr:p}")
                 );
             }
@@ -1127,6 +1146,30 @@ pub fn vm_value_to_static_value(
                     k1_span.len as usize,
                     span,
                 )?
+            } else if type_id == k1.builtin_types.any() {
+                let any = unsafe { vm_value.as_ptr().cast::<k1_types::K1Any>().read() };
+                let type_id_value = Value::u64(any.type_id.inner);
+                let type_id_type_id = k1.builtin_types.type_id();
+                let type_id_value_id =
+                    vm_value_to_static_value(k1, type_id_type_id, type_id_value, span)?;
+                let pointer_value_id = if any.value.is_null() {
+                    StaticValuePool::NULLPTR
+                } else {
+                    let value_type_id = value_to_type_id(k1, type_id_value, span)?;
+                    let value = match k1.get_physical_type(value_type_id) {
+                        PhysicalTypeResult::Yes(value_pt) => load_value(value_pt, any.value),
+                        _ => kbail!(
+                            k1,
+                            span,
+                            "Not a physical type, cannot bake to static: {}",
+                            value_type_id
+                        ),
+                    };
+                    let value_id = vm_value_to_static_value(k1, value_type_id, value, span)?;
+                    k1.static_values.add(StaticValue::Pointer(value_id))
+                };
+                k1.static_values
+                    .add_struct_from_slice(type_id, &[type_id_value_id, pointer_value_id])
             } else if pt.is_scalar() {
                 let field_type = k1.mem.get_nth(struct_type.fields, 0).type_id;
                 let field_value_id = vm_value_to_static_value(k1, field_type, vm_value, span)?;

@@ -112,7 +112,7 @@ ns for buffer {
     unsorted._merge-sort(scratch, compare)
   }
 
-  fn(inline) _partition[t](self: buffer[t], scratch: buffer[t], goes-left: some fn t -> bool): size {
+  @inline fn _partition[t](self: buffer[t], scratch: buffer[t], goes-left: some fn t -> bool): size {
     let left = 0
     let i = 0
     while i < self.len {
@@ -133,7 +133,7 @@ ns for buffer {
     left
   }
 
-  fn(noinline) _median-index[t](self: buffer[t], start: size, step: size, compare: some fn(t, t) -> ordering): size {
+  @inline:never fn _median-index[t](self: buffer[t], start: size, step: size, compare: some fn(t, t) -> ordering): size {
     let a = start
     let b = start + step * 4
     let c = start + step * 7
@@ -170,7 +170,7 @@ ns for buffer {
     self._merge-halves(into, compare)
   }
 
-  fn(noinline) _merge-halves[t](self: buffer[t], into: buffer[t], compare: some fn(t, t) -> ordering) {
+  @inline:never fn _merge-halves[t](self: buffer[t], into: buffer[t], compare: some fn(t, t) -> ordering) {
     let half = self.len / 2
     let i = 0
     let j = half
@@ -200,7 +200,7 @@ ns for buffer {
     if self.len % 2 == 1 { into.index-unchecked(half).* = self.index-unchecked(if left-over == 1 i else j).* }
   }
 
-  fn(noinline) _insertion-sort[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
+  @inline:never fn _insertion-sort[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
     let i = 1
     if self.len >= 4 {
       self._sort-4(compare)
@@ -218,7 +218,7 @@ ns for buffer {
     }
   }
 
-  fn(inline) _sort-4[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
+  @inline fn _sort-4[t](self: buffer[t], compare: some fn(t, t) -> ordering) {
     let v0 = self.index-unchecked(0)
     let v1 = self.index-unchecked(1)
     let v2 = self.index-unchecked(2)

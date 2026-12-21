@@ -6,7 +6,7 @@ type encoder-op = either(u32, partial) { process = 0, flush = 1, finish = 2, emi
 
 type encoder-param = either(u32, partial) { mode = 0, quality = 1, lgwin = 2 }
 
-fn(extern("BrotliEncoderCompress"), lib("brotli")) encoder-compress(
+@extern("BrotliEncoderCompress") @lib("brotli") fn encoder-compress(
   quality: c-int,
   lgwin: c-int,
   mode,
@@ -16,19 +16,19 @@ fn(extern("BrotliEncoderCompress"), lib("brotli")) encoder-compress(
   encoded: ptr,
 ): c-int
 
-fn(extern("BrotliEncoderMaxCompressedSize"), lib("brotli")) encoder-max-compressed-size(input-size: size): size
+@extern("BrotliEncoderMaxCompressedSize") @lib("brotli") fn encoder-max-compressed-size(input-size: size): size
 
-fn(extern("BrotliEncoderCreateInstance"), lib("brotli")) encoder-create-instance(
+@extern("BrotliEncoderCreateInstance") @lib("brotli") fn encoder-create-instance(
   alloc-func: ptr, free-func: ptr, opaque: ptr
 ): ptr
 
-fn(extern("BrotliEncoderDestroyInstance"), lib("brotli")) encoder-destroy-instance(state: ptr)
+@extern("BrotliEncoderDestroyInstance") @lib("brotli") fn encoder-destroy-instance(state: ptr)
 
-fn(extern("BrotliEncoderSetParameter"), lib("brotli")) encoder-set-parameter(
+@extern("BrotliEncoderSetParameter") @lib("brotli") fn encoder-set-parameter(
   state: ptr, param: encoder-param, value: u32
 ): c-int
 
-fn(extern("BrotliEncoderCompressStream"), lib("brotli")) encoder-compress-stream(
+@extern("BrotliEncoderCompressStream") @lib("brotli") fn encoder-compress-stream(
   state: ptr,
   op: encoder-op,
   available-in: *size,

@@ -1,5 +1,5 @@
-use(expose) std/posix/addrinfo
-use(expose) std/posix/sockaddr
-use(expose) std/posix/sockaddr_in
-use(expose) std/posix/sockaddr_in6
-use(expose) std/libc/FILE
+@expose use std/posix/addrinfo
+@expose use std/posix/sockaddr
+@expose use std/posix/sockaddr_in
+@expose use std/posix/sockaddr_in6
+@expose use std/libc/FILE

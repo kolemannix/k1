@@ -20,7 +20,7 @@ $std/deftype/flags(init(u32)) {
   custom = first-custom << 4,
 }
 
-ns hw { type(alias) reg = u16 }
+ns hw { alias reg = u16 }
 $std/deftype/bitfield(ship(hw/reg)) { shielded, cloaked, damaged, sector-id = 5, foo = 8 }
 
 $std/deftype/flag-sum(shape(u8), [rounded, even]) {
@@ -46,7 +46,7 @@ $std/deftype/flag-sum(packet, [small]) {
   big({ a: i64, b: i64 }),
 }
 
-fn(test) string-enum-converts-and-lists-members() {
+@test fn string-enum-converts-and-lists-members() {
   assert-equals[string](flow:income.to-value(), "income")
   assert-equals[string]("${status:pending}", "Pending Payment")
   assert-equals[string](status:pending.enum-name(), "pending")
@@ -54,13 +54,13 @@ fn(test) string-enum-converts-and-lists-members() {
   assert(status/from-value("new") is :none)
   assert-equals(status/members, [:new, :in-progress, :pending])
   assert-equals(types/size[status], 1)
-  let bad: result[status, string] = from-string@(status)/from-string("Done")
+  let bad: result[status, string] = from-string/from-string[self = status]("Done")
   assert(bad is :err msg and msg == "`Done` is not a status; expected one of New, In Progress, Pending Payment")
   assert-equals[string](std/json/to-string(status:pending), "\"Pending Payment\"")
   assert(std/json/parse[status]("\"New\"") is :ok :new)
 }
 
-fn(test) flags-assign-bits-and-combine() {
+@test fn flags-assign-bits-and-combine() {
   assert-equals(types/size[option], 1)
   assert-equals(option/carry.bits, 4)
   let on: option = option/names | option/carry
@@ -80,7 +80,7 @@ fn(test) flags-assign-bits-and-combine() {
   assert-equals[string]("${init/none}", "0")
 }
 
-fn(test) bitfield-packs-fields-without-clobbering() {
+@test fn bitfield-packs-fields-without-clobbering() {
   let packed: ship = .{ bits = 0b1111_0000_1000_1101 }
   let built: ship = ship.0.with-foo(0b1111_0000).with-sector-id(17).with-damaged(true).with-shielded(true)
   assert-equals(built.bits, packed.bits)
@@ -91,14 +91,14 @@ fn(test) bitfield-packs-fields-without-clobbering() {
   assert-equals[string]("${ship.0.with-cloaked(true)}", "shielded=false,cloaked=true,damaged=false,sector-id=0,foo=0")
 }
 
-fn(test) shrunk-subtype-has-no-view() {
+@test fn shrunk-subtype-has-no-view() {
   let t: packet = :tiny(9)
   assert-equals(t.as-small().!.as-packet().tag, t.tag)
   assert(types/size[packet-small] < types/size[packet])
   assert(test-compile(t.view-small()).is-some())
 }
 
-fn(test) tags() {
+@test fn tags() {
   assert-equals((shape:circle(.{ radius = 1 })).tag.value, 0b011)
   assert-equals((shape:oval(.{ rx = 1, ry = 2 })).tag.value, 0b001)
   assert-equals((shape:square(.{ len = 1 })).tag.value, 0b010)
@@ -114,7 +114,7 @@ fn(test) tags() {
   assert-equals(tone:black.value, 0b100)
 }
 
-fn(test) predicates() {
+@test fn predicates() {
   let c: shape = :circle(.{ radius = 3 })
   let r: shape = :rect(.{ w = 2, h = 5 })
   let l: shape = :line(.{ len = 9 })
@@ -125,7 +125,7 @@ fn(test) predicates() {
   assert((not tone:navy.bright()) and (not tone:navy.warm()))
 }
 
-fn(test) narrow() {
+@test fn narrow() {
   let c: shape = :circle(.{ radius = 3 })
   let r: shape = :rect(.{ w = 2, h = 5 })
   let rounded: shape-rounded = c.as-rounded().!
@@ -148,7 +148,7 @@ fn(test) narrow() {
   assert(tone:red.as-warm().!.as-tone() is :red)
 }
 
-fn(test) view() {
+@test fn view() {
   let r: shape = :rect(.{ w = 2, h = 5 })
   let r-ref = r.&
   let even: *shape-even = r-ref.view-even().!

@@ -14,7 +14,7 @@ fn check-wire(w: wire) {
   assert-equals(w.c, 999u16)
 }
 
-fn(test) layout-and-access() {
+@test fn layout-and-access() {
   #static types/assert-layout[wire](11, 1, [0, 1, 9])
   // inner: size 5, stride 8; packed fields advance by stride
   #static types/assert-layout[mixed](10, 1, [0, 1, 9])

@@ -2,21 +2,21 @@ use std/time
 
 type cell = { value: int, pad: int }
 
-fn(inline) value-or-zero(r: ?*cell): int { if r is :some(c) c.value else 0 }
+@inline fn value-or-zero(r: ?*cell): int { if r is :some(c) c.value else 0 }
 
-fn(noinline) sum-optional-refs(cells: span[*cell], start: int): int {
+@inline:never fn sum-optional-refs(cells: span[*cell], start: int): int {
   let sum = start
   for c in cells { sum = sum + value-or-zero(c.as()) }
   sum
 }
 
-fn(noinline) count-below-param(xs: span[int], limit: *cell): int {
+@inline:never fn count-below-param(xs: span[int], limit: *cell): int {
   let n = 0
   for x in xs { if x > 0 and x < limit.value { n = n + 1 } }
   n
 }
 
-fn(noinline) count-below-loaded(xs: span[int], limits: span[*cell], j: int): int {
+@inline:never fn count-below-loaded(xs: span[int], limits: span[*cell], j: int): int {
   let limit = limits.[j]
   let n = 0
   for x in xs { if x > 0 and x < limit.value { n = n + 1 } }

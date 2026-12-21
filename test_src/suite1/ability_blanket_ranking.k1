@@ -20,7 +20,7 @@ impl[t] print for list[loud[t]] {
   fn print-to[w: writer](self, w) { w.write-string("louds") }
 }
 
-fn(test) blanket-impl-ranking() {
+@test fn blanket-impl-ranking() {
   let l: loud[int] = .{ inner = 3 }
   let sb = core/string-builder/new()
   voice/speak/speak(l, sb.&)

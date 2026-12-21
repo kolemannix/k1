@@ -129,7 +129,7 @@ ns platform {
         :bare -> impls/bare/exit(code)
       }
     }
-    fn(builtin("llvm.trap")) trap()
+    @builtin("llvm.trap") fn trap()
     fn abort(): never {
       if k1/is-static { trap(); k1/exit(134) }
       else #if k1/platform is {
@@ -153,8 +153,8 @@ ns platform {
     ns bump {
       let CHUNK: size = 1048576
       let HEADER: size = 16
-      let(mutable) cur: size = 0
-      let(mutable) end: size = 0
+      @mutable let cur: size = 0
+      @mutable let end: size = 0
 
       fn alloc(size-arg: size): ptr {
         let needed = HEADER + ((size-arg + 15) & 15.bit-not())
@@ -191,26 +191,26 @@ ns platform {
         // MAP_ANONYMOUS = 0x20 on Linux, but MAP_ANON = 0x1000 on macOS.
         fn MAP_ANON(): c-int { k1/select-os(macos = fn. 0x1000, linux = fn. 0x20) }
         let MAP_FAILED: i64 = -1
-        fn(extern) mmap(addr: ptr, len: size, prot: i32, flags: c-int, fd: c-int, offset: size): ptr
-        fn(extern) munmap(addr: ptr, len: size): i32
-        fn(extern) mprotect(addr: ptr, len: size, prot: c-int): i32
-        fn(extern) getpagesize(): c-int
+        @extern fn mmap(addr: ptr, len: size, prot: i32, flags: c-int, fd: c-int, offset: size): ptr
+        @extern fn munmap(addr: ptr, len: size): i32
+        @extern fn mprotect(addr: ptr, len: size, prot: c-int): i32
+        @extern fn getpagesize(): c-int
 
-        fn(extern) calloc(count: int, size): ptr
-        fn(extern) realloc(ptr, size): ptr
-        fn(extern) free(ptr)
+        @extern fn calloc(count: int, size): ptr
+        @extern fn realloc(ptr, size): ptr
+        @extern fn free(ptr)
 
-        fn(extern) write(file-no: c-int, data: ptr, count: size): i64
-        fn(extern) isatty(fd: c-int): c-int
+        @extern fn write(file-no: c-int, data: ptr, count: size): i64
+        @extern fn isatty(fd: c-int): c-int
 
         let EINTR: c-int = 4
 
-        fn(extern) exit(code: i32): never
-        fn(extern) abort(): never
+        @extern fn exit(code: i32): never
+        @extern fn abort(): never
         // errno is a libc thread-local reached through its address fn; there is
         // no plain symbol to bind
-        fn(extern("__error")) errno-location-macos(): ptr
-        fn(extern("__errno_location")) errno-location-linux(): ptr
+        @extern("__error") fn errno-location-macos(): ptr
+        @extern("__errno_location") fn errno-location-linux(): ptr
       }
 
       fn errno-now(): c-int {
@@ -267,9 +267,9 @@ ns platform {
 
     // WASI preview1; a wasm32 ABI even under memory64, so pointers cross as u32
     ns wasi {
-      fn(extern("proc_exit"), wasm-import("wasi_snapshot_preview1")) proc-exit(code: i32): never
-      fn(extern("fd_write"), wasm-import("wasi_snapshot_preview1")) fd-write(fd: i32, iovs: u32, iovs-len: u32, nwritten: u32): i32
-      fn(extern("fd_fdstat_get"), wasm-import("wasi_snapshot_preview1")) fd-fdstat-get(fd: i32, stat: u32): i32
+      @extern("proc_exit") @wasm-import("wasi_snapshot_preview1") fn proc-exit(code: i32): never
+      @extern("fd_write") @wasm-import("wasi_snapshot_preview1") fn fd-write(fd: i32, iovs: u32, iovs-len: u32, nwritten: u32): i32
+      @extern("fd_fdstat_get") @wasm-import("wasi_snapshot_preview1") fn fd-fdstat-get(fd: i32, stat: u32): i32
 
       let FILETYPE_CHARACTER_DEVICE: u8 = 2
       let EINTR: i32 = 27
@@ -282,11 +282,11 @@ ns platform {
 
       let PAGE-SIZE: size = 65536
 
-      fn(builtin("llvm.wasm.memory.grow.i64")) memory-grow(mem: i32, delta-pages: i64): i64
+      @builtin("llvm.wasm.memory.grow.i64") fn memory-grow(mem: i32, delta-pages: i64): i64
 
       // memory.grow can never shrink, so released regions form an intrusive
       // free list in their own first bytes: next at offset 0, len at offset 8
-      let(mutable) freelist: ptr = ptr/null
+      @mutable let freelist: ptr = ptr/null
 
       fn grow-fresh(min-size: size): memory/region {
         let pages = (min-size + PAGE-SIZE - 1) / PAGE-SIZE
@@ -360,15 +360,15 @@ ns platform {
     // negative error code, and the provider absorbs its own retryable
     // interruptions; abort demands no symbol at all
     ns bare {
-      fn(extern("k1_platform_mem_reserve")) reserve-bytes(min-size: size): ptr
-      fn(extern("k1_platform_mem_commit")) commit(base: ptr, len: size)
-      fn(extern("k1_platform_mem_release")) release-bytes(base: ptr, len: size)
-      fn(extern("k1_platform_heap_alloc")) alloc(size): ptr
-      fn(extern("k1_platform_heap_realloc")) realloc(old-ptr: ptr, new-size: size): ptr
-      fn(extern("k1_platform_heap_free")) free(p: ptr)
-      fn(extern("k1_platform_io_write")) write(file-no: i32, data: ptr, count: size): i64
-      fn(extern("k1_platform_io_is_tty")) is-tty-flag(file-no: i32): i32
-      fn(extern("k1_platform_process_exit")) exit(code: i32): never
+      @extern("k1_platform_mem_reserve") fn reserve-bytes(min-size: size): ptr
+      @extern("k1_platform_mem_commit") fn commit(base: ptr, len: size)
+      @extern("k1_platform_mem_release") fn release-bytes(base: ptr, len: size)
+      @extern("k1_platform_heap_alloc") fn alloc(size): ptr
+      @extern("k1_platform_heap_realloc") fn realloc(old-ptr: ptr, new-size: size): ptr
+      @extern("k1_platform_heap_free") fn free(p: ptr)
+      @extern("k1_platform_io_write") fn write(file-no: i32, data: ptr, count: size): i64
+      @extern("k1_platform_io_is_tty") fn is-tty-flag(file-no: i32): i32
+      @extern("k1_platform_process_exit") fn exit(code: i32): never
 
       fn reserve(min-size: size): memory/region {
         .{ base = reserve-bytes(min-size), len = min-size }

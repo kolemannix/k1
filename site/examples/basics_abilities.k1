@@ -22,7 +22,7 @@ impl ours/greet for theirs/cat {
 }
 
 fn introduce[t: ours/greet](x: *t) {
-  let standing = if ours/greet@(t)/is-best-friend() "best friend" else "roommate"
+  let standing = if ours/greet/is-best-friend[self = t]() "best friend" else "roommate"
   println("${x.greet()}, your $standing")
 }
 

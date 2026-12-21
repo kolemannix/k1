@@ -1,5 +1,5 @@
 ns fmt {
-  fn(inline) is-char-start(b: u8): bool { b.bit-and(0xC0) != 0x80 }
+  @inline fn is-char-start(b: u8): bool { b.bit-and(0xC0) != 0x80 }
 
   fn char-count(bytes: span[u8]): size {
     let len = bytes.len()

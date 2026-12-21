@@ -98,11 +98,13 @@ impl TypedProgram {
     fn parse_repl_source(&mut self, file_id: FileId) -> K1Result<ParseReplSourceResult> {
         let module_id = self.primary_module().id;
         self.with_parser(module_id, file_id, move |p| {
+            let annotations = p.eat_annotations()?;
             if p.peek().kind == TokenKind::KeywordFn {
-                let defn = p.expect_function(None, false)?;
+                let defn = p.expect_function(None, false, annotations)?;
                 Ok(ParseReplSourceResult::Defn(ParsedId::Function(defn)))
             } else {
-                p.parse_block_statements(TokenKind::Eof).map(ParseReplSourceResult::Stmts)
+                p.parse_block_statements(annotations, TokenKind::Eof)
+                    .map(ParseReplSourceResult::Stmts)
             }
         })
     }
@@ -484,6 +486,7 @@ impl TypedProgram {
                 linkage: Linkage::Standard,
                 ast_id: ParsedGlobalId::PENDING,
                 reload_ns: None,
+                annotations: MSlice::empty(),
             },
             global_id,
         );
@@ -689,6 +692,7 @@ impl TypedProgram {
                         companion_type_id: None,
                         parent_id: Some(module_ns_id),
                         parsed_id: ParsedId::Namespace(parsed_namespace_id),
+                        annotations: MSlice::empty(),
                         extern_provider: None,
                         reload: false,
                     });

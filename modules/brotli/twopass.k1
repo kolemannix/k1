@@ -21,12 +21,12 @@ type cmd-sink = {
 }
 
 ns for cmd-sink {
-  fn(inline) push-cmd(self: *cmd-sink, v: u32) {
+  @inline fn push-cmd(self: *cmd-sink, v: u32) {
     self.commands.index-unchecked(self.num-commands).* = v
     self.num-commands = self.num-commands + 1
   }
 
-  fn(inline) push-literals(self: *cmd-sink, src: ptr, len: size) {
+  @inline fn push-literals(self: *cmd-sink, src: ptr, len: size) {
     mem/copy(
       dst = self.literals.data-ptr().add-bytes(self.num-literals),
       src = src,
@@ -35,17 +35,17 @@ ns for cmd-sink {
   }
 }
 
-fn(inline) hash-2p(p: ptr, shift: size, min-match: size): size {
+@inline fn hash-2p(p: ptr, shift: size, min-match: size): size {
   let h = (ptr/read-unaligned[u64](p) << ((8 - min-match) * 8)) * K-HASH-MUL32.as[u64]
   (h >> shift).i()
 }
 
-fn(inline) hash-2p-at-offset(v: u64, offset: size, shift: size, min-match: size): size {
+@inline fn hash-2p-at-offset(v: u64, offset: size, shift: size, min-match: size): size {
   let h = ((v >> (8 * offset)) << ((8 - min-match) * 8)) * K-HASH-MUL32.as[u64]
   (h >> shift).i()
 }
 
-fn(inline) is-match-2p(p1: ptr, p2: ptr, min-match: size): bool {
+@inline fn is-match-2p(p1: ptr, p2: ptr, min-match: size): bool {
   if load32-le(p1) == load32-le(p2) {
     if min-match == 4 true
     else p1.add-bytes(4).ref[u8].* == p2.add-bytes(4).ref[u8].* and
@@ -53,7 +53,7 @@ fn(inline) is-match-2p(p1: ptr, p2: ptr, min-match: size): bool {
   } else false
 }
 
-fn(inline) emit-insert-len-2p(insertlen: size, sink: *cmd-sink) {
+@inline fn emit-insert-len-2p(insertlen: size, sink: *cmd-sink) {
   if insertlen < 6 {
     sink.push-cmd(insertlen.low[u32])
   } else if insertlen < 130 {
@@ -81,7 +81,7 @@ fn(inline) emit-insert-len-2p(insertlen: size, sink: *cmd-sink) {
   }
 }
 
-fn(inline) emit-copy-len-2p(copylen: size, sink: *cmd-sink) {
+@inline fn emit-copy-len-2p(copylen: size, sink: *cmd-sink) {
   if copylen < 10 {
     sink.push-cmd((copylen + 38).low[u32])
   } else if copylen < 134 {
@@ -103,7 +103,7 @@ fn(inline) emit-copy-len-2p(copylen: size, sink: *cmd-sink) {
   }
 }
 
-fn(inline) emit-copy-len-last-distance-2p(copylen: size, sink: *cmd-sink) {
+@inline fn emit-copy-len-last-distance-2p(copylen: size, sink: *cmd-sink) {
   if copylen < 12 {
     sink.push-cmd((copylen + 20).low[u32])
   } else if copylen < 72 {
@@ -133,7 +133,7 @@ fn(inline) emit-copy-len-last-distance-2p(copylen: size, sink: *cmd-sink) {
   }
 }
 
-fn(inline) emit-distance-2p(distance: size, sink: *cmd-sink) {
+@inline fn emit-distance-2p(distance: size, sink: *cmd-sink) {
   let d = distance + 3
   let nbits = log2-floor-nonzero(d) - 1
   let prefix = (d >> nbits) & 1
@@ -143,7 +143,7 @@ fn(inline) emit-distance-2p(distance: size, sink: *cmd-sink) {
   sink.push-cmd((distcode | (extra << 8)).low[u32])
 }
 
-fn(inline) update-table-after-copy(
+@inline fn update-table-after-copy(
   ip: ptr, base-ip: ptr, table: buffer[i32], shift: size, min-match: size, third-offset: size,
 ): ptr {
   let pos = ip.diff(base-ip)
@@ -171,7 +171,7 @@ fn(inline) update-table-after-copy(
   }
 }
 
-fn(inline) create-commands[min-match: static size](
+@inline fn create-commands[min-match: static size](
   input: ptr, block-size: size, input-size: size, base-ip: ptr,
   table: buffer[i32], table-bits: size, sink: *cmd-sink,
 ) {

@@ -1,14 +1,14 @@
 ns ulid_test
 use std/ulid
 
-fn(test) make-gives-distinct-valid-ids() {
+@test fn make-gives-distinct-valid-ids() {
   let first = ulid/generate()
   assert-equals(first.len(), 26)
   assert(first != ulid/generate())
   assert(ulid/is-valid(first))
 }
 
-fn(test) is-valid-refuses-other-lengths-and-digits() {
+@test fn is-valid-refuses-other-lengths-and-digits() {
   assert(ulid/is-valid("01ARYZ6S41TSV4RRFFQ69G5FAV"))
   assert(ulid/is-valid("7ZZZZZZZZZZZZZZZZZZZZZZZZZ"))
   assert(not ulid/is-valid("8ZZZZZZZZZZZZZZZZZZZZZZZZZ"))
@@ -18,7 +18,7 @@ fn(test) is-valid-refuses-other-lengths-and-digits() {
   assert(not ulid/is-valid("01ARYZ6S41TSV4\"</script>FA"))
 }
 
-fn(test) write-crockford-base32-matches-the-spec-example() {
+@test fn write-crockford-base32-matches-the-spec-example() {
   let out = string-builder/new()
   ulid/write-crockford-base32(out.&, 1469918176385, 10)
   assert-equals(out.build(), "01ARYZ6S41")

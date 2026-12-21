@@ -18,7 +18,7 @@ ns for handle {
 fn make-handle[t](len: size): handle[t] { .{ raw = ptr/null, len } }
 fn takes-h64(_h: handle[u64]) {}
 
-fn(test) generic-method-call() {
+@test fn generic-method-call() {
   let p: au-pair[int, bool] = .{ t = :some(0), u = :some(true) }
   assert(p.t[int, bool].! == 0)
   assert(p.t().! == 0)
@@ -28,7 +28,7 @@ fn(test) generic-method-call() {
   assert(test-compile(q.t[t = bool, t = int]).is-some())
 }
 
-fn(test) infer-params-from-struct-literal() {
+@test fn infer-params-from-struct-literal() {
   takes-poly-au-pair(.{ t = :some(42), u = opt:some true })
   takes-poly-au-pair[d = bool](.{ t = :some(42), u = :some(true) })
   let named = au-pair[t = u8].{ t = :some 4, u = :some true }
@@ -36,28 +36,29 @@ fn(test) infer-params-from-struct-literal() {
   let ok = result[e = string]:ok 4
   assert-equals(types/id[type-of(ok)], types/id[result[int, string]])
   assert(test-compile(takes-poly-au-pair[d = ptr](.{ t = :some(42), u = :some(true) })) is :some _)
-  assert(test-compile(takes-poly-au-pair[int](.{ t = :some(42), u = :some(true) })).!.contains-string("Expected 2 type arguments, got 1"))
+  assert(test-compile(takes-poly-au-pair[int](.{ t = :some(42), u = :some(true) })).!.contains-string("Missing type argument d"))
 }
 
-fn(test) constrained-type-param() {
+@test fn constrained-type-param() {
   let x: constrained-box[int, ?int] = .{ inner = :some(4) }
   assert-equals(types/id[type-of(x).a], types/id[int])
   assert(test-compile(constrained-box[int, ?bool].{ inner = :some(4) }) is :some _)
 }
 
-type(alias) au-pair-alias = au-pair[int, bool]
+alias au-pair-alias = au-pair[int, bool]
 type au-pair-named = au-pair[int, bool]
 fn takes-au-pair-int-bool(_x: au-pair[int, bool]) {}
 
-fn(test) named-type-over-instance-is-nominal() {
+@test fn named-type-over-instance-is-nominal() {
   let aliased: au-pair-alias = .{ t = :some(1), u = :some(true) }
   let named: au-pair-named = .{ t = :some(1), u = :some(true) }
   takes-au-pair-int-bool(aliased)
+  assert-equals(au-pair-alias/t(aliased).!, 1)
   assert(test-compile(takes-au-pair-int-bool(named)) is :some _)
   assert-equals(named.u.!, true)
 }
 
-fn(test) phantom-type-param() {
+@test fn phantom-type-param() {
   let h8: handle[u8] = make-handle[u8](3)
   let h64: handle[u64] = .0
   assert-equals(h8.elem-size(), 1)

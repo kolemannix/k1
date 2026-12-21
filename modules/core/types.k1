@@ -32,11 +32,6 @@ ns for int-value {
   }
 }
 
-type any = {
-  type-id,
-  value: ptr
-}
-
 fn make-any[t](*t): any {
   .{ type-id = id[t], value = t.as[ptr] }
 }
@@ -45,6 +40,12 @@ ns for any {
   fn get[t](self): ?*t {
     if self.type-id == id[t] { :some self.value.narrow[*t] } else :none
   }
+}
+
+// types/get-annotation[sql/annotations/column](field.annotations)
+fn get-annotation[t](annotations: span[any]): ?*t {
+  for annotations { if it.get[t]() is :some found return :some found }
+  :none
 }
 
 fn assert-wrapper-type[wrapper, inner]() {

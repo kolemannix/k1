@@ -7,7 +7,7 @@ type point = { x: i64, y: i64 }
 
 let capacity: size = 256
 let timeout-ms: i64 = 12000
-let(mutable) visitors: array[visitor, capacity] = .0
+@mutable let visitors: array[visitor, capacity] = .0
 
 let names: array[string, 16] = [
   "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Hawthorn", "Juniper",

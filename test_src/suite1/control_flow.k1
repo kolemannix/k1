@@ -7,7 +7,7 @@ fn return-from-if(): int {
   0
 }
 
-fn(test) if-without-else-yields-unit() {
+@test fn if-without-else-yields-unit() {
   let x = 0
   let expr: {} = if true {
     x = 42
@@ -20,7 +20,7 @@ fn(test) if-without-else-yields-unit() {
   assert(return-from-if() == 1)
 }
 
-fn(test) loop-break-values() {
+@test fn loop-break-values() {
   let three: int = loop {
     let _inner: int = if true {
       break 3
@@ -37,7 +37,7 @@ fn(test) loop-break-values() {
   assert-equals(nested, 10)
 }
 
-fn(test) break-exits-inner-for-only() {
+@test fn break-exits-inner-for-only() {
   let pairs = list/empty[string]()
   for i in 0.until(3) {
     for j in 0.until(3) {
@@ -49,7 +49,7 @@ fn(test) break-exits-inner-for-only() {
   assert-equals(string/join(pairs, ","), "00,o0,10,o1,20,o2")
 }
 
-fn(test) break-runs-iteration-defers() {
+@test fn break-runs-iteration-defers() {
   let log = list/empty[string]()
   for i in 0.until(5) {
     defer log.append("d$i")
@@ -59,7 +59,7 @@ fn(test) break-runs-iteration-defers() {
   assert-equals(string/join(log, ","), "b0,d0,b1,d1,d2")
 }
 
-fn(test) break-in-for-inside-valued-loop() {
+@test fn break-in-for-inside-valued-loop() {
   let n = 0
   let total: int = loop {
     for i in 0.until(10) {

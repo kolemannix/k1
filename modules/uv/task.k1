@@ -69,7 +69,7 @@ ns task-test {
     guard.unlock()
   }
 
-  fn(test-runtime) test-pool() {
+  @test:runtime fn test-pool() {
     let inline-only = worker-pool/start(target-free-count = 1, max-worker-count = 1, capacity = 8)
     assert-equals(task/spawn(inline-only, await-on-own-pool.&, inline-only).!.await(), 42)
     inline-only.close()

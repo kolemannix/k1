@@ -1,6 +1,6 @@
 ns thread
 
-type(alias) thread = ptr
+alias thread = ptr
 
 // No arms for wasi or bare: TLS lowers to plain globals there, so running a
 // second thread is unsound by construction
@@ -39,7 +39,7 @@ ns for task {
   }
 
   fn join[t](self: task[t]): t {
-    thread/join(self.thread)
+    std/thread/join(self.thread)
     let value = self.result.*
     heap.free-t(self.result)
     value

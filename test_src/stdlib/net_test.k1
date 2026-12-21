@@ -2,7 +2,7 @@ use std/fd
 use std/net
 use std/posix
 
-fn(test) socket-layouts() {
+@test fn socket-layouts() {
   use types/assert-layout
   assert-layout[posix/sockaddr](16, 2, [0, 2])
   assert-layout[posix/sockaddr_in](16, 4, [0, 2, 4, 8])
@@ -11,7 +11,7 @@ fn(test) socket-layouts() {
   assert-layout[posix/timeval](16, 8, [0, 8])
 }
 
-fn(test) address-parse-and-print() {
+@test fn address-parse-and-print() {
   for text in [
     "0.0.0.0", "1.2.3.4", "255.255.255.255",
     "::", "::1", "1::", "1:2:3:4:5:6:7:8", "2001:db8::1", "1:0:0:2::3", "1::2:0:0:3",
@@ -36,7 +36,7 @@ fn(test) address-parse-and-print() {
   }
 }
 
-fn(test) loopback-echo() {
+@test fn loopback-echo() {
   let listener = net/listen(net/socket-address/parse("127.0.0.1:0").!, 8).!
   defer listener.close()
   let server-address = listener.local-address().!
@@ -65,14 +65,14 @@ fn(test) loopback-echo() {
   assert(client.write-all(message.span-bytes()) is :err(_))
 }
 
-fn(test) connect-failure() {
+@test fn connect-failure() {
   let listener = net/listen(net/socket-address/parse("127.0.0.1:0").!, 1).!
   let address = listener.local-address().!
   listener.close()
   assert(net/connect(address, 1000) is :err(code) and not net/is-timeout(code))
 }
 
-fn(test) resolve-names() {
+@test fn resolve-names() {
   let addresses = net/resolve("localhost", 8080).!
   assert(addresses.non-empty())
   for addresses { assert-equals(it.port, 8080) }

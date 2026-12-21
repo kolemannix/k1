@@ -257,7 +257,7 @@ pub(super) fn compile_inline_call(
         kbail!(
             b.k1,
             b.cur_span,
-            "Cannot inline {}: it is recursive through fn(inline) calls, so the inlining would never end",
+            "Cannot inline {}: it is recursive through @inline calls, so the inlining would never end",
             b.k1.ident_str(b.k1.get_function(callee_id).name)
         );
     }

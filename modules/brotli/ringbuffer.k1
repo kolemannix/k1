@@ -31,7 +31,7 @@ ns for ring-buffer {
     mem/set(self.buffer.add-bytes(self.cur-size), 0, RB-SLACK)
   }
 
-  fn(inline) at(self: *ring-buffer, i: size): ptr { self.buffer.add-bytes(i) }
+  @inline fn at(self: *ring-buffer, i: size): ptr { self.buffer.add-bytes(i) }
 
   fn write[a: allocator](self: *ring-buffer, alloc: a, bytes: ptr, n: size) {
     if self.pos == 0 and n < self.tail-size {

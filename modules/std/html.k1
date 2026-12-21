@@ -98,10 +98,10 @@ ns dom {
     if make-attr(name, value) is :some a :attr a else none
   }
 
-  fn(inline) class(value: string): node { at("class", value) }
-  fn(inline) id(value: string): node { at("id", value) }
-  fn(inline) href(value: string): node { at("href", value) }
-  fn(inline) src(value: string): node { at("src", value) }
+  @inline fn class(value: string): node { at("class", value) }
+  @inline fn id(value: string): node { at("id", value) }
+  @inline fn href(value: string): node { at("href", value) }
+  @inline fn src(value: string): node { at("src", value) }
 
   fn each[t](items: span[t], f: some fn t -> node): node { :nodes items.map(f) }
 
@@ -252,7 +252,7 @@ macro write(markup: span[code-token]) {
 macro markup(markup: span[code-token]) {
   `
     let html-markup-w: std/html/dom/markup-writer = .0
-    let(context(impl writer)) _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&
+    context[writer] _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&
     ${internal/code-from-markup(markup)}
     html-markup-w.to-node()
   `

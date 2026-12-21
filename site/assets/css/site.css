@@ -43,6 +43,10 @@ pre.out { color: var(--m); }
 .k-number, .k-char, .k-var, .k-prop, .k-variant, .k-ident { color: var(--f); }
 .label { font-style: italic; font-size: .875rem; color: var(--m); margin: 0 0 .35rem; }
 .links { display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; align-items: center; }
+details { margin: 0 0 1rem; }
+summary { color: var(--f); cursor: pointer; }
+details dl { margin: .75rem 0 0; }
+details dd { margin: 0 0 .75rem; }
 
 header.wrap { display: flex; align-items: center; justify-content: space-between; padding-top: 2rem; }
 header .mark svg { display: block; height: 2rem; width: auto; }

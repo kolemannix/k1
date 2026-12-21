@@ -28,7 +28,7 @@ a wasm module has no libm to link against.
 
 ## The browser side
 
-`fractal.k1` exports two functions to JavaScript with the `export` modifier:
+`fractal.k1` exports two functions to JavaScript with the `@export` annotation:
 
 - `k1_frame(width, height)` sizes the RGBA framebuffer and returns its address
   in wasm linear memory

@@ -83,7 +83,7 @@ ns for engine {
     self.root = root
     self.keys = list/new-in(self.game, capacity = 256)
     self.keys.append-in(self.game, root.key)
-    let(context) ply: *arena = self.ply
+    context ply: *arena = self.ply
     for text in args.drop(moves-at + 1) {
       let mark = ply.mark()
       let found = gen-moves(self.root.&, :all).find(fn[text] m. m.to-uci() == text)
@@ -118,7 +118,7 @@ ns for engine {
       let value: u64 = if args.index-opt(it-index + 1) is :some v and u64/from-string(v) is :ok n n else 0
       if key is {
         "perft" -> {
-          let(context) ply: *arena = self.ply
+          context ply: *arena = self.ply
           let t = std/time/read-cpu-counter()
           let nodes = divide(self.root.&, value.low[u32])
           println("info string perft ${value} nodes $nodes time ${std/time/elapsed-ms(t)}ms")

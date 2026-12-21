@@ -1,4 +1,4 @@
-fn(test) mem-copy-sizes() {
+@test fn mem-copy-sizes() {
   let src = buffer/filled[u8](96, 0)
   for i in (0: size).until(96) { src.[i] = (i + 1).low[u8] }
   for n in (0: size).until(81) {
@@ -11,7 +11,7 @@ fn(test) mem-copy-sizes() {
   }
 }
 
-fn(test) mem-move-sizes() {
+@test fn mem-move-sizes() {
   for shift in [1: size, 7, 16, 33] {
     for n in (0: size).until(81) {
       for forward in [true, false] {
@@ -29,7 +29,7 @@ fn(test) mem-move-sizes() {
   }
 }
 
-fn(test) mem-set-sizes() {
+@test fn mem-set-sizes() {
   for n in (0: size).until(81) {
     let buf = buffer/filled[u8](96, 7)
     mem/set(dst = buf.data.add-bytes(3), value = 0xAB, count = n)
@@ -40,7 +40,7 @@ fn(test) mem-set-sizes() {
   }
 }
 
-fn(test) mem-equals-sizes() {
+@test fn mem-equals-sizes() {
   let a = buffer/filled[u8](96, 7)
   let b = buffer/filled[u8](96, 9)
   for n in (0: size).until(81) {
@@ -54,7 +54,7 @@ fn(test) mem-equals-sizes() {
   }
 }
 
-fn(test) mem-unaligned-round-trip() {
+@test fn mem-unaligned-round-trip() {
   let buf = buffer/filled[u8](24, 0)
   ptr/write-unaligned(buf.data.add-bytes(1), 0x01020304: u32)
   ptr/write-unaligned(buf.data.add-bytes(7), 0x1122334455667788: u64)

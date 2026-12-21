@@ -8,7 +8,7 @@ ns for inner {
   fn me(*self): *inner { self }
 }
 
-fn(test) refs-to-nested-places() {
+@test fn refs-to-nested-places() {
   let outer: outer = .{ name = "hi", inner = .{ a = 11, b = 22 } }
   let outer-ref = outer.&
   let inner-ref = outer-ref.inner.&
@@ -43,10 +43,10 @@ fn(test) refs-to-nested-places() {
   assert(test-compile(inner/me(inner-ref.&)) is :some m and m.starts-with("Expected *inner but got **inner"))
 }
 
-fn(noinline) read-agg-param(v: array[int, 8]): int { v.&.[5] }
-fn(noinline) read-param(n: int): int { n.&.* }
+@inline:never fn read-agg-param(v: array[int, 8]): int { v.&.[5] }
+@inline:never fn read-param(n: int): int { n.&.* }
 
-fn(test) param-addresses() {
+@test fn param-addresses() {
   let v: array[int, 8] = .0
   v.[5] = 7
   assert-equals(read-agg-param(v), 7)

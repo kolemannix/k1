@@ -1,11 +1,11 @@
 ns rvo_test
 
 fn ret-byte(): u8 {
-  let(returned) x: u8 = 0
+  @returned let x: u8 = 0
   x = 10
   x = 30
   let f = fn(-> u8) {
-    let(returned) x = 10
+    @returned let x = 10
     x
   }
   assert-equals(f(), 10)
@@ -17,14 +17,14 @@ fn big-struct(): { x: i64, y: i64, z: i64, foo: array[u64, 1024] } {
 }
 
 fn big-struct-rvo(): { x: i64, y: i64, z: i64, foo: array[u64, 1024] } {
-  let(returned) v = .0
+  @returned let v = .0
   v.x = 10
   v.y = 20
   v.z = 30
   v
 }
 
-fn(test) sret-and-returned-lets() {
+@test fn sret-and-returned-lets() {
   let s = big-struct()
   assert-equals(s.z, 30)
   let s-rvo = big-struct-rvo()

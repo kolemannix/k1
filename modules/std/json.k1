@@ -39,14 +39,14 @@ type text-encoder[w, o: static codec/opts] = { w, indent: size, depth: size, jus
 ns for text-encoder {
   fn new[w: writer, o: static codec/opts](w, indent: size): text-encoder[w, o] { .{ w, indent, depth = 0, just-opened = false } }
 
-  fn(inline) open[w: writer, o: static codec/opts](self: *text-encoder[w, o], bracket: char) {
+  @inline fn open[w: writer, o: static codec/opts](self: *text-encoder[w, o], bracket: char) {
     self.w.write-char(bracket)
     #if o.pretty {
       self.depth = self.depth + 1
       self.just-opened = true
     }
   }
-  fn(inline) begin-line[w: writer, o: static codec/opts](self: *text-encoder[w, o], index: size) {
+  @inline fn begin-line[w: writer, o: static codec/opts](self: *text-encoder[w, o], index: size) {
     if index > 0 self.w.write-char(',')
     #if o.pretty {
       self.w.write-char('\n')
@@ -54,7 +54,7 @@ ns for text-encoder {
       self.just-opened = false
     }
   }
-  fn(inline) close[w: writer, o: static codec/opts](self: *text-encoder[w, o], bracket: char) {
+  @inline fn close[w: writer, o: static codec/opts](self: *text-encoder[w, o], bracket: char) {
     #if o.pretty {
       self.depth = self.depth - 1
       if not self.just-opened {
@@ -165,7 +165,7 @@ fn parse[t: codec/decode](input: string): result[t, codec/error] { parse-with[t,
 fn parse-with[t: codec/decode, o: static codec/opts](input: string): result[t, codec/error] {
   let r = text-decoder/new(input)
   r.skip-ws()
-  let value = codec/decode@(t)/decode[o = o](r.&).try
+  let value = codec/decode/decode[self = t, o = o](r.&).try
   r.skip-ws()
   if not r.at-end() { return r.error(:trailing) }
   :ok value
@@ -179,7 +179,7 @@ fn to-value[t: codec/encode](value: t): json {
 
 fn from-value[t: codec/decode](value: json): result[t, codec/error] {
   let d: tree-decoder = .{ next = value, seqs = list/empty(), maps = list/empty() }
-  codec/decode@(t)/decode[o = codec/opts/default](d.&)
+  codec/decode/decode[self = t, o = codec/opts/default](d.&)
 }
 
 type text-decoder = {
@@ -191,17 +191,17 @@ type text-decoder = {
 ns for text-decoder {
   fn new(input: string): text-decoder { .{ input, pos = 0, depth = 0 } }
 
-  fn(inline) at-end(*self): bool { self.pos >= self.input.len() }
+  @inline fn at-end(*self): bool { self.pos >= self.input.len() }
 
-  fn(inline) peek(*self): char {
+  @inline fn peek(*self): char {
     if self.pos < self.input.len() self.input.[self.pos] else '\0'
   }
 
-  fn(inline) unexpected[t](*self): result[t, codec/error] {
+  @inline fn unexpected[t](*self): result[t, codec/error] {
     self.error(if self.at-end() :unexpected-end else :unexpected-char self.peek())
   }
 
-  fn(inline) expect(*self, c: char): result[empty, codec/error] {
+  @inline fn expect(*self, c: char): result[empty, codec/error] {
     if self.peek() == c {
       self.pos = self.pos + 1
       :ok(.{})
@@ -227,7 +227,7 @@ ns for text-decoder {
     self.pos = pos
   }
 
-  fn(inline) begin-entry(*self, close: char, index: size): result[bool, codec/error] {
+  @inline fn begin-entry(*self, close: char, index: size): result[bool, codec/error] {
     self.skip-ws()
     if self.peek() == close {
       self.pos = self.pos + 1
@@ -323,7 +323,7 @@ ns for text-decoder {
 }
 
 impl codec/decoder for *text-decoder {
-  fn(inline) peek-kind(self): result[codec/value-kind, codec/error] {
+  @inline fn peek-kind(self): result[codec/value-kind, codec/error] {
     let c = self.peek()
     if c is {
       '{' -> :ok :map,
@@ -373,7 +373,7 @@ impl codec/decoder for *text-decoder {
     self.read-f64-to(n.end)
   }
 
-  fn(inline) read-number(self): result[codec/number, codec/error] {
+  @inline fn read-number(self): result[codec/number, codec/error] {
     let n = self.scan-number().try
     if n.is-int {
       if self.parse-magnitude(n) is :some digits {
@@ -475,13 +475,13 @@ impl codec/decoder for *text-decoder {
     :ok s
   }
 
-  fn(inline) begin-seq(self): result[size, codec/error] {
+  @inline fn begin-seq(self): result[size, codec/error] {
     self.expect('[').try
     self.enter().try
     :ok 0
   }
 
-  fn(inline) begin-item(self, index: size): result[bool, codec/error] { self.begin-entry(']', index) }
+  @inline fn begin-item(self, index: size): result[bool, codec/error] { self.begin-entry(']', index) }
 
   fn begin-map(self): result[empty, codec/error] {
     self.expect('{').try
@@ -517,7 +517,7 @@ impl codec/decoder for *text-decoder {
     :ok(.{})
   }
 
-  fn(inline) location(self): ?codec/location { :some .{ pos = self.pos, input = self.input } }
+  @inline fn location(self): ?codec/location { :some .{ pos = self.pos, input = self.input } }
 }
 
 type tree-encoder = {

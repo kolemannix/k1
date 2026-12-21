@@ -4,13 +4,13 @@ type pair = { a: i64, b: i64 }
 type quad = { a: i64, b: i64, c: i64, d: i64 }
 type wire = packed { tag: u8, p: pair }
 
-fn(noinline) bump-then-read(v: pair, p: *pair): i64 {
+@inline:never fn bump-then-read(v: pair, p: *pair): i64 {
   p.a = p.a + 100
   v.a
 }
 
-fn(noinline) swapped(q: quad): quad {
-  let(returned) r: quad = .{ a = 0, b = 0, c = 0, d = 0 }
+@inline:never fn swapped(q: quad): quad {
+  @returned let r: quad = .{ a = 0, b = 0, c = 0, d = 0 }
   r.a = q.b
   r.b = q.a
   r.c = q.d
@@ -18,37 +18,37 @@ fn(noinline) swapped(q: quad): quad {
   r
 }
 
-fn(noinline) bump(p: *quad): i64 {
+@inline:never fn bump(p: *quad): i64 {
   p.a = p.a + 100
   0
 }
 
-fn(noinline) bump-then-read-quad(v: quad, p: *quad): i64 { bump(p) + v.a }
-fn(noinline) forward(v: quad, p: *quad): i64 { bump-then-read-quad(v, p) }
-fn(noinline) first-a(v: quad, n: i64): i64 { v.a + n }
-fn(inline) first-a-inline(v: quad, n: i64): i64 { v.a + n }
+@inline:never fn bump-then-read-quad(v: quad, p: *quad): i64 { bump(p) + v.a }
+@inline:never fn forward(v: quad, p: *quad): i64 { bump-then-read-quad(v, p) }
+@inline:never fn first-a(v: quad, n: i64): i64 { v.a + n }
+@inline fn first-a-inline(v: quad, n: i64): i64 { v.a + n }
 
-fn(noinline) bump-then-read-structural(v: { a: i64, b: i64, c: i64, d: i64 }, p: *quad): i64 {
+@inline:never fn bump-then-read-structural(v: { a: i64, b: i64, c: i64, d: i64 }, p: *quad): i64 {
   p.a = p.a + 100
   v.a
 }
 
 fn val(x: i64): i64 { x }
 
-fn(noinline) copy-through(dst: *pair, src: *pair) {
+@inline:never fn copy-through(dst: *pair, src: *pair) {
   let t = src.*
   dst.* = t
   dst.b = dst.b + val(0)
 }
 
-fn(test, noinline) source-written-by-reading-call() {
+@test @inline:never fn source-written-by-reading-call() {
   let s: pair = .{ a = val(1), b = 2 }
   let t = s
   assert-equals(bump-then-read(t, s.&), 1)
   assert-equals(s.a, 101)
 }
 
-fn(test, noinline) argument-is-a-snapshot() {
+@test @inline:never fn argument-is-a-snapshot() {
   let s: pair = .{ a = val(1), b = 2 }
   assert-equals(bump-then-read(s, s.&), 1)
   let q: quad = .{ a = val(1), b = 2, c = 3, d = 4 }
@@ -65,7 +65,7 @@ fn(test, noinline) argument-is-a-snapshot() {
   assert-equals(r.a, 5)
 }
 
-fn(test, noinline) source-written-after-copy() {
+@test @inline:never fn source-written-after-copy() {
   let s: pair = .{ a = val(1), b = 2 }
   let t = s
   s.a = 5
@@ -73,7 +73,7 @@ fn(test, noinline) source-written-after-copy() {
   assert-equals(s.a, 5)
 }
 
-fn(test, noinline) call-result-reads-destination() {
+@test @inline:never fn call-result-reads-destination() {
   let d: quad = .{ a = val(1), b = 2, c = 3, d = 4 }
   d = swapped(d)
   assert-equals(d.a, 2)
@@ -86,14 +86,14 @@ fn(test, noinline) call-result-reads-destination() {
   assert-equals(d.d, 4)
 }
 
-fn(test, noinline) literal-reads-destination() {
+@test @inline:never fn literal-reads-destination() {
   let x: pair = .{ a = val(1), b = 2 }
   x = .{ a = x.b, b = x.a }
   assert-equals(x.a, 2)
   assert-equals(x.b, 1)
 }
 
-fn(test, noinline) forwarded() {
+@test @inline:never fn forwarded() {
   let s: pair = .{ a = val(3), b = 4 }
   let t = s
   assert-equals(t.a + t.b, 7)
@@ -106,7 +106,7 @@ fn(test, noinline) forwarded() {
   assert-equals(u.a + u.b, 11)
 }
 
-fn(test, noinline) through-pointers() {
+@test @inline:never fn through-pointers() {
   let x: pair = .{ a = val(7), b = 8 }
   let y: pair = .{ a = 0, b = 0 }
   copy-through(y.&, x.&)

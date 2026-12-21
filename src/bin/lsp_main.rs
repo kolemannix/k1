@@ -35,10 +35,9 @@ const TOKEN_TYPES: [SemanticTokenType; 10] = [
 ];
 
 /// Order must match parse::SemanticToken's bit assignments.
-const TOKEN_MODIFIERS: [SemanticTokenModifier; 6] = [
+const TOKEN_MODIFIERS: [SemanticTokenModifier; 5] = [
     SemanticTokenModifier::DECLARATION,
     SemanticTokenModifier::DEFINITION,
-    SemanticTokenModifier::READONLY,
     SemanticTokenModifier::STATIC,
     SemanticTokenModifier::MODIFICATION,
     // Custom: code that runs at compile time ($, #meta, #static exprs)

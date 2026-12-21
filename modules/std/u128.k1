@@ -7,8 +7,8 @@ ns for u128 {
   let decimal-chunk: u64 = 10_000_000_000_000_000_000
   let decimal-chunk-digits: size = 19
 
-  fn(inline) from-u64(value: u64): u128 { .{ lo = value, hi = 0 } }
-  fn(inline) from-product(a: u64, b: u64): u128 { .{ lo = a * b, hi = a.mul-high(b) } }
+  @inline fn from-u64(value: u64): u128 { .{ lo = value, hi = 0 } }
+  @inline fn from-product(a: u64, b: u64): u128 { .{ lo = a * b, hi = a.mul-high(b) } }
 
   fn div-rem-wide(high: u64, low: u64, divisor: u64): { quotient: u64, remainder: u64 } {
     let shift = divisor.leading-zeros()

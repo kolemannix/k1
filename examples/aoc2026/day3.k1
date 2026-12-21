@@ -116,7 +116,7 @@ fn solve-p2(input: string): int {
 }
 
 
-fn(test) ttt() {
+@test fn ttt() {
   // println(solve-p1(sample))
   // println(solve-p1(sample2))
   // println(solve-p1(input))

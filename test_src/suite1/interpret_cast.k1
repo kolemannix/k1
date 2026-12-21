@@ -20,12 +20,12 @@ type op-strict = opaque[8, 16]
 type plain-pair = { x: u32, y: u8 }
 type packed-pair = packed { x: u32, y: u8 }
 
-type(alias) fnp-takes-base = *fn(*base-part) -> u32
-type(alias) fnp-takes-wrapper = *fn(*wrapper) -> u32
-type(alias) fnp-takes-ptr = *fn(ptr) -> u64
-type(alias) fnp-takes-u8ref = *fn(*u8) -> u64
-type(alias) fnp-takes-u64 = *fn(u64) -> u64
-type(alias) fnp-takes-f64 = *fn(f64) -> u64
+alias fnp-takes-base = *fn(*base-part) -> u32
+alias fnp-takes-wrapper = *fn(*wrapper) -> u32
+alias fnp-takes-ptr = *fn(ptr) -> u64
+alias fnp-takes-u8ref = *fn(*u8) -> u64
+alias fnp-takes-u64 = *fn(u64) -> u64
+alias fnp-takes-f64 = *fn(f64) -> u64
 
 fn takes-ptr(p: ptr): u64 { p.to-uint() }
 fn takes-u8ref(r: *u8): u64 { (r.*).as[u64] }
@@ -34,7 +34,7 @@ fn takes-u8(x: u8): u64 { x.as[u64] }
 fn takes-wrapper(w: *wrapper): u32 { (w.*).base.tag }
 fn is-none-ref(o: ?*small): bool { o is :none }
 
-fn(test) reinterpret-scalar-pointers() {
+@test fn reinterpret-scalar-pointers() {
   let u: u32 = 0x3F800000
   let uf: *f32 = u.&.as()
   assert-equals[f32](uf.*, 1.0)
@@ -45,14 +45,14 @@ fn(test) reinterpret-scalar-pointers() {
   assert(test-compile(u.&.as[*f64]) is :some _)
 }
 
-fn(test) narrow-to-enum-pointer() {
+@test fn narrow-to-enum-pointer() {
   let n: u32 = 2
   assert(test-compile(n.&.as[*abc]) is :some _)
   let ea: *abc = n.&.narrow()
   assert(ea.* is :c)
 }
 
-fn(test) struct-prefix-views() {
+@test fn struct-prefix-views() {
   let bigv: big = .{ a = 11, b = 22, c = 33 }
   let view: *small = bigv.&.as()
   assert-equals((view.*).b, 22)
@@ -74,7 +74,7 @@ fn(test) struct-prefix-views() {
   assert(test-compile(ppv.as[*plain-pair]) is :some _)
 }
 
-fn(test) sum-and-enum-views() {
+@test fn sum-and-enum-views() {
   let r: res = :ok 3
   let ra: either { ok(u32), bad } = r.as()
   assert(ra is :ok 3)
@@ -89,14 +89,14 @@ fn(test) sum-and-enum-views() {
   assert(eab is :b)
 }
 
-fn(test) cast-struct-holding-refs() {
+@test fn cast-struct-holding-refs() {
   let hb: holds-big-ref = .{ r = mem/new(.{ a = 1, b = 2, c = 3 }), tail = 4 }
   let hs: holds-small-ref = hb.as()
   assert-equals((hs.r.*).a, 1)
   assert-equals(hs.tail, 4)
 }
 
-fn(test) narrow-to-wrapper-and-fn-param() {
+@test fn narrow-to-wrapper-and-fn-param() {
   let w: wrapper = .{ base = .{ tag = 7, len = 8 }, extra = 9 }
   let b: *base-part = w.&.as()
   assert(test-compile(b.as[*wrapper]) is :some _)
@@ -108,7 +108,7 @@ fn(test) narrow-to-wrapper-and-fn-param() {
   assert-equals(g(w.&.as()), 7)
 }
 
-fn(test) narrow-opaque-pointers() {
+@test fn narrow-opaque-pointers() {
   let arr: array[u64, 2] = [1, 2]
   let opb: *op-big = arr.&.as[ptr].narrow()
   let ops: *op-small = opb.narrow()
@@ -116,7 +116,7 @@ fn(test) narrow-opaque-pointers() {
   assert(test-compile(ops.narrow[*op-strict]) is :none)
 }
 
-fn(test) fn-pointer-param-casts() {
+@test fn fn-pointer-param-casts() {
   let fp: fnp-takes-ptr = takes-ptr.&
   let gp: fnp-takes-u8ref = fp.as()
   let v: u8 = 9
@@ -132,7 +132,7 @@ fn(test) fn-pointer-param-casts() {
   assert(test-compile(takes-u8.&.as[*fn(i8) -> u64]) is :some _)
 }
 
-fn(test) optional-reference-views() {
+@test fn optional-reference-views() {
   let bigv: big = .{ a = 1, b = 2, c = 3 }
   assert(not is-none-ref(bigv.&.as()))
   let o: ?*small = bigv.&.as()

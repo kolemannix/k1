@@ -5,7 +5,7 @@ use crate::kmem::{self, Handle, List, MSS2, MSlice};
 use crate::rawref::RawRef;
 use crate::typer;
 use crate::typer::types::IntegerType;
-use crate::typer::{ExternProvider, Linkage, MessageLevel, ModuleId};
+use crate::typer::{MessageLevel, ModuleId};
 use crate::vpool::VPool;
 use crate::{impl_copy_if_small, kpath, lex::*, nz_u32_id, static_assert_size};
 use TokenKind as K;
@@ -31,8 +31,22 @@ nz_u32_id!(ParsedUseId);
 pub struct ParsedUse {
     pub target: QIdent,
     pub alias: Option<StringId>,
-    pub exposed: bool,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub span: Span,
+}
+
+#[derive(Clone, Copy)]
+pub struct ParsedAnnotation {
+    pub name: QIdent,
+    pub value: ParsedAnnotationValue,
+    pub span: Span,
+}
+
+#[derive(Clone, Copy)]
+pub enum ParsedAnnotationValue {
+    Zero,
+    Fields(AstSlice<ParsedCallArg>),
+    Variant(ParsedExprId),
 }
 
 #[derive(Clone, Copy)]
@@ -277,29 +291,11 @@ pub struct ParsedLet {
     pub name: StringId,
     pub type_expr: Option<ParsedTypeExprId>,
     pub value: Option<ParsedExprId>,
-    /// `let(context(impl <ability>, ..)) x`: abilities keying this context variable
-    pub context_abilities: AstSlice<TypeApplication>,
+    pub annotations: AstHandle<AstSlice<ParsedAnnotation>>,
+    /// `context[<ability>, ..] x`: abilities keying this context variable
+    pub context_abilities: AstHandle<AstSlice<TypeApplication>>,
+    pub is_context: bool,
     pub span: Span,
-    flags: u8,
-}
-
-impl ParsedLet {
-    pub const FLAG_CONTEXT: u8 = 1 << 0;
-    pub const FLAG_RETURNED: u8 = 1 << 2;
-
-    pub fn set_context(&mut self) {
-        self.flags |= Self::FLAG_CONTEXT;
-    }
-    pub fn is_context(&self) -> bool {
-        self.flags & Self::FLAG_CONTEXT != 0
-    }
-
-    pub fn set_returned(&mut self) {
-        self.flags |= Self::FLAG_RETURNED;
-    }
-    pub fn is_returned(&self) -> bool {
-        self.flags & Self::FLAG_RETURNED != 0
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -635,15 +631,6 @@ pub struct ParsedCode {
     pub content: Span,
 }
 
-/// A fn of one specific ability implementation, called or named as a value:
-/// `to-string@(int)/to-string(x)`, `comparable@(int)/compare.&`
-#[derive(Clone, Copy)]
-pub struct ParsedQAbilityFn {
-    pub ability_expr: AstHandle<TypeApplication>,
-    pub self_name: ParsedTypeExprId,
-    pub fn_expr: ParsedExprId,
-}
-
 static_assert_size!(ParsedExpr, 32);
 #[derive(Clone, Copy)]
 pub enum ParsedExpr {
@@ -727,11 +714,9 @@ pub enum ParsedExpr {
     /// x as u64, y as .Color
     /// ```
     Lambda(ParsedLambda),
-    Builtin,
     Zero,
     Static(ParsedStaticExpr),
     Code(ParsedCode),
-    QualifiedAbilityFn(ParsedQAbilityFn),
     /// ```md
     /// <inner: expr>: <ty: type-expr>
     /// ```
@@ -909,7 +894,7 @@ pub enum ParsedStmt {
     Defer(ParsedDefer),           // defer arena.reset()
     LoneExpression(ParsedExprId), // println("asdfasdf")
 }
-static_assert_size!(ParsedStmt, 36);
+static_assert_size!(ParsedStmt, 32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParsedBlockKind {
@@ -931,6 +916,7 @@ pub struct StructTypeField {
     pub name: StringId,
     pub name_span: Span,
     pub type_expr: ParsedTypeExprId,
+    pub annotations: AstSlice<ParsedAnnotation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -982,6 +968,7 @@ pub struct ParsedSumTypeVariant {
     pub payload: Option<ParsedTypeExprId>,
     pub explicit_value: Option<ParsedVariantValue>,
     pub name_span: Span,
+    pub annotations: AstSlice<ParsedAnnotation>,
 }
 
 #[derive(Clone, Copy)]
@@ -1068,7 +1055,6 @@ pub struct ParsedStaticFamilyTypeExpr {
 
 #[derive(Clone, Copy)]
 pub enum ParsedTypeExpr {
-    Builtin(Span),
     Struct(StructType),
     TypeApplication(TypeApplication),
     Optional(ParsedOptional),
@@ -1090,7 +1076,6 @@ impl ParsedTypeExpr {
     #[inline]
     pub fn get_span(&self) -> Span {
         match self {
-            ParsedTypeExpr::Builtin(span) => *span,
             ParsedTypeExpr::Struct(struc) => struc.span,
             ParsedTypeExpr::TypeApplication(app) => app.span,
             ParsedTypeExpr::Optional(opt) => opt.span,
@@ -1150,26 +1135,6 @@ pub struct ParsedTypeConstraint {
     pub span: Span,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Inlining {
-    Auto,
-    Always,
-    Never,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TestRuns {
-    Both,
-    Static,
-    Runtime,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParsedBuiltin {
-    ByName,
-    Llvm(StringId),
-}
-
 #[derive(Clone, Copy)]
 pub struct ParsedFunction {
     pub name: StringId,
@@ -1180,12 +1145,7 @@ pub struct ParsedFunction {
     pub signature_span: Span,
     pub span: Span,
     pub name_span: Span,
-    pub linkage: Linkage,
-    pub builtin: Option<ParsedBuiltin>,
-    pub is_native: bool,
-    pub inlining: Inlining,
-    pub is_cold: bool,
-    pub test: Option<TestRuns>,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub compiler_debug: bool,
     pub additional_where_constraints: AstSlice<ParsedTypeConstraint>,
     pub compile_condition: Option<ParsedExprId>,
@@ -1214,6 +1174,7 @@ pub struct ParsedFnParam {
     pub type_expr: ParsedTypeExprId,
     pub span: Span,
     pub modifiers: FnArgDefModifiers,
+    pub annotations: AstSlice<ParsedAnnotation>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1246,43 +1207,23 @@ pub struct ParsedGlobal {
     pub name_span: Span,
     pub span: Span,
     pub id: ParsedGlobalId,
-    pub linkage: Linkage,
-    pub is_thread_local: bool,
-    pub is_mutable: bool,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub compile_condition: Option<ParsedExprId>,
 
     pub typer_state: typer::DeclareOutcome<typer::TypedGlobalId>,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct ParsedTypeDefnFlags(u32);
-impl ParsedTypeDefnFlags {
-    pub fn new(alias: bool) -> Self {
-        let mut s = Self(0);
-        if alias {
-            s.set_alias();
-        }
-        s
-    }
-
-    pub fn set_alias(&mut self) {
-        self.0 |= 1;
-    }
-
-    pub fn is_alias(&self) -> bool {
-        self.0 & 1 != 0
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct ParsedTypeDefn {
     pub name: StringId,
-    pub value_expr: ParsedTypeExprId,
+    /// None for `@builtin type x`
+    pub value_expr: Option<ParsedTypeExprId>,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub type_params: MSlice<ParsedTypeParam, ParsedProgram>,
     pub span: Span,
     pub name_span: Span,
     pub id: ParsedTypeDefnId,
-    pub flags: ParsedTypeDefnFlags,
+    pub is_alias: bool,
     pub compile_condition: Option<ParsedExprId>,
 
     pub typer_state: typer::DeclareOutcome<typer::types::TypeId>,
@@ -1303,6 +1244,7 @@ pub struct ParsedAbility {
     pub name_span: Span,
     pub span: Span,
     pub params: AstSlice<ParsedAbilityParameter>,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub id: ParsedAbilityId,
     pub compile_condition: Option<ParsedExprId>,
     pub typer_state: typer::DeclareOutcome<typer::AbilityId>,
@@ -1314,6 +1256,7 @@ pub struct ParsedAbilityImplementation {
     pub generic_impl_params: AstSlice<ParsedTypeParam>,
     pub self_type: ParsedTypeExprId,
     pub functions: AstSlice<ParsedFunctionId>,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub id: ParsedAbilityImplId,
     pub span: Span,
     pub compile_condition: Option<ParsedExprId>,
@@ -1328,9 +1271,7 @@ pub struct ParsedNamespace {
     pub name_span: Span,
     pub span: Span,
     pub is_type_companion: bool,
-    /// `ns(lib("uv")) uv`: default provider for externs in this namespace
-    pub extern_provider: Option<ExternProvider>,
-    pub reload: bool,
+    pub annotations: AstSlice<ParsedAnnotation>,
     pub compile_condition: Option<ParsedExprId>,
     pub typer_state: typer::DeclareOutcome<typer::NamespaceId>,
 }
@@ -1344,8 +1285,7 @@ impl ParsedNamespace {
             name_span: Span::NONE,
             span: Span::NONE,
             is_type_companion: false,
-            extern_provider: None,
-            reload: false,
+            annotations: MSlice::empty(),
             compile_condition: None,
             typer_state: typer::DeclareOutcome::Parsed,
         }
@@ -1556,10 +1496,9 @@ pub struct SemanticToken {
 impl SemanticToken {
     pub const DECLARATION: u8 = 1 << 0;
     pub const DEFINITION: u8 = 1 << 1;
-    pub const READONLY: u8 = 1 << 2;
-    pub const STATIC: u8 = 1 << 3;
-    pub const MODIFICATION: u8 = 1 << 4;
-    pub const COMPTIME: u8 = 1 << 5;
+    pub const STATIC: u8 = 1 << 2;
+    pub const MODIFICATION: u8 = 1 << 3;
+    pub const COMPTIME: u8 = 1 << 4;
 }
 
 pub fn add_semantic_token(ast: &mut ParsedProgram, token: SemanticToken) {
@@ -2196,28 +2135,7 @@ pub struct Parser<'toks, 'module> {
     /// Nonzero while parsing code that executes at compile time; tokens
     /// emitted in that state carry SemanticToken::COMPTIME.
     comptime_depth: u32,
-    pub completion_modifiers: Option<&'static [&'static str]>,
 }
-
-pub const FN_MODIFIERS: &[&str] = &[
-    "builtin",
-    "extern",
-    "export",
-    "lib",
-    "wasm-import",
-    "native",
-    "inline",
-    "noinline",
-    "cold",
-    "test",
-    "test-static",
-    "test-runtime",
-];
-const LET_MODIFIERS: &[&str] = &["context", "returned"];
-const GLOBAL_MODIFIERS: &[&str] = &["mutable", "tls", "extern", "export"];
-const TYPE_MODIFIERS: &[&str] = &["alias"];
-const NS_MODIFIERS: &[&str] = &["lib", "wasm-import", "reload"];
-const USE_MODIFIERS: &[&str] = &["expose"];
 
 impl<'toks, 'ast> Parser<'toks, 'ast> {
     pub fn make_for_file(
@@ -2242,7 +2160,6 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
             string_buffer: String::with_capacity(1024),
             scratch_defns: Vec::with_capacity(128),
             comptime_depth: 0,
-            completion_modifiers: None,
         }
     }
     pub fn parse_file_into_module(&mut self) {
@@ -2274,6 +2191,7 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
             (None, false)
         };
 
+        let annotations = self.eat_annotations()?;
         let first = self.peek();
         let supports_debug = match first.kind {
             K::KeywordFn | K::Dollar => true,
@@ -2285,6 +2203,24 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
                 "#debug is only supported on fn definitions, $ macro calls and #meta",
                 first,
             ));
+        }
+        let is_alias = first.kind == K::Ident && self.token_chars(first) == "alias";
+        let is_macro = first.kind == K::Ident && self.token_chars(first) == "macro";
+        if !annotations.is_empty()
+            && (is_alias || is_macro || matches!(first.kind, K::Hash | K::Dollar))
+        {
+            let target = match first.kind {
+                K::Hash => "a directive",
+                K::Dollar => "a macro call",
+                _ if is_alias => "an alias, which only names another type",
+                _ => "a macro",
+            };
+            let span = self.ast.mem.getn(annotations)[0].span;
+            return Err(ParseError::Parse {
+                message: format!("An annotation cannot go on {target}"),
+                kind: first.kind,
+                span,
+            });
         }
         match first.kind {
             K::Hash => {
@@ -2325,18 +2261,26 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
                 if condition.is_some() {
                     return Err(self.error("#if is not supported on use definitions", first));
                 }
-                Ok(ParsedId::Use(self.expect_use()?))
+                Ok(ParsedId::Use(self.expect_use(annotations)?))
             }
-            K::KeywordNs => Ok(ParsedId::Namespace(self.expect_namespace(condition)?)),
-            K::KeywordLet => Ok(ParsedId::Global(self.expect_global(condition)?)),
-            K::KeywordFn => {
-                Ok(ParsedId::Function(self.expect_function(condition, compiler_debug)?))
+            K::KeywordNs => Ok(ParsedId::Namespace(self.expect_namespace(condition, annotations)?)),
+            K::KeywordLet => Ok(ParsedId::Global(self.expect_global(condition, annotations)?)),
+            K::KeywordFn => Ok(ParsedId::Function(self.expect_function(
+                condition,
+                compiler_debug,
+                annotations,
+            )?)),
+            K::KeywordAbility => {
+                Ok(ParsedId::Ability(self.expect_ability_defn(condition, annotations)?))
             }
-            K::KeywordAbility => Ok(ParsedId::Ability(self.expect_ability_defn(condition)?)),
-            K::KeywordImpl => Ok(ParsedId::AbilityImpl(self.expect_ability_impl(condition)?)),
+            K::KeywordImpl => {
+                Ok(ParsedId::AbilityImpl(self.expect_ability_impl(condition, annotations)?))
+            }
             K::Ident => match self.token_chars(first) {
                 "macro" => Ok(ParsedId::Macro(self.expect_macro_defn(condition)?)),
-                "type" => Ok(ParsedId::TypeDefn(self.expect_type_defn(condition)?)),
+                "type" | "alias" => {
+                    Ok(ParsedId::TypeDefn(self.expect_type_defn(condition, annotations)?))
+                }
                 _ => Err(self.error_expected_definition(condition.is_some())),
             },
             _ => Err(self.error_expected_definition(condition.is_some())),
@@ -2395,9 +2339,9 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
     }
 
     #[inline]
-    fn expect<A>(&mut self, what: &str, value: ParseResult<Option<A>>) -> ParseResult<A> {
+    fn expect<A>(&mut self, expected: &str, value: ParseResult<Option<A>>) -> ParseResult<A> {
         match value {
-            Ok(None) => Err(self.error_here(format!("Expected {what}"))),
+            Ok(None) => Err(self.error_here(format!("Expected {expected}"))),
             Ok(Some(a)) => Ok(a),
             Err(e) => Err(e),
         }
@@ -2411,60 +2355,70 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
         }
     }
 
-    fn error_expected(&mut self, expected: impl AsRef<str>, token: Token) -> ParseError {
+    pub fn error_expected(&mut self, expected: impl AsRef<str>, token: Token) -> ParseError {
         self.error(format!("Expected {}", expected.as_ref()), token)
     }
 
-    fn eat_modifiers(
-        &mut self,
-        keyword: &str,
-        modifiers: &'static [&'static str],
-        mut eat: impl FnMut(&mut Self, &'static str, Token) -> ParseResult<()>,
-    ) -> ParseResult<()> {
-        if self.maybe_consume(K::OpenParen).is_none() {
-            return Ok(());
+    pub fn eat_annotations(&mut self) -> ParseResult<AstSlice<ParsedAnnotation>> {
+        if self.peek_kind() != K::At {
+            return Ok(MSlice::empty());
         }
-        loop {
-            let token = self.peek();
-            let chars = self.token_chars(token);
-            let is_word = token.kind == K::Ident || token.kind.is_keyword();
-            let Some(modifier) = modifiers.iter().find(|m| is_word && **m == chars) else {
-                if chars == typer::COMPLETION_MARKER {
-                    self.completion_modifiers = Some(modifiers);
-                }
-                return Err(self.error_expected(
-                    format!("{keyword} modifier: {}", modifiers.join(", ")),
-                    token,
-                ));
-            };
-            self.advance();
-            eat(self, modifier, token)?;
-            if self.maybe_consume(K::Comma).is_none() {
-                break;
+        let mut annotations = self.ast.mem.new_list(2);
+        while let Some(at) = self.maybe_consume(K::At) {
+            let first = self.peek();
+            if first.is_whitespace_preceded() {
+                return Err(self.error("Expected an annotation's name directly after @", first));
             }
+            let name = self.expect_namespaced_ident()?;
+            self.emit_semantic_token_span(name.name_span, SemanticTokenKind::Type);
+            let next = self.peek();
+            let value = if next.is_kind_nonspaced(K::OpenParen) {
+                self.advance();
+                let mut args = self.ast.mem.new_list(1);
+                self.parse_comptime(|p| {
+                    p.eat_delimited("Annotation fields", &mut args, true, K::CloseParen, |p| {
+                        p.expect_fn_arg(false)
+                    })
+                })?;
+                ParsedAnnotationValue::Fields(args.to_slice_trim(&mut self.ast.mem))
+            } else if next.is_kind_nonspaced(K::Colon)
+                && self.tokens.peek_n(1).is_kind_nonspaced(K::Ident)
+            {
+                self.advance();
+                let (variant, variant_name) = self.expect_ident()?;
+                let name_span = self.extend_token_span(next, variant);
+                self.emit_semantic_token_span(name_span, SemanticTokenKind::EnumMember);
+                let payload = if self.maybe_consume_no_whitespace(K::OpenParen).is_some() {
+                    let payload = self.parse_comptime(|p| p.expect_expression())?;
+                    self.expect_kind(K::CloseParen)?;
+                    Some(payload)
+                } else {
+                    None
+                };
+                let span = self.extend_tok_to_here(next);
+                ParsedAnnotationValue::Variant(self.add_expression(
+                    ParsedExpr::Variant(ParsedVariant {
+                        ty: None,
+                        variant_name,
+                        name_span,
+                        payload,
+                    }),
+                    span,
+                ))
+            } else {
+                ParsedAnnotationValue::Zero
+            };
+            let span = self.extend_tok_to_here(at);
+            annotations.push_grow(&mut self.ast.mem, ParsedAnnotation { name, value, span });
         }
-        self.expect_kind(K::CloseParen)?;
-        Ok(())
+        Ok(annotations.to_slice_trim(&mut self.ast.mem))
     }
 
-    fn eat_extern_provider(
-        &mut self,
-        modifier: &str,
-        token: Token,
-        provider: &mut Option<ExternProvider>,
-    ) -> ParseResult<()> {
-        if provider.is_some() {
-            return Err(self.error_expected("a single lib or wasm-import modifier", token));
+    fn defn_span(&self, annotations: AstSlice<ParsedAnnotation>, keyword: Token) -> Span {
+        match self.ast.mem.getn(annotations).first() {
+            Some(annotation) => self.extend_to_here(annotation.span),
+            None => self.extend_tok_to_here(keyword),
         }
-        self.expect_kind(K::OpenParen)?;
-        let name = self.expect_dq_ident()?;
-        self.expect_kind(K::CloseParen)?;
-        *provider = Some(if modifier == "lib" {
-            ExternProvider::Lib(name)
-        } else {
-            ExternProvider::WasmImport(name)
-        });
-        Ok(())
     }
 
     fn tok_span(&self, t: Token) -> Span {
@@ -3186,9 +3140,10 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     }
 
     fn expect_struct_type_field(&mut self) -> ParseResult<StructTypeField> {
+        let annotations = self.eat_annotations()?;
         let (name, name_span, type_expr) =
             self.expect_named_or_punned("field", SemanticTokenKind::Property)?;
-        Ok(StructTypeField { name, name_span, type_expr })
+        Ok(StructTypeField { name, name_span, type_expr, annotations })
     }
 
     fn expect_type_expression(&mut self) -> ParseResult<ParsedTypeExprId> {
@@ -3319,12 +3274,6 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         } else if first.kind == K::KeywordFn {
             let fun = self.expect_function_type()?;
             Ok(Some(fun))
-        } else if first.kind == K::KeywordBuiltin {
-            self.advance();
-            let sp = self.tok_span(first);
-            let builtin_id = self.ast.type_exprs.add(ParsedTypeExpr::Builtin(sp));
-            self.emit_semantic_token(first, SemanticTokenKind::Keyword);
-            Ok(Some(builtin_id))
         } else if first.kind == K::Hash {
             self.advance();
             self.emit_semantic_token(first, SemanticTokenKind::Operator);
@@ -3458,6 +3407,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     }
 
     fn expect_sum_variant(&mut self) -> ParseResult<ParsedSumTypeVariant> {
+        let annotations = self.eat_annotations()?;
         let (name, tag_name) = self.expect_ident()?;
         let payload_expression = if self.maybe_consume(K::OpenParen).is_some() {
             let payload_expr = self.expect_type_expression()?;
@@ -3490,6 +3440,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             payload: payload_expression,
             explicit_value,
             name_span: self.tok_span(name),
+            annotations,
         })
     }
 
@@ -3894,10 +3845,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         is_debug
     }
 
-    /// `return`, `break`, and `continue` take an optional paren-free payload
     fn parse_loop_label(&mut self) -> ParseResult<Option<StringId>> {
         let (at, name) = self.peek_two();
-        if at.kind != K::At {
+        if at.kind != K::At || at.is_newline_preceded() {
             return Ok(None);
         }
         if !name.is_kind_nonspaced(K::Ident) {
@@ -3984,11 +3934,6 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             K::Colon => {
                 self.advance();
                 Ok(Some(self.parse_variant(first, first, None)?))
-            }
-            K::KeywordBuiltin => {
-                self.advance();
-                let sp = self.tok_span(first);
-                Ok(Some(self.add_expression(ParsedExpr::Builtin, sp)))
             }
             K::OpenBrace => {
                 let block = self.expect_block(ParsedBlockKind::LexicalBlock)?;
@@ -4077,7 +4022,6 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                     let second = self.peek();
                     let second_kind = second.kind;
                     let is_call = match second_kind {
-                        K::At => true,
                         K::OpenBracket | K::OpenParen => !second.is_whitespace_preceded(),
                         _ => false,
                     };
@@ -4111,56 +4055,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                                 );
                                 Ok(Some(self.add_expression(ParsedExpr::Call(call), span)))
                             }
-                            K::At => {
-                                // Qualified ability fn with first_type_args: Ability[<first_type_args>]@(int)/baz()
-                                self.advance();
-                                self.expect_kind(K::OpenParen)?;
-                                let target_type = self.expect_type_expression()?;
-                                self.expect_kind(K::CloseParen)?;
-                                self.expect_kind(K::Slash)?;
-                                let (fn_name_token, fn_name) = self.expect_ident()?;
-                                let fn_name_span = self.tok_span(fn_name_token);
-                                let fn_name = QIdent::naked(fn_name, fn_name_span);
-                                let after_name = self.peek();
-                                let fn_expr = if !after_name.is_whitespace_preceded()
-                                    && matches!(after_name.kind, K::OpenParen | K::OpenBracket)
-                                {
-                                    let call_type_args = self.parse_bracketed_type_args()?;
-                                    let args = self.expect_fn_call_args()?;
-                                    let args = args.to_slice_trim(&mut self.ast.mem);
-                                    ParsedExpr::Call(ParsedCall::make(
-                                        &mut self.ast.mem,
-                                        fn_name,
-                                        call_type_args,
-                                        args,
-                                        false,
-                                    ))
-                                } else {
-                                    ParsedExpr::Variable(ParsedVariable { name: fn_name })
-                                };
-                                let span = self.extend_tok_to_here(first);
-                                let fn_expr_id = self.add_expression(fn_expr, span);
-
-                                let ab_expr_span = self.extend_to_here(namespaced_ident.name_span);
-                                let ability_expr_id = self.ast.mem.push_h(TypeApplication {
-                                    name: namespaced_ident,
-                                    args: first_type_args,
-                                    span: ab_expr_span,
-                                });
-                                Ok(Some(self.add_expression(
-                                    ParsedExpr::QualifiedAbilityFn(ParsedQAbilityFn {
-                                        ability_expr: ability_expr_id,
-                                        self_name: target_type,
-                                        fn_expr: fn_expr_id,
-                                    }),
-                                    span,
-                                )))
-                            }
                             _ => {
                                 if first_type_args.is_empty() {
-                                    Err(self.error_here(
-                                "Expected '(' for function call; or '@' for qualified ability impl",
-                            ))
+                                    Err(self.error_here("Expected '(' for function call"))
                                 } else {
                                     let span = self.extend_tok_to_here(first);
                                     let call = ParsedCall::make(
@@ -4439,32 +4336,20 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         Ok(args)
     }
 
-    fn expect_let(&mut self) -> ParseResult<ParsedLet> {
-        let eaten_keyword = self.expect_kind(K::KeywordLet)?;
-        self.emit_semantic_token(eaten_keyword, SemanticTokenKind::Keyword);
-        let mut flags = 0u8;
+    fn expect_let(&mut self, annotations: AstSlice<ParsedAnnotation>) -> ParseResult<ParsedLet> {
+        let keyword = self.tokens.next();
+        self.emit_semantic_token(keyword, SemanticTokenKind::Keyword);
+        let is_context = keyword.kind == K::KeywordContext;
         let mut context_abilities: List<TypeApplication, _> = self.ast.mem.new_list(0);
-        self.eat_modifiers("let", LET_MODIFIERS, |p, modifier, _| {
-            match modifier {
-                "context" => {
-                    flags |= ParsedLet::FLAG_CONTEXT;
-                    // `let(context(impl <ability>, ..)) x = ...`: an ability-keyed context variable
-                    if p.maybe_consume(K::OpenParen).is_some() {
-                        p.expect_kind(K::KeywordImpl)?;
-                        p.eat_delimited(
-                            "Context abilities",
-                            &mut context_abilities,
-                            false,
-                            K::CloseParen,
-                            |p| p.expect_ability_expr(),
-                        )?;
-                    }
-                }
-                "returned" => flags |= ParsedLet::FLAG_RETURNED,
-                _ => unreachable!(),
-            }
-            Ok(())
-        })?;
+        if is_context && self.maybe_consume_no_whitespace(K::OpenBracket).is_some() {
+            self.eat_delimited(
+                "Context abilities",
+                &mut context_abilities,
+                false,
+                K::CloseBracket,
+                |p| p.expect_ability_expr(),
+            )?;
+        }
         let name_token = self.expect_kind(K::Ident)?;
         self.emit_semantic_token_mods(
             name_token,
@@ -4491,8 +4376,12 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             name: self.make_ident(name_token),
             type_expr: typ,
             value: initializer_expression,
-            context_abilities: context_abilities.to_slice_trim(&mut self.ast.mem),
-            flags,
+            annotations: self.ast.mem.push_slice_h(annotations),
+            context_abilities: {
+                let abilities = context_abilities.to_slice_trim(&mut self.ast.mem);
+                self.ast.mem.push_slice_h(abilities)
+            },
+            is_context,
             span: self.tok_span(name_token),
         })
     }
@@ -4515,56 +4404,20 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_global(
         &mut self,
         compile_condition: Option<ParsedExprId>,
+        annotations: AstSlice<ParsedAnnotation>,
     ) -> ParseResult<ParsedGlobalId> {
         let keyword_let_token = self.expect_kind(K::KeywordLet)?;
-        let mut is_thread_local = false;
-        let mut is_mutable = false;
-        let mut linkage = Linkage::Standard;
-        self.eat_modifiers("global", GLOBAL_MODIFIERS, |p, modifier, token| {
-            match modifier {
-                "tls" => is_thread_local = true,
-                "mutable" => is_mutable = true,
-                "extern" | "export" => {
-                    if linkage != Linkage::Standard {
-                        return Err(p.error_expected("a single extern or export modifier", token));
-                    }
-                    let link_name = if p.maybe_consume(K::OpenParen).is_some() {
-                        let symbol = p.expect_dq_ident()?;
-                        p.expect_kind(K::CloseParen)?;
-                        Some(symbol)
-                    } else {
-                        None
-                    };
-                    linkage = if modifier == "extern" {
-                        Linkage::External { module_id: p.module_id, provider: None, link_name }
-                    } else {
-                        Linkage::Exported { link_name }
-                    };
-                }
-                _ => unreachable!(),
-            }
-            Ok(())
-        })?;
         let name_token = self.expect_kind(K::Ident)?;
-        let mut mods = SemanticToken::STATIC;
-        mods |= if linkage.is_external() {
-            SemanticToken::DECLARATION
-        } else {
-            SemanticToken::DEFINITION
-        };
-        if !is_mutable {
-            mods |= SemanticToken::READONLY;
-        }
+        let mods = SemanticToken::STATIC | SemanticToken::DEFINITION;
         self.emit_semantic_token_mods(name_token, SemanticTokenKind::Variable, mods);
         let _colon = self.expect_kind(K::Colon)?;
         let type_expr = self.expect_type_expression()?;
-        let value_expr = if linkage.is_external() {
-            None
-        } else {
-            self.expect_kind(K::Equals)?;
+        let value_expr = if self.maybe_consume(K::Equals).is_some() {
             Some(self.expect_expression()?)
+        } else {
+            None
         };
-        let span = self.extend_tok_to_here(keyword_let_token);
+        let span = self.defn_span(annotations, keyword_let_token);
         let name = self.make_ident(name_token);
         let name_span = self.tok_span(name_token);
         let global_id = self.ast.add_global(ParsedGlobal {
@@ -4574,9 +4427,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             name_span,
             span,
             id: ParsedGlobalId::PENDING,
-            linkage,
-            is_thread_local,
-            is_mutable,
+            annotations,
             compile_condition,
 
             typer_state: typer::DeclareOutcome::Parsed,
@@ -4622,17 +4473,18 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     }
 
     fn expect_fn_param(&mut self, is_context: bool) -> ParseResult<ParsedFnParam> {
+        let annotations = self.eat_annotations()?;
         let start = self.peek();
         let (name, _name_span, type_expr) =
             self.expect_named_or_punned("parameter", SemanticTokenKind::Variable)?;
         let span = self.extend_tok_to_here(start);
         let modifiers = FnArgDefModifiers::new(is_context);
-        Ok(ParsedFnParam { name, type_expr, span, modifiers })
+        Ok(ParsedFnParam { name, type_expr, span, modifiers, annotations })
     }
 
     fn expect_named_or_punned(
         &mut self,
-        what: &str,
+        role: &str,
         kind: SemanticTokenKind,
     ) -> ParseResult<(StringId, Span, ParsedTypeExprId)> {
         let (first, second) = self.peek_two();
@@ -4647,10 +4499,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let type_expr = self.expect_type_expression()?;
         match self.find_type_punned_name(type_expr) {
             Some(named) => Ok((named.0, named.1, type_expr)),
-            None => Err(self.error(
-                format!("This type does not supply a {what} name; write `name: type`"),
-                first,
-            )),
+            None => Err(self.error(format!("This type does not supply a {role} name"), first)),
         }
     }
 
@@ -4663,8 +4512,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         }
     }
 
-    fn eat_fn_params(&mut self) -> ParseResult<(AstSlice<ParsedFnParam>, Span)> {
-        let first = self.peek();
+    fn eat_fn_params(&mut self) -> ParseResult<AstSlice<ParsedFnParam>> {
         let is_context = self.peek_kind_n(1) == K::KeywordContext;
         let mut params: List<ParsedFnParam, _> = self.ast.mem.new_list(0);
         if is_context {
@@ -4678,7 +4526,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 |p| Parser::expect_fn_param(p, true),
             )?;
         };
-        let fn_params_span = self.eat_delimited_expect_opener(
+        self.eat_delimited_expect_opener(
             "Function parameters",
             &mut params,
             K::OpenParen,
@@ -4686,8 +4534,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             K::CloseParen,
             |p| Parser::expect_fn_param(p, false),
         )?;
-        let span = self.extend_tok_span(first, fn_params_span);
-        Ok((params.to_slice_trim(&mut self.ast.mem), span))
+        Ok(params.to_slice_trim(&mut self.ast.mem))
     }
 
     fn eat_delimited_if_opener<T: Copy + 'static, F>(
@@ -4922,9 +4769,22 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     }
 
     pub fn expect_statement(&mut self) -> ParseResult<ParsedStmtId> {
+        let annotations = self.eat_annotations()?;
+        self.expect_annotated_statement(annotations)
+    }
+
+    fn expect_annotated_statement(
+        &mut self,
+        annotations: AstSlice<ParsedAnnotation>,
+    ) -> ParseResult<ParsedStmtId> {
         let stmt = match self.peek_kind() {
-            K::KeywordUse => ParsedStmt::Use(UseStmt { use_id: self.expect_use()? }),
-            K::KeywordLet => ParsedStmt::Let(self.expect_let()?),
+            K::KeywordUse => ParsedStmt::Use(UseStmt { use_id: self.expect_use(annotations)? }),
+            K::KeywordLet | K::KeywordContext => ParsedStmt::Let(self.expect_let(annotations)?),
+            _ if !annotations.is_empty() => {
+                return Err(
+                    self.error_expected("let, context or use after an annotation", self.peek())
+                );
+            }
             K::KeywordRequire => ParsedStmt::Require(self.expect_require()?),
             K::KeywordDefer => ParsedStmt::Defer(self.expect_defer()?),
             _ => {
@@ -4945,7 +4805,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             return Ok(None);
         };
 
-        let stmts = self.parse_block_statements(K::CloseBrace)?;
+        let stmts = self.parse_block_statements(MSlice::empty(), K::CloseBrace)?;
 
         let span = self.extend_tok_to_here(block_start);
         Ok(Some(ParsedBlock { stmts: stmts.to_slice_trim(&mut self.ast.mem), kind, span }))
@@ -4953,6 +4813,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
 
     pub fn parse_block_statements(
         &mut self,
+        first_annotations: AstSlice<ParsedAnnotation>,
         terminator: TokenKind,
     ) -> ParseResult<List<ParsedStmtId, ParsedProgram>> {
         let mut stmts = self.ast.mem.new_list(4);
@@ -4967,7 +4828,12 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 return Err(self.error_expected(format!("a statement or {terminator}"), back));
             }
             let cursor_before = self.tokens.cursor_position();
-            match self.expect_statement() {
+            let stmt = if stmts.is_empty() && !first_annotations.is_empty() {
+                self.expect_annotated_statement(first_annotations)
+            } else {
+                self.expect_statement()
+            };
+            match stmt {
                 Ok(stmt) => {
                     stmts.push_grow(&mut self.ast.mem, stmt);
                     t = self.peek_kind();
@@ -5056,83 +4922,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         &mut self,
         condition: Option<ParsedExprId>,
         compiler_debug: bool,
+        annotations: AstSlice<ParsedAnnotation>,
     ) -> ParseResult<ParsedFunctionId> {
         let fn_keyword = self.expect_kind(K::KeywordFn)?;
-        let mut linkage: Option<Linkage> = None;
-        let mut builtin: Option<ParsedBuiltin> = None;
-        let mut provider: Option<ExternProvider> = None;
-        let mut provider_token: Option<Token> = None;
-        let mut is_native = false;
-        let mut inlining = Inlining::Auto;
-        let mut is_cold = false;
-        let mut test: Option<TestRuns> = None;
-        self.eat_modifiers("fn", FN_MODIFIERS, |p, modifier, token| {
-            match modifier {
-                "builtin" | "extern" | "export" => {
-                    if linkage.is_some() || builtin.is_some() {
-                        return Err(p.error_expected(
-                            "a single builtin, extern, or export modifier",
-                            token,
-                        ));
-                    }
-                    let symbol = if p.maybe_consume(K::OpenParen).is_some() {
-                        let symbol = p.expect_dq_ident()?;
-                        p.expect_kind(K::CloseParen)?;
-                        Some(symbol)
-                    } else {
-                        None
-                    };
-                    match modifier {
-                        "builtin" => {
-                            builtin = Some(match symbol {
-                                Some(llvm_name) => ParsedBuiltin::Llvm(llvm_name),
-                                None => ParsedBuiltin::ByName,
-                            })
-                        }
-                        "extern" => {
-                            linkage = Some(Linkage::External {
-                                module_id: p.module_id,
-                                provider: None,
-                                link_name: symbol,
-                            })
-                        }
-                        _ => linkage = Some(Linkage::Exported { link_name: symbol }),
-                    }
-                }
-                "lib" | "wasm-import" => {
-                    p.eat_extern_provider(modifier, token, &mut provider)?;
-                    provider_token = Some(token);
-                }
-                "native" => is_native = true,
-                "inline" | "noinline" => {
-                    let requested =
-                        if modifier == "inline" { Inlining::Always } else { Inlining::Never };
-                    if inlining != Inlining::Auto && inlining != requested {
-                        return Err(p.error_expected("one of inline or noinline", token));
-                    }
-                    inlining = requested;
-                }
-                "cold" => is_cold = true,
-                "test" | "test-static" | "test-runtime" => {
-                    if test.is_some() {
-                        return Err(p.error_expected("a single test modifier", token));
-                    }
-                    test = Some(match modifier {
-                        "test" => TestRuns::Both,
-                        "test-static" => TestRuns::Static,
-                        _ => TestRuns::Runtime,
-                    });
-                }
-                _ => unreachable!(),
-            }
-            Ok(())
-        })?;
-        let linkage = linkage.unwrap_or(Linkage::Standard).with_default_provider(provider);
-        if let Some(token) = provider_token
-            && !linkage.is_external()
-        {
-            return Err(self.error_expected("the extern modifier beside lib or wasm-import", token));
-        }
         let (func_name, func_name_id) = self.expect_ident()?;
         self.emit_semantic_token(fn_keyword, SemanticTokenKind::Keyword);
         let mut type_params: List<ParsedTypeParam, _> = self.ast.mem.new_list(0);
@@ -5144,7 +4936,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             TokenKind::CloseBracket,
             |p| p.expect_type_param(),
         )?;
-        let (params, params_span) = self.eat_fn_params()?;
+        let params = self.eat_fn_params()?;
         let ret_type = if let Some(_colon) = self.maybe_consume(K::Colon) {
             Some(self.expect_type_expression()?)
         } else {
@@ -5181,12 +4973,11 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let name_mods =
             if block.is_some() { SemanticToken::DEFINITION } else { SemanticToken::DECLARATION };
         self.emit_semantic_token_mods(func_name, SemanticTokenKind::Function, name_mods);
-        let end_span = block.as_ref().map(|b| b.span).unwrap_or(params_span);
         let block = match block {
             None => None,
             Some(block) => Some(self.add_expression(ParsedExpr::Block(block), block.span)),
         };
-        let span = self.extend_tok_span(fn_keyword, end_span);
+        let span = self.defn_span(annotations, fn_keyword);
         let type_params_handle = type_params.to_slice_trim(&mut self.ast.mem);
         let additional_where_constraints =
             additional_type_constraints.to_slice_trim(&mut self.ast.mem);
@@ -5200,12 +4991,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             signature_span,
             span,
             name_span,
-            linkage,
-            builtin,
-            is_native,
-            inlining,
-            is_cold,
-            test,
+            annotations,
             compiler_debug,
             additional_where_constraints,
             compile_condition: condition,
@@ -5241,7 +5027,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             TokenKind::CloseBracket,
             |p| p.expect_type_param(),
         )?;
-        let (params, _params_span) = self.eat_fn_params()?;
+        let params = self.eat_fn_params()?;
         for param in self.ast.mem.getn(params) {
             if param.modifiers.is_context() {
                 return Err(self.error("Macros cannot take context parameters", self.peek()));
@@ -5274,20 +5060,6 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             typer_state: typer::DeclareOutcome::Parsed,
         });
         Ok(macro_id)
-    }
-
-    fn expect_dq_ident(&mut self) -> ParseResult<StringId> {
-        let external_name_token = self.expect_kind(K::StringDoneDq)?;
-        let string_text = self.token_chars(external_name_token);
-        let Some(string_text_trimmed) =
-            string_text.strip_prefix("\"").and_then(|s| s.strip_suffix("\""))
-        else {
-            return Err(
-                self.error("Internal Error: expected string prefix/suffix", external_name_token)
-            );
-        };
-        let ident = self.ast.idents.intern_mut(string_text_trimmed);
-        Ok(ident)
     }
 
     fn expect_type_constraint_expr(&mut self) -> ParseResult<ParsedTypeConstraintExpr> {
@@ -5365,6 +5137,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_ability_defn(
         &mut self,
         compile_condition: Option<ParsedExprId>,
+        annotations: AstSlice<ParsedAnnotation>,
     ) -> ParseResult<ParsedAbilityId> {
         fn expect_ability_type_param(p: &mut Parser) -> ParseResult<ParsedAbilityParameter> {
             let start_tok = p.peek();
@@ -5391,12 +5164,13 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             )?;
         };
         let functions = self.expect_fn_definitions_block("an ability definition")?;
-        let span = self.extend_tok_to_here(keyword_ability);
+        let span = self.defn_span(annotations, keyword_ability);
         let params = ability_params.to_slice_trim(&mut self.ast.mem);
         let ability_id = self.ast.add_ability(ParsedAbility {
             name: name_identifier,
             functions,
             params,
+            annotations,
             name_span,
             span,
             id: ParsedAbilityId::PENDING,
@@ -5416,6 +5190,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_ability_impl(
         &mut self,
         compile_condition: Option<ParsedExprId>,
+        annotations: AstSlice<ParsedAnnotation>,
     ) -> ParseResult<ParsedAbilityImplId> {
         let keyword_impl = self.expect_kind(K::KeywordImpl)?;
         let mut generic_impl_params = self.ast.mem.new_list(0);
@@ -5434,7 +5209,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         let target_type = self.expect_type_expression()?;
 
         let functions = self.expect_fn_definitions_block("an ability impl")?;
-        let span = self.extend_tok_to_here(keyword_impl);
+        let span = self.defn_span(annotations, keyword_impl);
 
         let generic_impl_params = generic_impl_params.to_slice_trim(&mut self.ast.mem);
         let ability_impl_id = self.ast.add_ability_impl(ParsedAbilityImplementation {
@@ -5442,6 +5217,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             generic_impl_params,
             self_type: target_type,
             functions,
+            annotations,
             id: ParsedAbilityImplId::PENDING,
             span,
             compile_condition,
@@ -5453,15 +5229,11 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_type_defn(
         &mut self,
         condition: Option<ParsedExprId>,
+        annotations: AstSlice<ParsedAnnotation>,
     ) -> ParseResult<ParsedTypeDefnId> {
-        let (keyword_type, _) = self.expect_ident_chars("type")?;
-        self.emit_semantic_token(keyword_type, SemanticTokenKind::Keyword);
-
-        let mut flags = ParsedTypeDefnFlags::new(false);
-        self.eat_modifiers("type", TYPE_MODIFIERS, |_, _, _| {
-            flags.set_alias();
-            Ok(())
-        })?;
+        let (keyword, _) = self.expect_ident()?;
+        let is_alias = self.token_chars(keyword) == "alias";
+        self.emit_semantic_token(keyword, SemanticTokenKind::Keyword);
 
         let (name_token, name) = self.expect_ident()?;
         self.emit_semantic_token_mods(
@@ -5481,22 +5253,24 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             )?;
         };
 
-        let equals = self.expect_kind(K::Equals)?;
-        let type_expr = match self.parse_type_expression()? {
-            Some(t) => t,
-            None => return Err(self.error_expected("Type expression", equals)),
+        let value_expr = if is_alias || self.peek_kind() == K::Equals {
+            self.expect_kind(K::Equals)?;
+            Some(self.expect_type_expression()?)
+        } else {
+            None
         };
         let type_params_handle = type_params.to_slice_trim(&mut self.ast.mem);
-        let span = self.extend_tok_to_here(keyword_type);
+        let span = self.defn_span(annotations, keyword);
         let name_span = self.tok_span(name_token);
         let type_defn_id = self.ast.add_type_defn(ParsedTypeDefn {
             name,
-            value_expr: type_expr,
+            value_expr,
+            annotations,
             span,
             name_span,
             type_params: type_params_handle,
             id: ParsedTypeDefnId::PENDING, // The id is set by add_typedefn
-            flags,
+            is_alias,
             compile_condition: condition,
             typer_state: typer::DeclareOutcome::Parsed,
         });
@@ -5506,21 +5280,10 @@ impl<'toks, 'module> Parser<'toks, 'module> {
     fn expect_namespace(
         &mut self,
         condition: Option<ParsedExprId>,
+        annotations: AstSlice<ParsedAnnotation>,
     ) -> ParseResult<ParsedNamespaceId> {
         let keyword = self.expect_kind(K::KeywordNs)?;
         self.emit_semantic_token(keyword, SemanticTokenKind::Keyword);
-        let mut extern_provider: Option<ExternProvider> = None;
-        let mut reload = false;
-        self.eat_modifiers("ns", NS_MODIFIERS, |p, modifier, token| {
-            match modifier {
-                "lib" | "wasm-import" => {
-                    p.eat_extern_provider(modifier, token, &mut extern_provider)?
-                }
-                "reload" => reload = true,
-                _ => unreachable!(),
-            }
-            Ok(())
-        })?;
         let is_type = if let Some(keyword_for) = self.maybe_consume(K::KeywordFor) {
             self.emit_semantic_token(keyword_for, SemanticTokenKind::Keyword);
             true
@@ -5568,7 +5331,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         };
         let terminator = if is_braced { K::CloseBrace } else { K::Eof };
         let definitions = self.parse_definitions(terminator);
-        let span = self.extend_tok_to_here(keyword);
+        let span = self.defn_span(annotations, keyword);
         let name_span = self.tok_span(name_token);
         let mut namespace_id = self.ast.add_namespace(ParsedNamespace {
             name,
@@ -5577,8 +5340,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             name_span,
             span,
             is_type_companion: is_type,
-            extern_provider,
-            reload,
+            annotations,
             compile_condition: if enclosing.is_empty() { condition } else { None },
             typer_state: typer::DeclareOutcome::Parsed,
         });
@@ -5592,8 +5354,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 name_span: self.tok_span(*token),
                 span,
                 is_type_companion: false,
-                extern_provider: None,
-                reload: false,
+                annotations: MSlice::empty(),
                 compile_condition: if index == 0 { condition } else { None },
                 typer_state: typer::DeclareOutcome::Parsed,
             });
@@ -5665,11 +5426,14 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                 | K::KeywordFn
                 | K::KeywordAbility
                 | K::KeywordImpl
+                | K::At
                     if depth == 0 =>
                 {
                     return true;
                 }
-                K::Ident if depth == 0 && matches!(self.token_chars(t), "macro" | "type") => {
+                K::Ident
+                    if depth == 0 && matches!(self.token_chars(t), "macro" | "type" | "alias") =>
+                {
                     return true;
                 }
                 _ => self.advance(),
@@ -5677,13 +5441,8 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         }
     }
 
-    fn expect_use(&mut self) -> ParseResult<ParsedUseId> {
+    fn expect_use(&mut self, annotations: AstSlice<ParsedAnnotation>) -> ParseResult<ParsedUseId> {
         let use_token = self.expect_kind(K::KeywordUse)?;
-        let mut exposed = false;
-        self.eat_modifiers("use", USE_MODIFIERS, |_, _, _| {
-            exposed = true;
-            Ok(())
-        })?;
         let namespaced_ident = self.expect_namespaced_ident()?;
         let next = self.peek();
         let next_chars = self.token_chars(next);
@@ -5694,9 +5453,9 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         } else {
             None
         };
-        let span = self.extend_tok_to_here(use_token);
+        let span = self.defn_span(annotations, use_token);
         let parsed_use_id =
-            self.ast.uses.add(ParsedUse { target: namespaced_ident, alias, exposed, span });
+            self.ast.uses.add(ParsedUse { target: namespaced_ident, alias, annotations, span });
         Ok(parsed_use_id)
     }
 
@@ -5751,7 +5510,6 @@ impl ParsedProgram {
 
     pub fn display_expr_id(&self, w: &mut impl Write, expr: ParsedExprId) -> std::fmt::Result {
         match self.exprs.get(expr) {
-            ParsedExpr::Builtin => w.write_str("builtin"),
             ParsedExpr::Zero => w.write_str(".0"),
             ParsedExpr::BinaryOp(op) => {
                 w.write_str("(")?;
@@ -5987,14 +5745,6 @@ impl ParsedProgram {
                 w.write_str(self.sources.get_span_content(&self.mem, code.content))?;
                 Ok(())
             }
-            ParsedExpr::QualifiedAbilityFn(qfn) => {
-                self.display_type_application(w, self.mem.get(qfn.ability_expr))?;
-                w.write_char('@')?;
-                self.display_type_expr_id(qfn.self_name, w)?;
-                w.write_char('/')?;
-                self.display_expr_id(w, qfn.fn_expr)?;
-                Ok(())
-            }
             ParsedExpr::TypeHint(th) => {
                 self.display_expr_id(w, th.inner)?;
                 w.write_str(": ")?;
@@ -6222,7 +5972,6 @@ impl ParsedProgram {
                 }
                 self.display_ident(w, acc.member_name)
             }
-            ParsedTypeExpr::Builtin(_builtin) => w.write_str("builtin"),
             ParsedTypeExpr::Function(fun) => {
                 w.write_str("fn(")?;
                 for (index, t) in self.mem.getn_lt(fun.params).iter().enumerate() {
@@ -6267,11 +6016,42 @@ impl ParsedProgram {
         }
     }
 
+    fn display_annotations(
+        &self,
+        w: &mut impl Write,
+        annotations: AstSlice<ParsedAnnotation>,
+    ) -> std::fmt::Result {
+        for annotation in self.mem.getn(annotations) {
+            w.write_str("@")?;
+            self.display_qident(w, &annotation.name)?;
+            match annotation.value {
+                ParsedAnnotationValue::Zero => {}
+                ParsedAnnotationValue::Fields(args) => {
+                    w.write_str("(")?;
+                    for (i, arg) in self.mem.getn(args).iter().enumerate() {
+                        if i > 0 {
+                            w.write_str(", ")?;
+                        }
+                        if let Some(name) = arg.name {
+                            write!(w, "{} = ", self.idents.get_string(name))?;
+                        }
+                        self.display_expr_id(w, arg.value)?;
+                    }
+                    w.write_str(")")?;
+                }
+                ParsedAnnotationValue::Variant(variant) => self.display_expr_id(w, variant)?,
+            }
+            w.write_str(" ")?;
+        }
+        Ok(())
+    }
+
     pub fn display_stmt_id(&self, w: &mut impl Write, stmt_id: ParsedStmtId) -> std::fmt::Result {
         match self.stmts.get(stmt_id) {
             ParsedStmt::Use(use_stmt) => {
                 let parsed_use = self.uses.get(use_stmt.use_id);
-                w.write_str(if parsed_use.exposed { "use(expose) " } else { "use " })?;
+                self.display_annotations(w, parsed_use.annotations)?;
+                w.write_str("use ")?;
                 self.display_qident(w, &parsed_use.target)?;
                 if let Some(alias) = parsed_use.alias {
                     w.write_str(" as ")?;
@@ -6280,10 +6060,11 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedStmt::Let(let_stmt) => {
+                self.display_annotations(w, self.mem.get_slice_h(let_stmt.annotations))?;
                 write!(
                     w,
-                    "let{} {} = ",
-                    if let_stmt.is_context() { "context " } else { " " },
+                    "{} {} = ",
+                    if let_stmt.is_context { "context" } else { "let" },
                     self.idents.get_string(let_stmt.name)
                 )?;
                 match let_stmt.value {

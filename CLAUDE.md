@@ -132,7 +132,7 @@ or codegen_llvm (binaries).
 - Dead: `codegen_legacy.rs.old`, `vmtw/`.
 
 ## Tests
-- `fn(test)` semantics: `k1.md` Tests. Static runs `vm.reset` between tests;
+- `@test` semantics: `k1.md` Tests. Static runs `vm.reset` between tests;
   runtime roots `std/test-runner/main`, forking per test on posix; a no-std module
   runs static tests only.
 - `test_src/*.k1`: a last line `//errmsg: <substring>` expects that compile error;

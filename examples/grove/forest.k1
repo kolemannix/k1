@@ -10,7 +10,7 @@ type tree = { id: i64, x: i64, y: i64, species: i64, seed: i64, born: i64, water
 let schema: dbx/schema = dbx/load-schema("grove")
 $dbx/define([schema])
 
-let(mutable) connection: ?*dbx/conn = :none
+@mutable let connection: ?*dbx/conn = :none
 
 let lifetime: i64 = 135000
 let mature-age: i64 = 25000

@@ -29,7 +29,7 @@ impl TypedProgram {
             };
             let name = self.ast.idents.intern(name_str);
             let type_id = self.type_id_from_raw(desc.type_id, span)?;
-            fields.push(StructTypeField { name, type_id, span });
+            fields.push(StructTypeField { name, type_id, annotations: MSlice::empty(), span });
         }
         let new_type_id = self.add_struct_type(fields.as_slice(), record_kind)?;
         self.register_type_metainfo(new_type_id);
@@ -77,7 +77,14 @@ impl TypedProgram {
                 2 => (None, true),
                 other => kbail!(self, span, "make-either: bad tag-value tag {}", other),
             };
-            variants.push(EitherVariantPart { name, name_span: span, payload, tag, is_null });
+            variants.push(EitherVariantPart {
+                name,
+                name_span: span,
+                payload,
+                tag,
+                is_null,
+                annotations: MSlice::empty(),
+            });
         }
         let new_type_id = self.add_either_type(tag_type, variants.as_slice(), false, span)?;
         self.register_type_metainfo(new_type_id);
@@ -254,14 +261,26 @@ impl TypedProgram {
         Ok(synth_static_option(&mut self.static_values, opt_type_id, Some(info_value_id)))
     }
 
-    pub(super) fn get_type_info(&mut self, type_id: TypeId) -> StaticValueId {
-        if let Some(existing) = self.type_infos.get(&type_id) {
-            return *existing;
+    pub(crate) fn get_type_info(&mut self, type_id: TypeId, span: Span) -> K1Result<StaticValueId> {
+        if let Some(Some(existing)) = self.type_infos.get(&type_id) {
+            return Ok(*existing);
         }
-        let reserved_id = self.static_values.pool.reserve_id();
-        self.type_infos.insert(type_id, reserved_id);
-
+        let TypeDefnContext { stack, pending_instances, .. } = &self.type_defn_context;
+        if stack.iter().any(|e| e.reserved_type_id == Some(type_id))
+            || pending_instances.iter().any(|p| p.type_id == type_id)
+        {
+            kbail!(self, span, "{} is still being defined, so it has no info yet", type_id);
+        }
         let family_type_id = self.get_type_family_type(type_id);
+        let annotations = match self.get_defn_info(family_type_id) {
+            Some(TypeDefnInfo { ast_id: ParsedId::TypeDefn(parsed_id), namespace_id, .. }) => self
+                .compile_annotations_for_type_defn(
+                    parsed_id,
+                    self.namespaces.get_scope(namespace_id),
+                )?,
+            _ => MSlice::empty(),
+        };
+
         let name_value_id = self
             .static_values
             .add_string(self.ast.idents.intern(crate::k1_format_user!(self, "{}", type_id)));
@@ -270,19 +289,32 @@ impl TypedProgram {
         let layout_value_id = self.build_layout(type_id);
         let zero_safe_value_id =
             StaticValuePool::get_bool_id(self.get_type_variable_counts(type_id).is_zero_safe);
-        let fields = self.static_values.mem.pushn(&[
-            name_value_id,
-            schema_value_id,
-            instance_value_id,
-            layout_value_id,
-            zero_safe_value_id,
-        ]);
-        let type_info_type_id = self.builtin_types.type_info();
-        self.static_values.set(
-            reserved_id,
-            StaticValue::Struct(StaticStruct { type_id: type_info_type_id, fields }),
+        let annotations_value_id = self.add_annotations_value(annotations);
+        let info_value_id = self.static_values.add_struct_from_slice(
+            self.builtin_types.type_info(),
+            &[
+                name_value_id,
+                schema_value_id,
+                instance_value_id,
+                layout_value_id,
+                zero_safe_value_id,
+                annotations_value_id,
+            ],
         );
-        reserved_id
+        self.type_infos.insert(type_id, Some(info_value_id));
+        Ok(info_value_id)
+    }
+
+    fn add_annotations_value(&mut self, annotations: PermSlice<StaticValueId>) -> StaticValueId {
+        let span_type_id = self.get_struct_field(self.builtin_types.type_info(), 5).type_id;
+        let any_type_id = self.builtin_types.any();
+        let mut anys = self.tmp.new_list(annotations.len());
+        for annotation in self.mem.getn(annotations) {
+            let type_id = self.add_type_id_value(self.get_static_value_type(*annotation));
+            let value = self.static_values.add(StaticValue::Pointer(*annotation));
+            anys.push(self.static_values.add_struct_from_slice(any_type_id, &[type_id, value]));
+        }
+        self.add_static_container_from_ids(ContainerKind::Span, span_type_id, anys.as_slice())
     }
 
     fn build_layout(&mut self, type_id: TypeId) -> StaticValueId {
@@ -370,6 +402,7 @@ impl TypedProgram {
                 // values: span[{
                 //   name: string,
                 //   value: int-value,
+                //   annotations: span[any],
                 // }]
                 for member_value in self.mem.getn(target_enum_members) {
                     let name_value_id = self.static_values.add_string(member_value.name);
@@ -384,6 +417,7 @@ impl TypedProgram {
                     );
                     let int_value_sum_value_id =
                         self.static_values.add(StaticValue::Sum(int_value_sum_value));
+                    let annotations_value_id = self.add_annotations_value(member_value.annotations);
 
                     member_values.push(self.static_values.add_struct_from_slice(
                         value_struct_type_id,
@@ -392,6 +426,8 @@ impl TypedProgram {
                             name_value_id,
                             // value: int-value,
                             int_value_sum_value_id,
+                            // annotations: span[any],
+                            annotations_value_id,
                         ],
                     ))
                 }
@@ -424,7 +460,7 @@ impl TypedProgram {
                     .unwrap();
 
                 let struct_pt = self.get_physical_type(type_id);
-                // { name: string), typeId: u64, offset: size }
+                // { name: string, type-id, offset: size, annotations: span[any] }
                 let mut field_values = self.tmp.new_list(struct_type_fields.len());
                 for (index, f) in self.mem.getn(struct_type_fields).iter().enumerate() {
                     let name_string_value_id = self.static_values.add_string(f.name);
@@ -437,9 +473,15 @@ impl TypedProgram {
                         PhysicalTypeResult::No => 0,
                     };
                     let offset_value_id = self.static_values.add_size(offset_u32 as i64);
+                    let annotations_value_id = self.add_annotations_value(f.annotations);
                     field_values.push(self.static_values.add_struct_from_slice(
                         struct_schema_field_item_struct_type_id,
-                        &[name_string_value_id, type_id_value_id, offset_value_id],
+                        &[
+                            name_string_value_id,
+                            type_id_value_id,
+                            offset_value_id,
+                            annotations_value_id,
+                        ],
                     ));
                 }
                 let span_value_id = self.add_static_container_from_ids(
@@ -547,6 +589,7 @@ impl TypedProgram {
                         payload_opt_type_id,
                         payload_type_value_id,
                     );
+                    let annotations_value_id = self.add_annotations_value(variant.annotations);
 
                     variant_values.push(self.static_values.add_struct_from_slice(
                         variant_struct_type_id,
@@ -559,6 +602,8 @@ impl TypedProgram {
                             payload_info_value_id,
                             // null: bool,
                             StaticValuePool::get_bool_id(variant.is_null),
+                            // annotations: span[any],
+                            annotations_value_id,
                         ],
                     ))
                 }
@@ -668,7 +713,7 @@ impl TypedProgram {
     }
 
     pub(crate) fn register_type_metainfo(&mut self, type_id: TypeId) {
-        let _ = self.get_type_info(type_id);
+        self.type_infos.entry(type_id).or_insert(None);
     }
 
     pub(crate) fn add_type_id_value(&mut self, type_id: TypeId) -> StaticValueId {

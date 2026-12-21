@@ -2,8 +2,8 @@
   use core/c-int
   use core/c-varargs
 
-  fn(extern) snprintf(s: *u8, n: size, format: *u8, c-varargs): c-int
-  fn(extern) fcntl(fd: c-int, cmd: c-int, c-varargs): c-int
+  @extern fn snprintf(s: *u8, n: size, format: *u8, c-varargs): c-int
+  @extern fn fcntl(fd: c-int, cmd: c-int, c-varargs): c-int
 
   fn format-mixed(): string {
     let buf: array[u8, 64] = .0
@@ -12,7 +12,7 @@
     string/from-c(buf.&.as[ptr].ref[u8])
   }
 
-  fn(test) passes-struct-fields-as-varargs() {
+  @test fn passes-struct-fields-as-varargs() {
     assert-equals(format-mixed(), "-7|1234567890123|2.5|hi|4000000000")
     let one: array[u8, 8] = .0
     let _ = snprintf(one.&.as[ptr].ref[u8], 8, "%d".to-c-tmp(), .{ a = 42i32 })
@@ -21,7 +21,7 @@
     assert(test-compile(fcntl(0, 3, .{ flags = 1u8 })).is-some())
   }
 
-  fn(test) calls-varargs-through-fn-pointer() {
+  @test fn calls-varargs-through-fn-pointer() {
     let get-flags: *fn(c-int, c-int, c-varargs) -> c-int = fcntl.&
     assert-equals(get-flags(0, 3, .{}), fcntl(0, 3, .{}))
     assert(test-compile(get-flags.as[*fn(c-int, c-int, {}) -> c-int]).is-some())

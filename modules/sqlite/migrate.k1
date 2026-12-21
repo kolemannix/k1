@@ -95,7 +95,7 @@ ns internal {
 }
 
 #if k1/test ns migrate-test {
-  fn(test) migrate-db-refuses-a-newer-database() {
+  @test fn migrate-db-refuses-a-newer-database() {
     let db = open-memory().!
     defer { db.close() }
     let first = "create table a (n integer) strict"
@@ -105,7 +105,7 @@ ns internal {
     assert-equals("$e", "sqlite/dbx/conn/migrate-db: a is at version 2, and this binary knows 1 migrations")
   }
 
-  fn(test) a-failed-migration-rolls-back() {
+  @test fn a-failed-migration-rolls-back() {
     let db = open-memory().!
     defer { db.close() }
     let schema = make-schema("a", [

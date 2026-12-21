@@ -1,20 +1,20 @@
 // The std half of the k1_platform_* extern contract at core/platform/impls/bare
 ns bare {
-  fn(extern("k1_platform_io_read")) read(file-no: i32, buffer: ptr, count: size): i64
-  fn(extern("k1_platform_file_open_read")) open-read-c(path: *u8): i32
-  fn(extern("k1_platform_file_open_write")) open-write-c(path: *u8): i32
-  fn(extern("k1_platform_file_close")) close(fd: i32)
-  fn(extern("k1_platform_file_size")) file-size(fd: i32): i64
-  fn(extern("k1_platform_env_get")) getenv(name: *u8): ?*u8
-  fn(extern("k1_platform_dylib_open")) dylib-open-c(path: *u8): ptr
-  fn(extern("k1_platform_dylib_open_self")) dylib-open-self(): ptr
-  fn(extern("k1_platform_dylib_sym")) dylib-sym-c(lib: ptr, name: *u8): ptr
-  fn(extern("k1_platform_dylib_close")) dylib-close(lib: ptr)
-  fn(extern("k1_platform_dylib_error")) dylib-error(): ?*u8
-  fn(extern("k1_platform_random_fill")) random-fill(dest: ptr, count: size)
-  fn(extern("k1_platform_clock_nanos")) clock-nanos(): u64
-  fn(extern("k1_platform_thread_sleep_ms")) sleep-ms(ms: u64)
-  fn(extern("k1_platform_file_is_executable")) is-executable-flag(path: *u8): i32
+  @extern("k1_platform_io_read") fn read(file-no: i32, buffer: ptr, count: size): i64
+  @extern("k1_platform_file_open_read") fn open-read-c(path: *u8): i32
+  @extern("k1_platform_file_open_write") fn open-write-c(path: *u8): i32
+  @extern("k1_platform_file_close") fn close(fd: i32)
+  @extern("k1_platform_file_size") fn file-size(fd: i32): i64
+  @extern("k1_platform_env_get") fn getenv(name: *u8): ?*u8
+  @extern("k1_platform_dylib_open") fn dylib-open-c(path: *u8): ptr
+  @extern("k1_platform_dylib_open_self") fn dylib-open-self(): ptr
+  @extern("k1_platform_dylib_sym") fn dylib-sym-c(lib: ptr, name: *u8): ptr
+  @extern("k1_platform_dylib_close") fn dylib-close(lib: ptr)
+  @extern("k1_platform_dylib_error") fn dylib-error(): ?*u8
+  @extern("k1_platform_random_fill") fn random-fill(dest: ptr, count: size)
+  @extern("k1_platform_clock_nanos") fn clock-nanos(): u64
+  @extern("k1_platform_thread_sleep_ms") fn sleep-ms(ms: u64)
+  @extern("k1_platform_file_is_executable") fn is-executable-flag(path: *u8): i32
 
   fn open-to-read(path: string): i32 { open-read-c(path.to-c-tmp()) }
   fn open-to-write(path: string): i32 { open-write-c(path.to-c-tmp()) }

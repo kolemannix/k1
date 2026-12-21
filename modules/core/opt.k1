@@ -1,9 +1,9 @@
 ns for opt {
 
-  fn(inline) is-some[t](self: ?t): bool { self is :some _ }
-  fn(inline) is-none[t](self: ?t): bool { self is :none }
+  @inline fn is-some[t](self: ?t): bool { self is :some _ }
+  @inline fn is-none[t](self: ?t): bool { self is :none }
 
-  fn(inline) get[t](context locn: k1/source-location)(self: ?t): t {
+  @inline fn get[t](context locn: k1/source-location)(self: ?t): t {
     if self is :some(t) t else {
       crash("opt.get on None")
     }
@@ -43,15 +43,15 @@ impl[t: equals] equals for opt[t] {
 }
 
 impl[a] try[t = a, e = string] for opt[a] {
-  fn(inline) error(_e: string): opt[t] { opt:none }
-  fn(inline) value(t): opt[t] { opt:some t }
+  @inline fn error(_e: string): opt[t] { opt:none }
+  @inline fn value(t): opt[t] { opt:some t }
 
-  fn(inline) is-ok(self: opt[t]): bool { self is :some _ }
+  @inline fn is-ok(self: opt[t]): bool { self is :some _ }
   fn get-error(context locn: k1/source-location)(self: opt[t]): string {
     if self is {
       :none   -> #static "${types/name[opt[t]]} was :none",
       :some _ -> crash("get-error on :some")
     }
   }
-  fn(inline) get-value(context locn: k1/source-location)(self: opt[t]): t { self.get() }
+  @inline fn get-value(context locn: k1/source-location)(self: opt[t]): t { self.get() }
 }

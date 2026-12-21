@@ -2,28 +2,28 @@
 // Initial pass for bootstrap, Koleman Nix, May 2026
 use core/c-int
 
-ns(lib("clang")) clang
+@lib("clang") ns clang
 
-type(alias) CXIndex = ptr
+alias CXIndex = ptr
 
-fn(extern("clang_createIndex")) createIndex(
+@extern("clang_createIndex") fn createIndex(
   excludeDeclarationsFromPCH: c-int,
   displayDiagnostics: c-int
 ): CXIndex
 
-fn(extern("clang_getClangVersion")) getClangVersion(): CXString
+@extern("clang_getClangVersion") fn getClangVersion(): CXString
 
-type(alias) c-unsigned = u32
+alias c-unsigned = u32
 
-type(alias) CXUnsavedFile = { filename: *char, contents: *char, length: u64 }
+alias CXUnsavedFile = { filename: *char, contents: *char, length: u64 }
 
-type(alias) CXTranslationUnit_Flags = c-unsigned
+alias CXTranslationUnit_Flags = c-unsigned
 ns tu-flag {
   let DetailedPreprocessingRecord: CXTranslationUnit_Flags = 0x01
   let SkipFunctionBodies: CXTranslationUnit_Flags = 0x40
 }
 
-type(alias) CXClientData = ptr
+alias CXClientData = ptr
 
 // The type of an element in the abstract syntax tree.
 type CXType = {
@@ -56,9 +56,9 @@ impl to-string for CXString {
   }
 }
  
-type(alias) CXTranslationUnit = ptr
+alias CXTranslationUnit = ptr
 
-fn(extern("clang_parseTranslationUnit2")) parseTranslationUnit2(
+@extern("clang_parseTranslationUnit2") fn parseTranslationUnit2(
   index: CXIndex,
   source_filename: *u8,
   command_line_args: ptr,
@@ -69,11 +69,11 @@ fn(extern("clang_parseTranslationUnit2")) parseTranslationUnit2(
   out_TU: *CXTranslationUnit
 ): c-int
 
-fn(extern("clang_getTranslationUnitCursor")) getTranslationUnitCursor(
+@extern("clang_getTranslationUnitCursor") fn getTranslationUnitCursor(
   unit: CXTranslationUnit
 ): CXCursor
 
-fn(extern("clang_getCursorKindSpelling")) getCursorKindSpelling(kind: CXCursorKind): CXString
+@extern("clang_getCursorKindSpelling") fn getCursorKindSpelling(kind: CXCursorKind): CXString
 
 // Describes how the traversal of the children of a particular
 // cursor should proceed after visiting a particular child cursor.
@@ -92,112 +92,112 @@ type CXChildVisitResult = either(c-unsigned, partial) {
   Recurse
 }
 
-type(alias) CXCursorVisitor = *fn(current: CXCursor, parent: CXCursor, client-data: CXClientData) -> CXChildVisitResult
+alias CXCursorVisitor = *fn(current: CXCursor, parent: CXCursor, client-data: CXClientData) -> CXChildVisitResult
 
-fn(extern("clang_visitChildren")) visitChildren(
+@extern("clang_visitChildren") fn visitChildren(
   parent: CXCursor,
   visitor: CXCursorVisitor,
   client_data: CXClientData
 ): c-unsigned
 
 // wait for me, love
-// defrewrite clangdef = (name) => { fn(extern("clang_{name}")) {name} }
+// defrewrite clangdef = (name) => { @extern("clang_{name}") fn {name} }
 // clangdef(getCursorDisplayName)(cursor: CXCursor): CXString
 
-fn(extern("clang_getCursorDisplayName")) getCursorDisplayName(cursor: CXCursor): CXString
+@extern("clang_getCursorDisplayName") fn getCursorDisplayName(cursor: CXCursor): CXString
 
-fn(extern("clang_getCString")) getCString(cx-string: CXString): *u8
+@extern("clang_getCString") fn getCString(cx-string: CXString): *u8
 
-fn(extern("clang_disposeString")) disposeString(cx-string: CXString)
+@extern("clang_disposeString") fn disposeString(cx-string: CXString)
 
-fn(extern("clang_getCursorKind")) getCursorKind(cursor: CXCursor): CXCursorKind 
+@extern("clang_getCursorKind") fn getCursorKind(cursor: CXCursor): CXCursorKind 
 
-fn(extern("clang_getCursorType")) getCursorType(cursor: CXCursor): CXType 
+@extern("clang_getCursorType") fn getCursorType(cursor: CXCursor): CXType 
 
-fn(extern("clang_getCursorSpelling")) getCursorSpelling(CXCursor): CXString  
+@extern("clang_getCursorSpelling") fn getCursorSpelling(CXCursor): CXString  
 
-fn(extern("clang_getTypeKindSpelling")) getTypeKindSpelling(kind: CXTypeKind): CXString
+@extern("clang_getTypeKindSpelling") fn getTypeKindSpelling(kind: CXTypeKind): CXString
 
-fn(extern("clang_isDeclaration")) isDeclaration(cursor-kind: CXCursorKind): u32
+@extern("clang_isDeclaration") fn isDeclaration(cursor-kind: CXCursorKind): u32
 
-fn(extern("clang_isReference")) isReference(cursor-kind: CXCursorKind): u32
+@extern("clang_isReference") fn isReference(cursor-kind: CXCursorKind): u32
 
-fn(extern("clang_isExpression")) isExpression(cursor-kind: CXCursorKind): u32
+@extern("clang_isExpression") fn isExpression(cursor-kind: CXCursorKind): u32
 
-fn(extern("clang_isStatement")) isStatement(cursor-kind: CXCursorKind): u32
+@extern("clang_isStatement") fn isStatement(cursor-kind: CXCursorKind): u32
 
-fn(extern("clang_isAttribute")) isAttribute(cursor-kind: CXCursorKind): u32
+@extern("clang_isAttribute") fn isAttribute(cursor-kind: CXCursorKind): u32
 
-fn(extern("clang_Type_getNamedType")) Type_getNamedType(t: CXType): CXType
+@extern("clang_Type_getNamedType") fn Type_getNamedType(t: CXType): CXType
 
-fn(extern("clang_getTypedefName")) getTypedefName(t: CXType): CXString 
+@extern("clang_getTypedefName") fn getTypedefName(t: CXType): CXString 
 
-fn(extern("clang_getPointeeType")) getPointeeType(t: CXType): CXType 
+@extern("clang_getPointeeType") fn getPointeeType(t: CXType): CXType 
 
-fn(extern("clang_getCanonicalType")) getCanonicalType(t: CXType): CXType
+@extern("clang_getCanonicalType") fn getCanonicalType(t: CXType): CXType
 
-fn(extern("clang_getUnqualifiedType")) getUnqualifiedType(t: CXType): CXType 
+@extern("clang_getUnqualifiedType") fn getUnqualifiedType(t: CXType): CXType 
 
-fn(extern("clang_getTypeDeclaration")) getTypeDeclaration(t: CXType): CXCursor
+@extern("clang_getTypeDeclaration") fn getTypeDeclaration(t: CXType): CXCursor
 
-fn(extern("clang_Cursor_isAnonymousRecordDecl")) Cursor_isAnonymousRecordDecl(declCursor: CXCursor): u32
+@extern("clang_Cursor_isAnonymousRecordDecl") fn Cursor_isAnonymousRecordDecl(declCursor: CXCursor): u32
 
-fn(extern("clang_Cursor_isAnonymous")) Cursor_isAnonymous(C: CXCursor): u32
+@extern("clang_Cursor_isAnonymous") fn Cursor_isAnonymous(C: CXCursor): u32
 
-fn(extern("clang_getEnumDeclIntegerType")) getEnumDeclIntegerType(C: CXCursor): CXType
+@extern("clang_getEnumDeclIntegerType") fn getEnumDeclIntegerType(C: CXCursor): CXType
 
-fn(extern("clang_getEnumConstantDeclValue")) getEnumConstantDeclValue(C: CXCursor): i64
-fn(extern("clang_getEnumConstantDeclUnsignedValue")) getEnumConstantDeclUnsignedValue(C: CXCursor): u64
+@extern("clang_getEnumConstantDeclValue") fn getEnumConstantDeclValue(C: CXCursor): i64
+@extern("clang_getEnumConstantDeclUnsignedValue") fn getEnumConstantDeclUnsignedValue(C: CXCursor): u64
 
-fn(extern("clang_Cursor_isBitField")) Cursor_isBitField(C: CXCursor): u32
+@extern("clang_Cursor_isBitField") fn Cursor_isBitField(C: CXCursor): u32
 
-fn(extern("clang_getFieldDeclBitWidth")) getFieldDeclBitWidth(C: CXCursor): int
+@extern("clang_getFieldDeclBitWidth") fn getFieldDeclBitWidth(C: CXCursor): int
 
-fn(extern("clang_getArrayElementType")) getArrayElementType(T: CXType): CXType 
-fn(extern("clang_getArraySize")) getArraySize(T: CXType): i64
-fn(extern("clang_getNumElements")) getNumElements(T: CXType): i64
+@extern("clang_getArrayElementType") fn getArrayElementType(T: CXType): CXType 
+@extern("clang_getArraySize") fn getArraySize(T: CXType): i64
+@extern("clang_getNumElements") fn getNumElements(T: CXType): i64
 
-fn(extern("clang_getResultType")) getResultType(T: CXType): CXType 
+@extern("clang_getResultType") fn getResultType(T: CXType): CXType 
 
-fn(extern("clang_getNumArgTypes")) getNumArgTypes(T: CXType): c-int 
+@extern("clang_getNumArgTypes") fn getNumArgTypes(T: CXType): c-int 
 
-fn(extern("clang_getArgType")) getArgType(T: CXType, i: u32): CXType 
+@extern("clang_getArgType") fn getArgType(T: CXType, i: u32): CXType 
 
-fn(extern("clang_isFunctionTypeVariadic")) isFunctionTypeVariadic(T: CXType): u32
+@extern("clang_isFunctionTypeVariadic") fn isFunctionTypeVariadic(T: CXType): u32
 
-fn(extern("clang_Cursor_getArgument")) Cursor_getArgument(C: CXCursor, i: u32): CXCursor 
+@extern("clang_Cursor_getArgument") fn Cursor_getArgument(C: CXCursor, i: u32): CXCursor 
 
-fn(extern("clang_getTypedefDeclUnderlyingType")) getTypedefDeclUnderlyingType(C: CXCursor): CXType
+@extern("clang_getTypedefDeclUnderlyingType") fn getTypedefDeclUnderlyingType(C: CXCursor): CXType
 
-fn(extern("clang_isCursorDefinition")) isCursorDefinition(C: CXCursor): u32
+@extern("clang_isCursorDefinition") fn isCursorDefinition(C: CXCursor): u32
 
-fn(extern("clang_getCursorDefinition")) getCursorDefinition(C: CXCursor): CXCursor
+@extern("clang_getCursorDefinition") fn getCursorDefinition(C: CXCursor): CXCursor
 
-fn(extern("clang_Cursor_isNull")) Cursor_isNull(C: CXCursor): i32
+@extern("clang_Cursor_isNull") fn Cursor_isNull(C: CXCursor): i32
 
 type CXSourceLocation = {
   ptr_data: array[ptr, 2],
   int_data: u32,
 }
 
-fn(extern("clang_getCursorLocation")) getCursorLocation(C: CXCursor): CXSourceLocation 
+@extern("clang_getCursorLocation") fn getCursorLocation(C: CXCursor): CXSourceLocation 
 
-fn(extern("clang_getNullLocation")) getNullLocation(): CXSourceLocation
+@extern("clang_getNullLocation") fn getNullLocation(): CXSourceLocation
 
-fn(extern("clang_equalLocations")) equalLocations(la: CXSourceLocation, CXSourceLocation): c-unsigned
+@extern("clang_equalLocations") fn equalLocations(la: CXSourceLocation, CXSourceLocation): c-unsigned
 
 // Returns non-zero if the given source location is in a system header.
-fn(extern("clang_Location_isInSystemHeader")) Location_isInSystemHeader(location: CXSourceLocation): c-int
+@extern("clang_Location_isInSystemHeader") fn Location_isInSystemHeader(location: CXSourceLocation): c-int
 
 // Returns non-zero if the given source location is in the main file of
 // the corresponding translation unit.
-fn(extern("clang_Location_isFromMainFile")) Location_isFromMainFile(location: CXSourceLocation): c-int
+@extern("clang_Location_isFromMainFile") fn Location_isFromMainFile(location: CXSourceLocation): c-int
 
-fn(extern("clang_getNumDiagnostics")) getNumDiagnostics(Unit: CXTranslationUnit ): u32
+@extern("clang_getNumDiagnostics") fn getNumDiagnostics(Unit: CXTranslationUnit ): u32
 
-type(alias) CXDiagnostic = ptr
+alias CXDiagnostic = ptr
 
-fn(extern("clang_getDiagnostic")) getDiagnostic(Unit: CXTranslationUnit, Index: u32): CXDiagnostic
+@extern("clang_getDiagnostic") fn getDiagnostic(Unit: CXTranslationUnit, Index: u32): CXDiagnostic
 
 type CXDiagnosticSeverity = either(c-unsigned, partial) {
   CXDiagnostic_Ignored = 0,
@@ -207,11 +207,11 @@ type CXDiagnosticSeverity = either(c-unsigned, partial) {
   CXDiagnostic_Fatal = 4
 }
  
-fn(extern("clang_getDiagnosticSeverity")) getDiagnosticSeverity(CXDiagnostic): CXDiagnosticSeverity
+@extern("clang_getDiagnosticSeverity") fn getDiagnosticSeverity(CXDiagnostic): CXDiagnosticSeverity
 
-type(alias) CXFile = ptr
+alias CXFile = ptr
 
-fn(extern("clang_getFileLocation")) getFileLocation(
+@extern("clang_getFileLocation") fn getFileLocation(
   location: CXSourceLocation,
   file: ?*CXFile,
   line: ?*u32,
@@ -219,11 +219,11 @@ fn(extern("clang_getFileLocation")) getFileLocation(
   offset: ?*u32
 )
 
-fn(extern("clang_Type_getAlignOf")) Type_getAlignOf(T: CXType): i64
-fn(extern("clang_Type_getSizeOf")) Type_getSizeOf(T: CXType): i64
-fn(extern("clang_Cursor_getOffsetOfField")) Cursor_getOffsetOfField(C: CXCursor): i64
+@extern("clang_Type_getAlignOf") fn Type_getAlignOf(T: CXType): i64
+@extern("clang_Type_getSizeOf") fn Type_getSizeOf(T: CXType): i64
+@extern("clang_Cursor_getOffsetOfField") fn Cursor_getOffsetOfField(C: CXCursor): i64
 
-fn(extern("clang_getFileName")) getFileName(SFile: CXFile): CXString
+@extern("clang_getFileName") fn getFileName(SFile: CXFile): CXString
 
 type CXSourceRange = {
   ptr_data: array[ptr, 2],
@@ -232,10 +232,10 @@ type CXSourceRange = {
 }
 #static assert-equals(types/size[CXSourceRange], 24)
 
-fn(extern("clang_getCursorExtent")) getCursorExtent(C: CXCursor): CXSourceRange
+@extern("clang_getCursorExtent") fn getCursorExtent(C: CXCursor): CXSourceRange
 
-fn(extern("clang_Cursor_isMacroFunctionLike")) Cursor_isMacroFunctionLike(C: CXCursor): c-unsigned
-fn(extern("clang_Cursor_isMacroBuiltin")) Cursor_isMacroBuiltin(C: CXCursor): c-unsigned
+@extern("clang_Cursor_isMacroFunctionLike") fn Cursor_isMacroFunctionLike(C: CXCursor): c-unsigned
+@extern("clang_Cursor_isMacroBuiltin") fn Cursor_isMacroBuiltin(C: CXCursor): c-unsigned
 
 type CXLinkageKind = either(c-unsigned, partial) {
   Invalid = 0,
@@ -244,16 +244,16 @@ type CXLinkageKind = either(c-unsigned, partial) {
   UniqueExternal = 3,
   External = 4
 }
-fn(extern("clang_getCursorLinkage")) getCursorLinkage(C: CXCursor): CXLinkageKind
+@extern("clang_getCursorLinkage") fn getCursorLinkage(C: CXCursor): CXLinkageKind
 
 type CXTLSKind = either(c-unsigned, partial) {
   None = 0,
   Dynamic = 1,
   Static = 2
 }
-fn(extern("clang_getCursorTLSKind")) getCursorTLSKind(C: CXCursor): CXTLSKind
+@extern("clang_getCursorTLSKind") fn getCursorTLSKind(C: CXCursor): CXTLSKind
 
-fn(extern("clang_isConstQualifiedType")) isConstQualifiedType(T: CXType): c-unsigned
+@extern("clang_isConstQualifiedType") fn isConstQualifiedType(T: CXType): c-unsigned
 
 type CXTokenKind = either(c-unsigned, partial) {
   Punctuation = 0,
@@ -269,18 +269,18 @@ type CXToken = {
 }
 #static assert-equals(types/size[CXToken], 24)
 
-fn(extern("clang_tokenize")) tokenize(
+@extern("clang_tokenize") fn tokenize(
   TU: CXTranslationUnit,
   Range: CXSourceRange,
   out_Tokens: *?*CXToken,
   out_NumTokens: *c-unsigned
 )
 
-fn(extern("clang_getTokenKind")) getTokenKind(Token: CXToken): CXTokenKind
+@extern("clang_getTokenKind") fn getTokenKind(Token: CXToken): CXTokenKind
 
-fn(extern("clang_getTokenSpelling")) getTokenSpelling(TU: CXTranslationUnit, Token: CXToken): CXString
+@extern("clang_getTokenSpelling") fn getTokenSpelling(TU: CXTranslationUnit, Token: CXToken): CXString
 
-fn(extern("clang_disposeTokens")) disposeTokens(TU: CXTranslationUnit, Tokens: ?*CXToken, NumTokens: c-unsigned)
+@extern("clang_disposeTokens") fn disposeTokens(TU: CXTranslationUnit, Tokens: ?*CXToken, NumTokens: c-unsigned)
 
 type CXCursorKind = either(c-unsigned, partial) {
   // Declarations

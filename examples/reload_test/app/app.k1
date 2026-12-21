@@ -1,6 +1,6 @@
 // The reloadable app half of the reload_test
 fn read-after(p: *i64, _later: i64): i64 { p.* }
-fn(inline) read-after-inline(p: *i64, _later: i64): i64 { p.* }
+@inline fn read-after-inline(p: *i64, _later: i64): i64 { p.* }
 
 fn reload-value(): i64 {
   scene/load().!

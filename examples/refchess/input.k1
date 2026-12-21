@@ -7,7 +7,7 @@ ns for input {
     .{ file, buf = a.alloc-buffer[u8](capacity), start = 0, end = 0, eof = false }
   }
 
-  fn(inline) line-end(self: *input): ?size {
+  @inline fn line-end(self: *input): ?size {
     if self.buf.slice(self.start, self.end).position('\n'.as-u8()) is :some i { :some(self.start + i) } else :none
   }
 

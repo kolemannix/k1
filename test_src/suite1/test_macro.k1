@@ -1,7 +1,7 @@
 ns test_macro;
 
-let(mutable) twice-counter: int = 0
-let(mutable) repeat-counter: int = 0
+@mutable let twice-counter: int = 0
+@mutable let repeat-counter: int = 0
 
 fn incr(): int {
   twice-counter = twice-counter + 1
@@ -29,13 +29,13 @@ macro debug(e: code) {
   #if false "println($e)" else ""
 }
 
-fn(test) twice-evaluates-arg-twice() {
+@test fn twice-evaluates-arg-twice() {
   let x = twice(incr())
   assert-equals(x, 3)
   assert-equals(twice-counter, 2)
 }
 
-fn(test) repeat-unrolls-body() {
+@test fn repeat-unrolls-body() {
   repeat(body = incr-repeat(), n = 3)
   assert-equals(repeat-counter, 3)
 }
@@ -44,23 +44,23 @@ macro widen-arg(n: i8) {
   "${n.u().as[u64]}"
 }
 
-fn(test) signed-macro-arg() {
+@test fn signed-macro-arg() {
   let w: u64 = widen-arg(-1)
   assert-equals(w, 255)
 }
 
-fn(test) debug-elided() {
+@test fn debug-elided() {
   debug(crash("this must never run"))
 }
 
-fn(test) code-literal-value() {
+@test fn code-literal-value() {
   let c = \incr()
   assert-equals(c.text, "incr()")
   assert-equals(c.spans.len(), 1)
   assert(c.spans.[0].source != 0)
 }
 
-fn(test) code-fmt() {
+@test fn code-fmt() {
   let c: code = "let w = ${}".fmt(42)
   assert-equals(c.text, "let w = 42")
   assert-equals(c.spans.len(), 1)
@@ -74,7 +74,7 @@ fn(test) code-fmt() {
   assert-equals(e.text, "let p = 007")
 }
 
-fn(test) code-builder-spans() {
+@test fn code-builder-spans() {
   let a = \1 + 2
   let cb = code-builder/new()
   cb.write("let z = $a; z * 2")
@@ -85,7 +85,7 @@ fn(test) code-builder-spans() {
   assert-equals(built.spans.[1].len, 5)
 }
 
-fn(test) code-builder-emitters() {
+@test fn code-builder-emitters() {
   let cb-storage = code-builder/new()
   let cb = cb-storage.&
   // The nested block exercises transitive capture: the inner lambda captures
@@ -162,7 +162,7 @@ macro numbers(t: span[code-token]) {
   "0"
 }
 
-fn(test) token-params() {
+@test fn token-params() {
   let x = 4
   assert-equals(
     $token-summary { <a b="s ${x + 1}">'c'
@@ -185,7 +185,7 @@ fn(test) token-params() {
   assert-equals($expr-sum { "${x} and ${x * 2}" }, 12)
 }
 
-fn(test) raw-token-group() {
+@test fn raw-token-group() {
   let c = \{ any < tokens > here }
   assert-equals(c.text, "any < tokens > here")
   assert(c.spans.[0].source != 0)
@@ -241,7 +241,7 @@ macro baked-int() { "${meta/baked-value-expr[int](42)}" }
 macro baked-point() { "${meta/baked-value-expr[eval-point](.{ x = 1, y = 2 })}" }
 macro baked-empty() { "${meta/baked-value-expr[empty]({})}" }
 
-fn(test) baked-values-read-back() {
+@test fn baked-values-read-back() {
   let n: int = baked-int()
   assert-equals(n, 42)
   let p: eval-point = baked-point()
@@ -249,7 +249,7 @@ fn(test) baked-values-read-back() {
   let _: empty = baked-empty()
 }
 
-fn(test) eval-reads() {
+@test fn eval-reads() {
   assert-equals(eval-plus-one(40 + 1), 42)
   assert-equals(eval-by-expected(40 + 1), 42)
   assert-equals(eval-point-sum(make-eval-point()), 3)
@@ -259,7 +259,7 @@ fn(test) eval-reads() {
   assert-equals(from-meta, 42)
 }
 
-fn(test) eval-errors() {
+@test fn eval-errors() {
   let n = 1
   assert(test-compile(eval-plus-one(n)).!.starts-with("'n' is a runtime value"))
   assert-equals(n, 1)
@@ -269,7 +269,7 @@ fn(test) eval-errors() {
   assert(test-compile(eval-plus-one({ if true { return "x" }; 6 })).!.starts-with("Expected i64"))
 }
 
-fn(test) try-eval-reports-without-failing() {
+@test fn try-eval-reports-without-failing() {
   let n = 40
   assert-equals(fold-or-run(40 + 1), 42)
   assert-equals(fold-or-run(n), 41)
@@ -283,7 +283,7 @@ fn(test) try-eval-reports-without-failing() {
   assert(why-not-parsed())
 }
 
-fn(test) macro-exprs-get-runtime-types() {
+@test fn macro-exprs-get-runtime-types() {
   let n = 1
   let s = "x"
   assert-equals(expr-type-name(n), "i64")
@@ -301,12 +301,12 @@ fn(test) macro-exprs-get-runtime-types() {
   assert(test-compile(#static meta/type-of("1")).!.starts-with("meta/eval runs only under"))
 }
 
-fn(test) static-code-reads-only-static-values() {
+@test fn static-code-reads-only-static-values() {
   let n = 1
   assert(test-compile(#static n).!.starts-with("'n' is a runtime value"))
   assert(test-compile(#static { let f = fn[n]() { n }; f() }).!.starts-with("'n' is a runtime value"))
   {
-    let(context) p: eval-point = .{ x = 1, y = 2 }
+    context p: eval-point = .{ x = 1, y = 2 }
     assert(test-compile(#static reads-context()).!.starts-with("'p' is a runtime value"))
     let crash-int = p.x
     assert(test-compile(#static crash-int()).!.starts-with("'crash-int' is a runtime value"))

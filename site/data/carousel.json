@@ -12,7 +12,7 @@
       {
         "label": "macro definition",
         "kind": "k1",
-        "code": "macro define(name: code, body: span[code-token]) {\n  let entries = parse-route-entries(body).as-span()\n  validate-route-entries(entries)\n\n  let cb-storage = code-builder/new()\n  let(context) cb = cb-storage.&\n\n  cb.write-code(\"type $name = either { \")\n  cb.join-with(entries, \", \", fn[cb] en. {\n    cb.write-token(en.name)\n    if payload-type(en) is :some ty cb.write-code(\"($ty)\")\n  })\n  cb.write(\" }\\n\")\n\n  cb.block(\"ns for $name\", fn[cb, name, entries]. emit-parse-fn(name, entries))\n  emit-print-impl(name, entries)\n\n  cb.build()\n}",
+        "code": "macro define(name: code, body: span[code-token]) {\n  let entries = parse-route-entries(body).as-span()\n  validate-route-entries(entries)\n\n  let cb-storage = code-builder/new()\n  context cb = cb-storage.&\n\n  cb.write-code(\"type $name = either { \")\n  cb.join-with(entries, \", \", fn[cb] en. {\n    cb.write-token(en.name)\n    if payload-type(en) is :some ty cb.write-code(\"($ty)\")\n  })\n  cb.write(\" }\\n\")\n\n  cb.block(\"ns for $name\", fn[cb, name, entries]. emit-parse-fn(name, entries))\n  emit-print-impl(name, entries)\n\n  cb.build()\n}",
         "path": "modules/http/routing.k1"
       },
       {
@@ -36,7 +36,7 @@
       {
         "label": "std/html: the macro returns k1 source",
         "kind": "k1",
-        "code": "macro markup(markup: span[code-token]) {\n  `\n    let html-markup-w: std/html/dom/markup-writer = .0\n    let(context(impl writer)) _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&\n    ${internal/code-from-markup(markup)}\n    html-markup-w.to-node()\n  `\n}",
+        "code": "macro markup(markup: span[code-token]) {\n  `\n    let html-markup-w: std/html/dom/markup-writer = .0\n    context[writer] _html-markup-out: *std/html/dom/markup-writer = html-markup-w.&\n    ${internal/code-from-markup(markup)}\n    html-markup-w.to-node()\n  `\n}",
         "path": "modules/std/html.k1"
       },
       {
@@ -96,7 +96,7 @@
       {
         "label": "what the macro emits",
         "kind": "k1",
-        "code": "    type ${declared.name} = { bits: $backing }\n    ns for $name {\n      type flag = either(u8) {\n        ${flag-variants.build()}\n      }\n      ns for flag { let members: span[flag] = types/enum@(flag)/members() }\n      ${constants.build()}\n      fn from-bits(bits: $backing): $name     { .{ bits } }\n      fn from-flag(flag): $name               { .{ bits = (1: $backing) << flag.value } }\n      fn has(self, flag): bool                { (self.bits & from-flag(flag).bits) != 0 }\n      fn with(self, flag, is-on: bool): $name { if is-on self | from-flag(flag) else self & from-flag(flag).bit-not() }\n      fn has-any(self, other: $name): bool    { (self.bits & other.bits) != 0 }\n      fn has-all(self, other: $name): bool    { (self.bits & other.bits) == other.bits }\n    }",
+        "code": "    type ${declared.name} = { bits: $backing }\n    ns for $name {\n      type flag = either(u8) {\n        ${flag-variants.build()}\n      }\n      ns for flag { let members: span[flag] = types/enum/members[self = flag]() }\n      ${constants.build()}\n      fn from-bits(bits: $backing): $name     { .{ bits } }\n      fn from-flag(flag): $name               { .{ bits = (1: $backing) << flag.value } }\n      fn has(self, flag): bool                { (self.bits & from-flag(flag).bits) != 0 }\n      fn with(self, flag, is-on: bool): $name { if is-on self | from-flag(flag) else self & from-flag(flag).bit-not() }\n      fn has-any(self, other: $name): bool    { (self.bits & other.bits) != 0 }\n      fn has-all(self, other: $name): bool    { (self.bits & other.bits) == other.bits }\n    }",
         "path": "modules/std/deftype.k1"
       },
       {
@@ -167,12 +167,12 @@
   },
   {
     "title": "hot reload",
-    "blurb": "Put your request handler, or your game tick fn, in an `ns(reload)`, and a hot-reloadable library and API is generated. The reloadable code includes the transitive closure of everything it calls, so you only need your entrypoint(s) to be reloadable!",
+    "blurb": "Put your request handler, or your game tick fn, in a `@reload ns`, and a hot-reloadable library and API is generated. The reloadable code includes the transitive closure of everything it calls, so you only need your entrypoint(s) to be reloadable!",
     "blocks": [
       {
         "label": "the namespace",
         "kind": "k1",
-        "code": "let(mutable) pokes: i64 = 0\n\nns(reload) live {\n  fn poke() { pokes = pokes + 1 }\n  fn get(): string { \"hello, poked $pokes times\" }\n}",
+        "code": "@mutable let pokes: i64 = 0\n\n@reload ns live {\n  fn poke() { pokes = pokes + 1 }\n  fn get(): string { \"hello, poked $pokes times\" }\n}",
         "path": "site/examples/sys_reload.k1"
       },
       {

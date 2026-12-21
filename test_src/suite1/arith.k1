@@ -1,6 +1,6 @@
 ns arith
 
-fn(test) operators-and-precedence() {
+@test fn operators-and-precedence() {
   assert-equals(-1 % 2, -1)
   assert(42 & 15 == 10)
   assert(29 ^ 15 == 18)
@@ -9,7 +9,7 @@ fn(test) operators-and-precedence() {
   assert(-7 >> 1 == -4)
 }
 
-fn(test) integer-literal-forms() {
+@test fn integer-literal-forms() {
   assert-equals(-0x1F, -31)
   assert-equals(0b1010u8, 10)
   assert-equals(-1_0_0, -100)
@@ -18,25 +18,25 @@ fn(test) integer-literal-forms() {
   assert-equals(-9223372036854775808i64, i64/min-value)
 }
 
-fn(test) widening-and-sign-casts() {
+@test fn widening-and-sign-casts() {
   assert-equals(-3i8.as[i64], -3)
   assert-equals(-1i16.as[i32].u(), 0xFFFF_FFFF)
   assert(test-compile(-1i16.as[u32]).is-some())
 }
 
-fn(test) wrapping-negation() {
+@test fn wrapping-negation() {
   assert-equals(-128i8.negated(), -128i8)
   assert-equals(1u8.negated(), 255u8)
   assert-equals(negate-generic(2.5), -2.5)
 }
 
-fn(test) scalar-min-max() {
+@test fn scalar-min-max() {
   assert-equals((-3: i8).max(5), 5)
   assert-equals(0xFFFF_FFFF_FFFF_FFFFu64.min(1), 1)
   assert-equals(min-generic(7: u16, 2), 2)
 }
 
-fn(test) wrapping-ops-and-masked-shifts() {
+@test fn wrapping-ops-and-masked-shifts() {
   assert-equals(127i8 + 1, -128)
   assert-equals(-1i32 * i32/min-value, i32/min-value)
   assert-equals(1u64 << 65, 2)
@@ -48,7 +48,7 @@ fn(test) wrapping-ops-and-masked-shifts() {
   assert-equals(min64 % -2, 0)
 }
 
-fn(test) overflow-reporting() {
+@test fn overflow-reporting() {
   let wrapped = fold_test/opaque(200u8).add-overflow(100)
   assert-equals(wrapped.value, 44)
   assert(wrapped.overflowed)
@@ -64,7 +64,7 @@ fn(test) overflow-reporting() {
   assert(folded)
 }
 
-fn(test) mul-high() {
+@test fn mul-high() {
   assert-equals(fold_test/opaque(u64/max-value).mul-high(u64/max-value), u64/max-value - 1)
   assert-equals(fold_test/opaque(0x1_0000_0000u64).mul-high(0x1_0000_0000), 1)
   assert-equals(fold_test/opaque(-1).mul-high(5), -1)
@@ -73,7 +73,7 @@ fn(test) mul-high() {
   assert-equals(folded, 2)
 }
 
-fn(test) int-bits() {
+@test fn int-bits() {
   assert-equals(fold_test/opaque(0u8).trailing-zeros(), 8)
   assert-equals(fold_test/opaque(-128i8).trailing-zeros(), 7)
   assert-equals(fold_test/opaque(0b1000u64).trailing-zeros(), 3)
@@ -100,22 +100,22 @@ fn(test) int-bits() {
   assert-equals(0x81u8.rotate-right(1), 0xC0)
 }
 
-fn(test) absolute-value() {
+@test fn absolute-value() {
   assert-equals((-7: i32).abs(), 7)
 }
 
-fn(test) out-of-range-literals-rejected() {
+@test fn out-of-range-literals-rejected() {
   assert(test-compile({ let _x: u8 = 256; .{} }) is :some "Invalid u8: 256 does not fit")
   assert(test-compile(emit("99999999999999999999")).!.contains-string("Invalid decimal integer: too large for any integer type"))
 }
 
-fn(test) divides-by-zero() {
+@test fn divides-by-zero() {
   k1/test/expect-failure("Division by zero")
   let d: i32 = 0
   let _ = 10 / d
 }
 
-fn(test) overflows-division() {
+@test fn overflows-division() {
   k1/test/expect-failure("Integer division overflow: min-value / -1")
   let d = -1i8
   let _ = -128i8 % d

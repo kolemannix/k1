@@ -64,6 +64,7 @@ pub enum StaticValue {
     String(StringId),
     Enum(TypeId, TypedIntValue),
     FunctionPointer(TypeId, FunctionId),
+    Pointer(StaticValueId),
     Struct(StaticStruct),
     Sum(StaticSum),
     LinearContainer(StaticContainer),
@@ -83,6 +84,7 @@ impl StaticValue {
             StaticValue::String(_) => "string",
             StaticValue::Enum(_, _) => "enum",
             StaticValue::FunctionPointer(_, _) => "function pointer",
+            StaticValue::Pointer(_) => "pointer",
             StaticValue::Zero(_) => "zero",
             StaticValue::Struct(_) => "struct",
             StaticValue::Sum(_) => "sum",
@@ -171,6 +173,7 @@ impl DepHash<StaticValuePool> for StaticValue {
                 type_id.hash(state);
                 function_id.hash(state)
             }
+            StaticValue::Pointer(pointee) => pointee.hash(state),
             StaticValue::Zero(type_id) => type_id.hash(state),
             StaticValue::Struct(s) => {
                 s.type_id.hash(state);
@@ -216,6 +219,7 @@ impl DepEq<StaticValuePool> for StaticValue {
             (StaticValue::FunctionPointer(ta, fa), StaticValue::FunctionPointer(tb, fb)) => {
                 *ta == *tb && *fa == *fb
             }
+            (StaticValue::Pointer(a), StaticValue::Pointer(b)) => *a == *b,
             (StaticValue::Zero(t1), StaticValue::Zero(t2)) => *t1 == *t2,
             (StaticValue::Struct(a), StaticValue::Struct(b)) => {
                 a.type_id == b.type_id && pool.mem.getn(a.fields) == pool.mem.getn(b.fields)

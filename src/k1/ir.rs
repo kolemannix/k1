@@ -2971,6 +2971,7 @@ fn compile_static_value(b: &mut Builder, value_id: StaticValueId, pt: PhysicalTy
         }
         StaticValue::Zero(_) if let PhysicalTypeEnum::Scalar(st) = pt.as_enum() => Value::zero(st),
         StaticValue::String(_)
+        | StaticValue::Pointer(_)
         | StaticValue::Zero(_)
         | StaticValue::Struct(_)
         | StaticValue::Sum(_)
@@ -3076,8 +3077,7 @@ fn compile_variable_to_address(
                     };
                     let pt = b.get_physical_type(type_id)?;
                     let value = compile_static_value(b, value_id, pt);
-                    let indirect = !pt.is_agg() && matches!(value, Value::StaticValue { .. });
-                    (value, pt, indirect, PlaceRoot::Frozen)
+                    (value, pt, false, PlaceRoot::Frozen)
                 }
             };
             if require_address && pt.is_scalar() && !indirect {
@@ -4165,9 +4165,9 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                 }
                 Inst::AtomicCmpxchg { id } => {
                     let cas = u.cmpxchg(id);
-                    for (v, what) in [(cas.dst, "dst"), (cas.result, "result")] {
+                    for (v, operand) in [(cas.dst, "dst"), (cas.result, "result")] {
                         if !get_value_kind(&u, v).is_storage() {
-                            errors.push(format!("i{inst_id}: atomic cmpxchg {what} is not storage"))
+                            errors.push(format!("i{inst_id}: atomic cmpxchg {operand} is not storage"))
                         }
                     }
                 }

@@ -1073,6 +1073,10 @@ impl TypedProgram {
                 self.write_ident(w, self.get_function(*function_id).name)?;
                 w.write_str(".&")
             }
+            StaticValue::Pointer(pointee) => {
+                self.display_static_value_ext(w, *pointee, pretty, visiting)?;
+                w.write_str(".&")
+            }
             StaticValue::Zero(type_id) => {
                 if !pretty {
                     self.display_type_id_ext(w, *type_id, TypeDisplayMode::Name, visiting)?;

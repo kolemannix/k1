@@ -16,12 +16,12 @@ type entry = {
   query: ?code,
 }
 
-fn check-ident(at: code-token, s: string, what: string) {
-  if s.is-empty() at.fail("Empty $what")
-  if not s.[0].is-ascii-letter() at.fail("The $what `$s` must start with a letter")
+fn check-ident(at: code-token, s: string, role: string) {
+  if s.is-empty() at.fail("Empty $role")
+  if not s.[0].is-ascii-letter() at.fail("The $role `$s` must start with a letter")
   for c in s {
     if not (c.is-ascii-letter() or c.is-ascii-digit() or c == '-') {
-      at.fail("The $what `$s` is not a valid identifier")
+      at.fail("The $role `$s` is not a valid identifier")
     }
   }
 }
@@ -170,7 +170,7 @@ fn payload-type(e: entry): ?code {
   }
 }
 
-fn struct-fields(id: types/type-id): span[{ name: string, types/type-id, offset: size }] {
+fn struct-fields(id: types/type-id): types/type-schema:struct.fields {
   if id.schema().as-struct() is :some st st.fields else span/empty()
 }
 
@@ -178,7 +178,7 @@ fn from-string-line(context cb: *code-builder)(ty: types/type-id, src: string, n
   if ty.is-string() {
     cb.line("let $out = $src")
   } else {
-    cb.line(`require from-string@(${ty.spell()})/from-string($src) is :ok $out else { return :err :bad-param .{ pattern, name = ${str-lit(name)}, ty = ${str-lit(ty.name())}, got = $src } }`)
+    cb.line(`require from-string/from-string[self = ${ty.spell()}]($src) is :ok $out else { return :err :bad-param .{ pattern, name = ${str-lit(name)}, ty = ${str-lit(ty.name())}, got = $src } }`)
   }
 }
 
@@ -189,7 +189,7 @@ fn parse-payload[t, n: static size](segs: span[string], u: std/url/url, pattern:
 fn payload-code(payload-id: types/type-id, n: size): code {
   let fields = struct-fields(payload-id)
   let cb-storage = code-builder/new()
-  let(context) cb = cb-storage.&
+  context cb = cb-storage.&
   for f in fields {
     if it-index < n from-string-line(f.type-id, "segs.[$it-index]", f.name, "v$it-index")
   }
@@ -419,7 +419,7 @@ macro define(name: code, body: span[code-token]) {
   validate-route-entries(entries)
 
   let cb-storage = code-builder/new()
-  let(context) cb = cb-storage.&
+  context cb = cb-storage.&
 
   cb.write-code("type $name = either { ")
   cb.join-with(entries, ", ", fn[cb] en. {

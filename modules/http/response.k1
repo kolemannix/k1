@@ -102,11 +102,11 @@ ns for response {
   fn from-string(status, content-type: string, body: string): response {
     new(status) | .{ content-type, body = :complete span/single(body.span-bytes()) }
   }
-  fn(inline) html(body: string): response { from-string(:ok, "text/html", body) }
-  fn(inline) json(body: string): response { from-string(:ok, "application/json", body) }
-  fn(inline) text(status, body: string): response { from-string(status, "text/plain", body) }
-  fn(inline) not-found(): response { text(:not-found, "Not Found\n") }
-  fn(inline) no-content(): response { new(:no-content) }
+  @inline fn html(body: string): response { from-string(:ok, "text/html", body) }
+  @inline fn json(body: string): response { from-string(:ok, "application/json", body) }
+  @inline fn text(status, body: string): response { from-string(status, "text/plain", body) }
+  @inline fn not-found(): response { text(:not-found, "Not Found\n") }
+  @inline fn no-content(): response { new(:no-content) }
   fn method-not-allowed(allowed: span[string]): response {
     let refused = text(:method-not-allowed, "Method Not Allowed\n")
     refused.add-header("Allow", string/join(allowed, ", "))

@@ -113,7 +113,7 @@ fn parse[t: codec/decode](input: span[byte]): result[t, codec/error] { parse-wit
 
 fn parse-with[t: codec/decode, o: static codec/opts](input: span[byte]): result[t, codec/error] {
   let d: decoder = .{ input, pos = 0, counts = list/empty(), capacity-budget = input.len() }
-  let value = codec/decode@(t)/decode[o = o](d.&).try
+  let value = codec/decode/decode[self = t, o = o](d.&).try
   if d.pos != input.len() { return d.error(:trailing) }
   :ok value
 }
@@ -153,7 +153,7 @@ ns for decoder {
 
   fn read-len(*self, log2: u8): result[size, codec/error] { :ok self.read-be((1: size) << log2).try.i() }
 
-  fn(inline) read-head(*self): result[head, codec/error] {
+  @inline fn read-head(*self): result[head, codec/error] {
     let b = self.read-byte().try
     if b <= tag/positive-fixint-max or b >= tag/negative-fixint or b == tag/nil or b == tag/bool-false or b == tag/bool-true { return :ok :other 0 }
     if b < tag/fixarray { return :ok :map((b - tag/fixmap).as[i64]) }

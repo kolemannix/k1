@@ -41,7 +41,7 @@ ns nearer {
   }
 }
 
-fn(test) same-named-fns-resolve-by-signature-and-scope() {
+@test fn same-named-fns-resolve-by-signature-and-scope() {
   let x: i32 = 10
   assert-equals(x.foo(), 10)
   assert-equals(x.foo(10), 20)

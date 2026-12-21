@@ -10,67 +10,67 @@ ns posix {
   fn O_TRUNC(): c-int { k1/select-os(macos = fn. 0x0400, linux = fn. 0x200) }
   fn O_SEARCH(): c-int { k1/select-os(macos = fn. 0x40100000, linux = fn. 0x200000) }
   fn O_EXEC(): c-int { k1/select-os(macos = fn. 0x40000000, linux = fn. 0x200000) }
-  fn(extern) open(path: *u8, oflag: c-int, c-varargs): c-int
-  fn(extern) read(file-no: c-int, buffer: ptr, count: size): i64
-  use(expose) core/platform/impls/posix/c/write
-  use(expose) core/platform/impls/posix/c/isatty
-  fn(extern) mkdir(path: *u8, mode: c-int): c-int
-  fn(extern) link(from: *u8, to: *u8): c-int
-  fn(extern) rename(from: *u8, to: *u8): c-int
-  fn(extern) rmdir(path: *u8): c-int
-  fn(extern) opendir(path: *u8): ptr
-  fn(extern) readdir(dir: ptr): ptr
-  fn(extern) closedir(dir: ptr): c-int
+  @extern fn open(path: *u8, oflag: c-int, c-varargs): c-int
+  @extern fn read(file-no: c-int, buffer: ptr, count: size): i64
+  @expose use core/platform/impls/posix/c/write
+  @expose use core/platform/impls/posix/c/isatty
+  @extern fn mkdir(path: *u8, mode: c-int): c-int
+  @extern fn link(from: *u8, to: *u8): c-int
+  @extern fn rename(from: *u8, to: *u8): c-int
+  @extern fn rmdir(path: *u8): c-int
+  @extern fn opendir(path: *u8): ptr
+  @extern fn readdir(dir: ptr): ptr
+  @extern fn closedir(dir: ptr): c-int
   type pollfd = { fd: c-int, events: i16, revents: i16 }
   let POLLIN: i16 = 1
   let POLLOUT: i16 = 4
-  fn(extern) poll(fds: ptr, nfds: u64, timeout: c-int): c-int
+  @extern fn poll(fds: ptr, nfds: u64, timeout: c-int): c-int
 
   let SEEK_SET: c-int = 0
   let SEEK_END: c-int = 2
-  fn(extern) lseek(fd: c-int, offset: i64, whence: c-int): i64
+  @extern fn lseek(fd: c-int, offset: i64, whence: c-int): i64
   let S_IFMT: u16 = 0xF000
   let S_IFREG: u16 = 0x8000
-  fn(extern) fstat(fd: c-int, status: ptr): c-int
+  @extern fn fstat(fd: c-int, status: ptr): c-int
 
   let MAP_FILE   : c-int = 0x0000
   let MAP_SHARED : c-int = 0x0001
-  use(expose) core/platform/impls/posix/c/MAP_PRIVATE
+  @expose use core/platform/impls/posix/c/MAP_PRIVATE
   let MAP_FIXED  : c-int = 0x0010
-  use(expose) core/platform/impls/posix/c/MAP_ANON
+  @expose use core/platform/impls/posix/c/MAP_ANON
 
-  use(expose) core/platform/impls/posix/c/PROT_NONE
-  use(expose) core/platform/impls/posix/c/PROT_READ
-  use(expose) core/platform/impls/posix/c/PROT_WRITE
+  @expose use core/platform/impls/posix/c/PROT_NONE
+  @expose use core/platform/impls/posix/c/PROT_READ
+  @expose use core/platform/impls/posix/c/PROT_WRITE
   // Pages may be executed.
   let PROT_EXEC: c-int = 0x4
-  use(expose) core/platform/impls/posix/c/MAP_FAILED
-  use(expose) core/platform/impls/posix/c/mmap
-  use(expose) core/platform/impls/posix/c/munmap
+  @expose use core/platform/impls/posix/c/MAP_FAILED
+  @expose use core/platform/impls/posix/c/mmap
+  @expose use core/platform/impls/posix/c/munmap
 
   let MADV_SEQUENTIAL: i32 = 2
-  fn(extern("posix_madvise")) madvise(addr: ptr, len: size, advice: c-int): c-int
+  @extern("posix_madvise") fn madvise(addr: ptr, len: size, advice: c-int): c-int
 
-  fn(extern) backtrace(buffer: ptr, size: c-int)
+  @extern fn backtrace(buffer: ptr, size: c-int)
 
   type timespec = { tv_sec: u64, tv_nsec: u64 }
-  type(alias) clockid_t = c-int
+  alias clockid_t = c-int
   let CLOCK_REALTIME: clockid_t = 0
   let CLOCK_MONOTONIC: clockid_t = 1
-  fn(extern) clock_gettime(clockid: clockid_t, tp: *timespec): c-int
-  fn(extern) nanosleep(req: *timespec, rem: ptr): c-int
+  @extern fn clock_gettime(clockid: clockid_t, tp: *timespec): c-int
+  @extern fn nanosleep(req: *timespec, rem: ptr): c-int
   type mach-timebase = { numer: u32, denom: u32 }
-  fn(extern) mach_absolute_time(): u64
-  fn(extern) mach_timebase_info(timebase: *mach-timebase): u64
+  @extern fn mach_absolute_time(): u64
+  @extern fn mach_timebase_info(timebase: *mach-timebase): u64
 
-  fn(extern) pthread_create(thread: ptr, attrs: ptr, start_routine: ptr, input: ptr): i32
-  fn(extern) pthread_join(thread: ptr, retval: ptr): i32
-  fn(extern) pthread_detach(thread: ptr): i32
-  fn(extern) sysconf(name: c-int): i64
+  @extern fn pthread_create(thread: ptr, attrs: ptr, start_routine: ptr, input: ptr): i32
+  @extern fn pthread_join(thread: ptr, retval: ptr): i32
+  @extern fn pthread_detach(thread: ptr): i32
+  @extern fn sysconf(name: c-int): i64
 
-  fn(extern) fork(): i32
-  fn(extern) execve(path: *u8, argv: *?*u8, envp: ?*?*u8): i32
-  fn(extern) waitpid(pid: i32, status: *i32, options: i32): i32
+  @extern fn fork(): i32
+  @extern fn execve(path: *u8, argv: *?*u8, envp: ?*?*u8): i32
+  @extern fn waitpid(pid: i32, status: *i32, options: i32): i32
   let SIGHUP : c-int = 1
   let SIGINT : c-int = 2
   let SIGABRT: c-int = 6
@@ -79,36 +79,36 @@ ns posix {
   let SIGTERM: c-int = 15
   fn SIGUSR1(): c-int { k1/select-os(macos = fn. 30, linux = fn. 10) }
   fn SIGUSR2(): c-int { k1/select-os(macos = fn. 31, linux = fn. 12) }
-  fn(extern) kill(pid: i32, sig: c-int): c-int
-  fn(extern) signal(sig: c-int, handler: *fn(c-int)): ptr
+  @extern fn kill(pid: i32, sig: c-int): c-int
+  @extern fn signal(sig: c-int, handler: *fn(c-int)): ptr
 
-  fn(extern) pipe(fds: ptr): c-int
-  fn(extern) close(fd: c-int): c-int
-  fn(extern) dup2(fd: c-int, fd2: c-int): c-int
+  @extern fn pipe(fds: ptr): c-int
+  @extern fn close(fd: c-int): c-int
+  @extern fn dup2(fd: c-int, fd2: c-int): c-int
 
-  fn(extern) posix_spawn(pid: *i32, path: *u8, file-actions: ptr, attrp: ptr, argv: *?*u8, envp: ?*?*u8): c-int
-  fn(extern) posix_spawn_file_actions_init(file-actions: ptr): c-int
-  fn(extern) posix_spawn_file_actions_destroy(file-actions: ptr): c-int
-  fn(extern) posix_spawn_file_actions_adddup2(file-actions: ptr, fd: c-int, new-fd: c-int): c-int
-  fn(extern) posix_spawn_file_actions_addclose(file-actions: ptr, fd: c-int): c-int
+  @extern fn posix_spawn(pid: *i32, path: *u8, file-actions: ptr, attrp: ptr, argv: *?*u8, envp: ?*?*u8): c-int
+  @extern fn posix_spawn_file_actions_init(file-actions: ptr): c-int
+  @extern fn posix_spawn_file_actions_destroy(file-actions: ptr): c-int
+  @extern fn posix_spawn_file_actions_adddup2(file-actions: ptr, fd: c-int, new-fd: c-int): c-int
+  @extern fn posix_spawn_file_actions_addclose(file-actions: ptr, fd: c-int): c-int
 
   let RTLD_NOW: c-int = 0x2
   fn RTLD_LOCAL(): c-int { k1/select-os(macos = fn. 0x4, linux = fn. 0) }
-  fn(extern) dlopen(path: ?*u8, mode: c-int): ptr
-  fn(extern) dlsym(handle: ptr, symbol: *u8): ptr
-  fn(extern) dlclose(handle: ptr): c-int
-  fn(extern) dlerror(): ?*u8
+  @extern fn dlopen(path: ?*u8, mode: c-int): ptr
+  @extern fn dlsym(handle: ptr, symbol: *u8): ptr
+  @extern fn dlclose(handle: ptr): c-int
+  @extern fn dlerror(): ?*u8
 
-  fn(extern) getentropy(buf: ptr, count: size): c-int
+  @extern fn getentropy(buf: ptr, count: size): c-int
 
-  fn(extern) readlink(path: *u8, buf: ptr, bufsize: size): i64
-  fn(extern) unlink(path: *u8): c-int
+  @extern fn readlink(path: *u8, buf: ptr, bufsize: size): i64
+  @extern fn unlink(path: *u8): c-int
   let F_OK: c-int = 0
   let X_OK: c-int = 1
-  fn(extern) access(path: *u8, mode: c-int): c-int
+  @extern fn access(path: *u8, mode: c-int): c-int
 
-  fn(extern) _NSGetEnviron(): *?*?*u8
-  let(extern) environ: ?*?*u8
+  @extern fn _NSGetEnviron(): *?*?*u8
+  @extern let environ: ?*?*u8
   fn environ-ptr(): ?*?*u8 {
     k1/select-os(macos = fn. _NSGetEnviron().*, linux = fn. environ)
   }
@@ -136,7 +136,7 @@ ns posix {
   fn EAI_NONAME(): c-int { k1/select-os(macos = fn. 8, linux = fn. -2) }
   fn EAI_SYSTEM(): c-int { k1/select-os(macos = fn. 11, linux = fn. -11) }
 
-  type(alias) socklen_t = u32
+  alias socklen_t = u32
   type timeval = { tv_sec: u64, tv_usec: u64 }
   type sockaddr = { sa_len_family: u16, sa_data: array[u8, 14] }
   type sockaddr_in = { sin_len_family: u16, sin_port: u16, sin_addr: u32, sin_zero: array[u8, 8] }
@@ -177,20 +177,20 @@ ns posix {
     }
   }
 
-  fn(extern) socket(domain: c-int, kind: c-int, protocol: c-int): c-int
-  fn(extern) connect(fd: c-int, address: ptr, address-len: socklen_t): c-int
-  fn(extern) bind(fd: c-int, address: ptr, address-len: socklen_t): c-int
-  fn(extern) listen(fd: c-int, backlog: c-int): c-int
-  fn(extern) accept(fd: c-int, address: ptr, address-len: *socklen_t): c-int
-  fn(extern) send(fd: c-int, data: ptr, count: size, flags: c-int): i64
-  fn(extern) shutdown(fd: c-int, how: c-int): c-int
-  fn(extern) getsockopt(fd: c-int, level: c-int, option: c-int, value: ptr, value-len: *socklen_t): c-int
-  fn(extern) setsockopt(fd: c-int, level: c-int, option: c-int, value: ptr, value-len: socklen_t): c-int
-  fn(extern) getsockname(fd: c-int, address: ptr, address-len: *socklen_t): c-int
-  fn(extern) fcntl(fd: c-int, cmd: c-int, c-varargs): c-int
-  fn(extern) getaddrinfo(host: *u8, service: ?*u8, hints: *addrinfo, addresses: *?*addrinfo): c-int
-  fn(extern) freeaddrinfo(addresses: ?*addrinfo)
-  fn(extern) gai_strerror(code: c-int): *u8
+  @extern fn socket(domain: c-int, kind: c-int, protocol: c-int): c-int
+  @extern fn connect(fd: c-int, address: ptr, address-len: socklen_t): c-int
+  @extern fn bind(fd: c-int, address: ptr, address-len: socklen_t): c-int
+  @extern fn listen(fd: c-int, backlog: c-int): c-int
+  @extern fn accept(fd: c-int, address: ptr, address-len: *socklen_t): c-int
+  @extern fn send(fd: c-int, data: ptr, count: size, flags: c-int): i64
+  @extern fn shutdown(fd: c-int, how: c-int): c-int
+  @extern fn getsockopt(fd: c-int, level: c-int, option: c-int, value: ptr, value-len: *socklen_t): c-int
+  @extern fn setsockopt(fd: c-int, level: c-int, option: c-int, value: ptr, value-len: socklen_t): c-int
+  @extern fn getsockname(fd: c-int, address: ptr, address-len: *socklen_t): c-int
+  @extern fn fcntl(fd: c-int, cmd: c-int, c-varargs): c-int
+  @extern fn getaddrinfo(host: *u8, service: ?*u8, hints: *addrinfo, addresses: *?*addrinfo): c-int
+  @extern fn freeaddrinfo(addresses: ?*addrinfo)
+  @extern fn gai_strerror(code: c-int): *u8
 
   // The scalar convention over the bindings above -- bytes moved or -errno,
   // negative fd on failed open, retryable interruptions absorbed
@@ -278,7 +278,7 @@ ns posix {
       }
     }
 
-    let(mutable) timebase: mach-timebase = .{ numer = 0, denom = 0 }
+    @mutable let timebase: mach-timebase = .{ numer = 0, denom = 0 }
 
     fn mach-counter-to-nanos(counter: u64): u64 {
       if timebase.denom == 0 { mach_timebase_info(timebase.&) }

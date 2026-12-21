@@ -1,143 +1,143 @@
 impl bitwise for u8 {
-  fn(builtin) bit-not(self: u8): u8
-  fn(builtin) bit-and(self: u8, other: u8): u8
-  fn(builtin) bit-or(self: u8, other: u8): u8
-  fn(builtin) xor(self: u8, other: u8): u8
-  fn(builtin) shift-left(self: u8, count: i64): u8
-  fn(builtin) shift-right(self: u8, count: i64): u8
+  @builtin fn bit-not(self: u8): u8
+  @builtin fn bit-and(self: u8, other: u8): u8
+  @builtin fn bit-or(self: u8, other: u8): u8
+  @builtin fn xor(self: u8, other: u8): u8
+  @builtin fn shift-left(self: u8, count: i64): u8
+  @builtin fn shift-right(self: u8, count: i64): u8
 }
 
 impl int-bits for u8 {
-  fn(inline) trailing-zeros(self): i64 { u8/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { u8/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { u8/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { u8/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { u8/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { u8/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for u16 {
-  fn(builtin) bit-not(self: u16): u16
-  fn(builtin) bit-and(self: u16, other: u16): u16
-  fn(builtin) bit-or(self: u16, other: u16): u16
-  fn(builtin) xor(self: u16, other: u16): u16
-  fn(builtin) shift-left(self: u16, count: i64): u16
-  fn(builtin) shift-right(self: u16, count: i64): u16
+  @builtin fn bit-not(self: u16): u16
+  @builtin fn bit-and(self: u16, other: u16): u16
+  @builtin fn bit-or(self: u16, other: u16): u16
+  @builtin fn xor(self: u16, other: u16): u16
+  @builtin fn shift-left(self: u16, count: i64): u16
+  @builtin fn shift-right(self: u16, count: i64): u16
 }
 
 impl int-bits for u16 {
-  fn(inline) trailing-zeros(self): i64 { u16/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { u16/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { u16/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { u16/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { u16/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { u16/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for u32 {
-  fn(builtin) bit-not(self: u32): u32
-  fn(builtin) bit-and(self: u32, other: u32): u32
-  fn(builtin) bit-or(self: u32, other: u32): u32
-  fn(builtin) xor(self: u32, other: u32): u32
-  fn(builtin) shift-left(self: u32, count: i64): u32
-  fn(builtin) shift-right(self: u32, count: i64): u32
+  @builtin fn bit-not(self: u32): u32
+  @builtin fn bit-and(self: u32, other: u32): u32
+  @builtin fn bit-or(self: u32, other: u32): u32
+  @builtin fn xor(self: u32, other: u32): u32
+  @builtin fn shift-left(self: u32, count: i64): u32
+  @builtin fn shift-right(self: u32, count: i64): u32
 }
 
 impl int-bits for u32 {
-  fn(inline) trailing-zeros(self): i64 { u32/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { u32/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { u32/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { u32/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { u32/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { u32/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for u64 {
-  fn(builtin) bit-not(self: u64): u64
-  fn(builtin) bit-and(self: u64, other: u64): u64
-  fn(builtin) bit-or(self: u64, other: u64): u64
-  fn(builtin) xor(self: u64, other: u64): u64
-  fn(builtin) shift-left(self: u64, count: i64): u64
-  fn(builtin) shift-right(self: u64, count: i64): u64
+  @builtin fn bit-not(self: u64): u64
+  @builtin fn bit-and(self: u64, other: u64): u64
+  @builtin fn bit-or(self: u64, other: u64): u64
+  @builtin fn xor(self: u64, other: u64): u64
+  @builtin fn shift-left(self: u64, count: i64): u64
+  @builtin fn shift-right(self: u64, count: i64): u64
 }
 
 impl int-bits for u64 {
-  fn(inline) trailing-zeros(self): i64 { u64/trailing-zeros(self).i() }
-  fn(inline) leading-zeros(self): i64 { u64/leading-zeros(self).i() }
-  fn(inline) count-ones(self): i64 { u64/count-ones(self).i() }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { u64/trailing-zeros(self).i() }
+  @inline fn leading-zeros(self): i64 { u64/leading-zeros(self).i() }
+  @inline fn count-ones(self): i64 { u64/count-ones(self).i() }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for i8 {
-  fn(builtin) bit-not(self: i8): i8
-  fn(builtin) bit-and(self: i8, other: i8): i8
-  fn(builtin) bit-or(self: i8, other: i8): i8
-  fn(builtin) xor(self: i8, other: i8): i8
-  fn(builtin) shift-left(self: i8, count: i64): i8
-  fn(builtin) shift-right(self: i8, count: i64): i8
+  @builtin fn bit-not(self: i8): i8
+  @builtin fn bit-and(self: i8, other: i8): i8
+  @builtin fn bit-or(self: i8, other: i8): i8
+  @builtin fn xor(self: i8, other: i8): i8
+  @builtin fn shift-left(self: i8, count: i64): i8
+  @builtin fn shift-right(self: i8, count: i64): i8
 }
 
 impl int-bits for i8 {
-  fn(inline) trailing-zeros(self): i64 { i8/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { i8/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { i8/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { i8/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { i8/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { i8/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for i16 {
-  fn(builtin) bit-not(self: i16): i16
-  fn(builtin) bit-and(self: i16, other: i16): i16
-  fn(builtin) bit-or(self: i16, other: i16): i16
-  fn(builtin) xor(self: i16, other: i16): i16
-  fn(builtin) shift-left(self: i16, count: i64): i16
-  fn(builtin) shift-right(self: i16, count: i64): i16
+  @builtin fn bit-not(self: i16): i16
+  @builtin fn bit-and(self: i16, other: i16): i16
+  @builtin fn bit-or(self: i16, other: i16): i16
+  @builtin fn xor(self: i16, other: i16): i16
+  @builtin fn shift-left(self: i16, count: i64): i16
+  @builtin fn shift-right(self: i16, count: i64): i16
 }
 
 impl int-bits for i16 {
-  fn(inline) trailing-zeros(self): i64 { i16/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { i16/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { i16/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { i16/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { i16/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { i16/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for i32 {
-  fn(builtin) bit-not(self: i32): i32
-  fn(builtin) bit-and(self: i32, other: i32): i32
-  fn(builtin) bit-or(self: i32, other: i32): i32
-  fn(builtin) xor(self: i32, other: i32): i32
-  fn(builtin) shift-left(self: i32, count: i64): i32
-  fn(builtin) shift-right(self: i32, count: i64): i32
+  @builtin fn bit-not(self: i32): i32
+  @builtin fn bit-and(self: i32, other: i32): i32
+  @builtin fn bit-or(self: i32, other: i32): i32
+  @builtin fn xor(self: i32, other: i32): i32
+  @builtin fn shift-left(self: i32, count: i64): i32
+  @builtin fn shift-right(self: i32, count: i64): i32
 }
 
 impl int-bits for i32 {
-  fn(inline) trailing-zeros(self): i64 { i32/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { i32/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { i32/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { i32/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { i32/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { i32/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }
 
 impl bitwise for i64 {
-  fn(builtin) bit-not(self: i64): i64
-  fn(builtin) bit-and(self: i64, other: i64): i64
-  fn(builtin) bit-or(self: i64, other: i64): i64
-  fn(builtin) xor(self: i64, other: i64): i64
-  fn(builtin) shift-left(self: i64, count: i64): i64
-  fn(builtin) shift-right(self: i64, count: i64): i64
+  @builtin fn bit-not(self: i64): i64
+  @builtin fn bit-and(self: i64, other: i64): i64
+  @builtin fn bit-or(self: i64, other: i64): i64
+  @builtin fn xor(self: i64, other: i64): i64
+  @builtin fn shift-left(self: i64, count: i64): i64
+  @builtin fn shift-right(self: i64, count: i64): i64
 }
 
 impl int-bits for i64 {
-  fn(inline) trailing-zeros(self): i64 { i64/trailing-zeros(self) }
-  fn(inline) leading-zeros(self): i64 { i64/leading-zeros(self) }
-  fn(inline) count-ones(self): i64 { i64/count-ones(self) }
-  fn(builtin) swap-bytes(self): self
-  fn(builtin) rotate-left(self, count: i64): self
-  fn(builtin) rotate-right(self, count: i64): self
+  @inline fn trailing-zeros(self): i64 { i64/trailing-zeros(self) }
+  @inline fn leading-zeros(self): i64 { i64/leading-zeros(self) }
+  @inline fn count-ones(self): i64 { i64/count-ones(self) }
+  @builtin fn swap-bytes(self): self
+  @builtin fn rotate-left(self, count: i64): self
+  @builtin fn rotate-right(self, count: i64): self
 }

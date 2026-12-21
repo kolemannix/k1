@@ -9,7 +9,7 @@ fn unwrap-int[u: pred pre/is-int](w: int-wrapper[u]): u { w.value }
 
 fn foo[t: pred pre/no-password](_t: t) {}
 
-fn(test) pred-bounds-filter-type-args() {
+@test fn pred-bounds-filter-type-args() {
   assert(test-compile(foo(.{ password = "Passw0rd!" })).is-some())
   foo(.{ assword = "Passw0rd!" })
   let i: int-wrapper[u64] = .{ value = 42 }

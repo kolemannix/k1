@@ -8,7 +8,7 @@ use std/fixset
 use std/heap-string
 use std/spill-string
 
-fn(test) lookup-by-view() {
+@test fn lookup-by-view() {
   let m = map/new[heap-string, int]()
   m.insert(heap-string/from-string("a"), 1)
   assert-equals(m.get("a"), :some 1)
@@ -30,7 +30,7 @@ fn(test) lookup-by-view() {
 
 type fixmap-holder = { pad: u64, m: fixmap[int, int, 16], tail: u64 }
 
-fn(test) fixmap-full() {
+@test fn fixmap-full() {
   let h: fixmap-holder = .{ pad = 1, m = .0, tail = 2 }
   for i in 0.until(15) { assert(h.m.try-insert(i, i * 10) is :ok) }
   assert(h.m.is-full())
@@ -55,7 +55,7 @@ fn(test) fixmap-full() {
   assert-equals(h.tail, 2)
 }
 
-fn(test) fixmap-remove-in-scrambled-order() {
+@test fn fixmap-remove-in-scrambled-order() {
   let m = fixmap/new[int, int, 16]()
   for i in 0.until(15) { m.insert(i * 7919, i) }
   let removed = fixset/new[int, 16]()
@@ -73,7 +73,7 @@ fn(test) fixmap-remove-in-scrambled-order() {
   assert(m.is-empty())
 }
 
-fn(test) map-tombstones() {
+@test fn map-tombstones() {
   let m = map/with-capacity[int, int](14)
   assert-equals(m.cap(), 14)
   let kept: list[int] = []
@@ -94,7 +94,7 @@ fn(test) map-tombstones() {
   assert(m.cap() <= 56)
 }
 
-fn(test) spans-hash-their-lengths() {
+@test fn spans-hash-their-lengths() {
   let nested: span[span[int]] = [[1], [2, 3]]
   let regrouped: span[span[int]] = [[1, 2], [3]]
   assert(nested.hash() != regrouped.hash())

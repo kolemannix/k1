@@ -1,4 +1,4 @@
-fn(test-runtime) test() {
+@test:runtime fn test() {
   let core-args: span[string] = [
     "k1bindgen",
     "-lib-name=testlib",

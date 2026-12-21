@@ -20,20 +20,20 @@ type one-pass-arena = {
   tmp-bits: array[u16, 64],
 }
 
-fn(inline) hash-bytes(p: ptr, shift: size): size {
+@inline fn hash-bytes(p: ptr, shift: size): size {
   (((ptr/read-unaligned[u64](p) << 24) * K-HASH-MUL32.as[u64]) >> shift).i()
 }
 
-fn(inline) hash-bytes-at-offset(v: u64, offset: size, shift: size): size {
+@inline fn hash-bytes-at-offset(v: u64, offset: size, shift: size): size {
   ((((v >> (8 * offset)) << 24) * K-HASH-MUL32.as[u64]) >> shift).i()
 }
 
-fn(inline) is-match(p1: ptr, p2: ptr): bool {
+@inline fn is-match(p1: ptr, p2: ptr): bool {
   load32-le(p1) == load32-le(p2) and
   p1.add-bytes(4).ref[u8].* == p2.add-bytes(4).ref[u8].*
 }
 
-fn(inline) find-match-length(s1: ptr, s2: ptr, limit: size): size {
+@inline fn find-match-length(s1: ptr, s2: ptr, limit: size): size {
   let p1 = s1
   let p2 = s2
   let lim = limit
@@ -54,12 +54,12 @@ fn(inline) find-match-length(s1: ptr, s2: ptr, limit: size): size {
   p1.diff(s1)
 }
 
-fn(inline) emit-code(code: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
+@inline fn emit-code(code: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
   histo.index-unchecked(code).* = histo.index-unchecked(code).* + 1
   bw.write-bits(depth.index-unchecked(code).*.as-size(), bits.index-unchecked(code).*.as[u64])
 }
 
-fn(inline) emit-insert-len(insertlen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
+@inline fn emit-insert-len(insertlen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
   if insertlen < 6 {
     emit-code(insertlen + 40, depth, bits, histo, bw)
   } else if insertlen < 130 {
@@ -78,7 +78,7 @@ fn(inline) emit-insert-len(insertlen: size, depth: buffer[u8], bits: buffer[u16]
   }
 }
 
-fn(inline) emit-long-insert-len(insertlen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
+@inline fn emit-long-insert-len(insertlen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
   if insertlen < 22594 {
     emit-code(62, depth, bits, histo, bw).write-bits(14, (insertlen - 6210).u())
   } else {
@@ -86,7 +86,7 @@ fn(inline) emit-long-insert-len(insertlen: size, depth: buffer[u8], bits: buffer
   }
 }
 
-fn(inline) emit-copy-len(copylen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
+@inline fn emit-copy-len(copylen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
   if copylen < 10 {
     emit-code(copylen + 14, depth, bits, histo, bw)
   } else if copylen < 134 {
@@ -105,7 +105,7 @@ fn(inline) emit-copy-len(copylen: size, depth: buffer[u8], bits: buffer[u16], hi
   }
 }
 
-fn(inline) emit-copy-len-last-distance(copylen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
+@inline fn emit-copy-len-last-distance(copylen: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
   if copylen < 12 {
     emit-code(copylen - 4, depth, bits, histo, bw)
   } else if copylen < 72 {
@@ -130,7 +130,7 @@ fn(inline) emit-copy-len-last-distance(copylen: size, depth: buffer[u8], bits: b
   }
 }
 
-fn(inline) emit-distance(distance: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
+@inline fn emit-distance(distance: size, depth: buffer[u8], bits: buffer[u16], histo: buffer[u32], bw: bit-writer): bit-writer {
   let d = distance + 3
   let nbits = log2-floor-nonzero(d) - 1
   let prefix = (d >> nbits) & 1
@@ -139,7 +139,7 @@ fn(inline) emit-distance(distance: size, depth: buffer[u8], bits: buffer[u16], h
     .write-bits(nbits, (d - offset).u())
 }
 
-fn(inline) emit-literals(input: ptr, len: size, depth: buffer[u8], bits: buffer[u16], bw: bit-writer): bit-writer {
+@inline fn emit-literals(input: ptr, len: size, depth: buffer[u8], bits: buffer[u16], bw: bit-writer): bit-writer {
   let bw = bw
   let j: size = 0
   while j < len {
@@ -318,7 +318,7 @@ fn copy-u16(dst: buffer[u16], dst-off: size, src: buffer[u16], src-off: size, co
     count = count * 2)
 }
 
-fn(inline) update-table-after-copy-1p(ip: ptr, base-ip: ptr, table: buffer[i32], shift: size): ptr {
+@inline fn update-table-after-copy-1p(ip: ptr, base-ip: ptr, table: buffer[i32], shift: size): ptr {
   let input-bytes = ptr/read-unaligned[u64](ip.sub-bytes(3))
   let pos = ip.diff(base-ip)
   table.index-unchecked(hash-bytes-at-offset(input-bytes, 0, shift)).* = (pos - 3).low[i32]

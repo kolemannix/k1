@@ -12,7 +12,7 @@ fn get-enum-value[i, e: types/enum[v = i]](e): i {
 
 fn from-value-generic[i, e: types/enum[v = i]](value: i): ?e { enum-from-value(value) }
 
-fn(test) values-and-names() {
+@test fn values-and-names() {
   let c: enum-abc = :c
   assert-equals(c.value, 2)
   assert-equals(get-enum-value(c), 2)
@@ -25,7 +25,7 @@ fn(test) values-and-names() {
   assert(ab-again is :b)
 }
 
-fn(test) from-value-and-members() {
+@test fn from-value-and-members() {
   let b: ?custom-enum-tags = enum-from-value(11)
   assert(b is :some :b)
   let missing: ?custom-enum-tags = enum-from-value(13)
@@ -36,6 +36,6 @@ fn(test) from-value-and-members() {
   assert(unchecked is :c)
   assert(from-value-generic[u8, enum-abc](1) is :some :b)
   assert(from-value-generic[u8, enum-abc](3) is :none)
-  assert-equals(types/enum@(enum-abc)/members(), [:a, :b, :c])
-  assert-equals(types/enum@(custom-enum-tags)/members().[2].value, 12)
+  assert-equals(types/enum/members[self = enum-abc](), [:a, :b, :c])
+  assert-equals(types/enum/members[self = custom-enum-tags]().[2].value, 12)
 }

@@ -71,7 +71,7 @@ ns for arena {
     chunk.add-bytes(types/stride[arena-chunk]).aligned(MIN_ALIGN)
   }
 
-  fn(noinline) _drop-chunks-to(self: *arena, keep: ptr): ptr {
+  @inline:never fn _drop-chunks-to(self: *arena, keep: ptr): ptr {
     let dirty-end = self.cur-addr
     let chunk = self.extra-chunks
     while chunk != keep {
@@ -105,16 +105,16 @@ ns for arena {
   }
 
   let MIN_ALIGN: size = types/size[ptr]
-  fn(inline) _prefix-padding(cursor: ptr, align: size): size {
+  @inline fn _prefix-padding(cursor: ptr, align: size): size {
     if align > MIN_ALIGN ptr/get-align-offset(cursor.to-size(), align) else 0
   }
 
-  fn(inline) _bump-bytes(size, prefix-padding: size): size {
+  @inline fn _bump-bytes(size, prefix-padding: size): size {
     let raw-bump = size + prefix-padding
     raw-bump + ptr/get-align-offset(raw-bump, MIN_ALIGN)
   }
 
-  fn(inline) alloc-layout(self: *arena, size, align: size): ptr {
+  @inline fn alloc-layout(self: *arena, size, align: size): ptr {
     let cursor = self.cur-addr
     let prefix-padding = _prefix-padding(cursor, align)
     let bump = _bump-bytes(size, prefix-padding)
@@ -126,7 +126,7 @@ ns for arena {
     }
   }
 
-  fn(inline) _has-room(self: *arena, size, align: size): bool {
+  @inline fn _has-room(self: *arena, size, align: size): bool {
     (not self.fixed) or self.end-addr.diff(self.cur-addr) >= _bump-bytes(size, _prefix-padding(self.cur-addr, align))
   }
 
@@ -134,7 +134,7 @@ ns for arena {
     if self._has-room(size, align) :ok self.alloc-layout(size, align) else :err
   }
 
-  fn(noinline) _alloc-in-new-chunk(self: *arena, size, align: size): ptr {
+  @inline:never fn _alloc-in-new-chunk(self: *arena, size, align: size): ptr {
     if self.fixed crash("fixed arena exhausted")
     let overhead = types/stride[arena-chunk] + MIN_ALIGN + align
     let needed = size + overhead
@@ -223,12 +223,12 @@ ns for arena {
     }
   }
 
-  fn(inline) get[t](self: *arena, handle[t]): *t {
+  @inline fn get[t](self: *arena, handle[t]): *t {
     self._check-handle-bytes(handle.offset, types/size[t])
     self.as[ptr].add-bytes(handle.offset.as-size()).ref[t]
   }
 
-  fn(inline) get-many[t](self: *arena, handle: span-handle[t]): buffer[t] {
+  @inline fn get-many[t](self: *arena, handle: span-handle[t]): buffer[t] {
     if handle.len == 0 return buffer/empty()
     let len = handle.len.as-size()
     self._check-handle-bytes(handle.offset, len * types/stride[t])
@@ -251,7 +251,7 @@ ns for arena {
 type arena-mark = { start: ptr, chunks: ptr }
 
 impl allocator for *arena {
-  fn(inline) alloc(self: *arena, size, align: size): ptr {
+  @inline fn alloc(self: *arena, size, align: size): ptr {
     self.alloc-layout(size, align)
   }
   fn realloc(self: *arena, old-ptr: ptr, old-size: size, align: size, new-size: size): ptr {

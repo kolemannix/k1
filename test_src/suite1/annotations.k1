@@ -1,0 +1,117 @@
+ns annotations-test
+
+ns sql {
+  ns annotations {
+    type column = { name: string, width: int }
+    type skip = {}
+    type key = either { primary, foreign(string) }
+    type kind = either { row, view }
+  }
+}
+
+ns limits {
+  ns annotations { type column = { max: int } }
+}
+
+ns annotations { type own = { n: int } }
+
+use sql
+
+@own(3) @sql/kind:view type user = {
+  @sql/key:primary id: int,
+  @column("pw_hash", width = 64) @sql/skip password: string,
+  @key:foreign("team") team: int,
+  plain: int,
+}
+
+@own type boxed[t] = { t }
+
+type state = either { @own(1) idle, @column("run") running(int) }
+type level = either { @own(7) low, high }
+type raw = union { @own(2) i: int, f: f64 }
+
+fn field-annotations[t](name: string): span[types/any] {
+  let fields = if types/schema[t] is { :struct .{ fields } -> fields, :union .{ fields } -> fields, _ -> crash(name) }
+  for fields { if it.name == name return it.annotations }
+  crash(name)
+}
+
+@test fn type-annotations-are-read-back() {
+  let on-user = types/id[user].info().annotations
+  assert-equals(on-user.len(), 2)
+  assert(types/get-annotation[annotations/own](on-user) is :some o and o.n == 3)
+  assert(types/get-annotation[sql/annotations/kind](on-user) is :some k and k.* is :view)
+  assert(types/get-annotation[sql/annotations/skip](on-user) is :none)
+  assert(types/id[int].info().annotations.len() == 1)
+  // An instance has its definition's, and a bare name is the zero value
+  assert(types/get-annotation[annotations/own](types/id[boxed[int]].info().annotations) is :some o and o.n == 0)
+}
+
+@test fn field-and-variant-annotations-are-read-back() {
+  let on-password = field-annotations[user]("password")
+  require types/get-annotation[sql/annotations/column](on-password) is :some c else crash("column")
+  assert-equals(c.name, "pw_hash")
+  assert-equals(c.width, 64)
+  assert(types/get-annotation[sql/annotations/skip](on-password) is :some _)
+  assert(types/get-annotation[sql/annotations/key](field-annotations[user]("team")) is :some k
+    and k.* is :foreign table and table == "team")
+  assert(field-annotations[user]("plain").is-empty())
+  assert(types/get-annotation[annotations/own](field-annotations[raw]("i")) is :some o and o.n == 2)
+
+  require types/schema[state] is :sum .{ variants } else crash("sum")
+  assert(types/get-annotation[sql/annotations/column](variants.[1].annotations) is :some c and c.name == "run")
+  require types/schema[level] is :enum .{ members } else crash("enum")
+  assert(types/get-annotation[annotations/own](members.[0].annotations) is :some o and o.n == 7)
+  assert(members.[1].annotations.is-empty())
+}
+
+fn column-names(id: types/type-id): code {
+  require id.schema() is :struct .{ fields } else crash("struct")
+  let names: list[string] = list/new(capacity = fields.len())
+  for f in fields {
+    let name = if types/get-annotation[sql/annotations/column](f.annotations) is :some c c.name else f.name
+    names.append(meta/str-lit(name))
+  }
+  "[${string/join(names, ", ")}]"
+}
+
+@test fn macros-read-annotations() {
+  let names: span[string] = #meta column-names(types/id[user])
+  assert-equals(names.[1], "pw_hash")
+  let annotations = #static field-annotations[user]("password")
+  assert(types/get-annotation[sql/annotations/column](annotations) is :some c and c.width == 64)
+}
+
+@test fn lookup-walks-outward-one-namespace-at-a-time() {
+  // `inner` uses both, so a bare `column` there would be ambiguous; a path is not
+  assert(types/get-annotation[limits/annotations/column](field-annotations[inner/row]("a")) is :some c and c.max == 9)
+  assert(types/get-annotation[inner/annotations/own](field-annotations[inner/row]("b")) is :some o and o.label == "in")
+}
+
+ns inner {
+  use limits
+  ns annotations { type own = { label: string } }
+  type row = { @limits/column(9) a: int, @own("in") b: int }
+}
+
+ns graph {
+  ns annotations { type to = { types/type-id } }
+  @to(types/id[team]) type member = { @to(types/id[member]) lead: int }
+  @to(types/id[member]) type team = {}
+}
+
+@inline:never fn name-at-runtime(id: types/type-id): string { id.info().name }
+
+@test fn annotations-name-types-still-being-defined() {
+  require types/get-annotation[graph/annotations/to](types/id[graph/member].info().annotations) is :some team
+    and types/get-annotation[graph/annotations/to](team.type-id.info().annotations) is :some member
+    and types/get-annotation[graph/annotations/to](field-annotations[graph/member]("lead")) is :some lead
+    else crash("to")
+  assert-equals(member.type-id, types/id[graph/member])
+  assert-equals(name-at-runtime(lead.type-id), "member")
+}
+
+@test fn annotations-are-part-of-an-anonymous-struct() {
+  assert(types/id[{ @own(1) a: int }] != types/id[{ a: int }])
+  assert(types/id[{ @own(1) a: int }] == types/id[{ @own(n = 1) a: int }])
+}

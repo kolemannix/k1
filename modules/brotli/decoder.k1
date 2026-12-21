@@ -80,9 +80,9 @@ type decoder = {
   dist-offset: array[u32, 544],
 }
 
-fn(inline) hc(bits: size, value: size): u32 { bits.low[u32] | (value.low[u32] << 16) }
+@inline fn hc(bits: size, value: size): u32 { bits.low[u32] | (value.low[u32] << 16) }
 
-fn(inline) reverse-byte(key: size): size { k-reverse-bits.[key].as-size() }
+@inline fn reverse-byte(key: size): size { k-reverse-bits.[key].as-size() }
 
 fn replicate-value(table: ptr, step: size, end: size, code: u32) {
   let e = end

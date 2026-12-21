@@ -1042,10 +1042,8 @@ fn exec_builtin(
     match builtin {
         BackendBuiltin::TypeInfo => {
             let type_id = vm::value_to_type_id(k1, args[0], vm.eval_span)?;
-            let Some(info_value_id) = k1.type_infos.get(&type_id) else {
-                kbail!(k1, vm.eval_span, "Missing type info: {}", type_id);
-            };
-            let info_vm_value = vm::static_value_to_vm_value(k1, *info_value_id, vm.eval_span);
+            let info_value_id = k1.get_type_info(type_id, vm.eval_span)?;
+            let info_vm_value = vm::static_value_to_vm_value(k1, info_value_id, vm.eval_span);
             Ok(BuiltinOutcome::Value(info_vm_value))
         }
         BackendBuiltin::ImplOf => {

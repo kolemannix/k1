@@ -1,13 +1,13 @@
-type(alias) bitboard = u64
-type(alias) square = u32
+alias bitboard = u64
+alias square = u32
 
 type step = { df: i32, dr: i32 }
 
-fn(inline) bit(sq: square): bitboard { 1u64 << sq }
-fn(inline) file-of(sq: square): u32 { sq & 7 }
-fn(inline) rank-of(sq: square): u32 { sq >> 3 }
+@inline fn bit(sq: square): bitboard { 1u64 << sq }
+@inline fn file-of(sq: square): u32 { sq & 7 }
+@inline fn rank-of(sq: square): u32 { sq >> 3 }
 
-fn(inline) shifted(sq: square, s: step): ?square {
+@inline fn shifted(sq: square, s: step): ?square {
   let f = file-of(sq).i() + s.df
   let r = rank-of(sq).i() + s.dr
   if f < 0 or f > 7 or r < 0 or r > 7 :none else :some((r * 8 + f).u())
@@ -48,13 +48,13 @@ type slider-table = { magics: array[magic, 64], attacks: buffer[bitboard] }
 type xorshift = { state: u64 }
 
 ns for xorshift {
-  fn(inline) next(self: *xorshift): u64 {
+  @inline fn next(self: *xorshift): u64 {
     self.state = self.state ^ (self.state >> 12)
     self.state = self.state ^ (self.state << 25)
     self.state = self.state ^ (self.state >> 27)
     self.state * 2685821657736338717
   }
-  fn(inline) sparse(self: *xorshift): u64 { self.next() & self.next() & self.next() }
+  @inline fn sparse(self: *xorshift): u64 { self.next() & self.next() & self.next() }
 }
 
 let MAGIC_SEEDS: array[u64, 8] = [728, 10316, 55013, 32803, 12281, 15100, 16645, 255]

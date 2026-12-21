@@ -1,6 +1,6 @@
-let(mutable) frame: buffer[u8] = buffer/empty[u8]()
-let(mutable) frame-width: i32 = 0
-let(mutable) frame-height: i32 = 0
+@mutable let frame: buffer[u8] = buffer/empty[u8]()
+@mutable let frame-width: i32 = 0
+@mutable let frame-height: i32 = 0
 
 fn ensure-frame(width: i32, height: i32) {
   let needed = (width * height * 4).as-size()
@@ -9,12 +9,12 @@ fn ensure-frame(width: i32, height: i32) {
   frame-height = height
 }
 
-fn(export("k1_frame")) frame-address(width: i32, height: i32): u32 {
+@export("k1_frame") fn frame-address(width: i32, height: i32): u32 {
   ensure-frame(width, height)
   frame.data-ptr().to-size().low[u32]
 }
 
-fn(export("k1_render")) render-into-frame(
+@export("k1_render") fn render-into-frame(
   kind: i32,
   center-re: f64,
   center-im: f64,

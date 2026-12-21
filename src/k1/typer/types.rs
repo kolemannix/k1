@@ -96,9 +96,10 @@ impl Display for Layout {
 pub struct StructTypeField {
     pub name: StringId,
     pub type_id: TypeId,
+    pub annotations: MSlice<StaticValueId, TypedProgram>,
     pub span: Span,
 }
-impl_copy_if_small!(16, StructTypeField);
+impl_copy_if_small!(24, StructTypeField);
 
 #[derive(Clone, Copy)]
 pub struct GenericInstanceInfo {
@@ -231,6 +232,7 @@ pub struct TypedSumVariant {
     pub payload: Option<TypeId>,
     pub tag_value: TypedIntValue,
     pub is_null: bool,
+    pub annotations: MSlice<StaticValueId, TypedProgram>,
     pub name_span: Span,
 }
 
@@ -241,6 +243,7 @@ pub struct EitherVariantPart {
     pub payload: Option<TypeId>,
     pub tag: Option<TypedIntValue>,
     pub is_null: bool,
+    pub annotations: MSlice<StaticValueId, TypedProgram>,
 }
 
 #[derive(Clone, Copy)]
@@ -259,6 +262,7 @@ pub struct SumType {
 pub struct ScalarEnumValue {
     pub name: StringId,
     pub int_value: TypedIntValue,
+    pub annotations: MSlice<StaticValueId, TypedProgram>,
     pub name_span: Span,
 }
 
@@ -580,7 +584,9 @@ impl TypedProgram {
                 for (v1, v2) in
                     self.mem.getn(se1.member_values).iter().zip(self.mem.getn(se2.member_values))
                 {
-                    let mismatch = v1.name != v2.name || v1.int_value != v2.int_value;
+                    let mismatch = v1.name != v2.name
+                        || v1.int_value != v2.int_value
+                        || self.mem.getn(v1.annotations) != self.mem.getn(v2.annotations);
                     if mismatch {
                         return false;
                     }
@@ -601,7 +607,9 @@ impl TypedProgram {
                     return false;
                 }
                 for (f1, f2) in self.mem.getn(s1.fields).iter().zip(self.mem.getn(s2.fields)) {
-                    let mismatch = f1.name != f2.name || f1.type_id != f2.type_id;
+                    let mismatch = f1.name != f2.name
+                        || f1.type_id != f2.type_id
+                        || self.mem.getn(f1.annotations) != self.mem.getn(f2.annotations);
                     if mismatch {
                         return false;
                     }
@@ -634,7 +642,8 @@ impl TypedProgram {
                     let mismatch = v1.name != v2.name
                         || v1.payload != v2.payload
                         || v1.tag_value != v2.tag_value
-                        || v1.is_null != v2.is_null;
+                        || v1.is_null != v2.is_null
+                        || self.mem.getn(v1.annotations) != self.mem.getn(v2.annotations);
                     if mismatch {
                         return false;
                     }
@@ -715,6 +724,7 @@ impl TypedProgram {
                 for m in mem.getn(se.member_values) {
                     m.name.hash(state);
                     m.int_value.to_zext_bits().hash(state);
+                    mem.getn(m.annotations).hash(state);
                 }
             }
             Type::Bool => {}
@@ -725,6 +735,7 @@ impl TypedProgram {
                 for f in mem.getn(s.fields) {
                     f.name.hash(state);
                     f.type_id.hash(state);
+                    mem.getn(f.annotations).hash(state);
                 }
             }
             Type::Reference(r) => {
@@ -752,6 +763,7 @@ impl TypedProgram {
                     v.payload.hash(state);
                     v.tag_value.to_zext_bits().hash(state);
                     v.is_null.hash(state);
+                    mem.getn(v.annotations).hash(state);
                 }
             }
             Type::Opaque(opaque) => {
@@ -1096,6 +1108,7 @@ pub struct BuiltinTypes {
     pub types_layout: Option<TypeId>,
     pub types_type_schema: Option<TypeId>,
     pub types_type_info: Option<TypeId>,
+    pub types_any: Option<TypeId>,
     pub types_impl_info: Option<TypeId>,
     pub types_int_kind: Option<TypeId>,
     pub types_int_value: Option<TypeId>,
@@ -1124,6 +1137,7 @@ impl BuiltinTypes {
         debug_assert!(self.types_layout.is_some());
         debug_assert!(self.types_type_schema.is_some());
         debug_assert!(self.types_type_info.is_some());
+        debug_assert!(self.types_any.is_some());
         debug_assert!(self.types_impl_info.is_some());
         debug_assert!(self.types_int_kind.is_some());
         debug_assert!(self.types_int_value.is_some());
@@ -1176,6 +1190,9 @@ impl BuiltinTypes {
     }
     pub fn type_info(&self) -> TypeId {
         self.types_type_info.expect("type-info builtin missing")
+    }
+    pub fn any(&self) -> TypeId {
+        self.types_any.expect("any builtin missing")
     }
     pub fn impl_info(&self) -> TypeId {
         self.types_impl_info.expect("impl-info builtin missing")
@@ -1623,7 +1640,6 @@ impl TypedProgram {
         let variable_counts = self.compute_type_info(id);
         *self.type_variable_counts.get_mut(id) = variable_counts;
         self.phys_types.grow_and_set(id, None);
-        self.type_infos.remove(&id);
         self.index_type(id);
     }
 
@@ -2218,11 +2234,13 @@ impl TypedProgram {
             StructTypeField {
                 name: self.ast.idents.b.fn_ptr,
                 type_id: fn_ptr_type,
+                annotations: MSlice::empty(),
                 span: Span::NONE,
             },
             StructTypeField {
                 name: self.ast.idents.b.env_ptr,
                 type_id: POINTER_TYPE_ID,
+                annotations: MSlice::empty(),
                 span: Span::NONE,
             },
         ];

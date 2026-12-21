@@ -243,7 +243,7 @@ fn remove-dot-segments(path: string): string {
 ns for url {
   fn copied-in[a: allocator](self, alloc: a): url { self | .{ text = self.text.copied-in(alloc) } }
 
-  fn(inline) _slice(self, start: u32, end: u32): string { self.text.slice(start.as-size(), end.as-size()) }
+  @inline fn _slice(self, start: u32, end: u32): string { self.text.slice(start.as-size(), end.as-size()) }
 
   fn scheme(self): ?string {
     if self.scheme-end == 0 { :none } else :some self.text.take(self.scheme-end.as-size())
@@ -357,9 +357,9 @@ type builder = { out: string-builder, stage: u8, has-authority: bool, path-start
 ns for builder {
   fn new(): builder { .0 }
 
-  fn _enter(self: *builder, stage: u8, what: string, repeatable: bool): bool {
+  fn _enter(self: *builder, stage: u8, part: string, repeatable: bool): bool {
     if self.stage > stage or (self.stage == stage and not repeatable) {
-      crash("url/builder: $what comes too late")
+      crash("url/builder: $part comes too late")
     }
     let first = self.stage < stage
     self.stage = stage
@@ -471,7 +471,7 @@ ns percent {
   let CLASSES: array[u8, 128] = make-classes()
 
   ns for encode-set {
-    fn(inline) keeps(self, c: char): bool {
+    @inline fn keeps(self, c: char): bool {
       let b = c.as-u8()
       b < 128 and (CLASSES.[b.as-size()] >> self.value) & 1 == 1
     }

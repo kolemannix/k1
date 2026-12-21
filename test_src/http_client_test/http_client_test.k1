@@ -159,34 +159,34 @@ fn assert-fetch-fails(replies: span[reply], check: some fn(error) -> bool) {
   let _ = server.finish()
 }
 
-fn(test-runtime) body-framing() {
+@test:runtime fn body-framing() {
   assert-fetches([answer(OK-HELLO)], :GET, 200, "hello")
   assert-fetches([answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhe\r\n3\r\nllo\r\n0\r\n\r\n")], :GET, 200, "hello")
   assert-fetches([answer-and-close("HTTP/1.1 200 OK\r\n\r\nhello")], :GET, 200, "hello")
   assert-fetches([answer("HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno")], :GET, 404, "no")
 }
 
-fn(test-runtime) responses-without-bodies() {
+@test:runtime fn responses-without-bodies() {
   assert-fetches([answer("HTTP/1.1 200 OK\r\nContent-Length: 99999999999\r\n\r\n")], :HEAD, 200, "")
   assert-fetches([answer("HTTP/1.1 204 No Content\r\n\r\n")], :GET, 204, "")
   assert-fetches([answer("HTTP/1.1 304 Not Modified\r\nContent-Length: 5\r\n\r\n")], :GET, 304, "")
   assert-fetches([answer("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: <a>\r\n\r\n$OK-HELLO")], :GET, 200, "hello")
 }
 
-fn(test-runtime) truncated-bodies-fail() {
+@test:runtime fn truncated-bodies-fail() {
   let is-truncated = fn(e: error) e is :truncated
   assert-fetch-fails([answer-and-close("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel")], is-truncated)
   assert-fetch-fails([answer-and-close("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel")], is-truncated)
   assert-fetch-fails([answer-and-close("")], is-truncated)
 }
 
-fn(test-runtime) malformed-responses-fail() {
+@test:runtime fn malformed-responses-fail() {
   let is-protocol = fn(e: error) e is :protocol _
   assert-fetch-fails([answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n")], is-protocol)
   assert-fetch-fails([answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n")], is-protocol)
 }
 
-fn(test-runtime) size-limits() {
+@test:runtime fn size-limits() {
   let long = "0123456789".concat("0123456789").concat("0123456789").concat("0123456789").concat("0123456789")
   let longer = long.concat(long).concat(long)
   let server = start-server([
@@ -206,7 +206,7 @@ fn(test-runtime) size-limits() {
   let _ = server.finish()
 }
 
-fn(test-runtime) unread-body-closes-the-connection() {
+@test:runtime fn unread-body-closes-the-connection() {
   let server = start-server([answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhe"), answer(OK-HELLO)])
   let http = make-client()
   defer http.close()
@@ -217,7 +217,7 @@ fn(test-runtime) unread-body-closes-the-connection() {
   assert-equals(server.finish().accept-count, 2)
 }
 
-fn(test-runtime) connection-is-not-reused-when-it-should-close() {
+@test:runtime fn connection-is-not-reused-when-it-should-close() {
   let server = start-server([
     answer("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello"),
     answer(OK-HELLO),
@@ -239,7 +239,7 @@ fn(test-runtime) connection-is-not-reused-when-it-should-close() {
   assert(served.requests.[1].contains-string("Connection: close\r\n"))
 }
 
-fn(test-runtime) stream-delivers-the-body-in-parts() {
+@test:runtime fn stream-delivers-the-body-in-parts() {
   let server = start-server([answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhe\r\n3\r\nllo\r\n0\r\n\r\n"), answer(OK-HELLO)])
   let http = make-client()
   defer http.close()
@@ -249,7 +249,7 @@ fn(test-runtime) stream-delivers-the-body-in-parts() {
   assert-equals(server.finish().accept-count, 1)
 }
 
-fn(test-runtime) stale-connection-found-at-checkout() {
+@test:runtime fn stale-connection-found-at-checkout() {
   let server = start-server([answer-and-close(OK-HELLO), answer(OK-HELLO)])
   let http = make-client()
   defer http.close()
@@ -261,7 +261,7 @@ fn(test-runtime) stale-connection-found-at-checkout() {
   assert-equals(served.requests.len(), 2)
 }
 
-fn(test-runtime) stale-connection-retries-only-safe-methods() {
+@test:runtime fn stale-connection-retries-only-safe-methods() {
   let retried = start-server([answer(OK-HELLO), answer-and-close(""), answer(OK-HELLO)])
   let http = make-client()
   defer http.close()
@@ -294,7 +294,7 @@ fn authorized-get(url: string): http/request {
   request
 }
 
-fn(test-runtime) redirect-keeps-credentials-on-the-same-origin() {
+@test:runtime fn redirect-keeps-credentials-on-the-same-origin() {
   let server = start-server([redirect-to(302, "/next?a=1"), answer(OK-HELLO)])
   let http = make-client()
   defer http.close()
@@ -305,7 +305,7 @@ fn(test-runtime) redirect-keeps-credentials-on-the-same-origin() {
   assert-equals(served.accept-count, 1)
 }
 
-fn(test-runtime) redirect-drops-credentials-across-origins() {
+@test:runtime fn redirect-drops-credentials-across-origins() {
   let other = start-server([answer(OK-HELLO)])
   let server = start-server([redirect-to(302, other.base-url)])
   let http = make-client()
@@ -318,7 +318,7 @@ fn(test-runtime) redirect-drops-credentials-across-origins() {
   assert(request.contains-string("X-Trace: abc\r\n"))
 }
 
-fn(test-runtime) redirect-methods() {
+@test:runtime fn redirect-methods() {
   let form = "a=1"
   let server = start-server([redirect-to(303, "/see"), answer(OK-HELLO), redirect-to(307, "/again"), answer(OK-HELLO), redirect-to(302, "/head"), answer(OK-HELLO)])
   let http = make-client()
@@ -337,7 +337,7 @@ fn(test-runtime) redirect-methods() {
   assert(served.requests.[5].starts-with("HEAD /head HTTP/1.1\r\n"))
 }
 
-fn(test-runtime) redirect-limits() {
+@test:runtime fn redirect-limits() {
   let server = start-server([redirect-to(302, "/1"), redirect-to(302, "/2")])
   let http = client/new(test-config() | .{ max-redirects = 1 }).!
   defer http.close()
@@ -357,7 +357,7 @@ fn(test-runtime) redirect-limits() {
   let _ = spaced.finish()
 }
 
-fn(test-runtime) rejects-header-injection() {
+@test:runtime fn rejects-header-injection() {
   let http = make-client()
   defer http.close()
   for bad in [
@@ -380,7 +380,7 @@ fn(test-runtime) rejects-header-injection() {
   }
 }
 
-fn(test-runtime) host-field-and-origin() {
+@test:runtime fn host-field-and-origin() {
   let check = fn(text: string, host-field: string, hostname: string, port: u16, origin: string, target: string) {
     let parsed = http-client/client/target/from-url(url/parse(text).!).!
     assert-equals(parsed.host-field, host-field)
@@ -396,7 +396,7 @@ fn(test-runtime) host-field-and-origin() {
   check("https://[::1]/", "[::1]", "::1", 443, "https://[::1]:443", "/")
 }
 
-fn(test-runtime) read-timeout-expires() {
+@test:runtime fn read-timeout-expires() {
   let server = start-server([.{ bytes = "", then = :hold }])
   let http = client/new(test-config() | .{ read-timeout-ms = :some 50, connect-timeout-ms = 20_000 }).!
   defer http.close()
@@ -404,7 +404,7 @@ fn(test-runtime) read-timeout-expires() {
   let _ = server.finish()
 }
 
-fn(test-runtime) write-timeout-expires() {
+@test:runtime fn write-timeout-expires() {
   let silent = net/listen(net/socket-address/parse("127.0.0.1:0").!, 1).!
   defer silent.close()
   let http = client/new(test-config() | .{ write-timeout-ms = :some 50, connect-timeout-ms = 20_000 }).!
@@ -416,7 +416,7 @@ fn(test-runtime) write-timeout-expires() {
   assert(time/elapsed-ms(start) < 10_000)
 }
 
-fn(test-runtime) tls-handshake-timeout-expires() {
+@test:runtime fn tls-handshake-timeout-expires() {
   let silent = net/listen(net/socket-address/parse("127.0.0.1:0").!, 1).!
   defer silent.close()
   let http = client/new(test-config() | .{ trust = :ca-file("${tls_test/FIXTURES}/ca.pem"), connect-timeout-ms = 50 }).!
@@ -424,7 +424,7 @@ fn(test-runtime) tls-handshake-timeout-expires() {
   assert(http.fetch(get("https://127.0.0.1:${silent.local-address().!.port}/")) is :err(:timeout))
 }
 
-fn(test-runtime) pool-limits() {
+@test:runtime fn pool-limits() {
   let assert-not-reused = fn(limited: config) {
     let server = start-server([answer(OK-HELLO), answer(OK-HELLO)])
     let http = client/new(limited).!
@@ -446,7 +446,7 @@ fn(test-runtime) pool-limits() {
   assert-equals(kept.finish().accept-count, 2)
 }
 
-fn(test-runtime) connect-errors() {
+@test:runtime fn connect-errors() {
   let unused = net/listen(net/socket-address/parse("127.0.0.1:0").!, 1).!
   let port = unused.local-address().!.port
   unused.close()
@@ -459,7 +459,7 @@ fn secure-client(ca: string): *client {
   client/new(test-config() | .{ trust = :ca-file("${tls_test/FIXTURES}/$ca") }).!
 }
 
-fn(test-runtime) https-round-trip-and-reuse() {
+@test:runtime fn https-round-trip-and-reuse() {
   let server = start-secure-server("server.pem", [answer(OK-HELLO), answer(OK-HELLO)])
   let http = secure-client("ca.pem")
   defer http.close()
@@ -468,7 +468,7 @@ fn(test-runtime) https-round-trip-and-reuse() {
   assert-equals(server.finish().accept-count, 1)
 }
 
-fn(test-runtime) https-close-delimited-needs-close-notify() {
+@test:runtime fn https-close-delimited-needs-close-notify() {
   let clean = start-secure-server("server.pem", [answer-and-close("HTTP/1.1 200 OK\r\n\r\nhello")])
   let http = secure-client("ca.pem")
   defer http.close()
@@ -480,7 +480,7 @@ fn(test-runtime) https-close-delimited-needs-close-notify() {
   let _ = dropped.finish()
 }
 
-fn(test-runtime) https-rejects-an-untrusted-certificate() {
+@test:runtime fn https-rejects-an-untrusted-certificate() {
   let server = start-secure-server("server.pem", [answer(OK-HELLO)])
   let http = secure-client("other-ca.pem")
   defer http.close()
@@ -488,7 +488,7 @@ fn(test-runtime) https-rejects-an-untrusted-certificate() {
   assert-equals(server.finish().requests.len(), 0)
 }
 
-fn(test-runtime) https-downgrade-is-refused() {
+@test:runtime fn https-downgrade-is-refused() {
   let server = start-secure-server("server.pem", [redirect-to(302, "http://localhost:1/")])
   let http = secure-client("ca.pem")
   defer http.close()
@@ -496,7 +496,7 @@ fn(test-runtime) https-downgrade-is-refused() {
   let _ = server.finish()
 }
 
-fn(test-runtime) client-is-shared-across-threads() {
+@test:runtime fn client-is-shared-across-threads() {
   let THREADS: size = 8
   let REQUESTS: size = 100
   let secure = tls_test/start-server("server.pem")

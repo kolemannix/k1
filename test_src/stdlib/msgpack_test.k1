@@ -22,7 +22,7 @@ fn reject-prefixes[t: codec/decode](bytes: span[byte]) {
   }
 }
 
-fn(test) passes-the-msgpack-test-suite() {
+@test fn passes-the-msgpack-test-suite() {
   for group in json/parse[json/json](suite).!.as-object().! {
     for c in group.value.as-array().! {
       let encodings: list[string] = []
@@ -55,13 +55,13 @@ fn(test) passes-the-msgpack-test-suite() {
   }
 }
 
-fn(test) encodes-records-and-long-headers() {
+@test fn encodes-records-and-long-headers() {
   let u: user = .{ name = "Ada", age = 36, nick = :none, contact = :email "a", scores = [1, -1, 300] }
   assert-equals(msgpack/to-bytes(u).to-hex(), "85a46e616d65a3416461a361676524a46e69636bc0a7636f6e7461637481a5656d61696ca161a673636f7265739301ffcd012c")
   assert-equals(msgpack/to-bytes(repeat("x", 256)).take(3).to-hex(), "da0100")
 }
 
-fn(test) round-trips() {
+@test fn round-trips() {
   let u: user = .{ name = "Ada", age = 36, nick = :some "ad", contact = :none, scores = [i64/min-value, -129, 0, 255, i64/max-value] }
   require msgpack/parse[user](msgpack/to-bytes(u)) is :ok back else { crash("user") }
   assert(back.nick is :some "ad" and back.contact is :none and back.scores == u.scores)
@@ -70,7 +70,7 @@ fn(test) round-trips() {
   assert(msgpack/parse[{ age: u8 }](msgpack/to-bytes(u)) is :ok a and a.age == 36)
 }
 
-fn(test) rejects-bad-input() {
+@test fn rejects-bad-input() {
   let bytes = msgpack/to-bytes(.{ name = "n", age = 300 })
   assert(msgpack/parse[{ name: string, age: u8 }](bytes) is :err e and e.kind is :overflow)
   assert(msgpack/parse[user](bytes) is :err e and "$e" == "missing field contact")

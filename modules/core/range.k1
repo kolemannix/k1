@@ -4,7 +4,7 @@
 type range[t] = { start: t, end: t }
 
 ability rangeable {
-  fn(inline) until(self, end: self): range[self] {
+  @inline fn until(self, end: self): range[self] {
     .{ start = self, end }
   }
 }
@@ -14,17 +14,17 @@ impl[t: add and scalar-cmp and one] rangeable for t {}
 type range-iterator[t] = { current: t, end: t }
 
 impl[t: add and scalar-cmp and one] iterator[item = t] for range-iterator[t] {
-  fn(inline) next(*self): ?t {
+  @inline fn next(*self): ?t {
     if self.current < self.end {
       let c = self.current
-      self.current = c + one@(t)/one()
+      self.current = c + one/one[self = t]()
       :some c
     } else :none
   }
 }
 
 impl[t: add and scalar-cmp and one] iterable[item = t, i = range-iterator[t]] for range[t] {
-  fn(inline) iterator(self): range-iterator[t] {
+  @inline fn iterator(self): range-iterator[t] {
     .{ current = self.start, end = self.end }
   }
 }

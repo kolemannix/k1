@@ -2,7 +2,7 @@ ns pool_test
 
 use std/pool
 
-fn(test) acquire-release-and-generations() {
+@test fn acquire-release-and-generations() {
   let p = pool/init[int](3)
   let a = p.acquire(1)
   let b = p.acquire(2)

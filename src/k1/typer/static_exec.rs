@@ -469,10 +469,26 @@ impl TypedProgram {
             ScopeOwnerId::Namespace(ns) => ns,
             _ => kbail!(self, Span::NONE, "declare_global's scope_id should be an namespace"),
         };
-        if parsed.is_thread_local {
+
+        let annotations =
+            self.eval_annotations(parsed.annotations, scope_id, AnnotationTarget::Global)?;
+        let core = annotations.core;
+        let is_tls = core.contains(CoreAnnotations::Tls);
+        let is_defined_elsewhere =
+            core.intersects(CoreAnnotations::Builtin | CoreAnnotations::Extern);
+        match parsed.value_expr {
+            None if !is_defined_elsewhere => {
+                kbail!(self, parsed.span, "Global {} needs a value", parsed.name)
+            }
+            Some(_) if is_defined_elsewhere => {
+                kbail!(self, parsed.span, "A builtin or extern global has no value")
+            }
+            _ => {}
+        }
+        if is_tls {
             self.fail_if_reload_ns(owner_ns, parsed.span, "tls globals")?;
         }
-        if parsed.linkage != Linkage::Standard {
+        if annotations.linkage != Linkage::Standard {
             self.fail_if_reload_ns(owner_ns, parsed.span, "extern and exported globals")?;
         }
         let type_id = self.eval_type_expr(parsed.type_expr, scope_id)?;
@@ -485,8 +501,6 @@ impl TypedProgram {
         }
 
         let reload_ns = if self.namespaces.get(owner_ns).reload { Some(owner_ns) } else { None };
-        let linkage =
-            parsed.linkage.with_default_provider(self.namespaces.get(owner_ns).extern_provider);
         let global_id = self.globals.next_id();
         let variable_id = self.variables.add(Variable {
             name: parsed.name,
@@ -504,11 +518,12 @@ impl TypedProgram {
                 parsed_expr: parsed.value_expr,
                 type_id,
                 span: parsed.span,
-                is_constant: !parsed.is_mutable,
-                is_tls: parsed.is_thread_local,
-                linkage,
+                is_constant: !core.contains(CoreAnnotations::Mutable),
+                is_tls,
+                linkage: annotations.linkage,
                 ast_id: parsed_global_id,
                 reload_ns,
+                annotations: annotations.values,
             },
             global_id,
         );
@@ -599,55 +614,47 @@ impl TypedProgram {
     pub(super) fn eval_global_body_inner(&mut self, global_id: TypedGlobalId) -> K1Result<()> {
         let typed_global = self.globals.get(global_id);
         let global_span = typed_global.span;
-        let is_external = typed_global.linkage.is_external();
         let parsed_expr = typed_global.parsed_expr;
         let declared_type = typed_global.type_id;
         let variable_id = typed_global.variable_id;
+        if typed_global.linkage.is_external() {
+            self.globals.get_mut(global_id).initial_value = GlobalInitialValue::Uninit;
+            return Ok(());
+        }
         let scope_id = self.variables.get(variable_id).owner_scope;
-        let value_expr_id = if is_external {
-            match parsed_expr {
-                None => {
-                    self.globals.get_mut(global_id).initial_value = GlobalInitialValue::Uninit;
-                    return Ok(());
-                }
-                Some(_id) => {
-                    kbail!(self, global_span, "External globals cannot have initializers");
-                }
-            }
-        } else {
-            match parsed_expr {
-                None => kbail!(self, global_span, "non-extern global cannot be uninit"),
-                Some(id) => id,
-            }
-        };
-
         let expected_type_for_execution = self.get_type_family_type(declared_type);
 
-        let static_value_id = if let ParsedExpr::Builtin = self.ast.exprs.get(value_expr_id) {
-            let span = self.ast.exprs.get_span(value_expr_id);
-            let global_name = self.variables.get(variable_id).name;
-            self.eval_builtin_global(global_name, scope_id, expected_type_for_execution, span)?
-        } else if self.find_module_params_call_args(value_expr_id).is_some() {
-            let span = self.ast.exprs.get_span(value_expr_id);
-            match self.module_params_phase {
-                ModuleParamsPhase::Program => kbail!(
-                    self,
-                    span,
-                    "k1/module-params is declared in a module's build.k1, not in its source"
-                ),
-                ModuleParamsPhase::HostDiscovery => kbail!(
-                    self,
-                    span,
-                    "module params are not final while build.k1 compiles: read the program's from fn build on, a library's in fn setup"
-                ),
-                ModuleParamsPhase::HostSetup => {
-                    self.ice_span(span, "module params global was not finalized")
+        let static_value_id = if let Some(value_expr_id) = parsed_expr {
+            if self.find_module_params_call_args(value_expr_id).is_some() {
+                let span = self.ast.exprs.get_span(value_expr_id);
+                match self.module_params_phase {
+                    ModuleParamsPhase::Program => kbail!(
+                        self,
+                        span,
+                        "k1/module-params is declared in a module's build.k1, not in its source"
+                    ),
+                    ModuleParamsPhase::HostDiscovery => kbail!(
+                        self,
+                        span,
+                        "module params are not final while build.k1 compiles: read the program's from fn build on, a library's in fn setup"
+                    ),
+                    ModuleParamsPhase::HostSetup => {
+                        self.ice_span(span, "module params global was not finalized")
+                    }
                 }
+            } else {
+                let ctx = EvalExprContext::make(scope_id)
+                    .with_expected_type(Some(expected_type_for_execution));
+                self.execute_static_expr(value_expr_id, ctx)?
             }
         } else {
-            let ctx = EvalExprContext::make(scope_id)
-                .with_expected_type(Some(expected_type_for_execution));
-            self.execute_static_expr(value_expr_id, ctx)?
+            let global_name = self.variables.get(variable_id).name;
+            self.eval_builtin_global(
+                global_name,
+                scope_id,
+                expected_type_for_execution,
+                global_span,
+            )?
         };
         let static_value_type_id = self.get_static_value_type(static_value_id);
 

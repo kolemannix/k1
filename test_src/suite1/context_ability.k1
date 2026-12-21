@@ -40,31 +40,31 @@ fn tag-string[t: tagged and equals and to-string](context c: t)(): string {
   c.to-string()
 }
 
-fn(test) writer-context-reaches-nested-calls() {
+@test fn writer-context-reaches-nested-calls() {
   let sb = string-builder/new()
-  let(context(impl writer)) out: *string-builder = sb.&
+  context[writer] out: *string-builder = sb.&
   excited-greet("Ana")
   log-concrete(" plain")
   assert(sb.build() == "Hello, Ana! plain")
 }
 
-fn(test) tagged-context-explicit-and-shadowed() {
-  let(context(impl tagged)) flag = true
+@test fn tagged-context-explicit-and-shadowed() {
+  context[tagged] flag = true
   assert(tag-context() == 100)
   assert(tag-context(context 41)() == 42)
   assert(test-compile(tag-both(5)) is :some(_))
   assert(tag-both(context 10)(5) == 17)
 
   let inner-result = {
-    let(context(impl tagged)) inner = 1
+    context[tagged] inner = 1
     tag-context()
   }
   assert(inner-result == 2)
 
   let all-result = {
-    let(context(impl tagged, equals, to-string)) all = 5
+    context[tagged, equals, to-string] all = 5
     let partial-result = {
-      let(context(impl tagged)) _partial = true
+      context[tagged] _partial = true
       tag-string()
     }
     partial-result
@@ -72,19 +72,19 @@ fn(test) tagged-context-explicit-and-shadowed() {
   assert(all-result == "5")
 }
 
-fn(test) context-resolved-after-inference-before-fnlike() {
-  let(context) c: int = 5
+@test fn context-resolved-after-inference-before-fnlike() {
+  context c: int = 5
   assert-equals(add-then(1, fn x. x * 2), 12)
 }
 
-fn(test) location-names-enclosing-fn() {
+@test fn location-names-enclosing-fn() {
   let f = fn() k1/location().function
   assert-equals(f(), "suite1/context_ability/location-names-enclosing-fn")
 }
 
-fn(test) lambda-captures-carry-context() {
+@test fn lambda-captures-carry-context() {
   let sb = string-builder/new()
-  let(context(impl writer)) out: *string-builder = sb.&
+  context[writer] out: *string-builder = sb.&
   greet-all(["Ana", "Bo"])
   let outer = fn[out]. { let inner = fn[out]. log-concrete("."); inner() }
   outer()

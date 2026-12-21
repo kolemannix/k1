@@ -18,7 +18,7 @@ use std/heap-bytes
 use std/heap-string
 use std/stream/rc-byte-stream
 
-fn(test) span-source-runs-into-sinks() {
+@test fn span-source-runs-into-sinks() {
   let nums: span[int] = [1, 2, 3, 4, 5]
   let summer = sum-sink/new[int]()
   assert-equals(run-to(source/from-span(nums, chunk-size = 2), summer.&), 15)
@@ -45,7 +45,7 @@ fn expect-one(p: pull[int]): int {
   }
 }
 
-fn(test) channel-bounds-wakes-and-fails() {
+@test fn channel-bounds-wakes-and-fails() {
   let chan = channel/new[int](
     cap-count = 8,
     cap-weight = 3,
@@ -80,7 +80,7 @@ fn(test) channel-bounds-wakes-and-fails() {
   src.stop()
 }
 
-let(mutable) drop-count: int = 0
+@mutable let drop-count: int = 0
 fn count-drop(_v: *int) { drop-count = drop-count + 1 }
 
 fn check-rc-retain-release() {
@@ -113,7 +113,7 @@ fn check-rc-byte-stream() {
   src.stop()
 }
 
-let(mutable) wake-count: int = 0
+@mutable let wake-count: int = 0
 fn count-wake(_p: ptr) { wake-count = wake-count + 1 }
 
 type mpsc-test-node = { value: int, link: ?*mpsc-test-node }
@@ -121,7 +121,7 @@ impl mpsc-node for mpsc-test-node {
   fn mpsc-link(self: *mpsc-test-node): *?*mpsc-test-node { self.link.& }
 }
 
-fn(test) mpsc-takes-fifo-and-wakes-per-batch() {
+@test fn mpsc-takes-fifo-and-wakes-per-batch() {
   let q = mpsc/new[mpsc-test-node](.{ state = ptr/null, wake-fn = count-wake.& })
   let a: mpsc-test-node = .{ value = 1, link = :none }
   let b: mpsc-test-node = .{ value = 2, link = :none }
@@ -140,7 +140,7 @@ fn(test) mpsc-takes-fifo-and-wakes-per-batch() {
   assert-equals(wake-count, 2)
 }
 
-fn(test) rc-and-byte-stream-release-every-cell() {
+@test fn rc-and-byte-stream-release-every-cell() {
   check-rc-retain-release()
   check-rc-byte-stream()
   assert-equals(rc/live-count(), 0)

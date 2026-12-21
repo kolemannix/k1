@@ -88,25 +88,25 @@ ns for encoder-params {
     else 16
   }
 
-  fn(inline) compute-rb-bits(self: *encoder-params): size { 1 + self.window-bits.max(self.input-block-bits) }
+  @inline fn compute-rb-bits(self: *encoder-params): size { 1 + self.window-bits.max(self.input-block-bits) }
 
-  fn(inline) max-metablock-size(self: *encoder-params): size {
+  @inline fn max-metablock-size(self: *encoder-params): size {
     1 << self.compute-rb-bits().min(MAX-INPUT-BLOCK-BITS)
   }
 
-  fn(inline) input-block-size(self: *encoder-params): size { 1 << self.input-block-bits }
+  @inline fn input-block-size(self: *encoder-params): size { 1 << self.input-block-bits }
 
-  fn(inline) max-backward-limit(self: *encoder-params): size { (1 << self.window-bits) - WINDOW-GAP }
+  @inline fn max-backward-limit(self: *encoder-params): size { (1 << self.window-bits) - WINDOW-GAP }
 
-  fn(inline) literal-spree-length-for-sparse-search(self: *encoder-params): size {
+  @inline fn literal-spree-length-for-sparse-search(self: *encoder-params): size {
     if self.quality < 9 64 else 512
   }
 
-  fn(inline) max-zopfli-len(self: *encoder-params): size {
+  @inline fn max-zopfli-len(self: *encoder-params): size {
     if self.quality <= 10 MAX-ZOPFLI-LEN-QUALITY-10 else MAX-ZOPFLI-LEN-QUALITY-11
   }
 
-  fn(inline) max-zopfli-candidates(self: *encoder-params): size { if self.quality <= 10 1 else 5 }
+  @inline fn max-zopfli-candidates(self: *encoder-params): size { if self.quality <= 10 1 else 5 }
 
   fn choose-hasher(self: *encoder-params) {
     let q = self.quality

@@ -1,4 +1,4 @@
-fn(test) break-outer-from-for() {
+@test fn break-outer-from-for() {
   let count = 0
   let found-r = -1
   let found-c = -1
@@ -17,7 +17,7 @@ fn(test) break-outer-from-for() {
   assert-equals(found-c, 3)
 }
 
-fn(test) break-outer-with-value() {
+@test fn break-outer-with-value() {
   let x: int = loop @search {
     let i = 0
     loop {
@@ -28,7 +28,7 @@ fn(test) break-outer-with-value() {
   assert-equals(x, 70)
 }
 
-fn(test) continue-outer-from-while() {
+@test fn continue-outer-from-while() {
   let i = 0
   let visits = 0
   while @outer i < 5 {
@@ -45,7 +45,7 @@ fn(test) continue-outer-from-while() {
   assert-equals(visits, 5)
 }
 
-fn(test) break-outer-runs-defers() {
+@test fn break-outer-runs-defers() {
   let log = list/empty[string]()
   loop @outer {
     defer log.append("outer")
@@ -58,7 +58,7 @@ fn(test) break-outer-runs-defers() {
   assert-equals(string/join(log, ","), "b0,d0,d1,outer")
 }
 
-fn(test) inner-label-shadows() {
+@test fn inner-label-shadows() {
   let n = 0
   loop @l {
     loop @l {

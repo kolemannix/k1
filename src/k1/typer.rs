@@ -1,3 +1,4 @@
+pub(crate) mod annotations;
 pub(crate) mod dump;
 pub(crate) mod host;
 pub(crate) mod infer;
@@ -47,6 +48,7 @@ use fxhash::FxHashMap;
 use log::error;
 use smallvec::{SmallVec, smallvec};
 
+use annotations::{AnnotationTarget, CoreAnnotations};
 use scopes::*;
 use types::*;
 
@@ -56,13 +58,13 @@ use crate::lex::{self, Span, TokenKind};
 use crate::parse::{
     self, AstHandle, AstSlice, BinaryOpKind, FileId, ForExpr, IdentPool, IdentSpanned,
     InterpolatedStringPart, NamedTypeArg, NumericWidth, ParsedAbilityId, ParsedAbilityImplId,
-    ParsedBlock, ParsedBlockKind, ParsedBreak, ParsedBuiltin, ParsedCall, ParsedCallArg,
-    ParsedContinue, ParsedExpr, ParsedExprId, ParsedFunctionId, ParsedGlobalId, ParsedId,
-    ParsedIfExpr, ParsedIntLiteral, ParsedLiteral, ParsedLoopExpr, ParsedNamespaceId,
-    ParsedPattern, ParsedPatternId, ParsedProgram, ParsedStaticBlockKind, ParsedStaticExpr,
-    ParsedStmt, ParsedStmtId, ParsedTypeConstraint, ParsedTypeConstraintExpr, ParsedTypeDefnId,
-    ParsedTypeExpr, ParsedTypeExprId, ParsedTypeParam, ParsedVariable, ParsedVariant,
-    ParsedVariantValue, ParsedWhileExpr, QIdent, StringId, StructValueFieldKind, TypeApplication,
+    ParsedBlock, ParsedBlockKind, ParsedBreak, ParsedCall, ParsedCallArg, ParsedContinue,
+    ParsedExpr, ParsedExprId, ParsedFunctionId, ParsedGlobalId, ParsedId, ParsedIfExpr,
+    ParsedIntLiteral, ParsedLiteral, ParsedLoopExpr, ParsedNamespaceId, ParsedPattern,
+    ParsedPatternId, ParsedProgram, ParsedStaticBlockKind, ParsedStaticExpr, ParsedStmt,
+    ParsedStmtId, ParsedTypeConstraint, ParsedTypeConstraintExpr, ParsedTypeDefnId, ParsedTypeExpr,
+    ParsedTypeExprId, ParsedTypeParam, ParsedVariable, ParsedVariant, ParsedVariantValue,
+    ParsedWhileExpr, QIdent, StringId, StructValueFieldKind, TypeApplication,
 };
 use crate::vpool::VPool;
 use crate::{SV4, SV8, impl_copy_if_small, nz_u32_id, static_assert_size};
@@ -93,20 +95,17 @@ pub enum ExternProvider {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Linkage {
     Standard,
-    External { module_id: ModuleId, provider: Option<ExternProvider>, link_name: Option<StringId> },
-    Exported { link_name: Option<StringId> },
+    External {
+        module_id: ModuleId,
+        provider: Option<ExternProvider>,
+        symbol_name: Option<StringId>,
+    },
+    Exported {
+        symbol_name: Option<StringId>,
+    },
 }
 
 impl Linkage {
-    pub fn with_default_provider(self, default_provider: Option<ExternProvider>) -> Linkage {
-        match self {
-            Linkage::External { module_id, provider: None, link_name } => {
-                Linkage::External { module_id, provider: default_provider, link_name }
-            }
-            other => other,
-        }
-    }
-
     pub fn is_external(&self) -> bool {
         matches!(self, Linkage::External { .. })
     }
@@ -118,8 +117,8 @@ impl Linkage {
     pub fn link_symbol(self, name: StringId) -> Option<StringId> {
         match self {
             Linkage::Standard => None,
-            Linkage::External { link_name, .. } | Linkage::Exported { link_name } => {
-                Some(link_name.unwrap_or(name))
+            Linkage::External { symbol_name, .. } | Linkage::Exported { symbol_name } => {
+                Some(symbol_name.unwrap_or(name))
             }
         }
     }
@@ -316,55 +315,29 @@ pub struct CompletionState {
 #[derive(Clone, Copy)]
 pub enum CompletionSite {
     /// value.<cursor>
-    Member {
-        receiver_type_id: TypeId,
-        scope_id: ScopeId,
-    },
+    Member { receiver_type_id: TypeId, scope_id: ScopeId },
     /// ns/path/<cursor>
-    Path {
-        path_scope_id: ScopeId,
-        is_absolute: bool,
-    },
-    /// ability@(type)/<cursor>
-    AbilityImplFn {
-        impl_id: AbilityImplId,
-        scope_id: ScopeId,
-    },
+    Path { path_scope_id: ScopeId, is_absolute: bool },
     /// type.<cursor>, type:<cursor>
-    TypeMember {
-        type_id: TypeId,
-        access: parse::TypeMemberAccessKind,
-    },
+    TypeMember { type_id: TypeId, access: parse::TypeMemberAccessKind },
     /// bare <cursor>
-    Scope {
-        scope_id: ScopeId,
-    },
+    Scope { scope_id: ScopeId },
     /// type:<cursor> or :<cursor>, in expressions and patterns
-    Variant {
-        type_id: TypeId,
-    },
+    Variant { type_id: TypeId },
     /// f(a, <cursor>): the cursor is a direct call argument; arg_index counts
     /// parsed args, so it includes the receiver of a method call
-    CallArg {
-        function_id: FunctionId,
-        arg_index: u32,
-        scope_id: ScopeId,
-    },
+    CallArg { function_id: FunctionId, arg_index: u32, scope_id: ScopeId },
     /// .{ a = 1, <cursor> } with an expected struct type; the parsed literal
     /// says which fields are already present
-    StructField {
-        type_id: TypeId,
-        parsed_struct_id: ParsedExprId,
-    },
-    Modifier {
-        modifiers: &'static [&'static str],
-    },
+    StructField { type_id: TypeId, parsed_struct_id: ParsedExprId },
+    /// @<cursor>
+    Annotation { scope_id: ScopeId },
 }
 
 #[derive(Clone, Copy)]
 pub struct TypeDefnStackEntry {
     pub parsed_id: ParsedTypeDefnId,
-    /// None for `type(alias)` defns: an alias is transparent, so it has no id of its own
+    /// None for `alias` defns: an alias is transparent, so it has no id of its own
     /// until its rhs is evaluated; re-entrant references resolve by expanding the rhs
     pub reserved_type_id: Option<TypeId>,
 }
@@ -632,6 +605,7 @@ pub struct TypedAbility {
     pub scope_id: ScopeId,
     pub ast_id: ParsedAbilityId,
     pub kind: TypedAbilityKind,
+    pub annotations: PermSlice<StaticValueId>,
 }
 
 impl TypedAbility {
@@ -934,6 +908,7 @@ impl FunctionSignature {
 #[derive(Clone, Copy)]
 pub struct TypedFunctionParam {
     pub variable_id: VariableId,
+    pub annotations: PermSlice<StaticValueId>,
     pub span: Span,
 }
 
@@ -946,16 +921,16 @@ bitflags! {
         const Macro = 1 << 2;
         const AbilityDefault = 1 << 3;
         const Reloadable = 1 << 4;
-        const AbiNative = 1 << 5;
-        const AddressTaken = 1 << 6;
-        const Inline = 1 << 7;
-        const Cold = 1 << 8;
-        const NoInline = 1 << 9;
-        const TestStatic = 1 << 10;
-        const TestRuntime = 1 << 11;
-        const AddressBaked = 1 << 12;
-        const Method = 1 << 13;
-        const Synthesized = 1 << 14;
+        const AddressTaken = 1 << 5;
+        const Inline = 1 << 6;
+        const Cold = 1 << 7;
+        const NoInline = 1 << 8;
+        const TestStatic = 1 << 9;
+        const TestRuntime = 1 << 10;
+        const AddressBaked = 1 << 11;
+        const Method = 1 << 12;
+        const Synthesized = 1 << 13;
+        const LifecycleHook = 1 << 14;
     }
 }
 
@@ -976,7 +951,8 @@ pub struct TypedFunction {
     pub type_id: TypeId,
     pub kind: TypedFunctionKind,
     flags: TypedFunctionFlags,
-    /// 'let(returned)', RVO
+    pub annotations: PermSlice<StaticValueId>,
+    /// '@returned let', RVO
     pub returned_variable: Option<VariableId>,
     pub body_failure: Option<K1Message>,
 }
@@ -1025,10 +1001,6 @@ impl TypedFunction {
     }
     pub fn is_cold(&self) -> bool {
         self.flags.contains(TypedFunctionFlags::Cold)
-    }
-
-    pub fn abi_native(&self) -> bool {
-        self.flags.contains(TypedFunctionFlags::AbiNative)
     }
 
     pub fn address_taken(&self) -> bool {
@@ -1105,6 +1077,13 @@ pub struct CallTypeArg {
     pub param_index: u32,
     pub type_id: TypeId,
     pub span: Span,
+}
+
+struct AbilityFnTypeArgs {
+    type_params: TmpList<TypeId>,
+    self_index: usize,
+    given: TmpSlice<CallTypeArg>,
+    solved: &'static [TypeId],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -1747,8 +1726,9 @@ pub struct TypedGlobal {
     pub is_tls: bool,
     pub linkage: Linkage,
     pub ast_id: ParsedGlobalId,
-    /// Set when the global is declared in an ns(reload)
+    /// Set when the global is declared in a '@reload ns'
     pub reload_ns: Option<NamespaceId>,
+    pub annotations: PermSlice<StaticValueId>,
 }
 
 impl TypedFunction {
@@ -1776,6 +1756,7 @@ impl TypedFunction {
             type_id,
             kind,
             flags: TypedFunctionFlags::Synthesized,
+            annotations: MSlice::empty(),
             returned_variable: None,
             body_failure: None,
         }
@@ -1805,11 +1786,10 @@ pub struct Namespace {
     pub companion_type_id: Option<TypeId>,
     pub parent_id: Option<NamespaceId>,
     pub parsed_id: ParsedId,
-    /// default provider for externs in this namespace.
-    /// re-opened ns: any opening may declare it; disagreeing openings are an error.
+    pub annotations: PermSlice<StaticValueId>,
+    /// '@lib' or '@wasm-import': the default provider for externs in this namespace
     pub extern_provider: Option<ExternProvider>,
-    /// Set when the function is declared in an ns(reload)
-    /// re-opened ns: any opening may declare it; all openings share it.
+    /// '@reload'
     pub reload: bool,
 }
 
@@ -2194,6 +2174,7 @@ pub struct TypedAbilityImpl {
     pub substitutions: PermSlice<TypeSubstitutionPair>,
     pub scope_id: ScopeId,
     pub span: Span,
+    pub annotations: PermSlice<StaticValueId>,
     /// I need this so that I don't try to instantiate blanket implementations that fail
     /// typechecking
     pub compile_errors: PermList<K1Message>,
@@ -2552,7 +2533,7 @@ pub struct TypedProgram {
     pub calls: VPool<Call, CallId>,
     pub stmts: VPool<TypedStmt, TypedStmtId>,
     pub static_values: StaticValuePool,
-    pub type_infos: FxHashMap<TypeId, StaticValueId>,
+    pub type_infos: FxHashMap<TypeId, Option<StaticValueId>>,
     pub thunks: FxHashMap<ThunkCallee, FunctionId>,
     pub scopes: Scopes,
     pub messages: RefCell<Vec<K1Message>>,
@@ -2568,6 +2549,7 @@ pub struct TypedProgram {
     pub function_name_to_ability_names: FxHashMap<StringId, PermList<StringId>>,
 
     pub types_pending_definition: Vec<TypePendingDefinition>,
+    type_annotations: FxHashMap<ParsedTypeDefnId, Option<PermSlice<StaticValueId>>>,
     pub impls_pending_declaration: VecDeque<ImplPendingDeclaration>,
     pub functions_pending_body: Vec<FunctionId>,
 
@@ -2716,6 +2698,7 @@ impl TypedProgram {
             companion_type_id: None,
             parent_id: None,
             parsed_id: ParsedId::Namespace(ParsedNamespaceId::ONE),
+            annotations: MSlice::empty(),
             extern_provider: None,
             reload: false,
         };
@@ -2783,6 +2766,7 @@ impl TypedProgram {
             blanket_impls: FxHashMap::new(),
             function_name_to_ability_names: FxHashMap::with_capacity(1024),
             types_pending_definition: Vec::new(),
+            type_annotations: FxHashMap::default(),
             impls_pending_declaration: VecDeque::new(),
             functions_pending_body: Vec::new(),
             ast,
@@ -2838,6 +2822,10 @@ impl TypedProgram {
             .unwrap_or_else(|e| k1.ice("empty struct", Some(&e)));
         k1.builtin_types.empty = empty_struct_id;
         assert_eq!(empty_struct_id, EMPTY_TYPE_ID);
+        for (_, type_id, _) in type_eval::BUILTIN_TYPE_DEFNS {
+            let reserved = k1.reserve_type_id();
+            assert_eq!(reserved, type_id);
+        }
         assert_eq!(k1.intern_type_slice(&[]), EMPTY_TYPE_SLICE);
 
         k1
@@ -3037,7 +3025,7 @@ impl TypedProgram {
         let use_id = self.ast.uses.add(parse::ParsedUse {
             target,
             alias: None,
-            exposed: false,
+            annotations: MSlice::empty(),
             span: Span::NONE,
         });
         self.bind_use(scope_id, use_id);
@@ -3077,6 +3065,7 @@ impl TypedProgram {
             companion_type_id: None,
             parent_id: Some(parent_id),
             parsed_id: ParsedId::Namespace(parsed_namespace_id),
+            annotations: MSlice::empty(),
             extern_provider: None,
             reload: false,
         });
@@ -3216,11 +3205,6 @@ impl TypedProgram {
                     file_id,
                 );
                 parser.parse_file_into_module();
-                if let Some(modifiers) = parser.completion_modifiers
-                    && self.completion.is_some()
-                {
-                    self.set_completion_site(CompletionSite::Modifier { modifiers });
-                }
             }
         }
         for e in &self.ast.errors[error_count_start..] {
@@ -4146,6 +4130,7 @@ impl TypedProgram {
             substitutions: MSlice::empty(),
             scope_id,
             span,
+            annotations: MSlice::empty(),
             compile_errors: MList::empty(),
         });
         AbilityImplHandle {
@@ -4235,6 +4220,7 @@ impl TypedProgram {
             substitutions: MSlice::empty(),
             scope_id,
             span,
+            annotations: MSlice::empty(),
             compile_errors: MList::empty(),
         })
     }
@@ -4819,6 +4805,7 @@ impl TypedProgram {
                     substitutions: pairs.to_slice(),
                     scope_id: new_impl_scope,
                     span: blanket_impl.span,
+                    annotations: blanket_impl.annotations,
                     compile_errors: MList::empty(),
                 });
                 Some(AbilityImplHandle {
@@ -4983,6 +4970,12 @@ impl TypedProgram {
         }
     }
 
+    fn get_ability_function_ref(&self, function_id: FunctionId) -> Option<TypedAbilityFunctionRef> {
+        let function = self.get_function(function_id);
+        let ability_id = function.kind.ability_id()?;
+        self.abilities.get(ability_id).find_function_by_name(&self.mem, function.name)
+    }
+
     fn impl_arg_named(
         &self,
         base_ability_id: AbilityId,
@@ -5031,18 +5024,28 @@ impl TypedProgram {
             if given == param.type_variable_id {
                 continue;
             }
-            if let Err(msg) = self.check_types(given, found_arg, scope_id) {
-                return Err(k1_format_user!(
-                    self,
-                    "Implementation has {} = {}, but context requires it to be {}: {}",
-                    param.name,
-                    found_arg,
-                    given,
-                    msg,
-                ));
-            }
+            self.check_impl_arg(param.name, found_arg, given, scope_id)?;
         }
         Ok(found)
+    }
+
+    fn check_impl_arg(
+        &self,
+        name: StringId,
+        found: TypeId,
+        required: TypeId,
+        scope_id: ScopeId,
+    ) -> Result<(), MStr<MemTmp>> {
+        self.check_types(required, found, scope_id).map_err(|msg| {
+            k1_format_user!(
+                self,
+                "Implementation has {} = {}, but context requires it to be {}: {}",
+                name,
+                found,
+                required,
+                msg,
+            )
+        })
     }
 
     pub fn get_ability_impl_function(
@@ -5549,11 +5552,19 @@ impl TypedProgram {
         {
             let call = *call;
             let call_span = self.ast.exprs.get_span(base_expr);
-            if self.find_variable_namespaced(ctx.scope_id, &call.name)?.is_none()
-                && let Some(fn_id) = self.find_function_namespaced(ctx.scope_id, &call.name)?
+            if let Some(CallBinding::Function(fn_id)) =
+                self.find_callee(ctx.scope_id, &call.name)?
             {
-                let reference =
-                    self.compile_specialized_function_id_reference(fn_id, &call, call_span, ctx)?;
+                let reference = match self.get_ability_function_ref(fn_id) {
+                    Some(ability_function_ref) => self.compile_ability_fn_id_reference(
+                        ability_function_ref,
+                        &call,
+                        call_span,
+                        ctx.scope_id,
+                    )?,
+                    None => self
+                        .compile_specialized_function_id_reference(fn_id, &call, call_span, ctx)?,
+                };
                 return Ok(self.function_id_reference_to_pointer(reference, span, ctx.scope_id));
             }
         }
@@ -6124,14 +6135,6 @@ impl TypedProgram {
                     Ok(res)
                 }
             }
-            ParsedExpr::Builtin => {
-                // Handled in eval_global_body before dispatching here
-                Err(kerr!(
-                    self,
-                    span,
-                    "builtin can currently only be used as the initializer of a global"
-                ))
-            }
             ParsedExpr::Zero => {
                 let Some(type_id) = ctx.expected_type_id else {
                     kbail!(self, span, "Cannot infer the type of `.0`; annotate it or write `t.0`")
@@ -6153,93 +6156,6 @@ impl TypedProgram {
             ParsedExpr::Code(_) => {
                 let value_id = self.code_from_parsed_expr(expr_id);
                 Ok(self.add_static_constant_expr(value_id, span))
-            }
-            ParsedExpr::QualifiedAbilityFn(qfn) => {
-                let qfn = *qfn;
-                let self_type_id = self.eval_type_expr(qfn.self_name, ctx.scope_id)?;
-                let signature = self.eval_ability_expr(
-                    *self.ast.mem.get(qfn.ability_expr),
-                    AbilityExprRole::Lookup,
-                    ctx.scope_id,
-                )?;
-                let (impl_handle, _) = self
-                    .find_or_generate_ability_impl_for_signature(
-                        self_type_id,
-                        signature,
-                        true,
-                        ctx.scope_id,
-                        span,
-                    )
-                    .map_err(|msg| kerr!(self, span, "{}", msg))?;
-
-                let fn_span = self.ast.exprs.get_span(qfn.fn_expr);
-                let (fn_name, call_ast_expr) = match self.ast.exprs.get(qfn.fn_expr) {
-                    ParsedExpr::Call(call) => (call.name, Some(*call)),
-                    ParsedExpr::Variable(variable) => (variable.name, None),
-                    _ => unreachable!("qualified ability fn is a call or a name"),
-                };
-                if self.string_is_completion_marker(fn_name.name, true) {
-                    self.set_completion_site(CompletionSite::AbilityImplFn {
-                        impl_id: impl_handle.full_impl_id,
-                        scope_id: ctx.scope_id,
-                    });
-                }
-                let Some(tafr) = self
-                    .abilities
-                    .get(signature.specialized_ability_id)
-                    .find_function_by_name(&self.mem, fn_name.name)
-                else {
-                    kbail!(
-                        self,
-                        fn_name.name_span,
-                        "No such function `{}` in ability `{}`",
-                        fn_name.name,
-                        self.ability_signature_to_string(signature)
-                    );
-                };
-                let (callee, impl_fn_signature) = self.resolve_ability_impl_fn_callee(
-                    impl_handle.full_impl_id,
-                    tafr.index,
-                    ctx.scope_id,
-                    span,
-                )?;
-                let Some(call_ast_expr) = call_ast_expr else {
-                    // Named as a value: the impl's fn, or the declaration while self is abstract
-                    let function_id = match callee {
-                        Callee::StaticFunction(function_id) => {
-                            self.check_function_has_address(function_id, fn_name.name_span)?;
-                            function_id
-                        }
-                        _ => tafr.function_id,
-                    };
-                    if !impl_fn_signature.type_params.is_empty()
-                        || !impl_fn_signature.fnlike_type_params.is_empty()
-                    {
-                        kbail!(
-                            self,
-                            fn_name.name_span,
-                            "'{}' is generic and has no single address",
-                            fn_name.name
-                        );
-                    }
-                    return Ok(self.function_to_id_reference(
-                        function_id,
-                        impl_fn_signature.function_type,
-                        fn_name.name_span,
-                        span,
-                    ));
-                };
-                let (type_args, args) =
-                    self.bind_ability_call_args(tafr, &call_ast_expr, fn_span, None, None, ctx)?;
-                let resolution = CallResolution::AbilityCall {
-                    callee,
-                    signature: impl_fn_signature,
-                    declaration: tafr.function_id,
-                    receiver: None,
-                    type_args,
-                    args,
-                };
-                self.eval_function_call(&call_ast_expr, fn_span, None, ctx, Some(resolution))
             }
             ParsedExpr::TypeHint(th) => {
                 let th = *th;
@@ -6597,6 +6513,7 @@ impl TypedProgram {
             field_defns.push(StructTypeField {
                 name: ast_field.name,
                 type_id: expr_type,
+                annotations: MSlice::empty(),
                 span: ast_field.span,
             });
             field_values.push(StructLiteralField { name: ast_field.name, expr: Some(expr) });
@@ -6770,11 +6687,7 @@ impl TypedProgram {
                     Some(expr) => self.exprs.get_type(expr),
                     None => expected_field.type_id,
                 };
-                field_types.push(StructTypeField {
-                    name: expected_field.name,
-                    type_id,
-                    span: expected_field.span,
-                });
+                field_types.push(StructTypeField { type_id, ..*expected_field });
             }
             self.add_type_with_storage(|mem| {
                 Type::Struct(StructType {
@@ -6970,6 +6883,7 @@ impl TypedProgram {
             env_field_types.push(StructTypeField {
                 type_id: field_type,
                 name: capture.name,
+                annotations: MSlice::empty(),
                 span: capture.span,
             });
             env_field_exprs.push(StructLiteralField { name: capture.name, expr: Some(field_expr) });
@@ -7024,7 +6938,11 @@ impl TypedProgram {
                 kbail!(self, arg.span, "Duplicate parameter name: {}", arg.binding);
             }
             self.scopes.add_variable(lambda_scope_id, arg.binding, variable_id);
-            param_variables.push(TypedFunctionParam { variable_id, span: arg.span })
+            param_variables.push(TypedFunctionParam {
+                variable_id,
+                annotations: MSlice::empty(),
+                span: arg.span,
+            })
         }
         self.check_c_varargs_params(typed_params.as_slice(), false, body_span)?;
 
@@ -7225,7 +7143,11 @@ impl TypedProgram {
 
         param_variables.insert(
             0,
-            TypedFunctionParam { variable_id: environment_param_variable_id, span: body_span },
+            TypedFunctionParam {
+                variable_id: environment_param_variable_id,
+                annotations: MSlice::empty(),
+                span: body_span,
+            },
         );
 
         if let TypedExpr::Block(body) = self.exprs.get_mut(body_expr_id) {
@@ -7520,7 +7442,7 @@ impl TypedProgram {
                 let param_count = fn_type_from.physical_params.len() as usize;
                 let mut total = true;
                 for index in 0..=param_count {
-                    let (pair_from, pair_to, what) = if index == param_count {
+                    let (pair_from, pair_to, position) = if index == param_count {
                         (fn_type_from.return_type, fn_type_to.return_type, "return")
                     } else {
                         let param_from = self.mem.get_nth(fn_type_from.physical_params, index);
@@ -7538,7 +7460,13 @@ impl TypedProgram {
                     match self.check_interpret_cast(pair_from, pair_to, span, depth + 1) {
                         Ok(pair_total) => total = total && pair_total,
                         Err(e) => {
-                            kbail!(self, span, "incompatible {} type for cast: {}", what, e.message)
+                            kbail!(
+                                self,
+                                span,
+                                "incompatible {} type for cast: {}",
+                                position,
+                                e.message
+                            )
                         }
                     }
                     // By-value ABI identity
@@ -7558,7 +7486,7 @@ impl TypedProgram {
                             self,
                             span,
                             "incompatible {} type for cast: {} and {} are passed differently",
-                            what,
+                            position,
                             pair_from,
                             pair_to
                         )
@@ -8684,57 +8612,39 @@ impl TypedProgram {
                 ctx,
                 stashed_args,
             ),
-            false => {
-                let binding = if fn_call.name.has_path() {
-                    self.find_function_namespaced(ctx.scope_id, &fn_call.name)?
-                        .map(CallBinding::Function)
-                } else {
-                    self.scopes.find_call_binding(ctx.scope_id, fn_call.name.name)
-                };
-                match binding {
-                    None => {
-                        self.record_qident_completion_site(ctx.scope_id, &fn_call.name);
-                        Err(kerr!(self, call_span, "Function not found: '{}'", fn_call.name.name))
-                    }
-                    Some(CallBinding::Value) => {
-                        let (_, value) = self.eval_variable_named(
-                            fn_call.name,
-                            ctx.with_no_expected_type(),
-                            false,
-                        )?;
-                        let call = self.eval_call_on_value(
-                            value,
+            false => match self.find_callee(ctx.scope_id, &fn_call.name)? {
+                None => {
+                    self.record_qident_completion_site(ctx.scope_id, &fn_call.name);
+                    Err(kerr!(self, call_span, "Function not found: '{}'", fn_call.name.name))
+                }
+                Some(CallBinding::Value) => {
+                    let (_, value) =
+                        self.eval_variable_named(fn_call.name, ctx.with_no_expected_type(), false)?;
+                    let call = self.eval_call_on_value(
+                        value,
+                        fn_call,
+                        call_span,
+                        known_args.copied(),
+                        ctx,
+                        stashed_args,
+                    )?;
+                    Ok(CallResolution::OtherExpr(call))
+                }
+                Some(CallBinding::Function(function_id)) => {
+                    match self.get_ability_function_ref(function_id) {
+                        Some(ability_function_ref) => self.solve_ability_call(
+                            ability_function_ref,
                             fn_call,
                             call_span,
-                            known_args.copied(),
+                            None,
+                            known_args,
                             ctx,
                             stashed_args,
-                        )?;
-                        Ok(CallResolution::OtherExpr(call))
-                    }
-                    Some(CallBinding::Function(function_id)) => {
-                        match self.get_function(function_id).kind.ability_id() {
-                            Some(function_ability_id) => {
-                                let function_ability_index = self
-                                    .abilities
-                                    .get(function_ability_id)
-                                    .find_function_by_name(&self.mem, fn_call.name.name)
-                                    .unwrap();
-                                self.solve_ability_call(
-                                    function_ability_index,
-                                    fn_call,
-                                    call_span,
-                                    None,
-                                    known_args,
-                                    ctx,
-                                    stashed_args,
-                                )
-                            }
-                            None => Ok(CallResolution::Call(Callee::make_static(function_id))),
-                        }
+                        ),
+                        None => Ok(CallResolution::Call(Callee::make_static(function_id))),
                     }
                 }
-            }
+            },
         }
     }
 
@@ -9597,10 +9507,6 @@ impl TypedProgram {
         let mut first_error: Option<K1Message> = None;
         if let Some(ability_names) = self.function_name_to_ability_names.get(&fn_name) {
             let ability_names = ability_names.as_slice(&self.mem);
-            debug!(
-                "ability names with function name: {}",
-                ability_names.iter().map(|n| self.ident_str(*n)).join(", ")
-            );
             let ability_ids =
                 self.collect_method_ability_ids(ctx.scope_id, base_expr_type, ability_names);
             for ability_id in ability_ids.as_slice() {
@@ -9846,7 +9752,6 @@ impl TypedProgram {
             Linkage::Standard => {
                 if function.builtin_type.is_some()
                     || function.address_taken()
-                    || function.abi_native()
                     || function.is_reloadable()
                     || self.get_main_function_id() == Some(function_id)
                 {
@@ -9937,7 +9842,11 @@ impl TypedProgram {
                 usage_count: 0,
                 defn_span: span,
             });
-            thunk_params.push(TypedFunctionParam { variable_id, span });
+            thunk_params.push(TypedFunctionParam {
+                variable_id,
+                annotations: MSlice::empty(),
+                span,
+            });
             Some(variable_id)
         } else {
             None
@@ -9958,7 +9867,11 @@ impl TypedProgram {
                 usage_count: 0,
                 defn_span: span,
             });
-            thunk_params.push(TypedFunctionParam { variable_id, span });
+            thunk_params.push(TypedFunctionParam {
+                variable_id,
+                annotations: MSlice::empty(),
+                span,
+            });
             call_args.push(self.synth_variable_expr(variable_id, span));
         }
         let call = match callee {
@@ -10032,141 +9945,9 @@ impl TypedProgram {
         stashed_args: &mut TmpList<(ParsedExprId, TypedExprId)>,
     ) -> K1Result<CallResolution> {
         let ability_fn_sig = self.get_function(ability_function_ref.function_id).signature();
-        let base_ability_id = ability_function_ref.ability_id;
-        let base_ability_name = self.abilities.get(base_ability_id).name;
         let ability_fn_type = *self.types.get(ability_fn_sig.function_type).as_function().unwrap();
-        let ability_fn_return_type = ability_fn_type.return_type;
-        let ability_params = self.abilities.get(base_ability_id).parameters;
-        let ability_self_type_id = self.abilities.get(base_ability_id).self_type_id;
-
-        // The function's own type params (following the injected Self) participate in
-        // inference too, so the expected return type and explicit type args can reach
-        // value arguments; their final solutions come from the impl function call
-        let fn_own_type_params =
-            self.mem.getn(Self::get_ability_fn_own_type_params(ability_fn_sig.type_params));
-
-        let mut all_type_params =
-            self.tmp.new_list(ability_params.len() + 1 + fn_own_type_params.len() as u32);
-        all_type_params.push(ability_self_type_id);
-        for p in self.mem.getn(ability_params) {
-            all_type_params.push(p.type_variable_id);
-        }
-        for tp in fn_own_type_params.iter() {
-            all_type_params.push(*tp);
-        }
-
-        let self_only_type_params = [ability_self_type_id];
-
-        let (call_type_args, bound_args) = self.bind_ability_call_args(
+        let mut type_args = self.eval_ability_fn_type_args(
             ability_function_ref,
-            fn_call,
-            call_span,
-            receiver_if_method,
-            known_args.map(|ka| ka.1),
-            ctx,
-        )?;
-        let aligned = self.align_args_with_params(
-            bound_args,
-            fn_call,
-            call_span,
-            ability_fn_type.logical_params(),
-            Some(ability_function_ref.function_id),
-            ctx,
-            true,
-        )?;
-        self.splice_stashed_args(aligned.args, stashed_args);
-        let inference_pairs = self.get_call_inference_pairs(
-            fn_own_type_params,
-            self.tmp.getn(call_type_args),
-            ctx.expected_type_id,
-            ability_fn_return_type,
-            &aligned,
-        );
-
-        debug!("all ability params: {}", self.pretty_print_types(&all_type_params, ", "));
-        debug!("to solve: {}", self.pretty_print_types(&self_only_type_params, ", "));
-
-        let excluded_args =
-            aligned.get_fnlike_args(ability_fn_sig.fnlike_type_params, &mut self.tmp, &self.mem);
-        let (self_solution, other_solved) = self
-            .infer_types(
-                &all_type_params,
-                &self_only_type_params,
-                self.tmp.getn(inference_pairs),
-                call_span,
-                ctx.scope_id,
-                Some(InferArgStash {
-                    ctx,
-                    excluded_args: self.tmp.getn(excluded_args),
-                    erase_statics: false,
-                    stashed: stashed_args,
-                }),
-            )
-            .map_err(|f| self.render_inference_failure(f))?;
-
-        let mut parameter_constraints: List<TypeId, MemTmp> =
-            self.tmp.new_list(ability_params.len());
-        for (index, ab_param) in self.mem.getn(ability_params).iter().enumerate() {
-            if ab_param.is_impl_param {
-                continue;
-            }
-            // other_solved is parallel to all_type_params: [Self, ...ability_params, ...]
-            // If we've already solved for one of the params that appear in this ability signature,
-            // we need to constrain our ability impl search with those solutions
-            parameter_constraints.push(self.tmp.getn(other_solved)[1 + index]);
-        }
-        let solved_self = self.tmp.getn(self_solution)[0];
-
-        let solved_self = self.get_type_family_type(solved_self);
-        let (impl_handle, _) = self
-            .find_or_generate_ability_impl_for_type(
-                solved_self,
-                base_ability_id,
-                &parameter_constraints,
-                true,
-                ctx.scope_id,
-                call_span,
-            )
-            .map_err(|msg| {
-                kerr!(
-                    self,
-                    call_span,
-                    "Call to {}/{} with self = {} does not work\n{}",
-                    base_ability_name,
-                    fn_call.name.name,
-                    solved_self,
-                    msg,
-                )
-            })?;
-
-        let (callee, signature) = self.resolve_ability_impl_fn_callee(
-            impl_handle.full_impl_id,
-            ability_function_ref.index,
-            ctx.scope_id,
-            call_span,
-        )?;
-        Ok(CallResolution::AbilityCall {
-            callee,
-            signature,
-            declaration: ability_function_ref.function_id,
-            receiver: receiver_if_method,
-            type_args: call_type_args,
-            args: bound_args,
-        })
-    }
-
-    fn bind_ability_call_args(
-        &mut self,
-        ability_function_ref: TypedAbilityFunctionRef,
-        fn_call: &ParsedCall,
-        call_span: Span,
-        receiver: Option<TypedExprId>,
-        known_args: Option<&[TypedExprId]>,
-        ctx: EvalExprContext,
-    ) -> K1Result<(TmpSlice<CallTypeArg>, TmpSlice<Option<MaybeTypedExpr>>)> {
-        let ability_fn_sig = self.get_function(ability_function_ref.function_id).signature();
-        let call_type_args = self.eval_call_type_args(
-            self.mem.getn(Self::get_ability_fn_own_type_params(ability_fn_sig.type_params)),
             self.ast.mem.getn(fn_call.type_args(&self.ast.mem)),
             call_span,
             ctx.scope_id,
@@ -10174,13 +9955,220 @@ impl TypedProgram {
         let bound_args = self.bind_value_args_to_params(
             fn_call,
             call_span,
-            receiver,
-            self.get_function_type(ability_function_ref.function_id).logical_params(),
+            receiver_if_method,
+            ability_fn_type.logical_params(),
             Some(ability_function_ref.function_id),
-            known_args,
+            known_args.map(|ka| ka.1),
             false,
         )?;
-        Ok((call_type_args, bound_args))
+
+        let ability_params =
+            self.mem.getn(self.abilities.get(ability_function_ref.ability_id).parameters);
+        let is_impl_known = type_args.solved[type_args.self_index] != TypeId::PENDING
+            && ability_params.iter().enumerate().all(|(index, param)| {
+                param.is_impl_param
+                    || type_args.solved[type_args.self_index + 1 + index] != TypeId::PENDING
+            });
+        if !is_impl_known {
+            let aligned = self.align_args_with_params(
+                bound_args,
+                fn_call,
+                call_span,
+                ability_fn_type.logical_params(),
+                Some(ability_function_ref.function_id),
+                ctx,
+                true,
+            )?;
+            self.splice_stashed_args(aligned.args, stashed_args);
+            // The fn's own type params participate too, so the expected return type and
+            // explicit type args can reach value arguments; their final solutions come from
+            // the impl function call
+            let type_params = type_args.type_params.as_slice();
+            let inference_pairs = self.get_call_inference_pairs(
+                type_params,
+                self.tmp.getn(type_args.given),
+                ctx.expected_type_id,
+                ability_fn_type.return_type,
+                &aligned,
+            );
+
+            debug!("all ability params: {}", self.pretty_print_types(type_params, ", "));
+
+            let excluded_args = aligned.get_fnlike_args(
+                ability_fn_sig.fnlike_type_params,
+                &mut self.tmp,
+                &self.mem,
+            );
+            let (_, solved) = self
+                .infer_types(
+                    type_params,
+                    &[type_params[type_args.self_index]],
+                    self.tmp.getn(inference_pairs),
+                    call_span,
+                    ctx.scope_id,
+                    Some(InferArgStash {
+                        ctx,
+                        excluded_args: self.tmp.getn(excluded_args),
+                        erase_statics: false,
+                        stashed: stashed_args,
+                    }),
+                )
+                .map_err(|f| self.render_inference_failure(f))?;
+            type_args.solved = self.tmp.getn(solved);
+        }
+
+        let (callee, signature) =
+            self.find_ability_fn_callee(ability_function_ref, &type_args, call_span, ctx.scope_id)?;
+        let mut own_type_args = self.tmp.new_list(type_args.given.len() as u32);
+        for arg in self.tmp.getn(type_args.given) {
+            if (arg.param_index as usize) < type_args.self_index {
+                own_type_args.push(*arg);
+            }
+        }
+        Ok(CallResolution::AbilityCall {
+            callee,
+            signature,
+            declaration: ability_function_ref.function_id,
+            receiver: receiver_if_method,
+            type_args: own_type_args.to_slice(),
+            args: bound_args,
+        })
+    }
+
+    fn eval_ability_fn_type_args(
+        &mut self,
+        ability_function_ref: TypedAbilityFunctionRef,
+        parsed_args: &[NamedTypeArg],
+        span: Span,
+        scope_id: ScopeId,
+    ) -> K1Result<AbilityFnTypeArgs> {
+        let ability = self.abilities.get(ability_function_ref.ability_id);
+        let ability_params = self.mem.getn(ability.parameters);
+        let ability_self_type_id = ability.self_type_id;
+        let own_type_params = self.mem.getn(Self::get_ability_fn_own_type_params(
+            self.get_function(ability_function_ref.function_id).type_params,
+        ));
+        let self_index = own_type_params.len();
+
+        let mut type_params = self.tmp.new_list((self_index + 1 + ability_params.len()) as u32);
+        type_params.extend(own_type_params);
+        type_params.push(ability_self_type_id);
+        for param in ability_params {
+            type_params.push(param.type_variable_id);
+        }
+
+        let given = self.eval_call_type_args(
+            type_params.as_slice(),
+            self_index,
+            parsed_args,
+            span,
+            scope_id,
+        )?;
+        let mut solved = self.tmp.new_list(type_params.len() as u32);
+        solved.fill_to_cap(TypeId::PENDING);
+        for arg in self.tmp.getn(given) {
+            solved[arg.param_index as usize] = arg.type_id;
+        }
+        Ok(AbilityFnTypeArgs { type_params, self_index, given, solved: solved.as_slice() })
+    }
+
+    fn find_ability_fn_callee(
+        &mut self,
+        ability_function_ref: TypedAbilityFunctionRef,
+        type_args: &AbilityFnTypeArgs,
+        span: Span,
+        scope_id: ScopeId,
+    ) -> K1Result<(Callee, FunctionSignature)> {
+        let ability_id = ability_function_ref.ability_id;
+        let ability_params = self.mem.getn(self.abilities.get(ability_id).parameters);
+        let first_param = type_args.self_index + 1;
+
+        // If we've already solved for one of the params that appear in this ability signature,
+        // we need to constrain our ability impl search with those solutions
+        let mut parameter_constraints = self.tmp.new_list(ability_params.len() as u32);
+        for (index, param) in ability_params.iter().enumerate() {
+            if !param.is_impl_param {
+                parameter_constraints.push(type_args.solved[first_param + index]);
+            }
+        }
+        let self_type_id = self.get_type_family_type(type_args.solved[type_args.self_index]);
+        let (impl_handle, _) = self
+            .find_or_generate_ability_impl_for_type(
+                self_type_id,
+                ability_id,
+                &parameter_constraints,
+                true,
+                scope_id,
+                span,
+            )
+            .map_err(|msg| {
+                kerr!(
+                    self,
+                    span,
+                    "Call to {}/{} with self = {} does not work\n{}",
+                    self.abilities.get(ability_id).name,
+                    ability_function_ref.function_name,
+                    self_type_id,
+                    msg,
+                )
+            })?;
+
+        let impl_id = impl_handle.full_impl_id;
+        let impl_arguments = self.ability_impls.get(impl_id).impl_arguments;
+        for given in self.tmp.getn(type_args.given) {
+            let Some(index) = (given.param_index as usize).checked_sub(first_param) else {
+                continue;
+            };
+            let name = ability_params[index].name;
+            if let Some(found) = self.impl_arg_named(ability_id, impl_arguments, name)
+                && let Err(msg) = self.check_impl_arg(name, found, given.type_id, scope_id)
+            {
+                kbail!(self, given.span, "{}", msg);
+            }
+        }
+        self.resolve_ability_impl_fn_callee(impl_id, ability_function_ref.index, scope_id, span)
+    }
+
+    fn compile_ability_fn_id_reference(
+        &mut self,
+        ability_function_ref: TypedAbilityFunctionRef,
+        call: &ParsedCall,
+        span: Span,
+        scope_id: ScopeId,
+    ) -> K1Result<TypedExprId> {
+        let name = call.name;
+        let type_args = self.eval_ability_fn_type_args(
+            ability_function_ref,
+            self.ast.mem.getn(call.type_args(&self.ast.mem)),
+            span,
+            scope_id,
+        )?;
+        if type_args.solved[type_args.self_index] == TypeId::PENDING {
+            kbail!(
+                self,
+                span,
+                "Ability function '{}' has no address without its self type",
+                name.name
+            );
+        }
+        let (callee, signature) =
+            self.find_ability_fn_callee(ability_function_ref, &type_args, span, scope_id)?;
+        let function_id = match callee {
+            Callee::StaticFunction(function_id) => {
+                self.check_function_has_address(function_id, name.name_span)?;
+                function_id
+            }
+            _ => ability_function_ref.function_id,
+        };
+        if signature.has_type_params() {
+            kbail!(self, name.name_span, "'{}' is generic and has no single address", name.name);
+        }
+        Ok(self.function_to_id_reference(
+            function_id,
+            signature.function_type,
+            name.name_span,
+            span,
+        ))
     }
 
     fn eval_variant(
@@ -10916,6 +10904,7 @@ impl TypedProgram {
             Some(type_args) => type_args,
             None => self.eval_call_type_args(
                 self.mem.getn(signature.type_params),
+                signature.type_params.len() as usize,
                 passed_type_args,
                 span,
                 ctx.scope_id,
@@ -11244,7 +11233,7 @@ impl TypedProgram {
                         _ => None,
                     };
                     if let Some(type_id) = static_type_id {
-                        let info = self.get_type_info(type_id);
+                        let info = self.get_type_info(type_id, span)?;
                         return Ok(self.add_static_constant_expr(info, span));
                     } else {
                         self.check_builtin(&call, span, builtin, ctx)?
@@ -11359,7 +11348,7 @@ impl TypedProgram {
                     {
                         function_id
                     }
-                    _ => kbail!(self, span, "expect-failure belongs directly in a fn(test) body"),
+                    _ => kbail!(self, span, "expect-failure belongs directly in a @test body"),
                 };
                 let needle_expr = *self.mem.get_nth(call.args, 0);
                 let needle = match self.exprs.get(needle_expr) {
@@ -11845,7 +11834,6 @@ impl TypedProgram {
         let flags = parent_function.flags
             & (TypedFunctionFlags::CompilerDebug
                 | TypedFunctionFlags::Macro
-                | TypedFunctionFlags::AbiNative
                 | TypedFunctionFlags::Inline
                 | TypedFunctionFlags::NoInline
                 | TypedFunctionFlags::Cold);
@@ -11864,6 +11852,7 @@ impl TypedProgram {
             type_id: specialized_function_type_id,
             kind,
             flags,
+            annotations: parent_function.annotations,
             returned_variable: None,
             body_failure: None,
         });
@@ -11943,7 +11932,7 @@ impl TypedProgram {
             } else {
                 self.scopes.add_variable(spec_fn_scope, name, variable_id);
             }
-            param_variables.push(TypedFunctionParam { variable_id, span: generic_param.span })
+            param_variables.push(TypedFunctionParam { variable_id, ..*generic_param })
         }
         let function = self.get_function_mut(specialized_function_id);
         function.scope = spec_fn_scope;
@@ -12014,17 +12003,24 @@ impl TypedProgram {
             ParsedStmt::Use(use_stmt) => {
                 let use_id = use_stmt.use_id;
                 self.bind_use(ctx.scope_id, use_id);
+                self.apply_use_annotations(ctx.scope_id, use_id)?;
                 self.check_use(ctx.scope_id, use_id)?;
                 Ok(None)
             }
             ParsedStmt::Let(parsed_let) => {
                 static_assert_size!(parse::ParsedLet, 32);
                 let parsed_let = *parsed_let;
+                let annotations = self.eval_annotations(
+                    self.ast.mem.get_slice_h(parsed_let.annotations),
+                    ctx.scope_id,
+                    AnnotationTarget::Local,
+                )?;
+                let is_returned = annotations.core.contains(CoreAnnotations::Returned);
                 let annotated_type = match parsed_let.type_expr.as_ref() {
                     None => None,
                     Some(&type_expr) => Some(self.eval_type_expr(type_expr, ctx.scope_id)?),
                 };
-                let maybe_return_type_from_function = if parsed_let.is_returned() {
+                let maybe_return_type_from_function = if is_returned {
                     let scope_type = self.scopes.get_scope(ctx.scope_id).scope_type;
                     if stmt_index != 0
                         || (scope_type != ScopeType::FunctionScope
@@ -12033,7 +12029,7 @@ impl TypedProgram {
                         kbail!(
                             self,
                             parsed_let.span,
-                            "let(returned) must be the first statement in a function block; (block type was {})",
+                            "@returned let must be the first statement in a function block; (block type was {})",
                             scope_type.short_name()
                         );
                     }
@@ -12059,8 +12055,8 @@ impl TypedProgram {
                 let expected_rhs_type = provided_type;
 
                 let is_discard = parsed_let.name == self.ast.idents.b.underscore
-                    && !parsed_let.is_context()
-                    && !parsed_let.is_returned();
+                    && !parsed_let.is_context
+                    && !is_returned;
                 let value_ctx = if is_discard && expected_rhs_type.is_none() {
                     ctx.with_discarded()
                 } else {
@@ -12112,8 +12108,8 @@ impl TypedProgram {
 
                     let mut flags = VariableFlags::empty();
 
-                    flags.set(VariableFlags::Context, parsed_let.is_context());
-                    flags.set(VariableFlags::Returned, parsed_let.is_returned());
+                    flags.set(VariableFlags::Context, parsed_let.is_context);
+                    flags.set(VariableFlags::Returned, is_returned);
                     let variable_id = self.variables.add(Variable {
                         name: parsed_let.name,
                         type_id: variable_type,
@@ -12124,7 +12120,7 @@ impl TypedProgram {
                         defn_span: parsed_let.span,
                     });
 
-                    if parsed_let.is_returned() {
+                    if is_returned {
                         if let Some(lambda_scope) = self.scopes.nearest_parent_lambda(ctx.scope_id)
                         {
                             let returned_var_ref = &mut self
@@ -12157,7 +12153,7 @@ impl TypedProgram {
                             *returned_var_ref = Some(variable_id)
                         }
                     }
-                    if parsed_let.is_context() {
+                    if parsed_let.is_context {
                         let added = self.scopes.add_context_variable(
                             ctx.scope_id,
                             parsed_let.name,
@@ -12173,7 +12169,11 @@ impl TypedProgram {
                             );
                         }
                         // Key the variable by each ability it implements, without ref-self coercion
-                        for &ability_expr in self.ast.mem.getn(parsed_let.context_abilities) {
+                        for &ability_expr in self
+                            .ast
+                            .mem
+                            .getn(self.ast.mem.get_slice_h(parsed_let.context_abilities))
+                        {
                             let signature = self.eval_ability_expr(
                                 ability_expr,
                                 AbilityExprRole::Lookup,
@@ -12204,7 +12204,7 @@ impl TypedProgram {
                                     self.abilities.get(ability_id).name,
                                     msg,
                                     if reference_would {
-                                        "\n  A reference to it does; bind one instead: `let context(impl ..) x = value.&`"
+                                        "\n  A reference to it does: `context[..] x = value.&`"
                                     } else {
                                         ""
                                     }
@@ -12343,11 +12343,7 @@ impl TypedProgram {
                     && let Some(global_id) = self.variables.get(root_variable).global_id()
                     && self.globals.get(global_id).is_constant
                 {
-                    kbail!(
-                        self,
-                        lhs_span,
-                        "Cannot assign an immutable global; declare it with `let(mutable)`"
-                    );
+                    kbail!(self, lhs_span, "Cannot assign a global that is not @mutable");
                 }
                 let expected_rhs_type = self.exprs.get_type(destination);
                 let rhs = self
@@ -13358,6 +13354,7 @@ impl TypedProgram {
             );
         }
 
+        let annotations = self.abilities.get(generic_ability_id).annotations;
         let specialized_ability_id = self.abilities.next_id();
         let spec_info = AbilitySpec9nInfo {
             generic_parent: generic_ability_id,
@@ -13383,6 +13380,7 @@ impl TypedProgram {
             scope_id: specialized_ability_scope,
             ast_id: ability_ast_id,
             kind: TypedAbilityKind::Specialized(spec_info),
+            annotations,
         });
         self.scopes.set_scope_owner_id(
             specialized_ability_scope,
@@ -13703,6 +13701,7 @@ impl TypedProgram {
                     slots.push(StructTypeField {
                         name: fn_ref.function_name,
                         type_id: slot_ptr_type,
+                        annotations: MSlice::empty(),
                         span,
                     });
                 }
@@ -13724,8 +13723,18 @@ impl TypedProgram {
         let table = self.add_struct_type(slots.as_slice(), RecordKind::Struct)?;
         let struct_representation = self.add_struct_type(
             &[
-                StructTypeField { name: self.ast.idents.b.table, type_id: table, span },
-                StructTypeField { name: self.ast.idents.b.state, type_id: POINTER_TYPE_ID, span },
+                StructTypeField {
+                    name: self.ast.idents.b.table,
+                    type_id: table,
+                    annotations: MSlice::empty(),
+                    span,
+                },
+                StructTypeField {
+                    name: self.ast.idents.b.state,
+                    type_id: POINTER_TYPE_ID,
+                    annotations: MSlice::empty(),
+                    span,
+                },
             ],
             RecordKind::Struct,
         )?;
@@ -13846,7 +13855,11 @@ impl TypedProgram {
             self.emit_semantic_token(ast_fn.span, parse::SemanticTokenKind::Comment);
             return Ok(None);
         }
-        if is_reloadable && (ast_fn.linkage != Linkage::Standard || ast_fn.builtin.is_some()) {
+
+        let annotations =
+            self.eval_annotations(ast_fn.annotations, parent_scope_id, AnnotationTarget::Fn)?;
+        let linkage = annotations.linkage;
+        if annotations.core.intersects(CoreAnnotations::Origins) {
             self.fail_if_reload_ns(
                 namespace_id,
                 ast_fn.signature_span,
@@ -14034,7 +14047,10 @@ impl TypedProgram {
                 type_id,
                 kind: if is_context { FnParamKind::Context } else { FnParamKind::Plain },
             });
-            params.push(TypedFunctionParam { variable_id, span: fn_param.span });
+            let target = AnnotationTarget::Param;
+            let annotations =
+                self.eval_annotations(fn_param.annotations, parent_scope_id, target)?.values;
+            params.push(TypedFunctionParam { variable_id, annotations, span: fn_param.span });
             if self.scopes.find_variable_local(fn_scope_id, fn_param.name).is_some() {
                 kbail!(self, fn_param.span, "Duplicate parameter name: {}", fn_param.name);
             }
@@ -14063,37 +14079,27 @@ impl TypedProgram {
             self.fail_if_reload_ns(namespace_id, ast_fn.signature_span, "generic fns")?;
         }
 
-        let is_builtin = ast_fn.builtin.is_some()
+        let is_builtin = annotations.core.contains(CoreAnnotations::Builtin)
             || matches!(impl_info, Some(info) if info.impl_kind.is_builtin() && !info.is_default);
-        if let Linkage::External { module_id, provider: Some(provider), .. } = ast_fn.linkage {
-            self.check_extern_provider(module_id, provider, ast_fn.signature_span)?;
-        }
-        let linkage =
-            ast_fn.linkage.with_default_provider(self.namespaces.get(namespace_id).extern_provider);
         self.check_c_varargs_params(
             param_types.as_slice(),
             linkage.is_external(),
             ast_fn.signature_span,
         )?;
-        if ast_fn.is_native && (is_builtin || linkage != Linkage::Standard) {
+        if annotations.core.contains(CoreAnnotations::Inline)
+            && (is_builtin || linkage.is_external())
+        {
             kbail!(
                 self,
                 ast_fn.signature_span,
-                "'native' only on plain functions; builtin, extern, and export govern their own ABI"
+                "@inline governs a body; builtin and extern functions have none"
             );
         }
-        if ast_fn.inlining != parse::Inlining::Auto && (is_builtin || linkage.is_external()) {
+        if annotations.fn_flags.contains(TypedFunctionFlags::Inline) && is_reloadable {
             kbail!(
                 self,
                 ast_fn.signature_span,
-                "'inline' and 'noinline' govern a body; builtin and extern functions have none"
-            );
-        }
-        if ast_fn.inlining == parse::Inlining::Always && is_reloadable {
-            kbail!(
-                self,
-                ast_fn.signature_span,
-                "'inline' in a reloadable namespace would copy the body across the reload boundary"
+                "@inline in a reloadable namespace would copy the body across the reload boundary"
             );
         }
         if let Linkage::Exported { .. } = linkage {
@@ -14107,9 +14113,9 @@ impl TypedProgram {
                 kbail!(self, ast_fn.signature_span, "exported functions must have a body");
             }
         }
-        let builtin_type = match ast_fn.builtin {
-            Some(ParsedBuiltin::Llvm(llvm_name)) => Some(Builtin::LlvmIntrinsic(llvm_name)),
-            _ if is_builtin => {
+        let builtin_type = match annotations.intrinsic {
+            Some(llvm_name) => Some(Builtin::LlvmIntrinsic(llvm_name)),
+            None if is_builtin => {
                 let resolved = self
                     .resolve_intrinsic_function_type(
                         ast_fn.name,
@@ -14145,14 +14151,14 @@ impl TypedProgram {
                 }
                 Some(resolved)
             }
-            _ => None,
+            None => None,
         };
         let return_type = match ast_fn.ret_type {
             None => self.builtin_types.empty,
             Some(parsed_ret_type) => self.eval_type_expr(parsed_ret_type, fn_scope_id)?,
         };
 
-        if ast_fn.test.is_some() {
+        if annotations.core.contains(CoreAnnotations::Test) {
             if is_builtin || linkage != Linkage::Standard {
                 kbail!(
                     self,
@@ -14238,19 +14244,11 @@ impl TypedProgram {
         }
         let param_variables_handle = params.to_slice();
         let where_constraints_handle = self.mem.pushn(&ability_where_constraints);
-        let mut flags = TypedFunctionFlags::empty();
+        let mut flags = annotations.fn_flags;
         flags.set(TypedFunctionFlags::CompilerDebug, is_debug);
         flags.set(TypedFunctionFlags::Reloadable, is_reloadable);
-        flags.set(TypedFunctionFlags::AbiNative, ast_fn.is_native);
-        flags.set(TypedFunctionFlags::Inline, ast_fn.inlining == parse::Inlining::Always);
-        flags.set(TypedFunctionFlags::NoInline, ast_fn.inlining == parse::Inlining::Never);
-        flags.set(TypedFunctionFlags::Cold, ast_fn.is_cold);
         flags.set(TypedFunctionFlags::AbilityDefault, impl_info.is_some_and(|ii| ii.is_default));
         flags.set(TypedFunctionFlags::Method, is_method);
-        if let Some(runs) = ast_fn.test {
-            flags.set(TypedFunctionFlags::TestStatic, runs != parse::TestRuns::Runtime);
-            flags.set(TypedFunctionFlags::TestRuntime, runs != parse::TestRuns::Static);
-        }
         let actual_function_id = self.add_function(TypedFunction {
             name: ast_fn.name,
             scope: fn_scope_id,
@@ -14266,6 +14264,7 @@ impl TypedProgram {
             kind,
             type_id: function_type_id,
             flags,
+            annotations: annotations.values,
             returned_variable: None,
             body_failure: None,
         });
@@ -14493,7 +14492,10 @@ impl TypedProgram {
                 defn_span: fn_param.span,
             });
             param_types.push(FnParamType { type_id, kind });
-            params.push(TypedFunctionParam { variable_id, span: fn_param.span });
+            let target = AnnotationTarget::Param;
+            let annotations =
+                self.eval_annotations(fn_param.annotations, parent_scope_id, target)?.values;
+            params.push(TypedFunctionParam { variable_id, annotations, span: fn_param.span });
             if self.scopes.find_variable_local(fn_scope_id, fn_param.name).is_some() {
                 kbail!(self, fn_param.span, "Duplicate parameter name: {}", fn_param.name);
             }
@@ -14517,6 +14519,7 @@ impl TypedProgram {
             body_block: None,
             builtin_type: None,
             linkage: Linkage::Standard,
+            annotations: MSlice::empty(),
             specialization_info: None,
             parsed_id: ParsedId::Macro(parsed_macro_id),
             kind: TypedFunctionKind::Standard,
@@ -15065,6 +15068,7 @@ impl TypedProgram {
                     companion_type_id: None,
                     parent_id: Some(parent_namespace_id),
                     parsed_id: ParsedId::Ability(parsed_ability_id),
+                    annotations: MSlice::empty(),
                     extern_provider: None,
                     reload: false,
                 };
@@ -15152,6 +15156,9 @@ impl TypedProgram {
             TypedAbilityKind::Concrete
         };
 
+        let target = AnnotationTarget::Ability;
+        let annotations =
+            self.eval_annotations(parsed_ability.annotations, scope_id, target)?.values;
         let ability_id = self.abilities.next_id();
         let typed_ability = TypedAbility {
             name: parsed_ability.name,
@@ -15162,6 +15169,7 @@ impl TypedProgram {
             scope_id: ability_scope_id,
             ast_id: parsed_ability.id,
             kind,
+            annotations,
         };
         let ability_id = self.abilities.add(typed_ability);
         self.emit_ls_entity(parsed_ability.name_span, LsEntityKind::Ability(ability_id));
@@ -15212,11 +15220,6 @@ impl TypedProgram {
                     "Ability function name {} is taken by a namespace member",
                     function_name
                 );
-            }
-            let ability_names =
-                self.function_name_to_ability_names.entry(function_name).or_default();
-            if !ability_names.as_slice(&self.mem).contains(&parsed_ability.name) {
-                ability_names.push_grow(&mut self.mem, parsed_ability.name);
             }
             typed_functions.push(TypedAbilityFunctionRef {
                 function_name,
@@ -15536,6 +15539,9 @@ impl TypedProgram {
             typed_functions.push(Some(AbilityImplFunction::FunctionId(impl_function_id)));
         }
 
+        let target = AnnotationTarget::Impl;
+        let annotations =
+            self.eval_annotations(parsed_ability_impl.annotations, scope_id, target)?.values;
         let blanket_type_params_handle = blanket_type_params.to_slice();
         let typed_impl_id = self.add_ability_impl(TypedAbilityImpl {
             kind,
@@ -15548,6 +15554,7 @@ impl TypedProgram {
             substitutions: MSlice::empty(),
             scope_id: impl_scope_id,
             span,
+            annotations,
             compile_errors: MList::empty(),
         });
 
@@ -15837,6 +15844,15 @@ impl TypedProgram {
                 if !added {
                     self.report(kerr!(self, span, "Ability {} exists", name));
                 }
+                let functions = self.ast.get_ability(parsed_ability_id).functions;
+                for parsed_function_id in self.ast.mem.getn(functions) {
+                    let function_name = self.ast.get_function(*parsed_function_id).name;
+                    let ability_names =
+                        self.function_name_to_ability_names.entry(function_name).or_default();
+                    if !ability_names.as_slice(&self.mem).contains(&name) {
+                        ability_names.push_grow(&mut self.mem, name);
+                    }
+                }
             }
             ParsedId::Namespace(child) => {
                 let condition = self.ast.namespaces.get(child).compile_condition;
@@ -15883,9 +15899,9 @@ impl TypedProgram {
         }
     }
 
-    fn fail_if_reload_ns(&self, ns_id: NamespaceId, span: Span, what: &str) -> K1Result<()> {
+    fn fail_if_reload_ns(&self, ns_id: NamespaceId, span: Span, members: &str) -> K1Result<()> {
         if self.namespaces.get(ns_id).reload {
-            kbail!(self, span, "{} are not allowed in reloadable namespaces", what);
+            kbail!(self, span, "{} are not allowed in reloadable namespaces", members);
         }
         Ok(())
     }
@@ -16018,7 +16034,7 @@ impl TypedProgram {
                 EvalExprContext::make(fn_scope),
                 false,
             )
-            .map_err(|e| kerr!(self, span, "ns(reload) requires std/reload: {}", e.message))?;
+            .map_err(|e| kerr!(self, span, "@reload needs std/reload: {}", e.message))?;
         let return_type = self.exprs.get_type(body);
         let body_block = self.synth_return_only_block(fn_scope, body, span);
         let function_type = self.add_function_type(&[], return_type, false);
@@ -16132,6 +16148,11 @@ impl TypedProgram {
         if is_k1 {
             self.scopes.k1_scope_id = ns_scope_id;
         }
+        let is_annotations =
+            parent_scope_id == self.scopes.k1_scope_id && name == self.ast.idents.b.annotations;
+        if is_annotations {
+            self.scopes.annotations_scope_id = ns_scope_id;
+        }
         let is_mem = parent_scope_id == self.scopes.core_scope_id && name == self.ast.idents.b.mem;
         if is_mem {
             self.scopes.mem_scope_id = ns_scope_id
@@ -16169,8 +16190,9 @@ impl TypedProgram {
             companion_type_id: None,
             parent_id: Some(parent_ns_id),
             parsed_id: ParsedId::Namespace(parsed_namespace_id),
-            extern_provider: ast_namespace.extern_provider,
-            reload: ast_namespace.reload,
+            annotations: MSlice::empty(),
+            extern_provider: None,
+            reload: false,
         };
         let namespace_id = self.namespaces.add(namespace);
         self.scopes.set_scope_owner_id(ns_scope_id, ScopeOwnerId::Namespace(namespace_id));
@@ -16199,26 +16221,6 @@ impl TypedProgram {
         let _ = self.scopes.add_type(companion_scope_id, self.ast.idents.b.self_, type_id);
     }
 
-    fn check_extern_provider(
-        &self,
-        module_id: ModuleId,
-        provider: ExternProvider,
-        span: Span,
-    ) -> K1Result<()> {
-        if let ExternProvider::Lib(name) = provider
-            && self.plan.get_module_lib(module_id, self.ident_str(name)).is_none()
-        {
-            kbail!(
-                self,
-                span,
-                "Library '{}' is not in this module's libs; list it in {}",
-                name,
-                crate::plan::BUILD_FILE_NAME
-            );
-        }
-        Ok(())
-    }
-
     fn declare_namespace(
         &mut self,
         parsed_namespace_id: ParsedNamespaceId,
@@ -16243,52 +16245,116 @@ impl TypedProgram {
             .as_namespace()
             .expect("namespace must be defined directly inside another namespace");
         self.fail_if_reload_ns(parent_ns, ast_namespace.span, "nested namespaces")?;
-        if let Some(provider) = ast_namespace.extern_provider {
-            self.check_extern_provider(self.get_scope_module(parent_scope), provider, name_span)?;
-        }
 
-        let namespace_id = if let Some(existing) =
-            self.find_ns_child_by_name(parent_ns, ast_namespace.name)
-        {
-            debug!("Inserting re-definition node for ns {}", self.ident_str(ast_namespace.name));
-            if ast_namespace.reload && !self.namespaces.get(existing).reload {
-                let existing_scope = self.namespaces.get(existing).scope_id;
-                if self
-                    .scopes
-                    .iter_scope_namespaces(existing_scope)
-                    .any(|(_, _, provenance)| provenance == Provenance::Defined)
-                {
-                    kbail!(
-                        self,
-                        name_span,
-                        "nested namespaces are not allowed in reloadable namespaces",
-                    );
-                }
-                self.namespaces.get_mut(existing).reload = true;
-            }
-            if let Some(provider) = ast_namespace.extern_provider {
-                let existing_ns = self.namespaces.get_mut(existing);
-                match existing_ns.extern_provider {
-                    None => existing_ns.extern_provider = Some(provider),
-                    Some(existing_provider) if existing_provider != provider => {
-                        kbail!(
-                            self,
-                            name_span,
-                            "Openings of namespace {} disagree on lib or wasm-import",
-                            self.ident_str(ast_namespace.name).blue()
-                        );
-                    }
-                    Some(_) => {}
-                }
-            }
-            existing
-        } else {
-            self.create_namespace(parsed_namespace_id, parent_scope)?
+        let namespace_id = match self.find_ns_child_by_name(parent_ns, ast_namespace.name) {
+            Some(existing) => existing,
+            None => self.create_namespace(parsed_namespace_id, parent_scope)?,
         };
 
         self.emit_ls_entity(name_span, LsEntityKind::Namespace(namespace_id));
 
         Ok(namespace_id)
+    }
+
+    fn apply_annotations(&mut self, defns: &[ParsedId], scope_id: ScopeId) {
+        let (mut defns, mut scope_id) = (defns, scope_id);
+        let mut openings: TmpList<(ParsedNamespaceId, ScopeId)> = self.tmp.new_list(0);
+        let mut next_opening = 0;
+        loop {
+            for defn in defns {
+                match *defn {
+                    ParsedId::Use(use_id) => {
+                        if let Err(e) = self.apply_use_annotations(scope_id, use_id) {
+                            self.report(e);
+                        }
+                    }
+                    ParsedId::Namespace(child) => {
+                        openings.push_grow(&mut self.tmp, (child, scope_id))
+                    }
+                    _ => {}
+                }
+            }
+            let Some((opening, _)) = openings.as_slice().get(next_opening) else { break };
+            next_opening += 1;
+            (defns, scope_id) = match self.declared_namespace_scope(*opening) {
+                Some((_, opening_scope_id)) => (
+                    self.ast.namespaces.get(*opening).definitions.as_slice(&self.ast.mem),
+                    opening_scope_id,
+                ),
+                None => (&[] as &[ParsedId], scope_id),
+            };
+        }
+        for (opening, parent_scope_id) in openings.as_slice() {
+            if let Err(e) = self.apply_namespace_annotations(*opening, *parent_scope_id) {
+                self.report(e);
+            }
+        }
+    }
+
+    fn apply_namespace_annotations(
+        &mut self,
+        parsed_namespace_id: ParsedNamespaceId,
+        parent_scope_id: ScopeId,
+    ) -> K1Result<()> {
+        let ast_namespace = self.ast.namespaces.get(parsed_namespace_id);
+        if ast_namespace.annotations.is_empty() {
+            return Ok(());
+        }
+        let Some((namespace_id, namespace_scope_id)) =
+            self.declared_namespace_scope(parsed_namespace_id)
+        else {
+            return Ok(());
+        };
+        let (name, name_span) = (ast_namespace.name, ast_namespace.name_span);
+        let target = AnnotationTarget::Namespace;
+        let opening = self.eval_annotations(ast_namespace.annotations, parent_scope_id, target)?;
+        let is_reload = opening.core.contains(CoreAnnotations::Reload);
+        if is_reload {
+            let has_nested = self
+                .scopes
+                .iter_scope_namespaces(namespace_scope_id)
+                .any(|(_, _, provenance)| provenance == Provenance::Defined);
+            if has_nested {
+                kbail!(
+                    self,
+                    name_span,
+                    "nested namespaces are not allowed in reloadable namespaces"
+                );
+            }
+        }
+
+        // Openings union
+        let earlier = self.mem.getn(self.namespaces.get(namespace_id).annotations);
+        let mut all = self.mem.new_list((earlier.len() as u32) + opening.values.len());
+        all.extend(earlier);
+        for value in self.mem.getn(opening.values) {
+            let type_id = self.get_static_value_type(*value);
+            match earlier.iter().find(|e| self.get_static_value_type(**e) == type_id) {
+                None => all.push(*value),
+                Some(existing) if existing != value => {
+                    kbail!(
+                        self,
+                        name_span,
+                        "Openings of namespace {} disagree on @{}",
+                        name,
+                        type_id
+                    );
+                }
+                Some(_) => {}
+            }
+        }
+        let namespace = self.namespaces.get_mut(namespace_id);
+        match (namespace.extern_provider, opening.provider) {
+            (Some(earlier), Some(provider)) if earlier != provider => {
+                kbail!(self, name_span, "A namespace has one of @lib or @wasm-import");
+            }
+            (_, provider) => {
+                namespace.extern_provider = provider.or(namespace.extern_provider);
+            }
+        }
+        namespace.annotations = all.to_slice();
+        namespace.reload |= is_reload;
+        Ok(())
     }
 
     fn run_definition_metaprograms(&mut self, parsed_namespace_id: ParsedNamespaceId) {
@@ -16313,7 +16379,12 @@ impl TypedProgram {
             new_defns.push_grow(&mut self.ast.mem, defn);
             self.register_definition(defn, namespace_scope_id, true);
             match defn {
-                ParsedId::Namespace(ns) => self.run_definition_metaprograms(ns),
+                ParsedId::Namespace(ns) => {
+                    if self.ast.namespaces.get(ns).compile_condition.is_some() {
+                        self.apply_annotations(&[defn], namespace_scope_id);
+                    }
+                    self.run_definition_metaprograms(ns)
+                }
                 ParsedId::StaticDefn(static_expr_id) => {
                     let ParsedExpr::Static(s) = self.ast.exprs.get(static_expr_id) else {
                         unreachable!()
@@ -16355,6 +16426,7 @@ impl TypedProgram {
                     };
                     let emitted = self.ast.mem.getn(newly_parsed_defns);
                     self.register_definitions(emitted, parsed_namespace_id);
+                    self.apply_annotations(emitted, namespace_scope_id);
                     for &d in emitted.iter().rev() {
                         defn_stack.push_grow(&mut self.tmp, d);
                     }
@@ -16415,6 +16487,9 @@ impl TypedProgram {
             .definitions
             .as_slice(&self.ast.mem);
         self.register_definitions(defns, module_root_parsed_namespace);
+        if let Some((_, scope_id)) = self.declared_namespace_scope(module_root_parsed_namespace) {
+            self.apply_annotations(defns, scope_id);
+        }
         self.run_definition_metaprograms(module_root_parsed_namespace);
         self.trace_pop(pass);
         check_for_errors!();
@@ -16422,14 +16497,11 @@ impl TypedProgram {
         // Pending Type declaration phase
         debug!(">> Pass 2 declare types, abilities and impls");
         let pass = self.trace_push(TraceKind::PassTypes, module_id.as_u32(), 0);
-        if is_core {
-            self.drain_pending_type_defns();
-        }
+        self.drain_pending_type_defns();
         self.declare_namespace_abilities(module_root_parsed_namespace);
         while let Some(pending) = self.impls_pending_declaration.pop_front() {
             self.declare_pending_impl(pending);
         }
-        self.drain_pending_type_defns();
         self.trace_pop(pass);
 
         check_for_errors!();
@@ -16502,6 +16574,8 @@ impl TypedProgram {
     }
 
     fn drain_pending_type_defns(&mut self) {
+        let type_defns = &self.ast.type_defns;
+        self.types_pending_definition.sort_by_key(|tpd| !type_defns.get(tpd.parsed_id).is_alias);
         let mut i = 0;
         while i < self.types_pending_definition.len() {
             let tpd = self.types_pending_definition[i];
@@ -16518,7 +16592,15 @@ impl TypedProgram {
                 self.report(err);
             }
         }
-        self.types_pending_definition.clear();
+        for tpd in std::mem::take(&mut self.types_pending_definition) {
+            if matches!(
+                self.ast.type_defns.get(tpd.parsed_id).typer_state,
+                DeclareOutcome::Declared(_)
+            ) && let Err(e) = self.compile_annotations_for_type_defn(tpd.parsed_id, tpd.scope_id)
+            {
+                self.report(e);
+            }
+        }
     }
 
     fn first_typer_error(&self) -> Option<K1Message> {
@@ -16644,6 +16726,7 @@ impl TypedProgram {
             StaticValue::Int(typed_integer_value) => typed_integer_value.get_type(),
             StaticValue::Enum(type_id, _) => *type_id,
             StaticValue::FunctionPointer(type_id, _) => *type_id,
+            StaticValue::Pointer(_) => POINTER_TYPE_ID,
             StaticValue::Float(typed_float_value) => typed_float_value.get_type(),
             StaticValue::String(_) => self.builtin_types.string(),
             StaticValue::Zero(type_id) => *type_id,
@@ -16764,7 +16847,7 @@ impl TypedProgram {
             let use_id = self.ast.uses.add(parse::ParsedUse {
                 target: qid,
                 alias: None,
-                exposed: false,
+                annotations: MSlice::empty(),
                 span,
             });
             self.bind_use(scope, use_id);

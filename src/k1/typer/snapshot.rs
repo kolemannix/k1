@@ -100,6 +100,7 @@ impl TypedProgram {
             type_variable_counts,
             type_instance_info,
             type_defn_info,
+            type_annotations,
             type_specializations: _,
             phys_types,
             hole_type_cache: _,
@@ -180,6 +181,7 @@ impl TypedProgram {
         type_variable_counts.snap(w);
         type_instance_info.snap(w);
         type_defn_info.snap(w);
+        write_map_snap(w, type_annotations);
         phys_types.snap(w);
         w.write_t(builtin_types);
         agg_types.snap(w);
@@ -291,6 +293,7 @@ impl TypedProgram {
         k1.type_variable_counts.restore(r);
         k1.type_instance_info.restore(r);
         k1.type_defn_info.restore(r);
+        k1.type_annotations = restore_map_snap(r);
         k1.phys_types.restore(r);
         k1.builtin_types = r.read_t();
         k1.agg_types.restore(r);

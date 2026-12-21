@@ -61,7 +61,7 @@ ns for wordhasher {
   fn new(): self { .{ state = default-seed } }
   fn from-seed(seed: u64): self { .{ state = seed } }
 
-  fn(inline) mix-word(*self, w: u64) {
+  @inline fn mix-word(*self, w: u64) {
     self.state = (self.state.rotate-left(5) ^ w) * 0x9E3779B97F4A7C15
   }
 }

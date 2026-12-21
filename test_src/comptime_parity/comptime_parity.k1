@@ -1,6 +1,6 @@
 use std/map
 
-let(mutable) failures: int = 0
+@mutable let failures: int = 0
 
 fn same(name: string, at-comptime: string, at-runtime: string) {
   if at-comptime != at-runtime {
@@ -180,7 +180,7 @@ ns work {
   }
 }
 
-fn(test-runtime) comptime-matches-runtime() {
+@test:runtime fn comptime-matches-runtime() {
   let a1: string = #static work/int-ops()
   same("int-ops", a1, work/int-ops())
   let a2: string = #static work/shift-ops()

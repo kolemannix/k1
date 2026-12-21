@@ -31,7 +31,7 @@ fn get-nothin[a, b, t: as-pair[AA=a, BB=b]](_t: t) {
   .{}
 }
 
-fn(test) overlapping-impls-resolve-by-call-types() {
+@test fn overlapping-impls-resolve-by-call-types() {
   // Phase 1
   let my-pair: pair[int, bool] = .{ a = mem/new(10), b = :some(true) }
   assert(test-compile(get-nothin(_t = my-pair)).!.contains-string("Could not solve for a, b"))
@@ -51,11 +51,11 @@ impl as-key[out = string] for tag { fn as-key(self): string { self.name } }
 type keyed[k: as-key[out = q], q] = { keys: list[k] }
 
 fn holds[k, q](keys: list[k], probe: q): bool where k: as-key[out = q], q: equals {
-  for e in keys { if as-key[out = q]@(k)/as-key(e) == probe return true }
+  for e in keys { if as-key/as-key[self = k, out = q](e) == probe return true }
   false
 }
 
-fn(test) unsolved-ability-args-wait-for-the-call() {
+@test fn unsolved-ability-args-wait-for-the-call() {
   let t: tag = .{ name = "a" }
   let tagged: keyed[tag, string] = .{ keys = [t] }
   let tags = tagged.keys

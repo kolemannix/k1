@@ -1,12 +1,12 @@
 type pair = { a: i32, b: i32 }
 
-fn(export) klib_add(a: i32, b: i32): i32 { a + b }
+@export fn klib_add(a: i32, b: i32): i32 { a + b }
 
-fn(export("klib_scale")) scale-by-two(x: i32): i32 { x * 2 }
+@export("klib_scale") fn scale-by-two(x: i32): i32 { x * 2 }
 
-fn(export) klib_pair_swap(p: pair): pair { .{ a = p.b, b = p.a } }
+@export fn klib_pair_swap(p: pair): pair { .{ a = p.b, b = p.a } }
 
-fn(export) klib_sum_to(n: i64): i64 {
+@export fn klib_sum_to(n: i64): i64 {
   let items = list/empty[i64]()
   for i in 1.until(n + 1) { items.append(i) }
   let sum: i64 = 0
@@ -14,4 +14,4 @@ fn(export) klib_sum_to(n: i64): i64 {
   sum
 }
 
-let(export) klib_answer: i32 = 42
+@export let klib_answer: i32 = 42

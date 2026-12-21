@@ -42,17 +42,17 @@ ns for pool {
     self.first-free == 0 and self.last-touched.as-size() == self.cap()
   }
 
-  fn(inline) is-live[t](self: *pool[t], handle[t]): bool {
+  @inline fn is-live[t](self: *pool[t], handle[t]): bool {
     handle.index - 1 < self.last-touched
       and (handle.gen & 1) == 1
       and self.gens.index-unchecked(handle.index.as-size()).* == handle.gen
   }
 
-  fn(inline) get[t](self: *pool[t], handle[t]): *t {
+  @inline fn get[t](self: *pool[t], handle[t]): *t {
     if self.is-live(handle) self.values.index-unchecked(handle.index.as-size()) else self._nil(handle)
   }
 
-  fn(cold) _nil[t](self: *pool[t], handle[t]): *t {
+  @cold fn _nil[t](self: *pool[t], handle[t]): *t {
     #if types/is-zero-safe[t] {
       let nil = self.values.index-unchecked(0)
       let bytes = nil.as[ptr]

@@ -40,7 +40,7 @@ impl remote/greet for u16 { fn greet(self: u16): string { "yo $self" } }
 
 ability scaled { fn scaled(self, by: int): int }
 impl scaled for int { fn scaled(self, factor: int): int { self * factor } }
-fn scale-generic[t: scaled](x: t): int { scaled@(t)/scaled(self = x, by = 2) }
+fn scale-generic[t: scaled](x: t): int { scaled/scaled[self = t](self = x, by = 2) }
 
 ns remote {
   ability greet { fn greet(self): string }
@@ -49,29 +49,29 @@ ns remote {
 
 fn greet-twice[t: remote/greet](x: t): string { "${x.greet()} ${x.greet()}" }
 
-fn(test) codec-round-trip() {
+@test fn codec-round-trip() {
   assert-equals[string]("asdf", codec/read("asdf".write()))
 }
 
-fn(test) qualified-call-picks-impl-by-self-type() {
-  assert-equals(has-secret-gen[a = int]@(foo)/secret(), 10)
-  assert-equals(has-secret-gen[a = int]@(bar)/secret(), 20)
-  assert-equals(has-secret-int@(foo)/secret(), 30)
-  assert(test-compile(iterable[item = u8]@(list[int])/iterator(list/empty[int]())) is :some _)
+@test fn qualified-call-picks-impl-by-self-type() {
+  assert-equals(has-secret-gen/secret[self = foo, a = int](), 10)
+  assert-equals(has-secret-gen/secret[self = bar, a = int](), 20)
+  assert-equals(has-secret-int/secret[self = foo](), 30)
+  assert(test-compile(iterable/iterator[self = list[int], item = u8](list/empty[int]())) is :some _)
 }
 
-fn(test) generic-bound-on-nested-ns-ability() {
+@test fn generic-bound-on-nested-ns-ability() {
   assert-equals(greet-twice(7: u8), "hi 7 hi 7")
   assert-equals(greet-twice(8: u16), "yo 8 yo 8")
 }
 
-fn(test) named-args-use-ability-declaration() {
-  assert-equals(scaled@(int)/scaled(self = 3, by = 2), 6)
+@test fn named-args-use-ability-declaration() {
+  assert-equals(scaled/scaled[self = int](self = 3, by = 2), 6)
   assert-equals(scale-generic(4), 8)
-  assert(test-compile(scaled@(int)/scaled(self = 3, factor = 2)) is :some _)
+  assert(test-compile(scaled/scaled[self = int](self = 3, factor = 2)) is :some _)
 }
 
-fn(test) impl-of-reports-resolution() {
+@test fn impl-of-reports-resolution() {
   #static {
     assert(types/id[int].impl-of[print]() is :some i and i.kind == :direct)
     assert(types/id[foo].impl-of[print]() is :some i and i.kind == :compiler)

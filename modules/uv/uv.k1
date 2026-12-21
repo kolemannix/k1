@@ -72,7 +72,7 @@ ns libuv {
   }
 }
 
-fn(inline) check(code: i32): result[empty, libuv/errno] {
+@inline fn check(code: i32): result[empty, libuv/errno] {
   if code < 0 :err libuv/errno/from-i32(code) else :ok
 }
 
