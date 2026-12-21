@@ -92,6 +92,8 @@ lane uv $k1 test --no-cache modules/uv
 lane http $k1 test --no-cache modules/http
 lane httpapp httpapp
 lane sqlite $k1 test --no-cache modules/sqlite
+lane dbx_test $k1 test --no-cache test_src/dbx_test
+lane dbx $k1 run --no-cache examples/dbx
 lane tls $k1 test --no-cache modules/tls
 lane profiling $k1 build --no-cache perf/profiling
 lane logreport $k1 run --no-cache examples/logreport

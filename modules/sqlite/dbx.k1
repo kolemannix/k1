@@ -16,7 +16,7 @@ type db-error = {
   message: string
 }
 
-type db-error-kind = either(u8) { sqlite, row-count, decode, param-mismatch, newer-database }
+type db-error-kind = either(u8) { sqlite, row-count, decode, param-mismatch, newer-database, changed-migration }
 
 ns for db-error {
   fn is-busy-or-locked(self: db-error): bool {
@@ -64,9 +64,7 @@ impl sql-value for u32 {
 }
 impl sql-value for u64 {
   fn to-value(self: u64): value { :int self.i() }
-  fn from-value(v: value): result[u64, string] {
-    if v is :int n and n >= 0 :ok n.u() else :err "expected a non-negative integer, got ${v.kind-name()}"
-  }
+  fn from-value(v: value): result[u64, string] { internal/read-int(v).map(fn n. n.u()) }
 }
 impl sql-value for bool {
   fn to-value(self: bool): value { :int (if self 1 else 0) }
@@ -1222,7 +1220,7 @@ ns internal {
 
   fn list-tables(db: *conn): result[list[table-list-row], string] {
     sql(`select name, strict as is_strict, wr as is_without_rowid from pragma_table_list
-      where schema = 'main' and type = 'table' and substr(name, 1, 7) != 'sqlite_' and name != 'dbx_version'
+      where schema = 'main' and type = 'table' and substr(name, 1, 7) != 'sqlite_' and name != 'dbx_migration'
       order by name
     `).list[table-list-row](db).err-to-string()
   }

@@ -1,0 +1,183 @@
+use sqlite/dbx
+
+fn open-db(schemas: span[dbx/schema]): *dbx/conn {
+  let db = dbx/open-memory().!
+  db.migrate-db(schemas).!
+  db
+}
+
+macro read-refusal(statement: code) {
+  if meta/try-eval[string]("($statement).sql.text") is {
+    :ok text -> crash("dbx took: $text"),
+    :err message -> "${meta/str-lit(message.split("\n").to-list().[0])}",
+  }
+}
+
+let key-schema: dbx/schema = dbx/make-schema("keys", [`
+  create table rowid_key (id integer primary key, n integer not null) strict;
+  create table autoincrement_key (id integer primary key autoincrement, n integer not null) strict;
+  create table desc_constraint_key (id integer, n integer not null, primary key (id desc)) strict;
+  create table int_key (id int primary key, n integer not null) strict;
+  create table desc_key (id integer primary key desc, n integer not null) strict;
+  create table without_rowid_key (id integer primary key, n integer not null) strict, without rowid;
+  create table pair_key (a integer not null, b integer not null, primary key (a, b)) strict;
+`])
+
+ns keys {
+  $dbx/define([key-schema])
+
+  @test fn an-insert-takes-the-key-unless-sqlite-picks-it() {
+    let db = open-db([key-schema])
+    defer { db.close() }
+    assert(insert-rowid-key(db, .{ n = 1 }) is :ok 1)
+    assert(insert-autoincrement-key(db, .{ n = 1 }) is :ok 1)
+    assert(insert-desc-constraint-key(db, .{ n = 1 }) is :ok 1)
+    assert(insert-int-key(db, .{ id = 7, n = 1 }) is :ok)
+    assert(insert-desc-key(db, .{ id = 7, n = 1 }) is :ok)
+    assert(insert-without-rowid-key(db, .{ id = 7, n = 1 }) is :ok)
+    assert(insert-pair-key(db, .{ a = 1, b = 2 }) is :ok)
+    assert-equals(insert-rowid-key-rows(db, [.{ n = 2 }, .{ n = 3 }]).!.[1], 3)
+    assert(insert-pair-key-rows(db, [.{ a = 2, b = 2 }, .{ a = 2, b = 3 }]) is :ok)
+  }
+
+  @test fn an-upsert-replaces-the-row-with-its-key() {
+    let db = open-db([key-schema])
+    defer { db.close() }
+    assert(upsert-int-key(db, .{ id = 7, n = 1 }) is :ok)
+    assert(upsert-int-key(db, .{ id = 7, n = 2 }) is :ok)
+    assert(upsert-rowid-key(db, .{ id = 3, n = 1 }) is :ok)
+    assert(upsert-pair-key(db, .{ a = 1, b = 2 }) is :ok)
+    assert(upsert-pair-key(db, .{ a = 1, b = 2 }) is :ok)
+    assert-equals(dbx/query[i64]("select n from int_key where id = 7").unique(db).!, 2)
+    assert-equals(dbx/query[i64]("select count(*) from pair_key").unique(db).!, 1)
+    assert-equals(find-pair-key(db, 1, 2).!, :some .{ a = 1, b = 2 })
+    assert-equals(find-int-key(db, 7).!.!.n, 2)
+    assert(find-int-key(db, 8).! is :none)
+  }
+}
+
+type tag = either { urgent, later }
+type pin-label = { label: string }
+impl dbx/sql-row for pin-label {
+  fn list-columns(): list[dbx/row-column] {
+    let columns: list[dbx/row-column] = list/empty()
+    dbx/add-field-columns[string](columns.&, "text")
+    dbx/add-field-columns[bool](columns.&, "is-pinned")
+    columns
+  }
+  fn read-row(reader: *dbx/row-reader): result[pin-label, string] {
+    let text = dbx/sql-row/read-row[self = string](reader).try
+    let is-pinned = dbx/sql-row/read-row[self = bool](reader).try
+    :ok .{ label = if is-pinned "$text (pinned)" else text }
+  }
+}
+type year-range = { first: i64, last: i64 }
+impl dbx/sql-value for year-range {
+  fn to-value(self: year-range): dbx/value { :int(self.first * 10000 + self.last) }
+  fn from-value(v: dbx/value): result[year-range, string] { if v is :int n { :ok .{ first = n / 10000, last = n % 10000 } } else { :err "expected integer" } }
+}
+type note-id = { value: i64 }
+
+let note-schema: dbx/schema = dbx/make-schema("notes", [
+  "create table note (id integer primary key, text text not null, is_pinned integer not null, archived_at integer) strict",
+  "create table note_tag (note_id integer not null, tag text not null, primary key (note_id, tag)) strict, without rowid",
+]) | .{ column-types = [
+  .{ column = "note.id",          type-id = types/id[note-id] },
+  .{ column = "note.is_pinned",   type-id = types/id[bool] },
+  .{ column = "note_tag.note_id", type-id = types/id[note-id] },
+  .{ column = "note_tag.tag",     type-id = types/id[tag] },
+] }
+
+ns notes {
+  use sqlite/dbx/query
+  use sqlite/dbx/update
+
+  $dbx/define([note-schema])
+
+  @test fn a-statement-that-doesnt-fit-the-schema-is-refused() {
+    assert-equals(read-refusal(query[size]("select missing from note")), "dbx: prepare: no such column: missing, at `missing from note`")
+    assert-equals(read-refusal(query[size]("select id from missing")), "dbx: prepare: no such table: missing")
+    assert-equals(read-refusal(query[size]("select id from note where id = ?")), "dbx: the SQL has 1 parameters, but 0 values")
+    assert-equals(read-refusal(query[size]("delete from note")), "dbx: `query` only reads, and this statement writes; use `update`")
+    assert-equals(read-refusal(update("select id from note")), "dbx: `update` writes, and this statement only reads; use `query`")
+    assert-equals(read-refusal(update("delete from note returning id")), "dbx: this statement returns rows; use `update-returning`")
+    assert-equals(read-refusal(dbx/update-returning[size]("select id from note")), "dbx: `update-returning` writes, and this statement only reads; use `query`")
+    assert-equals(read-refusal(dbx/update-returning[size]("delete from note")), "dbx: this statement returns no rows; use `update`, or add `returning …`")
+    assert-equals(read-refusal(query[size]("select id, text from note")), "dbx: it returns 2 columns, and `i64` is one column")
+    assert-equals(read-refusal(query[note-row]("select id from note")), "dbx: it returns 1 columns, and `note-row` has 4 fields")
+    assert-equals(read-refusal(query[bool]("select text from note")), "dbx: column `text` is TEXT, and `bool` wants integer")
+    assert-equals(read-refusal(query[i64]("select archived_at from note")), "dbx: column `archived_at` (note.archived_at) can be null, and `i64` can't hold null; make it an option")
+  }
+
+  type tagged-note = { note: note-row, tag }
+
+  @test fn a-nested-row-reads-its-fields-from-consecutive-columns() {
+    let db = open-db([note-schema])
+    defer { db.close() }
+    assert(insert-note(db, .{ text = "a", is-pinned = true, archived-at = :none }) is :ok _)
+    assert(insert-note-tag(db, .{ note-id = .{ value = 1 }, tag = :later }) is :ok)
+    let tagged = query[tagged-note]("select ${note.all-columns("n")}, nt.tag from note n join note_tag nt on nt.note_id = n.id").unique(db).!
+    assert-equals(tagged.note.text, "a")
+    assert(tagged.tag is :later)
+    let ranged = query[{ note: note-row, years: year-range }]("select ${note.all-columns("n")}, 20262027 as years from note n").unique(db).!
+    assert-equals(ranged.years, .{ first = 2026, last = 2027 })
+    let labeled = query[{ id: note-id, pin: pin-label }]("select id, text, is_pinned from note").unique(db).!
+    assert-equals(labeled.pin.label, "a (pinned)")
+    assert(insert-note(db, .{ text = "b", is-pinned = false, archived-at = :none }) is :ok _)
+    let tagged-or-not = query[{ text: string, tagging: ?note-tag-row }](`
+      select n.text, nt.note_id, nt.tag from note n
+      left join note_tag nt on nt.note_id = n.id
+      order by n.id
+    `).list(db).!
+    assert(tagged-or-not.[0].tagging is :some _)
+    assert(tagged-or-not.[1].tagging is :none)
+    assert-equals(tagged-or-not.[1].text, "b")
+    assert-equals(
+      read-refusal(query[tagged-note]("select n.id, n.text, n.is_pinned, nt.tag, n.archived_at from note n join note_tag nt on nt.note_id = n.id")),
+      "dbx: column 4 is `tag`, where `tagged-note` has `archived-at`; alias it `as archived_at`",
+    )
+  }
+
+  @test fn insert-rows-inserts-all-or-none() {
+    let db = open-db([note-schema])
+    defer { db.close() }
+    let ids = insert-note-rows(db, [
+      .{ text = "a", is-pinned = false, archived-at = :none },
+      .{ text = "b", is-pinned = true,  archived-at = :some 1 },
+    ]).!
+    assert-equals(ids.len(), 2)
+    assert-equals(ids.[1].value, 2)
+    let e = insert-note-tag-rows(db, [.{ note-id = ids.[0], tag = :urgent }, .{ note-id = ids.[0], tag = :urgent }]).get-error()
+    assert-equals(e.stmt-name, "dbx_test/notes/insert-note-tag")
+    assert(query[size]("select count(*) from note_tag").unique(db) is :ok 0)
+    assert(not db.is-in-tx())
+  }
+
+  @test fn a-nested-in-tx-rolls-back-alone() {
+    let db = open-db([note-schema])
+    defer { db.close() }
+    assert(insert-notes-past-a-failure(db) is :ok)
+    let texts = query[string]("select text from note order by id").list(db).!
+    assert-equals(texts.len(), 2)
+    assert-equals(texts.[0], "kept")
+    assert-equals(texts.[1], "kept too")
+    assert(not db.is-in-tx())
+  }
+
+  fn insert-notes-past-a-failure(db: *dbx/conn): result[empty, dbx/db-error] {
+    dbx/in-tx(db, {
+      insert-urgent-note(db, "kept").try
+      assert(insert-urgent-note(db, "rolled back") is :err _)
+      insert-note-rows(db, [.{ text = "kept too", is-pinned = false, archived-at = :none }]).try
+    })
+    :ok
+  }
+
+  fn insert-urgent-note(db: *dbx/conn, text: string): result[empty, dbx/db-error] {
+    dbx/in-tx(db, {
+      insert-note(db, .{ text, is-pinned = false, archived-at = :none }).try
+      insert-note-tag(db, .{ note-id = .{ value = 1 }, tag = :urgent }).try
+    })
+    :ok
+  }
+}

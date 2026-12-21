@@ -1,0 +1,195 @@
+use std/time
+use sqlite/dbx
+
+ns db {
+  use sqlite/dbx/conn
+  use sqlite/dbx/db-error
+  use sqlite/dbx/query
+  use sqlite/dbx/sql
+  use sqlite/dbx/sort-order
+  use sqlite/dbx/update
+
+  let schema: dbx/schema = dbx/load-schema("example") | .{ column-types = [
+    .{ column = "plan.id",           type-id = types/id[plan-id] },
+    .{ column = "plan.is_main",      type-id = types/id[bool] },
+    .{ column = "plan_note.plan_id", type-id = types/id[plan-id] },
+  ] }
+
+  $dbx/define([schema])
+
+  type plan-id = { value: i64 }
+
+  fn list-plans(*conn): result[list[plan-row], db-error] {
+    let x: dbx/stmt[plan-row] = query[plan-row]("select ${plan.all-columns("p")} from plan p order by p.id")
+    x.list(conn)
+  }
+
+  fn find-plan-id-by-name(*conn, name: string): result[?plan-id, db-error] {
+    query[plan-id]("select id from plan where name = $name").find(conn)
+  }
+
+  fn count-plans(*conn): result[size, db-error] {
+    query[size]("select count(*) from plan").unique(conn)
+  }
+
+  fn has-main-plan(*conn): result[bool, db-error] {
+    query[plan-id]("select id from plan where is_main = 1").exists(conn)
+  }
+
+  fn rename-plan(*conn, plan-id, name: string): result[bool, db-error] {
+    let renamed = update("update plan set name = $name where id = $plan-id").run-counting(conn).try
+    :ok (renamed == 1)
+  }
+
+  fn search-notes(
+    *conn
+    filter: { text: ?string, plan-ids: span[plan-id] }
+  ): result[list[{ id: i64, text: string }], db-error] {
+    let text-filter = filter.text.map(fn text. sql("instr(lower(text), lower($text)) > 0"))
+    let plan-id-filter: ?sql = if not filter.plan-ids.is-empty() { :some sql("plan_id").in-list(filter.plan-ids) } else :none
+    let where-clause = dbx/where-and([
+      text-filter,
+      plan-id-filter
+    ])
+    let search = sql("select id, text from plan_note $where-clause order by id")
+    search.list(conn)
+  }
+
+  fn list-plan-notes(*conn, plan-id, order: sort-order, limit: size): result[list[{ id: i64, text: string }], db-error] {
+    sql(`
+      select id, text from plan_note
+      where plan_id = $plan-id
+      order by created_at $order, id $order
+      limit $limit
+    `).list(conn)
+  }
+
+  fn save-plan-changes(*conn, plan-id, changes: { name: ?string, is-main: ?bool }): result[empty, db-error] {
+    let sets: list[sql] = list/empty()
+    if changes.name is :some name { sets.append(sql("name = $name")) }
+    if changes.is-main is :some is-main { sets.append(sql("is_main = $is-main")) }
+    if sets.is-empty() return :ok
+    let save: sql = sql("update plan set ${dbx/join-sql(sets.as-span(), ", ")} where id = $plan-id")
+    save.run(conn)
+  }
+
+  fn count-plan-notes-since(*conn, plan-id, since: i64): result[size, db-error] {
+    let count = sql("select count(*) from plan_note where plan_id = $plan-id") + sql/raw("and created_at >= :since", .{ since })
+    count.unique(conn)
+  }
+
+  let main-filter: sql = sql("is_main = ${true}")
+  let named-main-filter: sql = sql/raw("name = :name", .{ name = "Main" })
+
+  fn is-main-plan(*conn, plan-id): result[bool, db-error] {
+    query[plan-id]("select id from plan where id = $plan-id and $main-filter and $named-main-filter").exists(conn)
+  }
+
+  let newest-first: sort-order = :desc
+
+  fn list-plan-names(*conn, plan-ids: span[plan-id]): result[list[string], db-error] {
+    query[string]("select name from plan where id in ${dbx/carray(plan-ids)} order by id $newest-first").list(conn)
+  }
+
+  fn insert-plan-note-texts(*conn, plan-id, texts: span[string], now: i64): result[size, db-error] {
+    update("insert into plan_note (plan_id, text, created_at) select $plan-id, value, $now from ${dbx/carray(texts)}").run-counting(conn)
+  }
+
+  type note-sort = either { by-text, by-time }
+
+  impl dbx/sql-code for note-sort {
+    fn to-sql(self: note-sort): sql { if self is { :by-text -> sql("text"), :by-time -> sql("created_at") } }
+  }
+
+  fn list-note-texts(*conn, plan-id, sort: note-sort): result[list[string], db-error] {
+    sql("select text from plan_note where plan_id = $plan-id order by $sort").list(conn)
+  }
+
+  type json-ints = { json: string }
+
+  impl dbx/sql-param for json-ints {
+    fn get-param-template(): string { "json_each(?)" }
+    fn to-param(self: json-ints): dbx/value { :text self.json }
+  }
+
+  fn count-json-ints(*conn, ints: json-ints): result[size, db-error] {
+    query[size]("select count(*) from $ints").unique(conn)
+  }
+
+  fn sum-json-ints(*conn, ints: json-ints): result[i64, db-error] {
+    sql("select sum(value) from $ints").unique(conn)
+  }
+}
+
+fn seed-db(db: *dbx/conn, now: i64): result[db/plan-id, dbx/db-error] {
+  :ok dbx/in-tx(db, {
+    let plan-id = db/insert-plan(db, .{ name = "Main", is-main = true }).try
+    db/insert-plan-note(db, .{ plan-id, text = "Start here", created-at = now }).try
+    plan-id
+  })
+}
+
+fn open-reader(path: string): result[*dbx/conn, dbx/db-error] {
+  dbx/open(heap, path, :read-only, busy-timeout-ms = 2000, on-statement = :none)
+}
+
+fn run-example(path: string, now: i64): result[empty, dbx/db-error] {
+  let on-statement: *fn(dbx/statement-event) = fn(e: dbx/statement-event) {
+    if e.kind is :finish { eprintln("ran ${e.name}") }
+  }
+  let writer = dbx/open(mem/current-arena(), path, :create, busy-timeout-ms = 2000, :some on-statement).try
+  defer { writer.close() }
+
+  db/migrate-db(writer).try
+  db/migrate-db(writer).try
+  let main-id = seed-db(writer, now).try
+
+  let r = open-reader(path).try
+  defer {
+    r.close()
+    heap.free-t(r)
+  }
+
+  let draft-id = db/insert-plan(writer, .{ name = "Draft", is-main = false }).try
+  db/insert-plan-note-rows(writer, [
+    .{ plan-id = draft-id, text = "Hire a teacher", created-at = now },
+    .{ plan-id = draft-id, text = "Raise tuition",  created-at = now + 60 },
+  ]).try
+  db/save-plan-changes(writer, draft-id, .{ name = :some "Draft 2", is-main = :none }).try
+  assert(db/rename-plan(writer, draft-id, "Draft 3") is :ok true)
+
+  println("plans: ${db/list-plans(r).try}")
+  println("count: ${db/count-plans(r).try}, has main: ${db/has-main-plan(r).try}")
+  println("main is ${db/find-plan-id-by-name(r, "Main").try}, missing is ${db/find-plan-id-by-name(r, "Missing").try}")
+  println("search: ${db/search-notes(r, .{ text = :some "TUITION", plan-ids = [main-id, draft-id] }).try}")
+  println("newest: ${db/list-plan-notes(r, draft-id, :desc, limit = 1).try}")
+
+  assert(db/list-plans(r).try.[0].is-main)
+  assert(db/count-plan-notes-since(r, draft-id, since = now + 60) is :ok 1)
+  assert(db/is-main-plan(r, main-id) is :ok true)
+  assert(db/is-main-plan(r, draft-id) is :ok false)
+  assert-equals(db/list-plan-names(r, [main-id, draft-id]).try.[0], "Draft 3")
+  assert(db/insert-plan-note-texts(writer, main-id, ["Open a campus", "Close a campus"], now) is :ok 2)
+  assert-equals(db/list-note-texts(r, main-id, :by-text).try.[0], "Close a campus")
+  assert-equals(db/list-note-texts(r, main-id, :by-time).try.len(), 3)
+  let ints: db/json-ints = .{ json = "[1, 2, 3]" }
+  assert(db/count-json-ints(r, ints) is :ok 3)
+  assert(db/sum-json-ints(r, ints) is :ok 6)
+
+  if db/insert-plan(writer, .{ name = "Main", is-main = false }) is :err e {
+    println("failed (retry: ${e.is-busy-or-locked()}): $e")
+  }
+  if db/insert-plan(r, .{ name = "Sneaky", is-main = false }) is :err e { println("failed: $e") }
+  :ok
+}
+
+fn main(): i32 {
+  let path = "/tmp/dbx-example-${time/unix-nanos()}.db"
+  let ran = run-example(path, now = time/unix-seconds())
+  for ["", "-wal", "-shm"] { if std/files/remove("$path$it") is :err _ {} }
+  if ran is :err e {
+    eprintln("example: $e")
+    return 1
+  }
+  0
+}

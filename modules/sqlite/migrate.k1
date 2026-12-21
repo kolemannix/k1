@@ -9,10 +9,6 @@ type column-type = { column: string, types/type-id }
 
 type migration = { name: string, sql: string, checksum: u64 }
 
-ns for migration {
-  fn format-checksum-line(self: migration): string { "${self.name} ${self.checksum}" }
-}
-
 macro load-schema(name: code) { `sqlite/dbx/load-schema-from-dir($name, "\${k1/module-dir()}/schema")` }
 
 fn load-schema-from-dir(name: string, dir: string): schema {
@@ -30,15 +26,6 @@ fn load-schema-from-dir(name: string, dir: string): schema {
     let checksum = fnv1a/hash-bytes(sql.span-bytes())
     migrations.append(.{ name = file-name, sql, checksum })
   }
-  let released: size = 0
-  for line in files/read-to-string("$dir/checksums").!.split("\n") {
-    if line.is-empty() continue
-    if released >= migrations.len() crash("$dir/checksums lists `$line` but there is no such migration; released migrations cannot be removed")
-    let m = migrations.[released]
-    let checksum-line = m.format-checksum-line()
-    if line != checksum-line crash("$dir/${m.name} changed after release: checksums has `$line`, the file is now `$checksum-line`")
-    released = released + 1
-  }
   .{ name, migrations = migrations.as-span(), column-types = [] }
 }
 
@@ -53,56 +40,66 @@ fn make-schema(name: string, migrations: span[string]): schema {
 
 ns for conn {
   fn migrate-db(*self, schemas: span[schema]): result[empty, db-error] {
-    sql(`-- dbx/create-version-table
-      create table if not exists dbx_version (
-        schema text primary key,
-        version integer not null
+    sql(`-- dbx/create-migration-table
+      create table if not exists dbx_migration (
+        schema text not null,
+        version integer not null,
+        checksum integer not null,
+        primary key (schema, version)
       ) strict, without rowid
     `).run(self).try
+    // Refuse a database this binary doesn't match, before writing anything
+    let applied-counts: list[size] = list/empty()
     for schema in schemas {
-      let version = sql("-- dbx/find-schema-version\nselect version from dbx_version where schema = ${schema.name}")
-        .find[size](self).try ? 0
+      let applied-checksums = sql(`-- dbx/list-applied-checksums
+        select checksum from dbx_migration where schema = ${schema.name} order by version
+      `).list[u64](self).try
       let known = schema.migrations.len()
-      if version > known {
-        return :err .{
-          stmt-name   = k1/location().function,
-          sql         = "",
-          kind        = :newer-database,
-          sqlite-code = 0,
-          message     = "${schema.name} is at version $version, and this binary knows $known migrations",
+      if applied-checksums.len() > known {
+        let message = "${schema.name} is at version ${applied-checksums.len()}, and this binary knows $known migrations"
+        return :err (.0 | .{ stmt-name = k1/location().function, kind = :newer-database, message })
+      }
+      for checksum in applied-checksums {
+        let migration = schema.migrations.[it-index]
+        if checksum != migration.checksum {
+          let message = "${schema.name}/${migration.name} changed after this database applied it"
+          return :err (.0 | .{ stmt-name = k1/location().function, kind = :changed-migration, message })
         }
       }
+      applied-counts.append(applied-checksums.len())
+    }
+    // Apply what each schema lacks
+    for schema in schemas {
+      let applied-count = applied-counts.[it-index]
       for migration in schema.migrations {
-        let target = it-index + 1
-        if target > version { internal/apply-migration(self, schema.name, migration, target).try }
+        let version = it-index + 1
+        if version > applied-count {
+          in-tx(self, {
+            self.exec-script("${schema.name}/${migration.name}", migration.sql).try
+            sql(`-- dbx/record-migration
+              insert into dbx_migration (schema, version, checksum) values (${schema.name}, $version, ${migration.checksum})
+            `).run(self).try
+          })
+        }
       }
     }
     :ok
   }
 }
 
-ns internal {
-  fn apply-migration(db: *conn, schema-name: string, migration, version: size): result[empty, db-error] {
-    in-tx(db, {
-      db.exec-script("$schema-name/${migration.name}", migration.sql).try
-      sql(`-- dbx/record-schema-version
-        insert into dbx_version (schema, version) values ($schema-name, $version)
-        on conflict (schema) do update set version = excluded.version
-      `).run(db).try
-    })
-    :ok
-  }
-}
-
 #if k1/test ns migrate-test {
-  @test fn migrate-db-refuses-a-newer-database() {
+  @test fn migrate-db-refuses-a-database-it-doesnt-match() {
     let db = open-memory().!
     defer { db.close() }
-    let first = "create table a (n integer) strict"
-    assert(db.migrate-db([make-schema("a", [first, "create table a2 (n integer) strict"])]) is :ok)
-    let e = db.migrate-db([make-schema("a", [first])]).get-error()
-    assert(e.kind is :newer-database)
-    assert-equals("$e", "sqlite/dbx/conn/migrate-db: a is at version 2, and this binary knows 1 migrations")
+    let first = "create table a (n text) strict"
+    let second = "create table a2 (n integer) strict"
+    assert(db.migrate-db([make-schema("a", [first, second])]) is :ok)
+    let newer = db.migrate-db([make-schema("a", [first])]).get-error()
+    assert-equals("$newer", "sqlite/dbx/conn/migrate-db: a is at version 2, and this binary knows 1 migrations")
+    let changed = make-schema("a", ["create table a (n real) strict", second])
+    let pending = make-schema("b", ["create table b (n integer) strict"])
+    assert-equals("${db.migrate-db([pending, changed]).get-error()}", "sqlite/dbx/conn/migrate-db: a/001 changed after this database applied it")
+    assert(db.exec-raw-to-int("select count(*) from dbx_migration where schema = 'b'") is :ok 0)
   }
 
   @test fn a-failed-migration-rolls-back() {
@@ -114,6 +111,6 @@ ns internal {
     ])
     assert-equals("${db.migrate-db([schema]).get-error()}", "a/002: exec: no such table: missing")
     assert(db.exec-raw-to-int("select count(*) from sqlite_schema where name = 'a2'") is :ok 0)
-    assert(db.exec-raw-to-int("select version from dbx_version where schema = 'a'") is :ok 1)
+    assert(db.exec-raw-to-int("select count(*) from dbx_migration where schema = 'a'") is :ok 1)
   }
 }
