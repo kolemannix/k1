@@ -10,7 +10,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LLVM_SYS_231_PREFIX: /usr/lib/llvm-23
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -20,19 +19,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install LLVM 23
-        run: |
-          wget -q https://apt.llvm.org/llvm.sh
-          chmod +x llvm.sh
-          sudo ./llvm.sh 23
-          sudo apt-get install -y llvm-23-dev liblld-23-dev libclang-23-dev ripgrep
-          rm llvm.sh
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep
+
+      - run: just llvm-fetch
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
-      - run: ./test.sh
+      - run: just test
 
       - name: Binding drift from module setups
         if: failure()

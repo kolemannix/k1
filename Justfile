@@ -185,10 +185,10 @@ llvm-macos:
   rm -rf "$work"
   shasum -a 256 "$out"
 
-# Replaces llvm/install-llvm with the release's prebuilt LLVM, in place of building it with llvm/get_llvm.sh
-llvm-fetch-macos:
-  curl -sSfL -o builds/llvm.tar.xz {{llvm-url}}-macos-arm64.tar.xz
-  echo "{{llvm-macos-sha256}}  builds/llvm.tar.xz" | shasum -a 256 -c -
+# Replaces llvm/install-llvm with the release's prebuilt LLVM for this host, in place of building it with llvm/get_llvm.sh
+llvm-fetch:
+  curl -sSfL -o builds/llvm.tar.xz {{llvm-url}}-{{ if os == "linux" { "linux-x86_64" } else { "macos-arm64" } }}.tar.xz
+  echo "{{ if os == "linux" { llvm-linux-sha256 } else { llvm-macos-sha256 } }}  builds/llvm.tar.xz" | shasum -a 256 -c -
   rm -rf llvm/install-llvm && tar -xJf builds/llvm.tar.xz -C llvm && rm builds/llvm.tar.xz
 
 install: bundle
