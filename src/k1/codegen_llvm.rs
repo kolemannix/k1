@@ -1482,11 +1482,14 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         // K1 has no unwinding: no invoke, no landingpad, anywhere. Extern C
         // decls get it too; LLVM cannot infer it across declaration boundaries
         f.add_attribute(AttributeLoc::Function, self.make_enum_attribute("nounwind", 0));
-        // Keep frame pointers so backtrace() can walk K1 frames
+        // backtrace() walks frame pointers on macOS and .eh_frame on Linux
         f.add_attribute(
             AttributeLoc::Function,
             self.ctx.create_string_attribute("frame-pointer", "non-leaf"),
         );
+        if self.k1.plan.config.target.platform() == compiler::Platform::PosixLinux {
+            f.add_attribute(AttributeLoc::Function, self.make_enum_attribute("uwtable", 1));
+        }
         if self.k1.plan.config.target.arch() == compiler::Arch::Intel {
             f.add_attribute(
                 AttributeLoc::Function,
