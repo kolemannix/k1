@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use k1::compiler::{
-    Command, CompileProgramError, CompileRequest, HostProgramMode, LspCompileOptions,
+    Command, CompileProgramError, CompileRequest, HOST_TARGET, HostProgramMode, LspCompileOptions,
     compile_program,
 };
 use k1::lex::{self, Span};
@@ -1150,7 +1150,7 @@ fn compile_check(
     file: PathBuf,
     lsp: LspCompileOptions,
 ) -> std::result::Result<Box<TypedProgram>, String> {
-    let mut request = CompileRequest::new(file, Command::Check, None).map_err(|e| e.to_string())?;
+    let mut request = CompileRequest::new(file, Command::Check, HOST_TARGET);
     request.build.default.debug = true;
     request.build.editor = true;
     request.lsp = lsp;

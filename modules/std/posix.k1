@@ -32,6 +32,10 @@ ns posix {
   let S_IFMT: u16 = 0xF000
   let S_IFREG: u16 = 0x8000
   @extern fn fstat(fd: c-int, status: ptr): c-int
+  let AT_EMPTY_PATH: c-int = 0x1000
+  let STATX_TYPE: u32 = 0x1
+  let STATX_SIZE: u32 = 0x200
+  @extern fn statx(dir-fd: c-int, path: *u8, flags: c-int, mask: u32, status: ptr): c-int
 
   let MAP_FILE   : c-int = 0x0000
   let MAP_SHARED : c-int = 0x0001
@@ -244,11 +248,16 @@ ns posix {
     }
     fn dir-close(dir: ptr) { let _ = closedir(dir) }
     fn file-size(fd: i32): i64 {
-      let status: array[u8, 144] = .0
-      if fstat(fd, status.data-ptr()) != 0 return -1
-      let mode = ptr/read-unaligned[u16](status.data-ptr().add-bytes(k1/select-os(macos = fn. 4, linux = fn. 24)))
+      let buffer: array[u8, 256] = .0
+      let status = buffer.data-ptr()
+      let read-status = k1/select-os(
+        macos = fn[fd, status]. fstat(fd, status),
+        linux = fn[fd, status]. statx(fd, "".to-c-tmp(), AT_EMPTY_PATH, STATX_TYPE | STATX_SIZE, status)
+      )
+      if read-status != 0 return -1
+      let mode = ptr/read-unaligned[u16](status.add-bytes(k1/select-os(macos = fn. 4, linux = fn. 28)))
       if mode & S_IFMT != S_IFREG return -1
-      ptr/read-unaligned[i64](status.data-ptr().add-bytes(k1/select-os(macos = fn. 96, linux = fn. 48)))
+      ptr/read-unaligned[i64](status.add-bytes(k1/select-os(macos = fn. 96, linux = fn. 40)))
     }
 
     fn env-get(name: string): ?string {

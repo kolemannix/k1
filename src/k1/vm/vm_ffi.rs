@@ -1,10 +1,10 @@
 use std::ffi::c_void;
 
+use crate::compiler::{Arch, HOST_TARGET};
 use crate::debug;
 use libffi::raw::ffi_cif;
 use libffi::{low::*, raw};
 
-use crate::compiler::Arch;
 use crate::ir::PhysicalFunctionType;
 use crate::kerr;
 use crate::lex::Span;
@@ -233,8 +233,7 @@ fn pt_to_ffi_type(
     pt: PhysicalType,
     is_return: bool,
 ) -> std::result::Result<libffi::low::ffi_type, &'static str> {
-    let host_arch = if cfg!(target_arch = "aarch64") { Arch::Arm } else { Arch::Intel };
-    match k1.get_pt_vector_registers(pt, is_return, host_arch) {
+    match k1.get_pt_vector_registers(pt, is_return, HOST_TARGET) {
         Some(ha) => vector_registers_ffi_type(k1, ha),
         None => member_ffi_type(k1, pt),
     }
@@ -246,7 +245,7 @@ fn vector_registers_ffi_type(
 ) -> std::result::Result<libffi::low::ffi_type, &'static str> {
     let base = match (ha.lanes, ha.base_size()) {
         (1, _) => scalar_to_ffi_type(k1, PhysicalType::scalar(ha.element)),
-        _ if cfg!(target_arch = "x86_64") => {
+        _ if HOST_TARGET.arch() == Arch::Intel => {
             return Err(
                 "libffi has no SSEUP class, so it cannot pass a 16+ byte vector in one vector register",
             );
@@ -283,7 +282,7 @@ fn member_ffi_type(
     k1: &mut TypedProgram,
     pt: PhysicalType,
 ) -> std::result::Result<libffi::low::ffi_type, &'static str> {
-    if cfg!(target_arch = "x86_64") && k1.pt_has_misaligned_fields(pt) {
+    if HOST_TARGET.arch() == Arch::Intel && k1.pt_has_misaligned_fields(pt) {
         let layout = k1.get_pt_layout(pt);
         return Ok(memory_class_ffi_type(k1, layout));
     }
@@ -336,7 +335,7 @@ fn member_ffi_type(
             }
             AggType::Vector { .. } => {
                 let layout = k1.agg_types.get(agg_id).layout;
-                if cfg!(target_arch = "x86_64") && layout.size == 8 {
+                if HOST_TARGET.arch() == Arch::Intel && layout.size == 8 {
                     return Ok(unsafe { types::double });
                 }
                 let mut element_storage = k1.mem.new_list(layout.size);
@@ -371,7 +370,7 @@ fn union_ffi_type(k1: &mut TypedProgram, pt: PhysicalType) -> libffi::low::ffi_t
             break;
         }
         let bytes = (layout.size - start).min(8);
-        let is_sse = cfg!(target_arch = "x86_64") && *class == RegisterClass::Float;
+        let is_sse = HOST_TARGET.arch() == Arch::Intel && *class == RegisterClass::Float;
         match (is_sse, bytes) {
             (true, 4) => element_storage.push(unsafe { types::float }),
             (true, _) => element_storage.push(unsafe { types::double }),

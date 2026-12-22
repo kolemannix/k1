@@ -10,7 +10,7 @@ use anyhow::{Result, bail};
 use colored::Colorize;
 use inkwell::context::Context;
 use k1::{
-    compiler::{self, Command, CompileProgramError, CompileRequest},
+    compiler::{self, Command, CompileProgramError, CompileRequest, HOST_TARGET},
     typer::{ErrorKind, K1Message, MessageLevel},
 };
 
@@ -56,15 +56,12 @@ fn get_expected_error(test_file: &Path) -> Option<String> {
     last_line.strip_prefix("//errmsg: ").map(|message| message.to_string())
 }
 
-fn compile(path: &Path, k1_home: &str, command: Command) -> Result<CompileResult> {
-    let mut request = match CompileRequest::new(path.to_owned(), command, None) {
-        Ok(request) => request,
-        Err(message) => bail!("{}: {message}", path.display()),
-    };
+fn compile(path: &Path, k1_home: &str, command: Command) -> CompileResult {
+    let mut request = CompileRequest::new(path.to_owned(), command, HOST_TARGET);
     request.tools.emit_llvm = true;
     request.tools.cache = false;
     request.k1_home = Some(k1_home.to_string());
-    Ok(compiler::compile_program(request))
+    compiler::compile_program(request)
 }
 
 type CompileResult = std::result::Result<k1::typer::TypedProgram, CompileProgramError>;
@@ -83,7 +80,7 @@ fn run_output(
 fn test_file<P: AsRef<Path>>(ctx: &Context, k1_home: &str, path: P) -> Result<()> {
     let filename = path.as_ref().file_name().unwrap().to_str().unwrap();
     let expected_error = get_expected_error(path.as_ref());
-    let mut typed_program = match compile(path.as_ref(), k1_home, Command::Build)? {
+    let mut typed_program = match compile(path.as_ref(), k1_home, Command::Build) {
         Err(CompileProgramError::Build(message)) => bail!("{filename}: {message}"),
         Err(CompileProgramError::TyperFailure(module)) => {
             let messages = module.messages.borrow();
@@ -150,7 +147,7 @@ fn test_file<P: AsRef<Path>>(ctx: &Context, k1_home: &str, path: P) -> Result<()
         }
         return Ok(());
     }
-    let mut test_program = match compile(path.as_ref(), k1_home, Command::Test)? {
+    let mut test_program = match compile(path.as_ref(), k1_home, Command::Test) {
         Ok(test_program) => test_program,
         Err(CompileProgramError::Build(message)) => bail!("{filename}: {message}"),
         Err(CompileProgramError::TyperFailure(module)) => bail!("{}", module.failure_summary()),

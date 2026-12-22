@@ -111,6 +111,9 @@ fn main() {
     llvm_shims.compile("k1_llvm_shims");
     if is_linux {
         link_static_cpp_runtime();
+        // === lld: an archive's first definition wins wherever the reference comes from ===
+        println!("cargo:rustc-link-arg=-fuse-ld=lld");
+        println!("cargo:rustc-link-arg=-B{llvm_prefix}/bin");
     }
     println!("cargo:rustc-link-search=native={llvm_prefix}/lib");
     println!("cargo:rustc-link-lib=static=lldWasm");

@@ -729,13 +729,11 @@ impl TypedProgram {
             "debug" => self.plan.config.debug,
             // The VM overrides this global's value during static execution
             "is-static" => false,
-            "platform" | "host-platform" | "arch" => {
-                let member = match name {
-                    "platform" => self.plan.config.target.platform().to_str(),
-                    "host-platform" => self.host_platform().to_str(),
-                    _ => self.plan.config.target.arch().to_str(),
-                };
-                return Ok(self.enum_named(expected_type_id, member));
+            "target" => {
+                return Ok(self.enum_named(expected_type_id, self.plan.config.target.to_str()));
+            }
+            "host-target" => {
+                return Ok(self.enum_named(expected_type_id, compiler::HOST_TARGET.to_str()));
             }
             "simd-bytes" => {
                 let width = self.plan.config.simd_bytes(&self.plan.strings) as i64;
@@ -1920,7 +1918,7 @@ impl TypedProgram {
 
         let name = self.ident_str(lib_name);
         let lib = self.plan.get_module_lib(module_id, name).unwrap();
-        let platform = self.host_platform();
+        let platform = compiler::HOST_TARGET.platform();
         let path = match lib.kind {
             LibKind::System => format!("lib{name}.{}", platform.dylib_ext()),
             LibKind::Framework => {

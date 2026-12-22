@@ -147,12 +147,18 @@ fn start(args: span[string]): result[string, string] {
   for state.defns {
     let raw-name = it.name
     if state.should-include-name(raw-name) {
-      if it.error is :some e {
-        info("BINDGEN ERROR (todo location): $e")
-        out.writeln("// BINDGEN ERROR: $e")
-      }
       let name = state.name-config.transformed-name(raw-name)
       if name != it.name debug("mapped ${it.name} to $name")
+      if it.error is :some e {
+        info("BINDGEN ERROR $raw-name: $e")
+        out.writeln("// BINDGEN ERROR: $raw-name: $e")
+        if it.layout is :some layout {
+          out.write("type $name = ")
+          write-k1-type(:opaque .{ size = layout.size, align = layout.align }, indent = 0)
+          out.write("\n")
+        }
+        continue
+      }
       if it.kind is {
         :typedef typedef -> {
           let skip = false
@@ -165,7 +171,7 @@ fn start(args: span[string]): result[string, string] {
             out.write("${if typedef.alias "alias" else "type"} $name = ")
             write-k1-type(typedef.type, indent = 0)
             out.write("\n")
-            if it.error is :none { write-layout-assertion(layout-asserts.&, name, typedef.type, it.layout) }
+            write-layout-assertion(layout-asserts.&, name, typedef.type, it.layout)
           }
         },
         :constant constant -> {
@@ -294,7 +300,7 @@ fn write-named-type(context w: *string-builder, name-config)(name: string, k1-ty
 
 fn write-k1-type(context w: *string-builder, name-config)(k1-type, indent: size) {
   if k1-type is {
-    :error-c msg -> w.write("ERROR: $msg"),
+    :error-c msg -> crash("unmapped type: $msg"),
     :k1 s -> w.write(s),
     :name name -> {
       let transformed-name = name-config.transformed-name(name)
@@ -467,13 +473,12 @@ fn visit-struct-member(
             result.error = :some "bitfields are not supported yet"
             return :Break
           }
-          if map-type(cx-type) is {
-            :error-c msg -> {
-              result.error = :some "Failed to map type of struct field '$field-name': $msg"
-              return :Break
-            },
-            other -> other
+          let mapped = map-type(cx-type)
+          if find-type-error(mapped) is :some msg {
+            result.error = :some "Failed to map type of struct field '$field-name': $msg"
+            return :Break
           }
+          mapped
         },
         :some pending -> pending
       }
@@ -645,7 +650,7 @@ fn visit-root(
       let type = map-type(cx-type)
       bg.defns.append(.{
         name,
-        error = :none,
+        error = find-type-error(type),
         kind = :typedef .{ type, alias = true },
         layout = if type is :fn-type _ :none else layout-for-cursor(current)
       })
@@ -688,7 +693,7 @@ fn visit-root(
       bg.defns.append(.{
         name,
         kind = :global .{ type, mutable, tls },
-        error = :none,
+        error = find-type-error(type),
         layout = :none,
       })
       :Continue
@@ -697,12 +702,12 @@ fn visit-root(
       let name = clang/getCursorSpelling(current).to-string()
       let cx-type = clang/getCursorType(current)
       debug("FunctionDecl $name ${cx-type.kind.enum-name()}")
-      let fn-decl = map-fn-decl(current)
+      let fn-type = map-fn-decl(current)
 
       bg.defns.append(.{
         name,
-        error = fn-decl.error,
-        kind = :function .{ fn-type = fn-decl.fn-type },
+        error = find-fn-type-error(fn-type),
+        kind = :function .{ fn-type },
         layout = :none,
       })
 
@@ -759,18 +764,12 @@ fn append-opaque(bg: *bindgen-state, name: string, type: k1-type) {
   })
 }
 
-fn map-fn-decl(cursor: CXCursor): { fn-type, error: ?string } {
+fn map-fn-decl(cursor: CXCursor): fn-type {
   @returned let result = {
     let cx-type = clang/getCursorType(cursor)
     let ret-cx-type = clang/getResultType(cx-type)
     let return-type = map-type(ret-cx-type)
-    .{
-      fn-type = .{
-        params = list/empty(),
-        return-type,
-      },
-      error = :none
-    }
+    .{ params = list/empty(), return-type }
   }
 
   clang/visitChildren(
@@ -779,7 +778,7 @@ fn map-fn-decl(cursor: CXCursor): { fn-type, error: ?string } {
     client_data = result.&.as[ptr]
   )
   if clang/isFunctionTypeVariadic(clang/getCursorType(cursor)) == 1 {
-    result.fn-type.params.append(.{ name = :some "varargs", type = :k1 "core/c-varargs" })
+    result.params.append(.{ name = :some "varargs", type = :k1 "core/c-varargs" })
   }
 
   result
@@ -798,7 +797,7 @@ fn visit-fn-param(
       let name: ?string = if name-spelling.is-empty() :none else :some name-spelling
       let cx-type = clang/getCursorType(current)
       let arg-type = map-type-ext(cx-type, :fn-param)
-      result.fn-type.params.append(.{ name, type = arg-type })
+      result.params.append(.{ name, type = arg-type })
       :Continue
     },
     _ -> :Continue
@@ -833,6 +832,20 @@ fn map-fn-type(cx-type: clang/CXType): fn-type {
 // fn map-type(cx-type: clang/CXType): result[k1-type, string]
 // fn map-type(cx-type: clang/CXType): k1-type
 
+fn find-type-error(type: k1-type): ?string {
+  if type is {
+    :error-c msg -> :some msg,
+    :fn-type f -> find-fn-type-error(f.fn-type),
+    :ref r -> find-type-error(r.inner),
+    :array a -> find-type-error(a.elem-type),
+    _ -> :none,
+  }
+}
+fn find-fn-type-error(fn-type): ?string {
+  for fn-type.params { if find-type-error(it.type) is :some msg return :some msg }
+  find-type-error(fn-type.return-type)
+}
+
 fn map-type(cx-type: clang/CXType): k1-type {
   map-type-ext(cx-type, :default)
 }
@@ -849,7 +862,6 @@ fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }):
     :UInt      -> :k1 "u32",
     :ULong     -> :k1 "u64",
     :ULongLong -> :k1 "u64",
-    :UInt128   -> :k1 "u128 unsupported",
     :Char_S    -> :k1 "u8",
     :SChar     -> :k1 "i8",
     :WChar     -> :k1 "i32",
@@ -858,7 +870,7 @@ fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }):
     :Pointer   -> {
       let pointee = clang/getPointeeType(cx-type)
       let pointee-mapped = map-type(pointee)
-      if pointee-mapped is :k1 "{}" {
+      if pointee-mapped is :k1 "{}" or find-type-error(pointee-mapped) is :some _ {
         :k1 "ptr"
       } else {
         let inner: *k1-type = mem/new(pointee-mapped)
@@ -872,7 +884,10 @@ fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }):
     },
     :Float     -> :k1 "f32",
     :Double    -> :k1 "f64",
-    :LongDouble    -> :k1 "f64",
+    :LongDouble -> {
+      let size = clang/Type_getSizeOf(cx-type)
+      if size == 8 :k1 "f64" else :error-c "long double of $size bytes"
+    },
     :LongLong  -> :k1 "i64",
     :Long      -> :k1 "i64",
     :Elaborated -> {

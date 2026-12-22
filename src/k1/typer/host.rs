@@ -1,8 +1,8 @@
 use super::static_exec::EmissionOrigin;
 use super::*;
 use crate::compiler::{
-    BuildConfig, BuildRequest, Command, CompileProgramError, CompilerConfig, LspCompileOptions,
-    ModuleSources, Target,
+    BuildConfig, BuildRequest, Command, CompileProgramError, CompilerConfig, HOST_TARGET,
+    LspCompileOptions, ModuleSources, Target,
 };
 use crate::parse::Interner;
 use crate::plan::{
@@ -73,14 +73,8 @@ pub fn plan_in_host(
     ast.name_id = ast.idents.intern(config_idents.get_string(primary_name));
     let k1_home = ast.idents.get_string(host_config.k1_home);
     let mut host_strings = Interner::make_small();
-    let Some(host_target) = crate::compiler::detect_host_target() else {
-        return Err(CompileProgramError::Build(
-            "Unsupported host platform; fn build runs on the host".to_string(),
-        ));
-    };
-    let host_build = BuildConfig::new(host_target, &mut host_strings)
-        .resolve(&mut host_strings)
-        .map_err(|e| CompileProgramError::Build(e.to_string()))?;
+    let host_build =
+        BuildConfig::new(HOST_TARGET, &mut host_strings).resolve(&mut host_strings).unwrap();
     let host_plan =
         BuildPlan::trivial(host_strings, host_build, &ast.idents, &mut ast.tmp, k1_home, None);
     let host_lsp = LspCompileOptions {
@@ -844,14 +838,8 @@ impl TypedProgram {
         let default = self.encode_build_config(plan, &request.default);
         let command_type = self.field_type(type_id, "command");
         let command = self.enum_named(command_type, request.command.request_name());
-        let host_type = self.field_type(type_id, "host");
-        let host_sum = *self.types.get(host_type).as_sum().unwrap();
-        let target_type = self.mem.getn(host_sum.variants)[OPT_SOME_VARIANT_INDEX].payload.unwrap();
-        let host_target = request.host.map(|host| self.enum_named(target_type, host.to_str()));
-        let host = synth::synth_static_option(&mut self.static_values, host_type, host_target);
         let editor = StaticValuePool::get_bool_id(request.editor);
-        let fields =
-            [("default", default), ("command", command), ("host", host), ("editor", editor)];
+        let fields = [("default", default), ("command", command), ("editor", editor)];
         self.encode_struct(type_id, &fields)
     }
 

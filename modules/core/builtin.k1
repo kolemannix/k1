@@ -955,12 +955,33 @@ ns k1 {
   @builtin let test: bool
   @builtin let debug: bool
 
+  type target = either(u8) { intel64-linux, arm64-linux, arm64-macos, wasm64-wasi, intel64-bare, arm64-bare, wasm64-bare }
+  @builtin let target: target
+  // The target the compiler runs on; static execution happens there, not on `target`
+  @builtin let host-target: target
+  ns for target {
+    @inline fn platform(self): platform {
+      if self is {
+        :intel64-linux or :arm64-linux -> :posix-linux,
+        :arm64-macos -> :posix-macos,
+        :wasm64-wasi -> :wasi,
+        :intel64-bare or :arm64-bare or :wasm64-bare -> :bare,
+      }
+    }
+    @inline fn arch(self): arch {
+      if self is {
+        :intel64-linux or :intel64-bare -> :intel64,
+        :arm64-linux or :arm64-macos or :arm64-bare -> :arm64,
+        :wasm64-wasi or :wasm64-bare -> :wasm64,
+      }
+    }
+  }
+
   // Who provides `ns platform`: a posix flavor, WASI, or `bare` -- the
   // consumer of the emitted object provides the k1_platform_* symbols
   type platform = either { posix-linux, posix-macos, wasi, bare }
-  @builtin let platform: platform
-  // The platform the compiler runs on; static execution happens there, not on `platform`
-  @builtin let host-platform: platform
+  let platform: platform = target.platform()
+  let host-platform: platform = host-target.platform()
   fn select-os[t](macos: some fn() -> t, linux: some fn() -> t): t {
     if is-static {
       #if host-platform is { :posix-macos -> macos(), :posix-linux or :wasi or :bare -> linux() }
@@ -990,7 +1011,7 @@ ns k1 {
   }
 
   type arch = either { intel64 = 0, arm64 = 1, wasm64 = 2 }
-  @builtin let arch: arch
+  let arch: arch = target.arch()
 
   // The widest SIMD register the target supports;
   @builtin let simd-bytes: size
@@ -1022,8 +1043,6 @@ ns k1 {
     kind: either(u8) { system, framework, static, dynamic },
   }
 
-  type target = either(u8) { intel64-linux, arm64-macos, wasm64-wasi, intel64-bare, arm64-bare, wasm64-bare }
-
   type command = either(u8) { check, build, run, test, server }
 
   type build-config = {
@@ -1040,7 +1059,6 @@ ns k1 {
   type build-request = {
     default: build-config,
     command,
-    host: opt[target],
     editor: bool,
   }
 

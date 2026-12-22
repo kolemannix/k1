@@ -1,10 +1,13 @@
 os := os()
-linux-bundle := "k1-linux-x86"
-manylinux := "quay.io/pypa/manylinux_2_34_x86_64@sha256:994ad4b59d4eb3be4b84f177b001ef8d5fea57b81e83b4f9171dfcc4a6d6bdee"
-debian := "docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d"
+linux-arch := if arch() == "x86_64" { "x86" } else { "arm64" }
+linux-bundle := "k1-linux-" + linux-arch
+linux-platform := if linux-arch == "x86" { "linux/amd64" } else if linux-arch == "arm64" { "linux/arm64" } else { error("linux-arch is x86 or arm64") }
+manylinux := if linux-arch == "x86" { "quay.io/pypa/manylinux_2_34_x86_64@sha256:994ad4b59d4eb3be4b84f177b001ef8d5fea57b81e83b4f9171dfcc4a6d6bdee" } else { "quay.io/pypa/manylinux_2_34_aarch64@sha256:9499a83a7cf5aadb19f1cc97e3c91a26fc9e0dbf364601dd73a35c0fe140887e" }
+debian := "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
 image := "ghcr.io/kolemannix/k1"
 llvm-release := "llvm-23.1.2-k1-1"
-llvm-linux-sha256 := "42697626cad3f9a3c8cec23c3bd53540e1503fce2dbc900d017334b9d5ee2b0e"
+llvm-arch := if linux-arch == "x86" { "x86_64" } else { "arm64" }
+llvm-linux-sha256 := if linux-arch == "x86" { "42697626cad3f9a3c8cec23c3bd53540e1503fce2dbc900d017334b9d5ee2b0e" } else { "6c506584a10e254942c34fe09ac173cc629fdf3e4ad90f973237b521a2fab960" }
 llvm-macos-sha256 := "cda6fb9c2ffe2158fdfdd975ffb0b14032c574038ce593fe394877371c120961"
 llvm-url := "https://github.com/kolemannix/k1/releases/download/" + llvm-release + "/" + llvm-release
 bundle-name := if os == "linux" {
@@ -139,39 +142,39 @@ bundle-macos:
 
 # glibc 2.34 container (builds/Dockerfile-linux) so the bundle runs on older distros
 bundle-linux:
-  podman build --platform linux/amd64 -t k1-linux-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}} --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
-  podman run --platform linux/amd64 --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v k1-linux-target:/work/target k1-linux-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
+  podman build --platform {{linux-platform}} -t {{linux-bundle}}-build --build-arg BASE={{manylinux}} --build-arg LLVM_URL={{llvm-url}}-linux-{{llvm-arch}}.tar.xz --build-arg LLVM_SHA256={{llvm-linux-sha256}} --build-arg RUST_VERSION=$(rustc --version | cut -d' ' -f2) -f builds/Dockerfile-linux builds
+  podman run --platform {{linux-platform}} --rm -v {{justfile_directory()}}:/k1:ro -v {{justfile_directory()}}/builds:/out -v k1-cargo-registry:/root/.cargo/registry -v {{linux-bundle}}-target:/work/target {{linux-bundle}}-build /k1/builds/build_linux.sh builds/{{linux-bundle}}
 
 # Produces the k1 linux base docker image; with k1 installed + c toolchain + cmake
 image tag="local":
-  podman build --platform linux/amd64 --build-arg BASE={{debian}} --build-arg BUNDLE={{linux-bundle}} -t {{image}}:{{tag}} -f builds/Dockerfile-image builds
+  podman build --platform {{linux-platform}} --build-arg BASE={{debian}} --build-arg BUNDLE={{linux-bundle}} -t {{image}}:{{tag}} -f builds/Dockerfile-image builds
 
-# Builds both bundles from a clean, pushed master, pushes the image as `tag`, and records it with the bundles in a draft GitHub release `tag` (vYYYY.MM.NN)
+# Builds the macOS and both Linux bundles from a clean, pushed master, pushes the two-arch image as `tag`, and records it with the bundles in a draft GitHub release `tag` (vYYYY.MM.NN)
 release tag title=(trim_start_match(tag, "v") + " alpha build"):
   #!/usr/bin/env bash
   set -euo pipefail
-  [ {{os}} = macos ] || { echo "release runs on macOS: it builds the macOS bundle natively and the Linux one in podman"; exit 1; }
+  [ {{os}} = macos ] || { echo "release runs on macOS: it builds the macOS bundle natively and the Linux ones in podman"; exit 1; }
   [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "tracked changes in the working tree"; exit 1; }
   git fetch origin master
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "HEAD is not origin/master"; exit 1; }
   ! gh release view {{tag}} >/dev/null 2>&1 || { echo "release {{tag}} exists"; exit 1; }
   podman login --get-login ghcr.io >/dev/null || { echo "podman login ghcr.io first: the image is pushed there"; exit 1; }
   just bundle-macos
-  just bundle-linux
-  just image {{tag}}
+  for a in x86 arm64; do just linux-arch=$a bundle-linux image {{tag}}-$a; done
+  podman manifest create {{image}}:{{tag}} {{image}}:{{tag}}-x86 {{image}}:{{tag}}-arm64
   digest_file=$(mktemp)
   trap 'rm -f "$digest_file"' EXIT
-  podman push --digestfile "$digest_file" {{image}}:{{tag}}
+  podman manifest push --digestfile "$digest_file" {{image}}:{{tag}}
   image_digest=$(cat "$digest_file")
   printf -v image_notes '### Container image\n\n`%s`\n\nImmutable digest: `%s@%s`' '{{image}}:{{tag}}' '{{image}}' "$image_digest"
-  gh release create {{tag}} --draft --target "$(git rev-parse HEAD)" --title "{{title}}" --generate-notes --notes "$image_notes" builds/k1-macos.tar.gz builds/{{linux-bundle}}.tar.gz
+  gh release create {{tag}} --draft --target "$(git rev-parse HEAD)" --title "{{title}}" --generate-notes --notes "$image_notes" builds/k1-macos.tar.gz builds/k1-linux-x86.tar.gz builds/k1-linux-arm64.tar.gz
 
-# After changing llvm/: bump llvm-release, run llvm-linux and llvm-macos, upload both files from builds/ as a
-# release of that name, and set the two sha256s
+# After changing llvm/: bump llvm-release, run llvm-macos and llvm-linux for each linux-arch, upload the files from
+# builds/ as a release of that name, and set the sha256s
 
 # Builds LLVM in the bundle's base image
 llvm-linux:
-  podman run --platform linux/amd64 --rm -v {{justfile_directory()}}/llvm:/src:ro -v {{justfile_directory()}}/builds:/out {{manylinux}} sh -c 'mkdir /llvm && cd /llvm && cp /src/get_llvm.sh /src/*.patch . && CC=gcc CXX=g++ ./get_llvm.sh && ln -s llvm-config install-llvm/bin/llvm-config-23 && XZ_OPT="-T0 -6" tar -cJf /out/{{llvm-release}}-linux-x86_64.tar.xz install-llvm && sha256sum /out/{{llvm-release}}-linux-x86_64.tar.xz'
+  podman run --platform {{linux-platform}} --rm -v {{justfile_directory()}}/llvm:/src:ro -v {{justfile_directory()}}/builds:/out {{manylinux}} sh -c 'mkdir /llvm && cd /llvm && cp /src/get_llvm.sh /src/*.patch . && CC=gcc CXX=g++ ./get_llvm.sh && ln -s llvm-config install-llvm/bin/llvm-config-23 && XZ_OPT="-T0 -6" tar -cJf /out/{{llvm-release}}-linux-{{llvm-arch}}.tar.xz install-llvm && sha256sum /out/{{llvm-release}}-linux-{{llvm-arch}}.tar.xz'
 
 llvm-macos:
   #!/usr/bin/env bash
@@ -187,7 +190,7 @@ llvm-macos:
 
 # Replaces llvm/install-llvm with the release's prebuilt LLVM for this host, in place of building it with llvm/get_llvm.sh
 llvm-fetch:
-  curl -sSfL -o builds/llvm.tar.xz {{llvm-url}}-{{ if os == "linux" { "linux-x86_64" } else { "macos-arm64" } }}.tar.xz
+  curl -sSfL -o builds/llvm.tar.xz {{llvm-url}}-{{ if os == "linux" { "linux-" + llvm-arch } else { "macos-arm64" } }}.tar.xz
   echo "{{ if os == "linux" { llvm-linux-sha256 } else { llvm-macos-sha256 } }}  builds/llvm.tar.xz" | shasum -a 256 -c -
   rm -rf llvm/install-llvm && tar -xJf builds/llvm.tar.xz -C llvm && rm builds/llvm.tar.xz
 
@@ -196,8 +199,7 @@ install: bundle
   cd builds/{{bundle-name}} && ./install.sh
 
 install-linux host:
-  scp builds/{{linux-bundle}}.tar.gz {{host}}:
-  ssh {{host}} 'tar -xzf {{linux-bundle}}.tar.gz && cd {{linux-bundle}} && ./install.sh && cd && rm -rf {{linux-bundle}}*'
+  b=k1-linux-$(ssh {{host}} uname -m | sed 's/x86_64/x86/; s/aarch64/arm64/') && scp builds/$b.tar.gz {{host}}: && ssh {{host}} "tar -xzf $b.tar.gz && cd $b && ./install.sh && cd && rm -rf $b*"
 
 install-modules:
   rsync -a --exclude .k1-out modules/ ~/.k1/modules/

@@ -753,7 +753,8 @@ pub fn get_expr_at_point(
 mod completion_tests {
     use super::*;
     use crate::compiler::{
-        Command, CompileProgramError, CompileRequest, LspCompileOptions, compile_program,
+        Command, CompileProgramError, CompileRequest, HOST_TARGET, LspCompileOptions,
+        compile_program,
     };
 
     const M: &str = COMPLETION_MARKER;
@@ -798,7 +799,7 @@ mod completion_tests {
         if let Some(spliced) = spliced {
             source_overlay.insert(crate::kpath::canonicalize_owned(&path).unwrap(), spliced);
         }
-        let mut request = CompileRequest::new(path, Command::Check, None).unwrap();
+        let mut request = CompileRequest::new(path, Command::Check, HOST_TARGET);
         request.tools.cache = false;
         request.build.editor = true;
         request.lsp = LspCompileOptions { source_overlay, completion, ..Default::default() };

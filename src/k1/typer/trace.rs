@@ -496,16 +496,10 @@ impl Trace {
     }
 }
 
-#[cfg(unix)]
 fn terminal_columns() -> usize {
     let mut size: libc::winsize = unsafe { std::mem::zeroed() };
     let ok = unsafe { libc::ioctl(libc::STDERR_FILENO, libc::TIOCGWINSZ, &mut size) } == 0;
     if ok && size.ws_col > 0 { size.ws_col as usize } else { 120 }
-}
-
-#[cfg(not(unix))]
-fn terminal_columns() -> usize {
-    120
 }
 
 impl TypedProgram {

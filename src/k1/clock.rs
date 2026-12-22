@@ -27,13 +27,6 @@ impl Clock {
         Clock { numer: 1, denom: 1 }
     }
 
-    #[cfg(windows)]
-    pub fn new() -> Self {
-        let mut freq: i64 = 0;
-        unsafe { QueryPerformanceFrequency(&mut freq) };
-        Clock { numer: 1_000_000_000, denom: freq as u64 }
-    }
-
     #[cfg(target_vendor = "apple")]
     #[inline]
     pub fn raw(&self) -> u64 {
@@ -46,14 +39,6 @@ impl Clock {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
         ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
-    }
-
-    #[cfg(windows)]
-    #[inline]
-    pub fn raw(&self) -> u64 {
-        let mut count: i64 = 0;
-        unsafe { QueryPerformanceCounter(&mut count) };
-        count as u64
     }
 
     #[inline]
@@ -91,13 +76,6 @@ struct MachTimebaseInfo {
 unsafe extern "C" {
     fn mach_absolute_time() -> u64;
     fn mach_timebase_info(info: *mut MachTimebaseInfo) -> i32;
-}
-
-#[cfg(windows)]
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn QueryPerformanceCounter(count: *mut i64) -> i32;
-    fn QueryPerformanceFrequency(freq: *mut i64) -> i32;
 }
 
 #[cfg(test)]

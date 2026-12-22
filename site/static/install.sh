@@ -7,8 +7,9 @@ main() {
   case "$os-$arch" in
     Darwin-arm64) bundle=k1-macos ;;
     Linux-x86_64) bundle=k1-linux-x86 ;;
+    Linux-aarch64) bundle=k1-linux-arm64 ;;
     *)
-      echo "k1: no prebuilt bundle for $os $arch. Build from source: https://github.com/kolemannix/k1#contributing-setup" >&2
+      echo "k1: runs on arm64 macOS and x86_64/arm64 Linux, not $os $arch" >&2
       exit 1 ;;
   esac
 

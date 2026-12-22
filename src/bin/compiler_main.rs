@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use k1::compiler;
-use k1::compiler::{Command, CompileProgramError, CompileRequest, Target, ToolFlags};
+use k1::compiler::{Command, CompileProgramError, CompileRequest, HOST_TARGET, Target, ToolFlags};
 use k1::parse;
 use log::info;
 
@@ -252,7 +252,7 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
     let setup = matches!(command, Command::Setup { .. });
     let mut path = None;
     let mut trailing = Vec::new();
-    let mut target = None;
+    let mut target = HOST_TARGET;
     let mut params = Vec::new();
     let mut tools = ToolFlags::default();
     let (mut optimize, mut debug, mut sanitize, mut filc) = (false, false, false, false);
@@ -274,7 +274,7 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
                 let Some(parsed) = Target::parse(&target_name) else {
                     return Err(format!("unknown target {target_name}").into());
                 };
-                target = Some(parsed);
+                target = parsed;
             }
             Long("debug") => debug = true,
             Short('D') => params.push(parser.value()?.string()?),
@@ -321,7 +321,7 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
         (command, ..) => (command, false, Vec::new(), Vec::new()),
     };
     let path = path.unwrap_or_else(|| PathBuf::from("."));
-    let mut request = CompileRequest::new(path, command, target)?;
+    let mut request = CompileRequest::new(path, command, target);
     request.tests.static_tests = static_tests;
     request.tests.show_output = show_output;
     request.tests.filter = filter;

@@ -1,7 +1,7 @@
 use std::fs;
 use std::fs::File;
 use std::io::{IsTerminal, Read};
-use std::os::unix::prelude::ExitStatusExt;
+use std::os::unix::prelude::{AsRawFd, ExitStatusExt};
 use std::path::Path;
 
 use crate::kmem::{self, MStr, Mem};
@@ -35,15 +35,6 @@ pub enum Platform {
 }
 
 impl Platform {
-    pub fn to_str(&self) -> &'static str {
-        match self {
-            Platform::PosixLinux => "posix-linux",
-            Platform::PosixMacos => "posix-macos",
-            Platform::Wasi => "wasi",
-            Platform::Bare => "bare",
-        }
-    }
-
     pub fn dylib_ext(&self) -> &'static str {
         match self {
             Platform::PosixLinux => "so",
@@ -53,37 +44,11 @@ impl Platform {
     }
 }
 
-pub fn detect_host_target() -> Option<Target> {
-    let arch = match std::env::consts::ARCH {
-        "x86" => return None,
-        "x86_64" => Arch::Intel,
-        "arm" => return None,
-        "aarch64" => Arch::Arm,
-        _ => return None,
-    };
-    let platform = match std::env::consts::OS {
-        "linux" => Some(Platform::PosixLinux),
-        "macos" => Some(Platform::PosixMacos),
-        _ => None,
-    };
-    Target::from(arch, platform)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arch {
     Intel,
     Arm,
     Wasm,
-}
-
-impl Arch {
-    pub fn to_str(&self) -> &'static str {
-        match self {
-            Arch::Intel => "intel64",
-            Arch::Arm => "arm64",
-            Arch::Wasm => "wasm64",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +58,7 @@ impl Arch {
 /// only: k1 never links them, and their ELF/wasm object format follows the arch
 pub enum Target {
     Intel64Linux,
+    Arm64Linux,
     Arm64Macos,
     Wasm64Wasi,
     Intel64Bare,
@@ -101,8 +67,9 @@ pub enum Target {
 }
 
 impl Target {
-    pub const ALL: [Target; 6] = [
+    pub const ALL: [Target; 7] = [
         Target::Intel64Linux,
+        Target::Arm64Linux,
         Target::Arm64Macos,
         Target::Wasm64Wasi,
         Target::Intel64Bare,
@@ -114,20 +81,9 @@ impl Target {
         Target::ALL.into_iter().find(|t| t.to_str() == name)
     }
 
-    pub fn from(arch: Arch, platform: Option<Platform>) -> Option<Self> {
-        match (arch, platform) {
-            (Arch::Intel, Some(Platform::PosixLinux)) => Some(Target::Intel64Linux),
-            (Arch::Arm, Some(Platform::PosixMacos)) => Some(Target::Arm64Macos),
-            (Arch::Wasm, Some(Platform::Wasi)) => Some(Target::Wasm64Wasi),
-            (Arch::Intel, Some(Platform::Bare)) => Some(Target::Intel64Bare),
-            (Arch::Arm, Some(Platform::Bare)) => Some(Target::Arm64Bare),
-            (Arch::Wasm, Some(Platform::Bare)) => Some(Target::Wasm64Bare),
-            _ => None,
-        }
-    }
     pub fn platform(&self) -> Platform {
         match self {
-            Target::Intel64Linux => Platform::PosixLinux,
+            Target::Intel64Linux | Target::Arm64Linux => Platform::PosixLinux,
             Target::Arm64Macos => Platform::PosixMacos,
             Target::Wasm64Wasi => Platform::Wasi,
             Target::Intel64Bare | Target::Arm64Bare | Target::Wasm64Bare => Platform::Bare,
@@ -136,6 +92,7 @@ impl Target {
     pub fn to_str(&self) -> &'static str {
         match self {
             Target::Intel64Linux => "intel64-linux",
+            Target::Arm64Linux => "arm64-linux",
             Target::Arm64Macos => "arm64-macos",
             Target::Wasm64Wasi => "wasm64-wasi",
             Target::Intel64Bare => "intel64-bare",
@@ -146,11 +103,21 @@ impl Target {
     pub fn arch(&self) -> Arch {
         match self {
             Target::Intel64Linux | Target::Intel64Bare => Arch::Intel,
-            Target::Arm64Macos | Target::Arm64Bare => Arch::Arm,
+            Target::Arm64Linux | Target::Arm64Macos | Target::Arm64Bare => Arch::Arm,
             Target::Wasm64Wasi | Target::Wasm64Bare => Arch::Wasm,
         }
     }
 }
+
+pub const HOST_TARGET: Target = if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+    Target::Arm64Macos
+} else if cfg!(all(target_arch = "x86_64", target_os = "linux")) {
+    Target::Intel64Linux
+} else if cfg!(all(target_arch = "aarch64", target_os = "linux")) {
+    Target::Arm64Linux
+} else {
+    panic!("k1 runs on arm64-macos, intel64-linux and arm64-linux")
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct BuildConfig {
@@ -187,7 +154,7 @@ impl BuildConfig {
         if self.filc && self.sanitize {
             return Err("filc and sanitize are mutually exclusive");
         }
-        let native = detect_host_target() == Some(target);
+        let native = target == HOST_TARGET;
         let (baseline_cpu, baseline_features) = if native {
             ("native", "")
         } else {
@@ -279,7 +246,6 @@ pub struct BuildRequest {
     pub default: BuildConfig,
     pub command: Command,
     pub params: Vec<String>,
-    pub host: Option<Target>,
     pub editor: bool,
 }
 
@@ -297,7 +263,7 @@ impl BuildRequest {
                 idents.get_string(config.src_path).as_bytes(),
                 idents.get_string(config.k1_home).as_bytes(),
                 self.command.request_name().as_bytes(),
-                self.host.map_or("", |t| t.to_str()).as_bytes(),
+                HOST_TARGET.to_str().as_bytes(),
                 &[self.editor as u8],
             ]),
         );
@@ -405,26 +371,18 @@ pub struct TestRequest {
 }
 
 impl CompileRequest {
-    pub fn new(
-        path: PathBuf,
-        command: Command,
-        target: Option<Target>,
-    ) -> std::result::Result<CompileRequest, &'static str> {
-        let host = detect_host_target();
-        let Some(target) = target.or(host) else {
-            return Err("Unsupported host platform; provide your target explicitly");
-        };
+    pub fn new(path: PathBuf, command: Command, target: Target) -> CompileRequest {
         let mut strings = Interner::make_small();
         let default = BuildConfig::new(target, &mut strings);
-        Ok(CompileRequest {
+        CompileRequest {
             path,
             strings,
-            build: BuildRequest { default, command, params: Vec::new(), host, editor: false },
+            build: BuildRequest { default, command, params: Vec::new(), editor: false },
             tools: ToolFlags::default(),
             k1_home: None,
             lsp: LspCompileOptions::default(),
             tests: TestRequest { static_tests: command.is_test(), ..TestRequest::default() },
-        })
+        }
     }
 }
 
@@ -1158,13 +1116,9 @@ impl SetupLock {
     fn acquire(path: &str) -> Result<SetupLock> {
         let file = File::create(Path::new(path))
             .map_err(|e| anyhow::anyhow!("failed to create setup lock {path}: {e}"))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::io::AsRawFd;
-            let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
-            if rc != 0 {
-                bail!("failed to lock {path}: {}", std::io::Error::last_os_error());
-            }
+        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+        if rc != 0 {
+            bail!("failed to lock {path}: {}", std::io::Error::last_os_error());
         }
         Ok(SetupLock { _file: file })
     }
@@ -1621,13 +1575,14 @@ pub enum LinkOutputKind {
 
 fn get_static_lib_path(plan: &BuildPlan, lib: PlannedLib) -> String {
     let (dir, name) = (plan.get(lib.dir), plan.get(lib.name));
-    let target_suffix = match plan.config.target {
-        Target::Intel64Linux if name == "k1rt" => "-linux",
-        target if target.arch() == Arch::Wasm => "-wasm",
-        _ => "",
+    let target = plan.config.target;
+    let (target_sep, target_suffix) = match target.platform() {
+        Platform::PosixLinux if name == "k1rt" => ("-", target.to_str()),
+        _ if target.arch() == Arch::Wasm => ("-", "wasm"),
+        _ => ("", ""),
     };
     let filc_suffix = if plan.config.filc { "-filc" } else { "" };
-    format!("{dir}/lib{name}{target_suffix}{filc_suffix}.a")
+    format!("{dir}/lib{name}{target_sep}{target_suffix}{filc_suffix}.a")
 }
 
 fn push_module_lib_args(plan: &BuildPlan, args: &mut Vec<String>) -> Result<()> {
@@ -1670,7 +1625,7 @@ fn make_c_compiler_command(target: Target) -> Result<std::process::Command> {
     let cc = std::env::var("CC").unwrap_or_default();
     let mut words = cc.split_whitespace();
     let Some(program) = words.next() else {
-        if detect_host_target() != Some(target) {
+        if target != HOST_TARGET {
             bail!("linking for {} needs CC set to a C compiler for that target", target.to_str());
         }
         return Ok(std::process::Command::new("cc"));
@@ -2021,7 +1976,7 @@ pub fn codegen_module(ctx: &Context, k1: &mut TypedProgram) -> Result<()> {
     if k1.config.tools.dump_ir {
         ir::dump_program_ir(k1, &roots.reachable)?;
     }
-    let is_host_native = detect_host_target() == Some(k1.plan.config.target);
+    let is_host_native = k1.plan.config.target == HOST_TARGET;
     let object_is_artifact = !k1.plan.is_executable() && !is_host_native
         || k1.plan.config.target.platform() == Platform::Bare;
     let objects =
@@ -2358,7 +2313,7 @@ pub(crate) mod test_support {
         fs::create_dir_all(&dir).unwrap();
         let app = dir.join("app.k1");
         fs::write(&app, source).unwrap();
-        let mut request = CompileRequest::new(app, Command::Check, None).unwrap();
+        let mut request = CompileRequest::new(app, Command::Check, HOST_TARGET);
         request.build.default.no_std = true;
         request.tools.cache = false;
         compile_program(request).ok().expect("compile must succeed")
@@ -2380,7 +2335,7 @@ mod compiler_test {
     use super::*;
 
     fn check(file: &Path) -> CompileRequest {
-        let mut request = CompileRequest::new(file.to_path_buf(), Command::Check, None).unwrap();
+        let mut request = CompileRequest::new(file.to_path_buf(), Command::Check, HOST_TARGET);
         request.build.default.no_std = true;
         request
     }
@@ -2492,7 +2447,7 @@ mod compiler_test {
         fs::create_dir_all(&dir).unwrap();
         let app = dir.join("crasher.k1");
         fs::write(&app, "fn main() { crash(\"boom\") }\n").unwrap();
-        let mut request = CompileRequest::new(app, Command::Build, None).unwrap();
+        let mut request = CompileRequest::new(app, Command::Build, HOST_TARGET);
         request.tools.cache = false;
         let mut k1 = program_of(compile_program(request));
         let ctx = Context::create();
@@ -2514,7 +2469,7 @@ mod compiler_test {
         let app = dir.join("traced.k1");
         let src = "fn inner[t](x: t): t { x }\nfn outer[t](x: t): t { inner(x) }\nfn main() { println(outer(3)) }\n";
         fs::write(&app, src).unwrap();
-        let mut request = CompileRequest::new(app, Command::Check, None).unwrap();
+        let mut request = CompileRequest::new(app, Command::Check, HOST_TARGET);
         request.tools.cache = false;
         request.tools.dump_trace = true;
         let k1 = program_of(compile_program(request));

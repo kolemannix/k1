@@ -6,11 +6,7 @@ DST=$1
 
 EXCLUDES=(
   # Includes must precede the excludes for rsync to honor them
-  --include 'libs/libk1rt.*'
-  --include 'libs/libk1rt-freestanding.a'
-  --include 'libs/libk1rt-wasm.a'
-  --include 'libs/libk1rt-nocrt.a'
-  --include 'libs/libk1rt-linux.a'
+  --include 'libs/libk1rt*'
   --include 'libs/libfoo.*'
   --filter='.- .gitignore'
   --filter=':- .gitignore'
@@ -21,6 +17,7 @@ cargo build --profile lsp --bin lsp --features=lsp,llvm-sys/force-static
 make -C modules/core/libs clean build wasm nocrt
 if [ "$(uname)" = Darwin ]; then
   make -C modules/core/libs linux CC="zig cc -target x86_64-linux-gnu.2.34"
+  make -C modules/core/libs linux CC="zig cc -target aarch64-linux-gnu.2.34"
 fi
 make -C test_src/ffi_abi_test/libs clean build
 K1_HOME=$PWD target/release/k1 build --optimize tools/k1bindgen

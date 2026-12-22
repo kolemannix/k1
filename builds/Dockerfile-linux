@@ -4,7 +4,7 @@ FROM ${BASE}
 ARG LLVM_URL
 ARG LLVM_SHA256
 WORKDIR /llvm
-RUN curl -sSfL -o llvm.tar.xz "${LLVM_URL}-linux-x86_64.tar.xz" \
+RUN curl -sSfL -o llvm.tar.xz "${LLVM_URL}" \
   && echo "${LLVM_SHA256}  llvm.tar.xz" | sha256sum -c - && tar -xJf llvm.tar.xz && rm llvm.tar.xz
 ENV LLVM_SYS_231_PREFIX=/llvm/install-llvm
 

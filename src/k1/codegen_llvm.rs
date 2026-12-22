@@ -2277,10 +2277,15 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             };
             ([range, None], [range_attribute, None])
         };
+        // === AAPCS64 leaves a small integer's upper bits unspecified ===
+        let abi_extends_small_ints = !matches!(
+            self.k1.plan.config.target,
+            compiler::Target::Arm64Linux | compiler::Target::Arm64Bare
+        );
         let native_abi_attribute = match self.k1.is_pt_sign_extended(PhysicalType::named(st, id)) {
-            None => None,
-            Some(true) => Some(self.make_enum_attribute("signext", 0)),
-            Some(false) => Some(self.make_enum_attribute("zeroext", 0)),
+            Some(true) if abi_extends_small_ints => Some(self.make_enum_attribute("signext", 0)),
+            Some(false) if abi_extends_small_ints => Some(self.make_enum_attribute("zeroext", 0)),
+            _ => None,
         };
         let di_type = if self.debug.line_tables_only {
             None
@@ -4950,7 +4955,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         pt: PhysicalType,
         is_return: bool,
     ) -> AbiParamMapping {
-        let arch = self.k1.plan.config.target.arch();
+        let target = self.k1.plan.config.target;
         // https://yorickpeterse.com/articles/the-mess-that-is-handling-structure-arguments-and-returns-in-llvm/
         match pt.as_enum() {
             PhysicalTypeEnum::Empty => {
@@ -4970,14 +4975,14 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         return AbiParamMapping::StructAsPointer;
                     }
                 }
-                if let Some(ha) = self.k1.get_pt_vector_registers(pt, is_return, arch) {
+                if let Some(ha) = self.k1.get_pt_vector_registers(pt, is_return, target) {
                     return AbiParamMapping::InVectorRegisters {
                         element: ha.element,
                         lanes: ha.lanes,
                         count: ha.count,
                     };
                 }
-                match arch {
+                match target.arch() {
                     compiler::Arch::Arm | compiler::Arch::Wasm => {
                         if size_bytes <= 8 {
                             // Returns use an ABI type of the exact size of the struct
@@ -5773,7 +5778,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             compiler::Target::Intel64Linux | compiler::Target::Intel64Bare => {
                 inkwell::targets::TargetTriple::create("x86_64-unknown-linux-gnu")
             }
-            compiler::Target::Arm64Bare => {
+            compiler::Target::Arm64Linux | compiler::Target::Arm64Bare => {
                 inkwell::targets::TargetTriple::create("aarch64-unknown-linux-gnu")
             }
             compiler::Target::Arm64Macos => inkwell::targets::TargetTriple::create(&format!(

@@ -5,7 +5,7 @@ ADD ${BUNDLE}.tar.gz /tmp/
 RUN cd /tmp/${BUNDLE} && sh install.sh /opt/k1
 
 FROM ${BASE}
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake && rm -rf /var/lib/apt/lists/*
 COPY --from=unpack /opt/k1 /opt/k1
 ENV K1_HOME=/opt/k1 PATH=/opt/k1/bin:$PATH
 RUN for m in brotli http sqlite stb tls uv; do k1 setup /opt/k1/modules/$m; done

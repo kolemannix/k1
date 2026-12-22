@@ -1896,7 +1896,7 @@ impl TypedProgram {
         &self,
         pt: PhysicalType,
         is_return: bool,
-        arch: crate::compiler::Arch,
+        target: crate::compiler::Target,
     ) -> Option<HomogeneousAggregate> {
         let PhysicalTypeEnum::Agg(agg_id) = pt.as_enum() else {
             return None;
@@ -1912,10 +1912,12 @@ impl TypedProgram {
             _ => None,
         };
         let homogeneous = self.get_pt_homogeneous_aggregate(pt);
-        match arch {
+        match target.arch() {
             crate::compiler::Arch::Arm | crate::compiler::Arch::Wasm => match homogeneous {
                 Some(ha) if ha.lanes == 1 || matches!(ha.base_size(), 8 | 16) => Some(ha),
-                _ if is_return && size <= 4 => bare_vector,
+                _ if is_return && size <= 4 && target != crate::compiler::Target::Arm64Linux => {
+                    bare_vector
+                }
                 _ => None,
             },
             crate::compiler::Arch::Intel => match homogeneous {

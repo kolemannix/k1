@@ -38,6 +38,7 @@ pub(crate) fn inputs_hash_from_settings(
         idents.get_string(*home_dir).as_bytes(),
         idents.get_string(*k1_home).as_bytes(),
         idents.get_string(*out_dir).as_bytes(),
+        compiler::HOST_TARGET.to_str().as_bytes(),
         &flags,
         &[command.inputs_hash_byte()],
     ]);

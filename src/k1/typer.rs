@@ -3083,13 +3083,6 @@ impl TypedProgram {
         self.config.tools.optimize_ir && !(self.config.command.codegens() && self.plan.config.debug)
     }
 
-    pub fn host_platform(&self) -> compiler::Platform {
-        match compiler::detect_host_target() {
-            Some(host) => host.platform(),
-            None => self.plan.config.target.platform(),
-        }
-    }
-
     pub(crate) fn cache_dir(&self) -> &Path {
         Path::new(self.get_string(self.config.cache_dir))
     }
