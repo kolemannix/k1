@@ -15,26 +15,62 @@ fn id-of(name: string): ?string {
   if id.non-empty() and name.drop(id.len()).starts-with("_") :some id else :none
 }
 
-type tally = { renamed: int, skipped: int, failed: int, files: int, bytes: size }
+fn is-shaped-like(name: string, date: string): bool {
+  if name.len() != date.len() return false
+  for c in name {
+    let d = date.[it-index]
+    if c.is-ascii-digit() != d.is-ascii-digit() return false
+    if (not c.is-ascii-digit()) and c != d return false
+  }
+  true
+}
 
-fn count-files(path: string, *tally) {
-  if files/list-dir(path) is :ok(names) {
-    for name in names { count-files("$path/$name", tally) }
+type run = {
+  apply: bool,
+  placed: set[string],
+  buckets: int,
+  older: int,
+  ignored: int,
+  folders: int,
+  files: int,
+  bytes: size,
+  skipped: int,
+  failed: int,
+}
+
+fn link-tree(from: string, to: string, *run) {
+  if files/list-dir(from) is :ok(names) {
+    if run.apply and files/make-dir(to) is :err(e) and not e.already-exists() {
+      eprintln("FAILED: $e")
+      run.failed = run.failed + 1
+      return
+    }
+    for name in names { link-tree("$from/$name", "$to/$name", run) }
     return
   }
-  tally.files = tally.files + 1
-  if fd/open-to-read(path) is :ok(file) {
-    tally.bytes = tally.bytes + (fd/file-size(file) ? 0)
+  if (not run.placed.add(to)) or files/exists(to) {
+    eprintln("SKIP, already in the output: $from -> $to")
+    run.skipped = run.skipped + 1
+    return
+  }
+  if run.apply and files/link(from, to) is :err(e) {
+    eprintln("FAILED: $from -> $e")
+    run.failed = run.failed + 1
+    return
+  }
+  run.files = run.files + 1
+  if fd/open-to-read(from) is :ok(file) {
+    run.bytes = run.bytes + (fd/file-size(file) ? 0)
     fd/close(file)
   }
 }
 
-fn strip-names-in(parent: string, apply: bool, *tally) {
-  let names = if files/list-dir(parent) is {
+fn link-bucket(bucket: string, out: string, *run) {
+  let names = if files/list-dir(bucket) is {
     :ok(names) -> names,
     :err(e) -> {
-      eprintln("cannot list $e")
-      tally.failed = tally.failed + 1
+      eprintln("FAILED: cannot list $e")
+      run.failed = run.failed + 1
       return
     }
   }
@@ -42,56 +78,64 @@ fn strip-names-in(parent: string, apply: bool, *tally) {
   let width: size = 0
   for name in names {
     let chars = std/utf8/count-code-points(name)
-    if id-of(name).is-some() and chars > width { width = chars }
+    if chars > width { width = chars }
   }
-  if not apply { println(parent) }
-  let claimed = set/new[string]()
+  println(bucket)
   for name in names {
-    count-files("$parent/$name", tally)
-    require id-of(name) is :some(id) else { continue }
-    let from = "$parent/$name"
-    if not is-dir(from) { continue }
-    let to = "$parent/$id"
-    if (not claimed.add(id)) or files/exists(to) {
-      eprintln("SKIP, target taken: $from -> $to")
-      tally.skipped = tally.skipped + 1
+    let from = "$bucket/$name"
+    require id-of(name) is :some(id) and is-dir(from) else {
+      eprintln("SKIP, not a folder named id_name: $from")
+      run.skipped = run.skipped + 1
       continue
     }
-    if not apply {
-      let row = string-builder/new()
-      row.write("  $name")
-      row.repeat(" ", width - std/utf8/count-code-points(name))
-      row.write("  ->  $id")
-      println(row.build())
-      tally.renamed = tally.renamed + 1
-    } else if files/rename(from, to) is :err(e) {
-      eprintln("FAILED: $e")
-      tally.failed = tally.failed + 1
-    } else {
-      tally.renamed = tally.renamed + 1
-    }
+    let files-before = run.files
+    link-tree(from, "$out/$id", run)
+    run.folders = run.folders + 1
+    let row = string-builder/new()
+    row.write("  $name")
+    row.repeat(" ", width - std/utf8/count-code-points(name))
+    row.write("  ->  $id  (${run.files - files-before} files)")
+    println(row.build())
   }
 }
 
-type args = { dir: list[string], apply: bool }
+type args = { src: string, out: string, min-date: string, apply: bool }
 
 fn main(argc: u32, argv: ptr): i32 {
   let usage = `
-    renames each child folder \`1902_Some Name\` of every dir to \`1902\`, and totals the files under it
-    a dry run without -apply: strip-folder-names -dir=/data/transfer/mdl-3026-nec /-apply
+    src holds one folder per drop date, each holding folders named like \`1902_Some Name\`
+    every file of the date folders at or after min-date is hard-linked into out/1902/..., so src stays as downloaded
+    date folders are the entries of src shaped like min-date, compared as text: use a year-first date
+    a dry run without -apply: strip-folder-names -src=/data/transfer -out=/data/2026-12-22-staged -min-date=2026-12-15 /-apply
     `
   let args = if settings/from-args-c[args](argc, argv) is {
     :ok a -> a,
     :err msg -> { eprintln(msg); eprintln(settings/help-text[args](usage)); return 2 },
   }
-  if args.dir.is-empty() {
-    eprintln(settings/help-text[args](usage))
+  let buckets = if files/list-dir(args.src) is {
+    :ok(names) -> names,
+    :err(e) -> { eprintln("cannot list $e"); return 2 },
+  }
+  buckets.sort()
+  let run: run = .0
+  run.apply = args.apply
+  if args.apply and files/make-dir(args.out) is :err(e) and not e.already-exists() {
+    eprintln("cannot create $e")
     return 2
   }
-  let tally: tally = .0
-  for parent in args.dir { strip-names-in(parent, args.apply, tally.&) }
-  let verb = if args.apply "renamed" else "to rename"
-  println("${tally.renamed} $verb, ${tally.skipped} skipped, ${tally.failed} failed, ${tally.files} files in total")
-  println("${tally.bytes} bytes (${tally.bytes.to-f64() / 1073741824.0:.2} GiB)")
-  if tally.failed > 0 or tally.skipped > 0 1 else 0
+  for bucket in buckets {
+    if not is-shaped-like(bucket, args.min-date) {
+      run.ignored = run.ignored + 1
+    } else if bucket.compare(args.min-date) is :less {
+      run.older = run.older + 1
+    } else {
+      run.buckets = run.buckets + 1
+      link-bucket("${args.src}/$bucket", args.out, run.&)
+    }
+  }
+  let verb = if args.apply "linked" else "to link"
+  println("${run.buckets} date folders from ${args.min-date}, ${run.older} older left out, ${run.ignored} other entries of src ignored")
+  println("${run.folders} folders, ${run.files} files $verb, ${run.skipped} skipped, ${run.failed} failed")
+  println("${run.bytes} bytes (${run.bytes.to-f64() / 1073741824.0:.2} GiB)")
+  if run.failed > 0 or run.skipped > 0 1 else 0
 }
