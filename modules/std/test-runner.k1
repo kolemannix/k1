@@ -14,7 +14,8 @@ ns test-runner {
     #if k1/platform is {
       :posix-macos or :posix-linux -> {
         let count = suite.cases.len()
-        let width = thread/cpu-count().min(count)
+        let requested-width: ?size = if sys/env("K1_TEST_WIDTH") is :some text and i64/from-string(text) is :ok n :some n else :none
+        let width = (requested-width ? thread/cpu-count()).min(count)
         let workers = list/new[worker](capacity = width)
         for w in 0.until(width) { workers.append(start-worker(suite, w, width)) }
         for i in 0.until(count) {
