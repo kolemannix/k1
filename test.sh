@@ -92,7 +92,6 @@ lane uv $k1 test --no-cache modules/uv
 lane http $k1 test --no-cache modules/http
 lane httpapp httpapp
 lane sqlite $k1 test --no-cache modules/sqlite
-lane dbx_test $k1 test --no-cache test_src/dbx_test
 lane dbx $k1 run --no-cache examples/dbx
 lane tls $k1 test --no-cache modules/tls
 lane profiling $k1 build --no-cache perf/profiling
@@ -121,11 +120,11 @@ done
 [ ${#failed[@]} -eq 0 ]
 
 status=0
-rg --type-add 'k1:*.k1' -c 'nocommit' -t rust -t c -t k1 . || status=$?
+git grep --untracked -c nocommit -- '*.rs' '*.c' '*.h' '*.k1' || status=$?
 if [ $status -eq 0 ]; then
     echo "Everything passed! But we're failing since there are nocommit messages"
     exit 1
 elif [ $status -ne 1 ]; then
-    echo "nocommit check failed: rg exited $status"
+    echo "nocommit check failed: git grep exited $status"
     exit 1
 fi

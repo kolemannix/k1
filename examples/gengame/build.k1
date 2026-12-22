@@ -1,6 +1,6 @@
 fn module(): k1/module {
   let libs: list[k1/library-ref] = [.{ name = "raylib", kind = :static }]
-  for ["Cocoa", "OpenGL", "IOKit", "CoreAudio", "CoreVideo", "AudioToolbox"] {
+  for ["Cocoa", "OpenGL", "IOKit", "CoreAudio", "CoreVideo", "AudioToolbox", "QuartzCore"] {
     libs.append(.{ name = it, kind = :framework })
   }
   .0 | .{ libs }
