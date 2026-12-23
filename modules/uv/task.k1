@@ -84,4 +84,22 @@ ns task-test {
     elastic.join()
     flag.destroy()
   }
+
+  fn submit-and-await(pool: *worker-pool) {
+    for i in 0i32.until(5000) {
+      for _ in 0i32.until(i % 64 * 64) { atomic/fence(:seq-cst) }
+      assert-equals(task/spawn(pool, add-one.&, i).!.await(), i + 1)
+    }
+  }
+
+  @test:runtime fn every-submit-finds-a-worker() {
+    let pool = worker-pool/start(target-free-count = 3, max-worker-count = 6, capacity = 8)
+    let a = std/thread/task/spawn(fn[pool]. submit-and-await(pool))
+    let b = std/thread/task/spawn(fn[pool]. submit-and-await(pool))
+    submit-and-await(pool)
+    a.join()
+    b.join()
+    pool.close()
+    pool.join()
+  }
 }

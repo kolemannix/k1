@@ -64,22 +64,24 @@ fn cpu-count(): size {
   }
 }
 
-type sleep-poll-mutex = { state: u64 }
+type mutex = { state: array[u64, 6] }
 
-ns for sleep-poll-mutex {
-
-  fn new(): sleep-poll-mutex { .0 }
-
-  fn lock(self: *sleep-poll-mutex) {
-    while atomic/cmpxchg(self.state.&, 0: u64, 1, :acquire, :relaxed).ok == false {
-      sleep-ms(1)
+ns for mutex {
+  fn lock(*self) {
+    if k1/is-static posix/port/mutex-lock(self.as[ptr])
+    else #if k1/platform is {
+      :posix-macos or :posix-linux -> posix/port/mutex-lock(self.as[ptr]),
+      :wasi or :bare -> {}
     }
   }
 
-  fn unlock(self: *sleep-poll-mutex) {
-    atomic/store(self.state.&, 0: u64, :release)
+  fn unlock(*self) {
+    if k1/is-static posix/port/mutex-unlock(self.as[ptr])
+    else #if k1/platform is {
+      :posix-macos or :posix-linux -> posix/port/mutex-unlock(self.as[ptr]),
+      :wasi or :bare -> {}
+    }
   }
-
 }
 
 fn join(thread): ptr {

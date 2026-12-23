@@ -37,6 +37,22 @@ fn sum-range(lo: u64, hi: u64): summary {
   assert(flag)
 }
 
+@test:runtime fn mutex-excludes() {
+  let shared: { lock: thread/mutex, count: u64 } = .0
+  let tasks: list[task[empty]] = []
+  for _ in 0u64.until(4) {
+    tasks.append(task/spawn(fn[shared.&]. {
+      for _ in 0u64.until(20_000) {
+        shared.lock.lock()
+        shared.count = shared.count + 1
+        shared.lock.unlock()
+      }
+    }))
+  }
+  for t in tasks { t.join() }
+  assert-equals(shared.count, 80_000)
+}
+
 @test:static fn spawn-refuses-static() {
   k1/test/expect-failure("threads are not supported in static execution")
   task/spawn(fn. {}).join()

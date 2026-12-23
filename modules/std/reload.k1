@@ -33,7 +33,7 @@ ns reload {
 
   // Serializes swaps: a watch() thread and a manual load() may race, and
   // interleaved fn-addr stores would mix two versions' fns
-  @mutable let load-lock: thread/sleep-poll-mutex = thread/sleep-poll-mutex/new()
+  @mutable let load-lock: thread/mutex = .0
 
   // The host's descriptor for a reloadable ns, or :none if the program has no
   // such ns; the pointee is host-static and lives forever

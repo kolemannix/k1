@@ -4,7 +4,7 @@ use std/stream/pull
 use std/stream/source
 use std/ring
 use std/sys
-use std/thread/sleep-poll-mutex
+use std/thread/mutex
 use std/time
 use std/url
 
@@ -88,7 +88,7 @@ ns for error {
 type client = {
   config,
   tls-config: *tls/config,
-  lock: sleep-poll-mutex,
+  lock: mutex,
   idle: ring[*client/connection],
   open-bodies: atomic/cell[u32],
 }
@@ -98,7 +98,7 @@ ns for client {
 fn new(config): result[*client, error] {
   let tls-config = tls/config/new(config.trust, "http/1.1").map-err(error/from-tls).try
   let idle = ring/init-in[*connection, heap](heap, config.max-idle-total.as[size])
-  :ok heap.new(.{ config, tls-config, lock = sleep-poll-mutex/new(), idle, open-bodies = .0 })
+  :ok heap.new(.{ config, tls-config, lock = .0, idle, open-bodies = .0 })
 }
 
 fn close(self: *client) {

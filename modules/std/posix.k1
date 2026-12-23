@@ -70,6 +70,10 @@ ns posix {
   @extern fn pthread_create(thread: ptr, attrs: ptr, start_routine: ptr, input: ptr): i32
   @extern fn pthread_join(thread: ptr, retval: ptr): i32
   @extern fn pthread_detach(thread: ptr): i32
+  @extern fn pthread_mutex_lock(mutex: ptr): c-int
+  @extern fn pthread_mutex_unlock(mutex: ptr): c-int
+  @extern fn os_unfair_lock_lock(lock: ptr)
+  @extern fn os_unfair_lock_unlock(lock: ptr)
   @extern fn sysconf(name: c-int): i64
 
   @extern fn fork(): i32
@@ -323,6 +327,18 @@ ns posix {
     }
     fn thread-detach(t: ptr) {
       if pthread_detach(t) != 0 crash("pthread_detach failed")
+    }
+    fn mutex-lock(mutex: ptr) {
+      k1/select-os(
+        macos = fn[mutex]. os_unfair_lock_lock(mutex),
+        linux = fn[mutex]. { if pthread_mutex_lock(mutex) != 0 crash("pthread_mutex_lock failed") },
+      )
+    }
+    fn mutex-unlock(mutex: ptr) {
+      k1/select-os(
+        macos = fn[mutex]. os_unfair_lock_unlock(mutex),
+        linux = fn[mutex]. { if pthread_mutex_unlock(mutex) != 0 crash("pthread_mutex_unlock failed") },
+      )
     }
     fn sleep-ms(ms: u64) {
       let req: timespec = .{ tv_sec = ms / 1000, tv_nsec = (ms % 1000) * 1000000 }
