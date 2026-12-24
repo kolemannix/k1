@@ -537,7 +537,7 @@ pub fn collect_completions(
             let ParsedExpr::Struct(parsed) = k1.ast.exprs.get(parsed_struct_id) else {
                 return items;
             };
-            let present = k1.ast.mem.getn(parsed.fields);
+            let present = k1.ast.mem.getn(k1.ast.mem.get(*parsed).fields);
             let mut all_fields = String::new();
             for field in k1.mem.getn(st.fields) {
                 if present.iter().any(|f| f.name == field.name) {
@@ -730,8 +730,8 @@ pub fn get_expr_at_point(
     char_index: u32,
 ) -> Option<String> {
     let mut matching_exprs: SV8<_> = smallvec![];
-    for (expr_id, expr_span) in k1.exprs.spans.iter_with_ids() {
-        let span = k1.remap_call_arg_span(*expr_span);
+    for (expr_id, node) in k1.exprs.nodes.iter_with_ids() {
+        let span = k1.remap_call_arg_span(node.span);
         if is_point_in_span(&k1.ast, file, line_index, char_index, span) {
             matching_exprs.push((expr_id, span.len));
         }

@@ -65,7 +65,7 @@ fn basic_fn() -> Result<(), ParseError> {
 #[test]
 fn string_literal() -> ParseResult<()> {
     let (ast, result, expr_id) = test_single_expr_with_id(r#""Hello, World!""#)?;
-    let ParsedExpr::Literal(ParsedLiteral::String(s)) = result else { panic!() };
+    let ParsedExpr::String(s) = result else { panic!() };
     let span = ast.exprs.get_span(expr_id);
     assert_eq!(ast.get_string(s), "Hello, World!");
     assert_eq!(span.global_start, 1);
@@ -83,16 +83,10 @@ fn infix() -> Result<(), ParseError> {
         let ParsedExpr::BinaryOp(op) = ast.exprs.get(expr_id.unwrap()) else { panic!() };
         assert_eq!(op.op_kind, BinaryOpKind::Add);
         assert!(matches!(*ast.exprs.get(op.lhs), ParsedExpr::Variable(_)));
-        if let ParsedExpr::BinaryOp(BinaryOp {
-            op_kind: operation,
-            lhs: operand1,
-            rhs: operand2,
-            ..
-        }) = ast.exprs.get(op.rhs)
-        {
-            assert_eq!(*operation, BinaryOpKind::Multiply);
-            assert!(matches!(*ast.exprs.get(*operand1), ParsedExpr::Variable(_)));
-            assert!(matches!(*ast.exprs.get(*operand2), ParsedExpr::Call(_)));
+        if let ParsedExpr::BinaryOp(rhs) = ast.exprs.get(op.rhs) {
+            assert_eq!(rhs.op_kind, BinaryOpKind::Multiply);
+            assert!(matches!(*ast.exprs.get(rhs.lhs), ParsedExpr::Variable(_)));
+            assert!(matches!(*ast.exprs.get(rhs.rhs), ParsedExpr::Call(_)));
         } else {
             panic!("Expected nested infix ops; got {:?}", result);
         }
@@ -118,8 +112,9 @@ fn struct_shorthand() -> Result<(), ParseError> {
 fn zero_literal() -> Result<(), ParseError> {
     let (_ast, result) = test_single_expr(".0")?;
     assert!(matches!(result, ParsedExpr::Zero));
-    let (_ast, result) = test_single_expr(":some .0")?;
-    assert!(matches!(result, ParsedExpr::Variant(ParsedVariant { payload: Some(_), .. })));
+    let (ast, result) = test_single_expr(":some .0")?;
+    let ParsedExpr::Variant(variant) = result else { panic!("Expected a variant") };
+    assert!(ast.mem.get(variant).payload.is_some());
     let (ast, result) = test_single_expr(".0: point")?;
     let ParsedExpr::TypeHint(th) = result else { panic!("Expected a type hint") };
     assert!(matches!(ast.exprs.get(th.inner), ParsedExpr::Zero));
@@ -132,9 +127,8 @@ fn zero_literal() -> Result<(), ParseError> {
 #[test]
 fn nominated_literal() -> Result<(), ParseError> {
     let (ast, result) = test_single_expr("point.{ x = 1 }")?;
-    let ParsedExpr::Struct(ParsedStruct { ty: Some(ty), .. }) = result else {
-        panic!("Expected a nominated struct")
-    };
+    let ParsedExpr::Struct(literal) = result else { panic!("Expected a struct") };
+    let ty = ast.mem.get(literal).ty.unwrap();
     assert!(matches!(ast.type_exprs.get(ty), ParsedTypeExpr::TypeApplication(_)));
 
     let (ast, result) = test_single_expr("wrap[int].0")?;
@@ -176,6 +170,7 @@ fn fn_args_literal() -> Result<(), ParseError> {
     let input = "f(myarg = 42,42,\"abc\")";
     let (ast, result) = test_single_expr(input)?;
     if let ParsedExpr::Call(fn_call) = result {
+        let fn_call = ast.mem.get(fn_call);
         let args = ast.mem.getn(fn_call.args);
         let idents = &ast.idents;
         assert_eq!(idents.get_string(fn_call.name.name), "f");
@@ -209,7 +204,7 @@ fn dot_accessor() -> ParseResult<()> {
     let ParsedExpr::FieldAccess(acc2) = ast.exprs.get(access_op.base) else { panic!() };
     assert_eq!(ast.idents.get_string(acc2.field_name), "b");
     let ParsedExpr::Variable(v) = ast.exprs.get(acc2.base) else { panic!() };
-    assert_eq!(ast.idents.get_string(v.name.name), "a");
+    assert_eq!(ast.idents.get_string(v.name), "a");
     Ok(())
 }
 
@@ -277,10 +272,9 @@ fn precedence() -> Result<(), ParseError> {
     let (ast, result) = test_single_expr(input)?;
     let ParsedExpr::BinaryOp(bin_op) = result else { panic!() };
     let ParsedExpr::BinaryOp(lhs) = ast.exprs.get(bin_op.lhs) else { panic!() };
-    let ParsedExpr::Literal(rhs) = ast.exprs.get(bin_op.rhs) else { panic!() };
     assert_eq!(bin_op.op_kind, BinaryOpKind::Add);
     assert_eq!(lhs.op_kind, BinaryOpKind::Multiply);
-    assert!(matches!(rhs, ParsedLiteral::Int(_)));
+    assert!(matches!(ast.exprs.get(bin_op.rhs), ParsedExpr::Int(_)));
     Ok(())
 }
 
@@ -296,11 +290,22 @@ fn paren_expression() -> Result<(), ParseError> {
 }
 
 #[test]
+fn paren_name_span() -> Result<(), ParseError> {
+    let (ast, result, expr_id) = test_single_expr_with_id("( x )")?;
+    let ParsedExpr::Variable(variable) = result else { panic!("not variable") };
+    let span = ast.exprs.get_span(expr_id);
+    assert_eq!(span, Span { global_start: 1, len: 5 });
+    let name = variable.get_name(&ast.mem, span);
+    assert_eq!(name.name_span, Span { global_start: 3, len: 1 });
+    Ok(())
+}
+
+#[test]
 fn while_loop_1() -> Result<(), ParseError> {
     let input = "while true { {}; {}; 42 }";
-    let (_ast, result) = test_single_expr(input)?;
+    let (ast, result) = test_single_expr(input)?;
     if let ParsedExpr::While(while_expr) = result {
-        assert_eq!(while_expr.body.stmts.len(), 3);
+        assert_eq!(ast.mem.get(while_expr).body.stmts.len(), 3);
         return Ok(());
     }
     panic!()
@@ -328,14 +333,16 @@ fn generic_method_call_lhs_expr() -> Result<(), ParseError> {
     let input = "getFn().baz[u64](42)";
     let (ast, result) = test_single_expr(input)?;
     let ParsedExpr::Call(call) = result else { panic!() };
+    let call = ast.mem.get(call);
     let args = ast.mem.getn(call.args);
-    let ParsedExpr::Call(fn_call) = ast.exprs.get(args[0].value).clone() else { panic!() };
+    let ParsedExpr::Call(fn_call) = ast.exprs.get(args[0].value) else { panic!() };
+    let fn_call = ast.mem.get(*fn_call);
     assert_eq!(fn_call.name.name, ast.idents.intern("getFn"));
     assert_eq!(call.name.name, ast.idents.intern("baz"));
     let type_args = ast.mem.getn(call.type_args(&ast.mem));
     let type_arg = ast.type_exprs.get(type_args[0].type_expr);
     assert!(matches!(type_arg, ParsedTypeExpr::TypeApplication(_)));
-    assert!(matches!(ast.exprs.get(args[1].value), ParsedExpr::Literal(_)));
+    assert!(ParsedExpr::is_literal(ast.exprs.get(args[1].value)));
     Ok(())
 }
 
@@ -343,7 +350,7 @@ fn generic_method_call_lhs_expr() -> Result<(), ParseError> {
 fn char_value() -> ParseResult<()> {
     let input = "'x'";
     let (_ast, result) = test_single_expr(input)?;
-    assert!(matches!(result, ParsedExpr::Literal(ParsedLiteral::Char(b)) if b == b'x'));
+    assert!(matches!(result, ParsedExpr::Char(b) if b == b'x'));
     Ok(())
 }
 
@@ -352,6 +359,7 @@ fn namespaced_fncall() -> ParseResult<()> {
     let input = "foo/bar/baz()";
     let (ast, result) = test_single_expr(input)?;
     let ParsedExpr::Call(fn_call) = result else { panic!("not fncall") };
+    let fn_call = ast.mem.get(fn_call);
     assert_eq!(ast.idents.get_string(ast.mem.get_nth(fn_call.name.path(&ast.mem), 0).name), "foo");
     assert_eq!(
         ast.mem.get_nth(fn_call.name.path(&ast.mem), 0).span,
@@ -369,11 +377,13 @@ fn namespaced_fncall() -> ParseResult<()> {
 #[test]
 fn namespaced_val() -> ParseResult<()> {
     let input = "foo/bar/baz";
-    let (ast, result) = test_single_expr(input)?;
+    let (ast, result, expr_id) = test_single_expr_with_id(input)?;
     let ParsedExpr::Variable(variable) = result else { panic!("not variable") };
-    assert_eq!(ast.idents.get_string(ast.mem.get_nth(variable.name.path(&ast.mem), 0).name), "foo");
-    assert_eq!(ast.idents.get_string(ast.mem.get_nth(variable.name.path(&ast.mem), 1).name), "bar");
-    assert_eq!(variable.name.name, ast.idents.intern("baz"));
+    let name = variable.get_name(&ast.mem, ast.exprs.get_span(expr_id));
+    assert_eq!(name.name_span, Span { global_start: 9, len: 3 });
+    assert_eq!(ast.idents.get_string(ast.mem.get_nth(name.path(&ast.mem), 0).name), "foo");
+    assert_eq!(ast.idents.get_string(ast.mem.get_nth(name.path(&ast.mem), 1).name), "bar");
+    assert_eq!(variable.name, ast.idents.intern("baz"));
     Ok(())
 }
 
@@ -384,11 +394,13 @@ fn namespaced_val_divided() -> ParseResult<()> {
     let ParsedExpr::BinaryOp(op) = result else { panic!("not binop") };
     assert_eq!(op.op_kind, BinaryOpKind::Divide);
     let ParsedExpr::Variable(lhs) = ast.exprs.get(op.lhs) else { panic!("lhs not variable") };
-    assert_eq!(ast.idents.get_string(ast.mem.get_nth(lhs.name.path(&ast.mem), 0).name), "foo");
-    assert_eq!(lhs.name.name, ast.idents.intern("bar"));
+    let lhs = lhs.get_name(&ast.mem, ast.exprs.get_span(op.lhs));
+    assert_eq!(ast.idents.get_string(ast.mem.get_nth(lhs.path(&ast.mem), 0).name), "foo");
+    assert_eq!(lhs.name, ast.idents.intern("bar"));
     let ParsedExpr::Variable(rhs) = ast.exprs.get(op.rhs) else { panic!("rhs not variable") };
-    assert_eq!(ast.idents.get_string(ast.mem.get_nth(rhs.name.path(&ast.mem), 0).name), "baz");
-    assert_eq!(rhs.name.name, ast.idents.intern("qux"));
+    let rhs = rhs.get_name(&ast.mem, ast.exprs.get_span(op.rhs));
+    assert_eq!(ast.idents.get_string(ast.mem.get_nth(rhs.path(&ast.mem), 0).name), "baz");
+    assert_eq!(rhs.name, ast.idents.intern("qux"));
     Ok(())
 }
 
@@ -435,6 +447,7 @@ fn index_postfix() -> ParseResult<()> {
     let (ast, expr, expr_id) = test_single_expr_with_id(input)?;
     let ParsedExpr::FieldAccess(addr_of) = expr else { panic!("expected address-of") };
     let ParsedExpr::Index(index) = ast.exprs.get(addr_of.base) else { panic!("expected index") };
+    let index = ast.mem.get(*index);
     assert_eq!(&ast.expr_id_to_string(index.base), "xs");
     assert_eq!(&ast.expr_id_to_string(ast.mem.getn(index.elements)[0]), "i");
     assert_eq!(&ast.expr_id_to_string(expr_id), input);
@@ -443,18 +456,22 @@ fn index_postfix() -> ParseResult<()> {
 
 #[test]
 fn variants_quiet_payload() -> ParseResult<()> {
-    let (_ast, expr, _) = test_single_expr_with_id(":foo 42")?;
+    let (ast, expr, _) = test_single_expr_with_id(":foo 42")?;
     let ParsedExpr::Variant(v) = expr else { panic!() };
+    let v = ast.mem.get(v);
     assert!(v.payload.is_some());
 
     let (ast, expr, _) = test_single_expr_with_id(":ok :some bar.baz")?;
     let ParsedExpr::Variant(v) = expr else { panic!() };
+    let v = ast.mem.get(v);
     let ParsedExpr::Variant(inner) = ast.exprs.get(v.payload.unwrap()) else { panic!() };
+    let inner = ast.mem.get(*inner);
     assert_eq!(ast.idents.get_string(inner.variant_name), "some");
     assert_eq!(&ast.expr_id_to_string(inner.payload.unwrap()), "bar.baz");
 
     let (ast, expr, _) = test_single_expr_with_id("opt[int]:some [1, 2]")?;
     let ParsedExpr::Variant(v) = expr else { panic!() };
+    let v = ast.mem.get(v);
     assert_eq!(ast.type_expr_to_string(v.ty.unwrap()), "opt[int]");
     let ParsedExpr::ListLiteral(_) = ast.exprs.get(v.payload.unwrap()) else { panic!() };
     Ok(())
@@ -465,6 +482,7 @@ fn variants_payload() -> ParseResult<()> {
     let input = "veni/vidi/vici[t, u]:foo(bar.bar)";
     let (ast, expr, expr_id) = test_single_expr_with_id(input)?;
     let ParsedExpr::Variant(v) = expr else { panic!() };
+    let v = ast.mem.get(v);
     assert!(v.payload.is_some());
     assert_eq!(ast.type_expr_to_string(v.ty.unwrap()), "veni/vidi/vici[t, u]");
     assert_eq!(ast.idents.get_string(v.variant_name), "foo");
@@ -523,6 +541,7 @@ fn is_match_struct_patterns() -> ParseResult<()> {
 fn is_match_arms() -> ParseResult<()> {
     let (ast, expr, _expr_id) = test_single_expr_with_id("if x is { :a -> 1, _ -> 2 }")?;
     let ParsedExpr::Match(m) = expr else { panic!("expected match") };
+    let m = ast.mem.get(m);
     assert!(!m.is_static);
     assert_eq!(ast.mem.getn(m.cases).len(), 2);
     Ok(())
@@ -530,8 +549,9 @@ fn is_match_arms() -> ParseResult<()> {
 
 #[test]
 fn is_static_match_arms() -> ParseResult<()> {
-    let (_ast, expr, _expr_id) = test_single_expr_with_id("#if x is { :a -> 1, _ -> 2 }")?;
+    let (ast, expr, _expr_id) = test_single_expr_with_id("#if x is { :a -> 1, _ -> 2 }")?;
     let ParsedExpr::Match(m) = expr else { panic!("expected match") };
+    let m = ast.mem.get(m);
     assert!(m.is_static);
     Ok(())
 }
@@ -561,9 +581,7 @@ fn integer_suffix() -> ParseResult<()> {
     let input_u8 = r#"42u8"#;
     let input_i64 = r#"-42i64"#;
     let (ast, expr, expr_id) = test_single_expr_with_id(input_u8)?;
-    let ParsedExpr::Literal(ParsedLiteral::Int(literal)) = expr else {
-        panic!("`{input_u8}` did not parse as expected")
-    };
+    let ParsedExpr::Int(literal) = expr else { panic!("`{input_u8}` did not parse as expected") };
     assert_eq!({ literal.magnitude }, 42);
     assert!(!literal.is_negative);
     assert!(literal.suffix == Some(IntegerType::U8));
@@ -571,9 +589,7 @@ fn integer_suffix() -> ParseResult<()> {
     assert_eq!(text, "42u8");
 
     let (ast, expr, expr_id) = test_single_expr_with_id(input_i64)?;
-    let ParsedExpr::Literal(ParsedLiteral::Int(literal)) = expr else {
-        panic!("`{input_i64}` did not parse as expected")
-    };
+    let ParsedExpr::Int(literal) = expr else { panic!("`{input_i64}` did not parse as expected") };
     assert_eq!({ literal.magnitude }, 42);
     assert!(literal.is_negative);
     assert!(literal.suffix == Some(IntegerType::I64));
@@ -588,7 +604,7 @@ fn tag_no_type_hint() -> ParseResult<()> {
     let (ast, expr, _expr_id) = test_single_expr_with_id(input)?;
     let ParsedExpr::If(parsed_if) = expr else { panic!("`{input}` did not parse as expected") };
 
-    let ParsedExpr::Variant(_) = ast.exprs.get(parsed_if.cons) else {
+    let ParsedExpr::Variant(_) = ast.exprs.get(ast.mem.get(parsed_if).cons) else {
         panic!("");
     };
 

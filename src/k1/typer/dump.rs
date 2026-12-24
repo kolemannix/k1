@@ -683,6 +683,7 @@ impl TypedProgram {
         let expr_type = self.exprs.get_type(expr_id);
         match self.exprs.get(expr_id) {
             TypedExpr::Struct(struc) => {
+                let struc = self.mem.get(*struc);
                 if struc.fields.is_empty() {
                     w.write_str(".{}")?;
                     return Ok(());
@@ -715,6 +716,7 @@ impl TypedProgram {
                 Ok(())
             }
             TypedExpr::ArrayGetElement(array_get) => {
+                let array_get = self.mem.get(*array_get);
                 // array.get(index) / array.getRef(index)
                 self.display_expr_id(array_get.base_array, w, indentation)?;
                 w.write_str(".get(")?;
@@ -727,6 +729,7 @@ impl TypedProgram {
                 self.write_ident(w, variable.name)
             }
             TypedExpr::ScalarOp(op) => {
+                let op = self.mem.get(*op);
                 write!(w, "{}(", op.kind.kind_name())?;
                 for (index, operand) in self.mem.getn(op.operands).iter().enumerate() {
                     if index > 0 {
@@ -780,8 +783,9 @@ impl TypedProgram {
                 }
                 w.write_str(")")
             }
-            TypedExpr::Block(block) => self.display_block(block, w, indentation),
+            TypedExpr::Block(block) => self.display_block(self.mem.get(*block), w, indentation),
             TypedExpr::Match(typed_match) => {
+                let typed_match = self.mem.get(*typed_match);
                 if let Some(stmt) = typed_match.subject_defn {
                     self.display_stmt(stmt, w, indentation)?;
                 }
@@ -815,6 +819,7 @@ impl TypedProgram {
                 w.write_str("}")
             }
             TypedExpr::WhileLoop(while_loop) => {
+                let while_loop = self.mem.get(*while_loop);
                 w.write_str("while ")?;
                 self.display_matching_condition(w, &while_loop.condition, indentation)?;
                 w.write_str(" ")?;
@@ -825,7 +830,7 @@ impl TypedProgram {
                 let TypedExpr::Block(body_block) = self.exprs.get(loop_expr.body_block) else {
                     unreachable!()
                 };
-                self.display_block(body_block, w, indentation)
+                self.display_block(self.mem.get(*body_block), w, indentation)
             }
             TypedExpr::Deref(deref) => {
                 self.display_expr_id(deref.target, w, indentation)?;
@@ -839,18 +844,18 @@ impl TypedProgram {
                 w.write_str(".")?;
                 let enum_type = self.types.get(expr_type).expect_sum();
                 let variant =
-                    self.sum_variant_by_index(enum_type.variants, enum_constr.variant_index);
+                    self.sum_variant_by_index(enum_type.variants, enum_constr.variant_index as u32);
                 self.write_ident(w, variant.name)?;
-                if let Some(payload) = &enum_constr.payload {
+                if let Some(payload) = enum_constr.payload {
                     w.write_str("(")?;
-                    self.display_expr_id(*payload, w, indentation)?;
+                    self.display_expr_id(payload, w, indentation)?;
                     w.write_str(")")?;
                 }
                 Ok(())
             }
             TypedExpr::Cast(cast) => {
                 self.display_expr_id(cast.base_expr, w, indentation)?;
-                write!(w, ".as({}) ", cast.cast_type)?;
+                write!(w, ".as({}) ", { cast.cast_type })?;
                 self.display_type_id(w, expr_type, TypeDisplayMode::Name)
             }
             TypedExpr::SumGetTag(get_tag) => {
@@ -862,8 +867,10 @@ impl TypedProgram {
                 self.display_expr_id(get_payload_expr.sum_expr, w, indentation)?;
                 w.write_str(".")?;
                 let enum_type = self.get_expr_type(get_payload_expr.sum_expr).expect_sum();
-                let variant =
-                    self.sum_variant_by_index(enum_type.variants, get_payload_expr.variant_index);
+                let variant = self.sum_variant_by_index(
+                    enum_type.variants,
+                    get_payload_expr.variant_index as u32,
+                );
                 self.write_ident(w, variant.name)?;
                 Ok(())
             }
@@ -886,7 +893,7 @@ impl TypedProgram {
             }
             TypedExpr::Break(brk) => {
                 w.write_str("break(")?;
-                self.display_expr_id(brk.value, w, indentation)?;
+                self.display_expr_id(self.mem.get(*brk).value, w, indentation)?;
                 w.write_char(')')
             }
             TypedExpr::Continue { .. } => w.write_str("continue()"),

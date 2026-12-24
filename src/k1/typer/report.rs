@@ -221,12 +221,7 @@ impl TypedProgram {
         let file_id = self.ast.sources.file_of(span.global_start);
         let call_span = self.emitted_sources[self.emitted_source_for_file(file_id)?].call_span;
         match self.remap_span_hop(span) {
-            Some(remapped)
-                if remapped.global_start >= call_span.global_start
-                    && remapped.end() <= call_span.end() =>
-            {
-                Some((remapped, true))
-            }
+            Some(remapped) if call_span.contains(remapped) => Some((remapped, true)),
             _ => Some((call_span, false)),
         }
     }
@@ -482,9 +477,7 @@ impl TypedProgram {
         writeln!(out, "\t{} functions", self.functions.len())?;
         writeln!(out, "\t{} types", self.type_count())?;
         let mut pools: Vec<(&str, usize)> = vec![
-            ("typed exprs", self.exprs.exprs.bytes_used()),
-            ("typed expr type ids", self.exprs.type_ids.bytes_used()),
-            ("typed expr spans", self.exprs.spans.bytes_used()),
+            ("typed exprs", self.exprs.nodes.bytes_used()),
             ("typed stmts", self.stmts.bytes_used()),
             ("calls", self.calls.bytes_used()),
             ("functions", self.functions.bytes_used()),

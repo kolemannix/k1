@@ -34,7 +34,7 @@ impl TypedProgram {
     ) -> Option<StaticValueId> {
         let TypedExpr::Block(b) = self.exprs.get(expr_id) else { return None };
 
-        match self.mem.getn(b.statements) {
+        match self.mem.getn(self.mem.get(*b).statements) {
             &[s1] => {
                 let Some(expr_id) = self.stmts.get(s1).as_expr() else { return None };
                 match self.exprs.get(expr_id) {
@@ -600,6 +600,7 @@ impl TypedProgram {
         expr_id: ParsedExprId,
     ) -> Option<AstSlice<ParsedCallArg>> {
         let ParsedExpr::Call(call) = self.ast.exprs.get(expr_id) else { return None };
+        let call = self.ast.mem.get(*call);
         if call.name.name != self.ast.idents.b.module_params {
             return None;
         }
@@ -1203,7 +1204,7 @@ impl TypedProgram {
             let ParsedExpr::Call(call) = self.ast.exprs.get(base_expr) else {
                 kbail!(self, span, "Expected a macro call following '$'");
             };
-            let call = *call;
+            let call = *self.ast.mem.get(*call);
             let Some(function_id) = self.find_function_namespaced(ctx.scope_id, &call.name)? else {
                 kbail!(
                     self,

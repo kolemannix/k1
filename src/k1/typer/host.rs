@@ -639,15 +639,18 @@ impl TypedProgram {
         };
         let file_id = self.add_emitted_source(&content, self.tmp.getn(table), span);
         let parsed = self.with_parser(host, file_id, |p| p.expect_expression())?;
-        let ParsedExpr::Struct(parse::ParsedStruct { ty: None, .. }) = self.ast.exprs.get(parsed)
-        else {
+        let is_bare_struct = matches!(
+            self.ast.exprs.get(parsed),
+            ParsedExpr::Struct(literal) if self.ast.mem.get(*literal).ty.is_none()
+        );
+        if !is_bare_struct {
             kbail!(
                 self,
                 self.ast.exprs.get_span(parsed),
                 "{} must be a struct literal keyed by library name",
                 label
             );
-        };
+        }
         let configured = self.get_struct_literal(parsed, None)?;
         let primary = planner.entries[PRIMARY_MODULE_INDEX].module.name;
         for field in self.ast.mem.getn(configured.fields) {

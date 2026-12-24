@@ -1839,6 +1839,7 @@ fn compile_block_stmts(
     let TypedExpr::Block(body) = b.k1.exprs.get(body) else {
         kbail!(b.k1, b.cur_span, "body is not a block");
     };
+    let body = b.k1.mem.get(*body);
     debug!("compiling block {}", b.k1.block_to_string(body));
 
     let mut last_ret = None;
@@ -1995,6 +1996,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
     debug!("compiling {} {}", e.kind_name(), b.k1.expr_to_string(expr));
     match e {
         TypedExpr::Struct(struct_literal) => {
+            let struct_literal = *b.k1.mem.get(struct_literal);
             let struct_type_id = expr_type;
             let struct_pt = b.get_physical_type(struct_type_id)?;
             match struct_pt.as_enum() {
@@ -2097,7 +2099,10 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             };
             Ok(block_value)
         }
-        TypedExpr::ScalarOp(scalar_op) => compile_scalar_op(b, scalar_op, dst),
+        TypedExpr::ScalarOp(op) => {
+            let op = *b.k1.mem.get(op);
+            compile_scalar_op(b, op, dst)
+        }
         TypedExpr::Call { call_id } => {
             let call = b.k1.calls.get(call_id).clone();
 
@@ -2350,6 +2355,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             }
         }
         TypedExpr::Match(match_expr) => {
+            let match_expr = *b.k1.mem.get(match_expr);
             let result_pt = if expr_type == NEVER_TYPE_ID {
                 None
             } else {
@@ -2545,10 +2551,11 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             }
         }
         TypedExpr::WhileLoop(w) => {
+            let w = *b.k1.mem.get(w);
             let cond_block = b.push_block(BlockSourceKind::WhileLoopCondition);
             let end_block = b.push_block(BlockSourceKind::WhileLoopEnd);
             let TypedExpr::Block(body_block) = b.k1.exprs.get(w.body) else { unreachable!() };
-            let loop_scope_id = body_block.scope_id;
+            let loop_scope_id = b.k1.mem.get(*body_block).scope_id;
             b.k1.ir.b_loops.insert(
                 loop_scope_id,
                 LoopInfo { break_join: LoopBreak::None, end_block, continue_block: cond_block },
@@ -2595,7 +2602,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             let TypedExpr::Block(body_block) = b.k1.exprs.get(loop_expr.body_block) else {
                 unreachable!()
             };
-            let body_scope_id = body_block.scope_id;
+            let body_scope_id = b.k1.mem.get(*body_block).scope_id;
             b.k1.ir.b_loops.insert(
                 body_scope_id,
                 LoopInfo { break_join, end_block: loop_end_block, continue_block: loop_body_block },
@@ -2624,6 +2631,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             }
         }
         TypedExpr::Break(brk) => {
+            let brk = *b.k1.mem.get(brk);
             let loop_info = b.k1.ir.b_loops.get(&brk.loop_scope).unwrap();
             let end_block = loop_info.end_block;
             let slot = match loop_info.break_join {
@@ -2666,21 +2674,22 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 };
 
                 let tag_base = sum_base;
-                if let Some(sum_variant) = b.k1.get_sum_variant_pt(&sum_pt_agg, sum_c.variant_index)
+                if let Some(sum_variant) =
+                    b.k1.get_sum_variant_pt(&sum_pt_agg, sum_c.variant_index as u32)
                 {
                     let (tag_t, tag_bits) = sum_variant.tag.scalar_bits();
                     let int_imm = b.push_const(tag_t, tag_bits, IrComment::SumTag);
                     b.push_store(tag_base, int_imm, IrComment::StoreSumLitTag);
                 }
 
-                if let Some(payload_expr) = &sum_c.payload {
+                if let Some(payload_expr) = sum_c.payload {
                     let payload_offset = b.push_struct_offset(
                         sum_struct_repr,
                         sum_base,
                         1,
                         IrComment::SumPayloadPtr,
                     );
-                    let _payload_value = compile_expr(b, Some(payload_offset), *payload_expr)?;
+                    let _payload_value = compile_expr(b, Some(payload_offset), payload_expr)?;
                 }
 
                 Ok(sum_base)
@@ -2739,8 +2748,8 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
         TypedExpr::Cast(c) => compile_cast(b, dst, &c, expr),
         TypedExpr::Return(typed_return) => {
             let return_pt = b.fn_type.return_type;
-            let dst = match typed_return.returned_variable {
-                None if return_pt.is_agg() => match b.returned_alloca {
+            let dst = match typed_return.is_returned_variable {
+                false if return_pt.is_agg() => match b.returned_alloca {
                     Some(inst_id) => Some(inst_id.as_value()),
                     None => {
                         let rvo_storage =
@@ -2816,12 +2825,13 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, Pl
             let field_ptr = b.push_struct_offset(
                 struct_pt,
                 base_ptr,
-                field_access.field_index,
+                field_access.field_index as u32,
                 IrComment::StructAccessPlace,
             );
             Ok((field_ptr, root))
         }
         TypedExpr::ArrayGetElement(array_get) => {
+            let array_get = *b.k1.mem.get(array_get);
             let (array_base, root) = compile_expr_place(b, array_get.base_array)?;
             let array_type = b.k1.exprs.get_type(array_get.base_array);
             let array_pt = b.get_physical_type(array_type)?;
@@ -2853,7 +2863,7 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, Pl
             compile_expr_place(b, cast.base_expr)
         }
         TypedExpr::Block(block) => {
-            let statements = block.statements;
+            let statements = b.k1.mem.get(block).statements;
             let Some((&last, leading)) = b.k1.mem.getn(statements).split_last() else {
                 b_ice!(b, "Empty block is not a place");
             };
@@ -3817,7 +3827,7 @@ fn can_speculate(b: &Builder, expr: TypedExprId) -> bool {
         TypedExpr::EnumGetValue(get_value) => can_speculate(b, get_value.enum_expr),
         TypedExpr::StructFieldAccess(field_access) => can_speculate(b, field_access.base_struct),
         TypedExpr::Variable(v) => b.get_variable(v.variable_id).is_some(),
-        TypedExpr::Block(block) => match b.k1.mem.getn(block.statements) {
+        TypedExpr::Block(block) => match b.k1.mem.getn(b.k1.mem.get(*block).statements) {
             [stmt] => match b.k1.stmts.get(*stmt) {
                 TypedStmt::Expr(inner, _) => can_speculate(b, *inner),
                 _ => false,

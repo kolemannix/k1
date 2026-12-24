@@ -613,6 +613,10 @@ impl Span {
         self.global_start + self.len
     }
 
+    pub fn contains(self, other: Span) -> bool {
+        self.global_start <= other.global_start && other.end() <= self.end()
+    }
+
     pub fn encoded_k1_u64(self) -> u64 {
         self.global_start as u64 | (self.len as u64) << 32
     }

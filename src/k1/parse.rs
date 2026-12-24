@@ -188,20 +188,12 @@ pub struct ParsedListLiteral {
     pub elements: AstSlice<ParsedExprId>,
 }
 
+#[repr(Rust, packed)]
 #[derive(Clone, Copy)]
 pub struct ParsedIntLiteral {
     pub magnitude: u64,
     pub is_negative: bool,
     pub suffix: Option<IntegerType>,
-}
-
-#[derive(Clone, Copy)]
-pub enum ParsedLiteral {
-    Char(u8),
-    Int(ParsedIntLiteral),
-    Float { text_span: Span },
-    Bool(bool),
-    String(StringId),
 }
 
 #[derive(Clone, Copy)]
@@ -298,10 +290,10 @@ pub struct ParsedLet {
     pub span: Span,
 }
 
+#[repr(Rust, packed)]
 #[derive(Clone, Copy)]
 pub struct BinaryOp {
     pub op_kind: BinaryOpKind,
-    pub operator_span: Span,
     pub lhs: ParsedExprId,
     pub rhs: ParsedExprId,
 }
@@ -495,14 +487,38 @@ const BINOP_OF_TOKEN: [Option<BinaryOpKind>; 256] = {
 
 #[derive(Clone, Copy)]
 pub struct ParsedVariable {
-    pub name: QIdent,
+    pub name: StringId,
+    qualified: AstHandle<QIdent>,
+}
+
+impl ParsedVariable {
+    pub fn make(
+        mem: &mut kmem::Mem<ParsedProgram>,
+        name: QIdent,
+        expr_span: Span,
+    ) -> ParsedVariable {
+        let is_bare = !name.has_path() && name.name_span == expr_span;
+        let qualified = if is_bare { AstHandle::nil() } else { mem.push_h(name) };
+        ParsedVariable { name: name.name, qualified }
+    }
+
+    pub fn has_path(&self, mem: &kmem::Mem<ParsedProgram>) -> bool {
+        !self.qualified.is_nil() && mem.get(self.qualified).has_path()
+    }
+
+    pub fn get_name(&self, mem: &kmem::Mem<ParsedProgram>, expr_span: Span) -> QIdent {
+        if self.qualified.is_nil() {
+            QIdent::naked(self.name, expr_span)
+        } else {
+            *mem.get(self.qualified)
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 pub struct FieldAccess {
     pub base: ParsedExprId,
     pub field_name: StringId,
-    pub field_name_span: Span,
 }
 
 #[derive(Clone, Copy)]
@@ -623,7 +639,6 @@ pub struct ParsedStaticExpr {
     pub base_expr: ParsedExprId,
     pub kind: ParsedStaticBlockKind,
     pub compile_condition: Option<ParsedExprId>,
-    pub start_span: Span,
 }
 
 #[derive(Clone, Copy)]
@@ -631,7 +646,7 @@ pub struct ParsedCode {
     pub content: Span,
 }
 
-static_assert_size!(ParsedExpr, 32);
+static_assert_size!(ParsedExpr, 12);
 #[derive(Clone, Copy)]
 pub enum ParsedExpr {
     /// ```md
@@ -642,10 +657,13 @@ pub enum ParsedExpr {
     /// not b
     /// ```
     Not(ParsedNot),
-    /// ```md
-    /// 42, "asdf"
-    /// ```
-    Literal(ParsedLiteral),
+    Char(u8),
+    Int(ParsedIntLiteral),
+    Float {
+        text_span: Span,
+    },
+    Bool(bool),
+    String(StringId),
     /// ```md
     /// "hello, \{x}"
     /// ```
@@ -653,11 +671,11 @@ pub enum ParsedExpr {
     /// ```md
     /// square(1, 2)
     /// ```
-    Call(ParsedCall),
+    Call(AstHandle<ParsedCall>),
     /// ```md
     /// (getFunction())(1, 2)
     /// ```
-    CallOnExpr(ParsedExprCall),
+    CallOnExpr(AstHandle<ParsedExprCall>),
     /// ```md
     /// x
     /// ```
@@ -669,36 +687,36 @@ pub enum ParsedExpr {
     /// ```md
     /// { <a: stmt>; <b: stmt>; <c: stmt> }
     /// ```
-    Block(ParsedBlock),
+    Block(AstHandle<ParsedBlock>),
     /// ```md
     /// if <cond: expr> <cons: expr> else <alt: expr>
     /// ```
-    If(ParsedIfExpr),
+    If(AstHandle<ParsedIfExpr>),
     /// ```md
     /// while <cond: expr> <body: expr>
     /// ```
-    While(ParsedWhileExpr),
+    While(AstHandle<ParsedWhileExpr>),
     /// ```md
     /// loop <body: block>
     /// ```
-    Loop(ParsedLoopExpr),
+    Loop(AstHandle<ParsedLoopExpr>),
     /// ```md
     /// { x: <expr>, y: <expr> }
     /// ```
-    Struct(ParsedStruct),
+    Struct(AstHandle<ParsedStruct>),
     /// ```md
     /// [<expr>, <expr>, <expr>]
     /// ```
-    ListLiteral(ParsedListLiteral),
+    ListLiteral(AstHandle<ParsedListLiteral>),
     /// ```md
     /// for <ident> in <coll: expr> do <body: expr>
     /// ```
-    For(ParsedFor),
+    For(AstHandle<ForExpr>),
     /// ```md
     /// :<ident>
     /// :<ident>(<expr>)
     /// ```
-    Variant(ParsedVariant),
+    Variant(AstHandle<ParsedVariant>),
     /// ```md
     /// <expr> is <pat>
     /// ```
@@ -709,13 +727,13 @@ pub enum ParsedExpr {
     /// <b: pat> -> <expr>
     /// }
     /// ```
-    Match(ParsedMatch),
+    Match(AstHandle<ParsedMatch>),
     /// ```md
     /// x as u64, y as .Color
     /// ```
-    Lambda(ParsedLambda),
+    Lambda(AstHandle<ParsedLambda>),
     Zero,
-    Static(ParsedStaticExpr),
+    Static(AstHandle<ParsedStaticExpr>),
     Code(ParsedCode),
     /// ```md
     /// <inner: expr>: <ty: type-expr>
@@ -724,7 +742,7 @@ pub enum ParsedExpr {
     /// ```md
     /// <base: expr>.[<element: expr>,*]
     /// ```
-    Index(ParsedIndex),
+    Index(AstHandle<ParsedIndex>),
     /// return <value: expr>?
     Return(ParsedReturn),
     /// break @label? <value: expr>?
@@ -763,24 +781,8 @@ pub struct ParsedIndex {
 
 impl ParsedExpr {
     pub fn is_literal(e: &ParsedExpr) -> bool {
-        matches!(e, ParsedExpr::Literal(_))
-    }
-    pub fn expect_literal(&self) -> &ParsedLiteral {
-        match self {
-            ParsedExpr::Literal(lit) => lit,
-            _ => panic!("expected literal"),
-        }
-    }
-    pub fn as_match(&self) -> Option<&ParsedMatch> {
-        if let Self::Match(v) = self { Some(v) } else { None }
-    }
-
-    #[track_caller]
-    pub fn expect_lambda(&self) -> &ParsedLambda {
-        match self {
-            ParsedExpr::Lambda(c) => c,
-            _ => panic!("expected lambda"),
-        }
+        use ParsedExpr as E;
+        matches!(e, E::Char(_) | E::Int(_) | E::Float { .. } | E::Bool(_) | E::String(_))
     }
 
     pub fn expect_variable(&self) -> &ParsedVariable {
@@ -856,11 +858,6 @@ pub struct ParsedWhileExpr {
 pub struct ParsedLoopExpr {
     pub label: Option<StringId>,
     pub body: ParsedBlock,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct ParsedFor {
-    pub inner: AstHandle<ForExpr>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1065,31 +1062,11 @@ pub enum ParsedTypeExpr {
     TypeOf(ParsedTypeOf),
     SomeQuant(SomeQuantifier),
     Static(ParsedStaticFamilyTypeExpr),
-    StaticLiteral(ParsedLiteral, Span),
+    StaticLiteral(ParsedExprId),
     /// `#type <expr>`. the user is saying 'run this expression at compile-time and
     /// the output will be a type'. This is how you turn a type id value into a type expr,
     /// and also how you invoke tlp (type-level programming functionality like make-struct
     ExecStatic(ExecStaticTypeExpr),
-}
-
-impl ParsedTypeExpr {
-    #[inline]
-    pub fn get_span(&self) -> Span {
-        match self {
-            ParsedTypeExpr::Struct(struc) => struc.span,
-            ParsedTypeExpr::TypeApplication(app) => app.span,
-            ParsedTypeExpr::Optional(opt) => opt.span,
-            ParsedTypeExpr::Reference(r) => r.span,
-            ParsedTypeExpr::Sum(e) => e.span,
-            ParsedTypeExpr::MemberAccess(a) => a.span,
-            ParsedTypeExpr::Function(f) => f.span,
-            ParsedTypeExpr::TypeOf(tof) => tof.span,
-            ParsedTypeExpr::SomeQuant(q) => q.span,
-            ParsedTypeExpr::Static(s) => s.span,
-            ParsedTypeExpr::StaticLiteral(_, span) => *span,
-            ParsedTypeExpr::ExecStatic(es) => es.span,
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -1296,23 +1273,25 @@ fn id_key(id: ParsedExprId) -> std::num::NonZeroU32 {
     id.into()
 }
 
+#[derive(Clone, Copy)]
+struct ParsedExprNode {
+    expr: ParsedExpr,
+    span: Span,
+}
+static_assert_size!(ParsedExprNode, 20);
+
 pub struct ParsedExpressionPool {
-    expressions: VPool<ParsedExpr, ParsedExprId>,
-    spans: VPool<Span, ParsedExprId>,
+    nodes: VPool<ParsedExprNode, ParsedExprId>,
     /// sorted for binary search
     debug_exprs: Vec<ParsedExprId>,
 }
 impl ParsedExpressionPool {
     pub fn advise_additional_bytes(&mut self, bytes: usize) {
-        self.expressions.advise_additional_bytes(bytes);
+        self.nodes.advise_additional_bytes(bytes);
     }
 
     pub fn make() -> Self {
-        ParsedExpressionPool {
-            expressions: VPool::make("parsed_expr"),
-            spans: VPool::make("parsed_expr_spans"),
-            debug_exprs: Vec::new(),
-        }
+        ParsedExpressionPool { nodes: VPool::make("parsed_expr"), debug_exprs: Vec::new() }
     }
 
     pub fn set_debug(&mut self, id: ParsedExprId) {
@@ -1326,41 +1305,30 @@ impl ParsedExpressionPool {
     }
 
     pub fn add(&mut self, expression: ParsedExpr, span: Span) -> ParsedExprId {
-        let id = self.expressions.add(expression);
-        let span_slot = self.spans.add(span);
-        debug_assert_eq!(id, span_slot);
-        id
+        self.nodes.add(ParsedExprNode { expr: expression, span })
     }
 
     pub fn get(&self, id: ParsedExprId) -> &ParsedExpr {
-        self.expressions.get(id)
+        &self.nodes.get(id).expr
     }
 
     pub fn skip_type_hint(&self, mut id: ParsedExprId) -> ParsedExprId {
-        while let ParsedExpr::TypeHint(th) = self.expressions.get(id) {
+        while let ParsedExpr::TypeHint(th) = self.get(id) {
             id = th.inner;
         }
         id
     }
 
-    pub fn get_opt(&self, id: ParsedExprId) -> Option<&ParsedExpr> {
-        self.expressions.get_opt(id)
-    }
-
     pub fn get_span(&self, id: ParsedExprId) -> Span {
-        *self.spans.get(id)
+        self.nodes.get(id).span
     }
 
     pub fn bytes_used(&self) -> usize {
-        self.expressions.bytes_used() + self.spans.bytes_used()
+        self.nodes.bytes_used()
     }
 
     pub fn set_span(&mut self, id: ParsedExprId, span: Span) {
-        *self.spans.get_mut(id) = span
-    }
-
-    pub fn count(&self) -> usize {
-        self.expressions.len()
+        self.nodes.get_mut(id).span = span
     }
 }
 
@@ -1605,8 +1573,7 @@ impl ParsedProgram {
         ability_impls.snap(w);
         w.write_slice(&sources.sources);
         idents.snap(w);
-        exprs.expressions.snap(w);
-        exprs.spans.snap(w);
+        exprs.nodes.snap(w);
         w.write_slice(&exprs.debug_exprs);
         type_exprs.type_expressions.snap(w);
         patterns.snap(w);
@@ -1631,8 +1598,7 @@ impl ParsedProgram {
         ast.ability_impls.restore(r);
         ast.sources.sources = r.read_vec();
         ast.idents.restore(r);
-        ast.exprs.expressions.restore(r);
-        ast.exprs.spans.restore(r);
+        ast.exprs.nodes.restore(r);
         ast.exprs.debug_exprs = r.read_vec();
         ast.type_exprs.type_expressions.restore(r);
         ast.patterns.restore(r);
@@ -1749,7 +1715,31 @@ impl ParsedProgram {
     }
 
     pub fn get_type_expr_span(&self, type_expression_id: ParsedTypeExprId) -> Span {
-        self.type_exprs.get(type_expression_id).get_span()
+        match self.type_exprs.get(type_expression_id) {
+            ParsedTypeExpr::Struct(struc) => struc.span,
+            ParsedTypeExpr::TypeApplication(app) => app.span,
+            ParsedTypeExpr::Optional(opt) => opt.span,
+            ParsedTypeExpr::Reference(r) => r.span,
+            ParsedTypeExpr::Sum(e) => e.span,
+            ParsedTypeExpr::MemberAccess(a) => a.span,
+            ParsedTypeExpr::Function(f) => f.span,
+            ParsedTypeExpr::TypeOf(tof) => tof.span,
+            ParsedTypeExpr::SomeQuant(q) => q.span,
+            ParsedTypeExpr::Static(s) => s.span,
+            ParsedTypeExpr::StaticLiteral(literal) => self.exprs.get_span(*literal),
+            ParsedTypeExpr::ExecStatic(es) => es.span,
+        }
+    }
+
+    pub fn get_int_type_literal(
+        &self,
+        type_expr: ParsedTypeExprId,
+    ) -> Option<(ParsedIntLiteral, Span)> {
+        let ParsedTypeExpr::StaticLiteral(literal) = self.type_exprs.get(type_expr) else {
+            return None;
+        };
+        let ParsedExpr::Int(int_literal) = self.exprs.get(*literal) else { return None };
+        Some((*int_literal, self.exprs.get_span(*literal)))
     }
 
     pub fn get_span_for_maybe_id(&self, parsed_id: Option<ParsedId>) -> Span {
@@ -2242,16 +2232,12 @@ impl<'ast> Parser<'ast> {
                 self.advance();
                 let call_expr = self.parse_comptime(|p| p.expect_macro_call(dollar))?;
                 let span = self.extend_tok_to_here(dollar);
-                let start_span = self.tok_span(dollar);
-                let expr_id = self.add_expression(
-                    ParsedExpr::Static(ParsedStaticExpr {
-                        base_expr: call_expr,
-                        kind: ParsedStaticBlockKind::MacroCall,
-                        compile_condition: condition,
-                        start_span,
-                    }),
-                    span,
-                );
+                let static_expr = self.ast.mem.push_h(ParsedStaticExpr {
+                    base_expr: call_expr,
+                    kind: ParsedStaticBlockKind::MacroCall,
+                    compile_condition: condition,
+                });
+                let expr_id = self.add_expression(ParsedExpr::Static(static_expr), span);
                 if compiler_debug {
                     self.ast.exprs.set_debug(expr_id);
                 }
@@ -2322,16 +2308,9 @@ impl<'ast> Parser<'ast> {
             p.expect_expression()
         })?;
         let span = self.extend_tok_to_here(hash_token);
-        let start_span = self.tok_span(hash_token);
-        Ok(Some(self.add_expression(
-            ParsedExpr::Static(ParsedStaticExpr {
-                base_expr,
-                kind,
-                compile_condition: condition,
-                start_span,
-            }),
-            span,
-        )))
+        let static_expr =
+            self.ast.mem.push_h(ParsedStaticExpr { base_expr, kind, compile_condition: condition });
+        Ok(Some(self.add_expression(ParsedExpr::Static(static_expr), span)))
     }
 
     pub fn source(&self) -> &SourceFile {
@@ -2396,15 +2375,15 @@ impl<'ast> Parser<'ast> {
                     None
                 };
                 let span = self.extend_tok_to_here(next);
-                ParsedAnnotationValue::Variant(self.add_expression(
-                    ParsedExpr::Variant(ParsedVariant {
-                        ty: None,
-                        variant_name,
-                        name_span,
-                        payload,
-                    }),
-                    span,
-                ))
+                let variant = self.ast.mem.push_h(ParsedVariant {
+                    ty: None,
+                    variant_name,
+                    name_span,
+                    payload,
+                });
+                ParsedAnnotationValue::Variant(
+                    self.add_expression(ParsedExpr::Variant(variant), span),
+                )
             } else {
                 ParsedAnnotationValue::Zero
             };
@@ -2676,10 +2655,10 @@ impl<'module> Parser<'module> {
         number_token: Token,
         is_negative: bool,
         text_span: Span,
-    ) -> ParseResult<ParsedLiteral> {
+    ) -> ParseResult<ParsedExpr> {
         let text = self.token_chars(number_token);
         if text.contains('.') {
-            return Ok(ParsedLiteral::Float { text_span });
+            return Ok(ParsedExpr::Float { text_span });
         }
         let mut number_len = text.len();
         for (index, b) in text.bytes().enumerate() {
@@ -2743,7 +2722,7 @@ impl<'module> Parser<'module> {
         if !has_digit {
             return Err(self.error(format!("Invalid {base_name} integer: no digits"), number_token));
         }
-        Ok(ParsedLiteral::Int(ParsedIntLiteral { magnitude, is_negative, suffix }))
+        Ok(ParsedExpr::Int(ParsedIntLiteral { magnitude, is_negative, suffix }))
     }
 
     fn is_zero_literal_nonspaced(&self, tok: Token) -> bool {
@@ -2811,7 +2790,8 @@ impl<'module> Parser<'module> {
     ) -> ParseResult<ParsedExprId> {
         let elements = self.expect_bracketed_elements("list elements")?;
         let span = self.extend_tok_to_here(first);
-        Ok(self.add_expression(ParsedExpr::ListLiteral(ParsedListLiteral { ty, elements }), span))
+        let list = self.ast.mem.push_h(ParsedListLiteral { ty, elements });
+        Ok(self.add_expression(ParsedExpr::ListLiteral(list), span))
     }
 
     fn parse_variant(
@@ -2825,10 +2805,8 @@ impl<'module> Parser<'module> {
         self.emit_semantic_token_span(name_span, SemanticTokenKind::EnumMember);
         let payload = self.parse_variant_payload()?;
         let span = self.extend_tok_to_here(first);
-        Ok(self.add_expression(
-            ParsedExpr::Variant(ParsedVariant { ty, variant_name, name_span, payload }),
-            span,
-        ))
+        let variant = self.ast.mem.push_h(ParsedVariant { ty, variant_name, name_span, payload });
+        Ok(self.add_expression(ParsedExpr::Variant(variant), span))
     }
 
     fn maybe_consume(&mut self, target_kind: TokenKind) -> Option<Token> {
@@ -2898,6 +2876,21 @@ impl<'module> Parser<'module> {
         self.ast.exprs.add(expression, span)
     }
 
+    fn add_variable(&mut self, name: QIdent, span: Span) -> ParsedExprId {
+        let variable = ParsedVariable::make(&mut self.ast.mem, name, span);
+        self.add_expression(ParsedExpr::Variable(variable), span)
+    }
+
+    fn add_call(&mut self, call: ParsedCall, span: Span) -> ParsedExprId {
+        let call = self.ast.mem.push_h(call);
+        self.add_expression(ParsedExpr::Call(call), span)
+    }
+
+    fn add_block(&mut self, block: ParsedBlock) -> ParsedExprId {
+        let handle = self.ast.mem.push_h(block);
+        self.add_expression(ParsedExpr::Block(handle), block.span)
+    }
+
     pub fn get_expression(&self, id: ParsedExprId) -> &ParsedExpr {
         self.ast.exprs.get(id)
     }
@@ -2956,7 +2949,7 @@ impl<'module> Parser<'module> {
                     let esc_char = bytes[2];
                     let literal =
                         match CHAR_ESCAPED_CHARS.iter().find(|c| c.sentinel == esc_char as char) {
-                            Some(c) => Ok(ParsedLiteral::Char(c.output)),
+                            Some(c) => Ok(ParsedExpr::Char(c.output)),
                             None => Err(self.error(
                                 format!(
                                     "Invalid escaped char following escape sequence: {}",
@@ -2966,14 +2959,12 @@ impl<'module> Parser<'module> {
                             )),
                         }?;
                     let sp = self.tok_span(first);
-                    Ok(Some(self.add_expression(ParsedExpr::Literal(literal), sp)))
+                    Ok(Some(self.add_expression(literal, sp)))
                 } else {
                     debug_assert_eq!(bytes.len(), 3);
                     let byte = bytes[1];
                     let sp = self.tok_span(first);
-                    Ok(Some(
-                        self.add_expression(ParsedExpr::Literal(ParsedLiteral::Char(byte)), sp),
-                    ))
+                    Ok(Some(self.add_expression(ParsedExpr::Char(byte), sp)))
                 }
             }
             k if k.is_string() => Ok(Some(self.expect_string()?)),
@@ -2982,20 +2973,20 @@ impl<'module> Parser<'module> {
                 self.advance_n(2);
                 let span = self.extend_token_span(first, second);
                 let numeric = self.parse_numeric_literal(second, true, span)?;
-                Ok(Some(self.add_expression(ParsedExpr::Literal(numeric), span)))
+                Ok(Some(self.add_expression(numeric, span)))
             }
             K::Numeric => {
                 self.advance();
                 let sp = self.tok_span(first);
                 let numeric = self.parse_numeric_literal(first, false, sp)?;
-                Ok(Some(self.add_expression(ParsedExpr::Literal(numeric), sp)))
+                Ok(Some(self.add_expression(numeric, sp)))
             }
             K::Ident => {
                 let ident = self.make_ident(first);
                 let Some(value) = self.bool_literal_from_string(ident) else { return Ok(None) };
                 self.advance();
                 let sp = self.tok_span(first);
-                Ok(Some(self.add_expression(ParsedExpr::Literal(ParsedLiteral::Bool(value)), sp)))
+                Ok(Some(self.add_expression(ParsedExpr::Bool(value), sp)))
             }
             _ => Ok(None),
         }
@@ -3051,10 +3042,7 @@ impl<'module> Parser<'module> {
                     let string_id = self.ast.idents.intern_mut(text);
                     self.emit_semantic_token(current_token, SemanticTokenKind::Variable);
                     let sp = self.tok_span(current_token);
-                    let expr_id = self.add_expression(
-                        ParsedExpr::Variable(ParsedVariable { name: QIdent::naked(string_id, sp) }),
-                        sp,
-                    );
+                    let expr_id = self.add_variable(QIdent::naked(string_id, sp), sp);
                     pending.push_grow(
                         &mut self.ast.tmp,
                         StringPiece::Hole(InterpolatedStringPart::Expr(expr_id, None)),
@@ -3125,9 +3113,9 @@ impl<'module> Parser<'module> {
             else {
                 panic!()
             };
-            let literal = ParsedLiteral::String(*string_id);
+            let literal = ParsedExpr::String(*string_id);
             let sp = self.tok_span(first);
-            Ok(self.add_expression(ParsedExpr::Literal(literal), sp))
+            Ok(self.add_expression(literal, sp))
         } else {
             let span = self.extend_tok_to_here(first);
             let string_interp =
@@ -3200,8 +3188,8 @@ impl<'module> Parser<'module> {
             } else if let Some(value) = self.bool_literal_from_string(ident) {
                 self.advance();
                 let sp = self.tok_span(first);
-                let literal = ParsedTypeExpr::StaticLiteral(ParsedLiteral::Bool(value), sp);
-                Ok(Some(self.ast.type_exprs.add(literal)))
+                let literal = self.add_expression(ParsedExpr::Bool(value), sp);
+                Ok(Some(self.ast.type_exprs.add(ParsedTypeExpr::StaticLiteral(literal))))
             } else if ident == b.either {
                 let sum = self.expect_sum_type_expression()?;
                 let type_expr_id = self.ast.type_exprs.add(ParsedTypeExpr::Sum(sum));
@@ -3288,10 +3276,9 @@ impl<'module> Parser<'module> {
                 }));
             Ok(Some(type_expr_id))
         } else if let Some(literal_expr_id) = self.parse_literal_atom()? {
-            if let ParsedExpr::Literal(l) = self.ast.exprs.get(literal_expr_id) {
-                let span = self.ast.exprs.get_span(literal_expr_id);
-                let type_expr_id = self.ast.type_exprs.add(ParsedTypeExpr::StaticLiteral(*l, span));
-                Ok(Some(type_expr_id))
+            if ParsedExpr::is_literal(self.ast.exprs.get(literal_expr_id)) {
+                let literal = ParsedTypeExpr::StaticLiteral(literal_expr_id);
+                Ok(Some(self.ast.type_exprs.add(literal)))
             } else {
                 Err(self.error("This literal can't be used as a type", first))
             }
@@ -3427,9 +3414,7 @@ impl<'module> Parser<'module> {
                     self.error("Expected number after equals for member value", self.peek())
                 );
             };
-            let ParsedExpr::Literal(ParsedLiteral::Int(int_literal)) =
-                self.ast.exprs.get(num_result)
-            else {
+            let ParsedExpr::Int(int_literal) = self.ast.exprs.get(num_result) else {
                 return Err(self
                     .error("Expected integer literal after equals for member value", self.peek()));
             };
@@ -3462,8 +3447,7 @@ impl<'module> Parser<'module> {
         let span = self.tok_span(name);
         let name = self.make_ident(name);
         let value = if self.maybe_consume(K::Equals).is_none() {
-            let variable = ParsedExpr::Variable(ParsedVariable { name: QIdent::naked(name, span) });
-            StructValueFieldKind::Expr(self.add_expression(variable, span))
+            StructValueFieldKind::Expr(self.add_variable(QIdent::naked(name, span), span))
         } else if let Some(_t) = self.maybe_consume_ident_chars("uninit") {
             StructValueFieldKind::Uninit
         } else {
@@ -3489,7 +3473,8 @@ impl<'module> Parser<'module> {
             Parser::expect_struct_field,
         )?;
         let span = self.extend_tok_to_here(first);
-        let struct_value = ParsedStruct { ty, fields: fields.to_slice_trim(&mut self.ast.mem) };
+        let fields = fields.to_slice_trim(&mut self.ast.mem);
+        let struct_value = self.ast.mem.push_h(ParsedStruct { ty, fields });
         Ok(self.add_expression(ParsedExpr::Struct(struct_value), span))
     }
 
@@ -3519,10 +3504,8 @@ impl<'module> Parser<'module> {
                 let call_args = self.expect_fn_call_args()?;
                 let self_arg = result;
                 let span = self.extend_to_here(self.get_expression_span(self_arg));
-                let call = ParsedExprCall {
-                    called_expr: result,
-                    args: call_args.to_slice_trim(&mut self.ast.mem),
-                };
+                let args = call_args.to_slice_trim(&mut self.ast.mem);
+                let call = self.ast.mem.push_h(ParsedExprCall { called_expr: result, args });
                 let call_expr_id = self.add_expression(ParsedExpr::CallOnExpr(call), span);
                 Some(call_expr_id)
             } else if next_kind == K::Dot && self.peek_starts_postfix_dot() {
@@ -3599,20 +3582,15 @@ impl<'module> Parser<'module> {
                 args_handle,
                 true,
             );
-            Ok(self.add_expression(ParsedExpr::Call(call), span))
+            Ok(self.add_call(call, span))
         } else {
             if target.kind == K::Ident {
                 self.emit_semantic_token(target, SemanticTokenKind::Property);
             }
             let target_ident = self.make_ident(target);
             let span = self.extend_to_here(self.get_expression_span(result));
-            let field_name_span = self.tok_span(target);
             Ok(self.add_expression(
-                ParsedExpr::FieldAccess(FieldAccess {
-                    base: result,
-                    field_name: target_ident,
-                    field_name_span,
-                }),
+                ParsedExpr::FieldAccess(FieldAccess { base: result, field_name: target_ident }),
                 span,
             ))
         }
@@ -3621,7 +3599,8 @@ impl<'module> Parser<'module> {
     fn expect_index_postfix(&mut self, base: ParsedExprId) -> ParseResult<ParsedExprId> {
         let elements = self.expect_bracketed_elements("index")?;
         let span = self.extend_to_here(self.get_expression_span(base));
-        Ok(self.add_expression(ParsedExpr::Index(ParsedIndex { base, elements }), span))
+        let index = self.ast.mem.push_h(ParsedIndex { base, elements });
+        Ok(self.add_expression(ParsedExpr::Index(index), span))
     }
 
     fn expect_bracketed_elements(&mut self, name: &str) -> ParseResult<AstSlice<ParsedExprId>> {
@@ -3674,7 +3653,6 @@ impl<'module> Parser<'module> {
             if self.peek_starts_spaced_operand() {
                 break;
             }
-            let op_token = self.peek();
             let op_precedence = op_kind.precedence();
 
             // If this operator's precedence is too low, return to caller
@@ -3718,11 +3696,7 @@ impl<'module> Parser<'module> {
 
             // Build the binary operation node
             let span = self.extend_expr_span(lhs, rhs);
-            let operator_span = self.tok_span(op_token);
-            lhs = self.add_expression(
-                ParsedExpr::BinaryOp(BinaryOp { op_kind, operator_span, lhs, rhs }),
-                span,
-            );
+            lhs = self.add_expression(ParsedExpr::BinaryOp(BinaryOp { op_kind, lhs, rhs }), span);
         }
 
         Ok(lhs)
@@ -3896,6 +3870,11 @@ impl<'module> Parser<'module> {
                 let expr = self.expect_expression()?;
                 let close_paren = self.expect_kind(K::CloseParen)?;
                 let span = self.extend_token_span(first, close_paren);
+                if let ParsedExpr::Variable(variable) = *self.ast.exprs.get(expr) {
+                    let name = variable.get_name(&self.ast.mem, self.ast.exprs.get_span(expr));
+                    let variable = ParsedVariable::make(&mut self.ast.mem, name, span);
+                    self.ast.exprs.nodes.get_mut(expr).expr = ParsedExpr::Variable(variable);
+                }
                 self.ast.exprs.set_span(expr, span);
                 Ok(Some(expr))
             }
@@ -3906,9 +3885,8 @@ impl<'module> Parser<'module> {
                 let label = self.parse_loop_label()?;
                 let body = self.expect_block(ParsedBlockKind::LoopBody)?;
                 let span = self.extend_tok_span(first, body.span);
-                Ok(Some(
-                    self.add_expression(ParsedExpr::Loop(ParsedLoopExpr { label, body }), span),
-                ))
+                let loop_expr = self.ast.mem.push_h(ParsedLoopExpr { label, body });
+                Ok(Some(self.add_expression(ParsedExpr::Loop(loop_expr), span)))
             }
             K::KeywordFor => {
                 let for_expr = self.expect_for_expr(false)?;
@@ -3937,7 +3915,7 @@ impl<'module> Parser<'module> {
             }
             K::OpenBrace => {
                 let block = self.expect_block(ParsedBlockKind::LexicalBlock)?;
-                Ok(Some(self.add_expression(ParsedExpr::Block(block), block.span)))
+                Ok(Some(self.add_block(block)))
             }
             K::Dot => {
                 self.advance();
@@ -4010,8 +3988,7 @@ impl<'module> Parser<'module> {
                     if let Some(value) = bool_literal {
                         self.advance();
                         let sp = self.tok_span(first);
-                        let literal = ParsedExpr::Literal(ParsedLiteral::Bool(value));
-                        return Ok(Some(self.add_expression(literal, sp)));
+                        return Ok(Some(self.add_expression(ParsedExpr::Bool(value), sp)));
                     }
                     let namespaced_ident = self.qident_from(first, ident)?;
                     if self.peek_starts_nominated_literal(false) {
@@ -4053,7 +4030,7 @@ impl<'module> Parser<'module> {
                                     args,
                                     false,
                                 );
-                                Ok(Some(self.add_expression(ParsedExpr::Call(call), span)))
+                                Ok(Some(self.add_call(call, span)))
                             }
                             _ => {
                                 if first_type_args.is_empty() {
@@ -4067,8 +4044,7 @@ impl<'module> Parser<'module> {
                                         MSlice::empty(),
                                         false,
                                     );
-                                    let call_id = self.add_expression(ParsedExpr::Call(call), span);
-                                    Ok(Some(call_id))
+                                    Ok(Some(self.add_call(call, span)))
                                 }
                             }
                         }
@@ -4082,10 +4058,7 @@ impl<'module> Parser<'module> {
                         } else {
                             self.extend_tok_to_here(first)
                         };
-                        Ok(Some(self.add_expression(
-                            ParsedExpr::Variable(ParsedVariable { name: namespaced_ident }),
-                            span,
-                        )))
+                        Ok(Some(self.add_variable(namespaced_ident, span)))
                     }
                 } else {
                     self.parse_literal_atom()
@@ -4147,7 +4120,11 @@ impl<'module> Parser<'module> {
         let subject_span = self.get_expression_span(subject);
         let span = self.extend_span_tok(subject_span, close);
         let cases_slice = cases.to_slice_trim(&mut self.ast.mem);
-        let match_expr = ParsedMatch { match_subject: subject, cases: cases_slice, is_static };
+        let match_expr = self.ast.mem.push_h(ParsedMatch {
+            match_subject: subject,
+            cases: cases_slice,
+            is_static,
+        });
         Ok(self.add_expression(ParsedExpr::Match(match_expr), span))
     }
 
@@ -4171,12 +4148,8 @@ impl<'module> Parser<'module> {
                 SemanticToken::DECLARATION,
             );
             let binding_span = self.tok_span(second);
-            let binding_expr = self.add_expression(
-                ParsedExpr::Variable(ParsedVariable {
-                    name: QIdent::naked(binding_ident, binding_span),
-                }),
-                binding_span,
-            );
+            let binding_expr =
+                self.add_variable(QIdent::naked(binding_ident, binding_span), binding_span);
             Some(binding_expr)
         } else {
             None
@@ -4184,14 +4157,14 @@ impl<'module> Parser<'module> {
         let iterable_expr = self.expect_expression()?;
         let body_expr = self.expect_block(ParsedBlockKind::LoopBody)?;
         let span = self.extend_tok_span(first, body_expr.span);
-        let inner = self.ast.mem.push_h(ForExpr {
+        let for_expr = self.ast.mem.push_h(ForExpr {
             label,
             iterable_expr,
             binding,
             body_block: body_expr,
             is_static,
         });
-        Ok(self.add_expression(ParsedExpr::For(ParsedFor { inner }), span))
+        Ok(self.add_expression(ParsedExpr::For(for_expr), span))
     }
 
     fn expect_lambda_arg_defn(&mut self) -> ParseResult<LambdaArgDefn> {
@@ -4305,12 +4278,9 @@ impl<'module> Parser<'module> {
 
         let body = self.expect_expression()?;
         let span = self.extend_tok_span(start, self.get_expression_span(body));
-        let lambda = ParsedLambda {
-            captures: captures.to_slice_trim(&mut self.ast.mem),
-            arguments: arguments.to_slice_trim(&mut self.ast.mem),
-            return_type,
-            body,
-        };
+        let captures = captures.to_slice_trim(&mut self.ast.mem);
+        let arguments = arguments.to_slice_trim(&mut self.ast.mem);
+        let lambda = self.ast.mem.push_h(ParsedLambda { captures, arguments, return_type, body });
         Ok(self.add_expression(ParsedExpr::Lambda(lambda), span))
     }
 
@@ -4447,20 +4417,24 @@ impl<'module> Parser<'module> {
             loop {
                 match self.ast.exprs.get(place) {
                     ParsedExpr::Variable(v) => {
-                        place_spans.push_grow(&mut self.ast.tmp, v.name.name_span);
+                        let name = v.get_name(&self.ast.mem, self.ast.exprs.get_span(place));
+                        place_spans.push_grow(&mut self.ast.tmp, name.name_span);
                         break;
                     }
                     ParsedExpr::FieldAccess(f) => {
-                        place_spans.push_grow(&mut self.ast.tmp, f.field_name_span);
+                        let base_end = self.ast.exprs.get_span(f.base).end();
+                        let place_end = self.ast.exprs.get_span(place).end();
+                        let field_span = Span { global_start: base_end, len: place_end - base_end };
+                        place_spans.push_grow(&mut self.ast.tmp, field_span);
                         place = f.base;
                     }
-                    ParsedExpr::Index(i) => place = i.base,
+                    ParsedExpr::Index(i) => place = self.ast.mem.get(*i).base,
                     _ => break,
                 }
             }
             let tokens = self.ast.sources.get(self.file_id).semantic_tokens.to_mslice();
             for token in &mut self.ast.mem.getn_mut(tokens)[lhs_tokens_start..] {
-                if place_spans.contains(&token.span) {
+                if place_spans.iter().any(|place| place.contains(token.span)) {
                     token.mods |= SemanticToken::MODIFICATION;
                 }
             }
@@ -4680,7 +4654,7 @@ impl<'module> Parser<'module> {
             || matches!(next.kind, K::CloseParen | K::CloseBracket | K::CloseBrace);
         let consequent_expr = if is_body_untyped && self.is_after_completion_marker() {
             let block = self.expect_block(ParsedBlockKind::LexicalBlock)?;
-            self.add_expression(ParsedExpr::Block(block), block.span)
+            self.add_block(block)
         } else {
             self.expect_expression()?
         };
@@ -4696,7 +4670,12 @@ impl<'module> Parser<'module> {
             .map(|a| self.get_expression_span(*a))
             .unwrap_or(self.get_expression_span(consequent_expr));
         let span = self.extend_tok_span(if_keyword, end_span);
-        let if_expr = ParsedIfExpr { cond: condition_expr, cons: consequent_expr, alt, is_static };
+        let if_expr = self.ast.mem.push_h(ParsedIfExpr {
+            cond: condition_expr,
+            cons: consequent_expr,
+            alt,
+            is_static,
+        });
         Ok(self.add_expression(ParsedExpr::If(if_expr), span))
     }
 
@@ -4706,7 +4685,8 @@ impl<'module> Parser<'module> {
         let cond = self.expect_expression()?;
         let body = self.expect_block(ParsedBlockKind::LoopBody)?;
         let span = self.extend_tok_to_here(while_token);
-        Ok(self.add_expression(ParsedExpr::While(ParsedWhileExpr { label, cond, body }), span))
+        let while_expr = self.ast.mem.push_h(ParsedWhileExpr { label, cond, body });
+        Ok(self.add_expression(ParsedExpr::While(while_expr), span))
     }
 
     fn expect_macro_call(&mut self, dollar: Token) -> ParseResult<ParsedExprId> {
@@ -4737,7 +4717,7 @@ impl<'module> Parser<'module> {
         let span = self.extend_tok_to_here(dollar);
         let args = args.to_slice_trim(&mut self.ast.mem);
         let call = ParsedCall::make(&mut self.ast.mem, name, type_args, args, false);
-        Ok(self.add_expression(ParsedExpr::Call(call), span))
+        Ok(self.add_call(call, span))
     }
 
     fn expect_raw_token_group(&mut self) -> ParseResult<Span> {
@@ -4952,7 +4932,7 @@ impl<'module> Parser<'module> {
         self.emit_semantic_token_mods(func_name, SemanticTokenKind::Function, name_mods);
         let block = match block {
             None => None,
-            Some(block) => Some(self.add_expression(ParsedExpr::Block(block), block.span)),
+            Some(block) => Some(self.add_block(block)),
         };
         let span = self.defn_span(annotations, fn_keyword);
         let type_params_handle = type_params.to_slice_trim(&mut self.ast.mem);
@@ -5020,7 +5000,7 @@ impl<'module> Parser<'module> {
             return Err(self.error("Macros must have a body", self.peek()));
         };
         let end_span = block.span;
-        let block = self.add_expression(ParsedExpr::Block(block), end_span);
+        let block = self.add_block(block);
         let span = self.extend_tok_span(first, end_span);
         let type_params_handle = type_params.to_slice_trim(&mut self.ast.mem);
         let name_span = self.tok_span(func_name);
@@ -5499,7 +5479,15 @@ impl ParsedProgram {
                 w.write_str("not ")?;
                 self.display_expr_id(w, n.expr)
             }
-            ParsedExpr::Literal(lit) => self.display_literal(w, lit),
+            ParsedExpr::Char(byte) => {
+                w.write_char('\'')?;
+                w.write_char(*byte as char)?;
+                w.write_char('\'')
+            }
+            ParsedExpr::Int(int_literal) => self.display_int_literal(w, *int_literal),
+            ParsedExpr::Float { text_span } => w.write_str(self.get_span_content(*text_span)),
+            ParsedExpr::Bool(value) => write!(w, "{value}"),
+            ParsedExpr::String(s) => write!(w, "\"{s}\""),
             ParsedExpr::InterpolatedString(is) => {
                 w.write_char('"')?;
                 for part in self.mem.getn(is.parts) {
@@ -5528,6 +5516,7 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedExpr::Call(call) => {
+                let call = self.mem.get(*call);
                 self.display_qident(w, &call.name)?;
                 self.display_type_args(w, call.type_args(&self.mem))?;
                 w.write_str("(")?;
@@ -5545,6 +5534,7 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedExpr::CallOnExpr(call) => {
+                let call = self.mem.get(*call);
                 w.write_str("(")?;
                 self.display_expr_id(w, call.called_expr)?;
                 w.write_str(")(")?;
@@ -5559,8 +5549,7 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedExpr::Variable(var) => {
-                self.display_qident(w, &var.name)?;
-                Ok(())
+                self.display_qident(w, &var.get_name(&self.mem, self.exprs.get_span(expr)))
             }
             ParsedExpr::FieldAccess(acc) => {
                 self.display_expr_id(w, acc.base)?;
@@ -5568,9 +5557,10 @@ impl ParsedProgram {
                 self.display_ident(w, acc.field_name)?;
                 Ok(())
             }
-            ParsedExpr::Block(block) => w.write_fmt(format_args!("{:?}", block)),
-            ParsedExpr::If(if_expr) => w.write_fmt(format_args!("{:?}", if_expr)),
+            ParsedExpr::Block(block) => write!(w, "{:?}", self.mem.get(*block)),
+            ParsedExpr::If(if_expr) => write!(w, "{:?}", self.mem.get(*if_expr)),
             ParsedExpr::While(while_expr) => {
+                let while_expr = self.mem.get(*while_expr);
                 w.write_str("while ")?;
                 self.display_loop_label(w, while_expr.label)?;
                 self.display_expr_id(w, while_expr.cond)?;
@@ -5578,6 +5568,7 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedExpr::Loop(loop_expr) => {
+                let loop_expr = self.mem.get(*loop_expr);
                 w.write_str("loop ")?;
                 self.display_loop_label(w, loop_expr.label)?;
                 write!(w, "{:?}", loop_expr.body)?;
@@ -5604,6 +5595,7 @@ impl ParsedProgram {
                 self.display_loop_label(w, c.label)
             }
             ParsedExpr::Struct(struc) => {
+                let struc = self.mem.get(*struc);
                 if let Some(ty) = struc.ty {
                     self.display_type_expr_id(ty, w)?;
                 }
@@ -5627,16 +5619,16 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedExpr::ListLiteral(list) => {
+                let list = self.mem.get(*list);
                 if let Some(ty) = list.ty {
                     self.display_type_expr_id(ty, w)?;
                     w.write_char('.')?;
                 }
                 self.display_bracketed_exprs(w, list.elements)
             }
-            ParsedExpr::For(for_expr) => {
-                w.write_fmt(format_args!("{:?}", self.mem.get(for_expr.inner)))
-            }
+            ParsedExpr::For(for_expr) => write!(w, "{:?}", self.mem.get(*for_expr)),
             ParsedExpr::Variant(v) => {
+                let v = self.mem.get(*v);
                 if let Some(ty) = v.ty {
                     self.display_type_expr_id(ty, w)?;
                 }
@@ -5655,6 +5647,7 @@ impl ParsedProgram {
                 self.display_pattern_expression_id(is_expr.pattern, w)
             }
             ParsedExpr::Match(match_expr) => {
+                let match_expr = self.mem.get(*match_expr);
                 w.write_str(if match_expr.is_static { "#if " } else { "if " })?;
                 self.display_expr_id(w, match_expr.match_subject)?;
                 w.write_str(" is {")?;
@@ -5682,6 +5675,7 @@ impl ParsedProgram {
                 w.write_str(" }")
             }
             ParsedExpr::Lambda(lambda) => {
+                let lambda = self.mem.get(*lambda);
                 w.write_str("fn")?;
                 if !lambda.captures.is_empty() {
                     w.write_char('[')?;
@@ -5714,7 +5708,7 @@ impl ParsedProgram {
             }
             ParsedExpr::Static(stat) => {
                 w.write_str("#static ")?;
-                self.display_expr_id(w, stat.base_expr)?;
+                self.display_expr_id(w, self.mem.get(*stat).base_expr)?;
                 Ok(())
             }
             ParsedExpr::Code(code) => {
@@ -5729,6 +5723,7 @@ impl ParsedProgram {
                 Ok(())
             }
             ParsedExpr::Index(index) => {
+                let index = self.mem.get(*index);
                 self.display_expr_id(w, index.base)?;
                 w.write_char('.')?;
                 self.display_bracketed_exprs(w, index.elements)
@@ -5751,32 +5746,19 @@ impl ParsedProgram {
         w.write_char(']')
     }
 
-    fn display_literal(&self, w: &mut impl Write, lit: &ParsedLiteral) -> std::fmt::Result {
-        match lit {
-            ParsedLiteral::Char(byte) => {
-                w.write_char('\'')?;
-                w.write_char(*byte as char)?;
-                w.write_char('\'')
-            }
-            ParsedLiteral::Int(int_literal) => {
-                if int_literal.is_negative {
-                    w.write_char('-')?;
-                }
-                let magnitude = int_literal.magnitude;
-                write!(w, "{magnitude}")?;
-                match int_literal.suffix {
-                    Some(suffix) => write!(w, "{suffix}"),
-                    None => Ok(()),
-                }
-            }
-            ParsedLiteral::Float { text_span } => w.write_str(self.get_span_content(*text_span)),
-            ParsedLiteral::Bool(true) => w.write_str("true"),
-            ParsedLiteral::Bool(false) => w.write_str("false"),
-            ParsedLiteral::String(s) => {
-                w.write_char('"')?;
-                write!(w, "{}", s).unwrap();
-                w.write_char('"')
-            }
+    fn display_int_literal(
+        &self,
+        w: &mut impl Write,
+        int_literal: ParsedIntLiteral,
+    ) -> std::fmt::Result {
+        if int_literal.is_negative {
+            w.write_char('-')?;
+        }
+        let magnitude = int_literal.magnitude;
+        write!(w, "{magnitude}")?;
+        match int_literal.suffix {
+            Some(suffix) => write!(w, "{suffix}"),
+            None => Ok(()),
         }
     }
 
@@ -5934,7 +5916,7 @@ impl ParsedProgram {
                         None => {}
                         Some(ParsedVariantValue::Int(value)) => {
                             w.write_str(" = ")?;
-                            self.display_literal(w, &ParsedLiteral::Int(value))?;
+                            self.display_int_literal(w, value)?;
                         }
                         Some(ParsedVariantValue::Null) => w.write_str(" = null")?,
                     }
@@ -5981,10 +5963,7 @@ impl ParsedProgram {
                 self.display_type_expr_id(s.family_type_expr, w)?;
                 Ok(())
             }
-            ParsedTypeExpr::StaticLiteral(parsed_literal, _) => {
-                self.display_literal(w, parsed_literal)?;
-                Ok(())
-            }
+            ParsedTypeExpr::StaticLiteral(literal) => self.display_expr_id(w, *literal),
             ParsedTypeExpr::ExecStatic(es) => {
                 w.write_str("#type ")?;
                 self.display_expr_id(w, es.body_expr)?;

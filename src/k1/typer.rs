@@ -58,11 +58,11 @@ use crate::parse::{
     InterpolatedStringPart, NamedTypeArg, NumericWidth, ParsedAbilityId, ParsedAbilityImplId,
     ParsedBlock, ParsedBlockKind, ParsedBreak, ParsedCall, ParsedCallArg, ParsedContinue,
     ParsedExpr, ParsedExprId, ParsedFunctionId, ParsedGlobalId, ParsedId, ParsedIfExpr,
-    ParsedIntLiteral, ParsedLiteral, ParsedLoopExpr, ParsedNamespaceId, ParsedPattern,
-    ParsedPatternId, ParsedProgram, ParsedStaticBlockKind, ParsedStaticExpr, ParsedStmt,
-    ParsedStmtId, ParsedTypeConstraint, ParsedTypeConstraintExpr, ParsedTypeDefnId, ParsedTypeExpr,
-    ParsedTypeExprId, ParsedTypeParam, ParsedVariable, ParsedVariant, ParsedVariantValue,
-    ParsedWhileExpr, QIdent, StringId, StructValueFieldKind, TypeApplication,
+    ParsedIntLiteral, ParsedLoopExpr, ParsedNamespaceId, ParsedPattern, ParsedPatternId,
+    ParsedProgram, ParsedStaticBlockKind, ParsedStaticExpr, ParsedStmt, ParsedStmtId,
+    ParsedTypeConstraint, ParsedTypeConstraintExpr, ParsedTypeDefnId, ParsedTypeExpr,
+    ParsedTypeExprId, ParsedTypeParam, ParsedVariant, ParsedVariantValue, ParsedWhileExpr, QIdent,
+    StringId, StructValueFieldKind, TypeApplication,
 };
 use crate::vpool::VPool;
 use crate::{SV4, SV8, impl_copy_if_small, nz_u32_id, static_assert_size};
@@ -1062,7 +1062,6 @@ pub enum AddressOfKind {
 #[derive(Clone, Copy)]
 pub struct AddressOfExpr {
     pub target_expr: TypedExprId,
-    pub kind: AddressOfKind,
 }
 
 #[derive(Clone, Copy)]
@@ -1191,27 +1190,28 @@ pub struct ArrayGetElement {
 }
 impl_copy_if_small!(12, ArrayGetElement);
 
+#[repr(Rust, packed)]
 #[derive(Clone, Copy)]
 pub struct FieldAccess {
     pub base_struct: TypedExprId,
-    pub field_index: u32,
+    pub field_index: u16,
     pub packed: bool,
 }
 
-#[derive(Clone)]
+#[repr(Rust, packed)]
+#[derive(Clone, Copy)]
 pub struct TypedSumConstructor {
-    pub variant_index: u32,
+    pub variant_index: u16,
     pub payload: Option<TypedExprId>,
 }
-impl_copy_if_small!(16, TypedSumConstructor);
 
-#[derive(Clone)]
+#[repr(Rust, packed)]
+#[derive(Clone, Copy)]
 pub struct GetSumPayload {
     pub sum_expr: TypedExprId,
-    pub variant_index: u32,
+    pub variant_index: u16,
     pub packed: bool,
 }
-impl_copy_if_small!(12, GetSumPayload);
 
 #[derive(Clone)]
 pub struct GetSumTag {
@@ -1312,16 +1312,18 @@ impl Display for CastType {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[repr(Rust, packed)]
+#[derive(Clone, Copy)]
 pub struct TypedCast {
     pub cast_type: CastType,
     pub base_expr: TypedExprId,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[repr(Rust, packed)]
+#[derive(Clone, Copy)]
 pub struct TypedReturn {
     pub value: TypedExprId,
-    pub returned_variable: Option<VariableId>,
+    pub is_returned_variable: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1395,6 +1397,7 @@ pub struct TypedMatchExpr {
     pub arms: PermSlice<TypedMatchArm>,
 }
 
+#[repr(Rust, packed)]
 #[derive(Clone, Copy)]
 pub struct StaticConstantExpr {
     pub value_id: StaticValueId,
@@ -1403,27 +1406,26 @@ pub struct StaticConstantExpr {
 
 nz_u32_id!(CallId);
 
-static_assert_size!(TypedExpr, 20);
+static_assert_size!(TypedExpr, 8);
 #[derive(Clone, Copy)]
 pub enum TypedExpr {
     StaticValue(StaticConstantExpr),
-    Struct(StructLiteral),
-    // Current largest variant at 20 bytes
+    Struct(PermHandle<StructLiteral>),
     StructFieldAccess(FieldAccess),
-    ArrayGetElement(ArrayGetElement),
+    ArrayGetElement(PermHandle<ArrayGetElement>),
     Variable(VariableExpr),
     Deref(DerefExpr),
     AddressOf(AddressOfExpr),
-    Block(TypedBlock),
+    Block(PermHandle<TypedBlock>),
     Call {
         call_id: CallId,
     },
-    ScalarOp(ScalarOp),
+    ScalarOp(PermHandle<ScalarOp>),
     /// In the past, we lowered match to an if/else chain. This proves not quite powerful enough
     /// of a representation to do everything we want
     /// Now we lower if/else to a match!
-    Match(TypedMatchExpr),
-    WhileLoop(WhileLoop),
+    Match(PermHandle<TypedMatchExpr>),
+    WhileLoop(PermHandle<WhileLoop>),
     LoopExpr(LoopExpr),
     SumConstructor(TypedSumConstructor),
     SumGetTag(GetSumTag),
@@ -1439,7 +1441,7 @@ pub enum TypedExpr {
     /// Breaks are syntactically like function calls, but are their own instruction type
     /// break(<expr>)
     /// It has the expression type of 'never', but influences the return type of the enclosing loop
-    Break(TypedBreak),
+    Break(PermHandle<TypedBreak>),
     /// continue jumps to the top of the next iteration of the enclosing loop:
     /// the condition check of a `while`, the body top of a `loop`
     Continue {
@@ -1489,10 +1491,6 @@ impl TypedExpr {
             TypedExpr::FunctionIdReference(_) => "function_id_reference",
             TypedExpr::StaticValue(_) => "static_value",
         }
-    }
-
-    pub fn expect_variable(self) -> VariableExpr {
-        if let Self::Variable(v) = self { v } else { panic!("Expected variable expression") }
     }
 }
 
@@ -2274,49 +2272,40 @@ pub struct MemTmp;
 pub(crate) type TmpList<T> = List<T, MemTmp>;
 type TmpSlice<T> = MSlice<T, MemTmp>;
 type PermSlice<T> = MSlice<T, TypedProgram>;
+type PermHandle<T> = Handle<T, TypedProgram>;
 type PermList<T> = MList<T, TypedProgram>;
 
+#[derive(Clone, Copy)]
+pub struct TypedExprNode {
+    pub expr: TypedExpr,
+    pub type_id: TypeId,
+    pub span: Span,
+}
+static_assert_size!(TypedExprNode, 20);
+
 pub struct TypedExprPool {
-    // SoA pools
-    pub exprs: VPool<TypedExpr, TypedExprId>,
-    pub type_ids: VPool<TypeId, TypedExprId>,
-    pub spans: VPool<Span, TypedExprId>,
+    pub nodes: VPool<TypedExprNode, TypedExprId>,
 }
 
 impl TypedExprPool {
     pub fn make() -> Self {
-        TypedExprPool {
-            exprs: VPool::make("typed_exprs"),
-            type_ids: VPool::make("typed_expr_type_ids"),
-            spans: VPool::make("typed_expr_spans"),
-        }
+        TypedExprPool { nodes: VPool::make("typed_exprs") }
     }
 
     pub fn len(&self) -> usize {
-        self.exprs.len()
+        self.nodes.len()
     }
 
     pub fn add_return(
         &mut self,
         return_value: TypedExprId,
-        returned_variable: Option<VariableId>,
+        is_returned_variable: bool,
         span: Span,
     ) -> TypedExprId {
         self.add(
-            TypedExpr::Return(TypedReturn { value: return_value, returned_variable }),
+            TypedExpr::Return(TypedReturn { value: return_value, is_returned_variable }),
             NEVER_TYPE_ID,
             span,
-        )
-    }
-
-    pub fn add_block(&mut self, builder: BlockBuilder, type_id: TypeId) -> TypedExprId {
-        self.add(
-            TypedExpr::Block(TypedBlock {
-                scope_id: builder.scope_id,
-                statements: builder.statements.to_slice(),
-            }),
-            type_id,
-            builder.span,
         )
     }
 
@@ -2335,37 +2324,19 @@ impl TypedExprPool {
     }
 
     pub fn add(&mut self, expr: TypedExpr, type_id: TypeId, span: Span) -> TypedExprId {
-        let id = self.exprs.next_id();
-        let id0 = self.type_ids.add(type_id);
-        let id1 = self.spans.add(span);
-        let id2 = self.exprs.add(expr);
-        debug_assert_eq!(id, id0);
-        debug_assert_eq!(id, id1);
-        debug_assert_eq!(id, id2);
-        id
+        self.nodes.add(TypedExprNode { expr, type_id, span })
     }
 
     pub fn get(&self, id: TypedExprId) -> &TypedExpr {
-        self.exprs.get(id)
-    }
-
-    pub fn get_full(&self, id: TypedExprId) -> (&TypedExpr, TypeId, Span) {
-        let expr = self.exprs.get(id);
-        let type_id = *self.type_ids.get(id);
-        let span = *self.spans.get(id);
-        (expr, type_id, span)
-    }
-
-    pub fn get_mut(&mut self, id: TypedExprId) -> &mut TypedExpr {
-        self.exprs.get_mut(id)
+        &self.nodes.get(id).expr
     }
 
     pub fn get_type(&self, id: TypedExprId) -> TypeId {
-        *self.type_ids.get(id)
+        self.nodes.get(id).type_id
     }
 
     pub fn get_span(&self, id: TypedExprId) -> Span {
-        *self.spans.get(id)
+        self.nodes.get(id).span
     }
 }
 
@@ -2885,8 +2856,8 @@ impl TypedProgram {
     }
 
     fn advise_for_source_bytes(&mut self, source_bytes: usize) {
-        self.exprs.exprs.advise_additional_bytes(3 * source_bytes);
-        self.ast.exprs.advise_additional_bytes(3 * source_bytes);
+        self.exprs.nodes.advise_additional_bytes(2 * source_bytes);
+        self.ast.exprs.advise_additional_bytes(source_bytes);
         self.ast.mem.advise_additional_bytes(2 * source_bytes);
         self.calls.advise_additional_bytes(2 * source_bytes);
         self.mem.advise_additional_bytes(2 * source_bytes);
@@ -3315,6 +3286,12 @@ impl TypedProgram {
         self.scopes.find_function_local(primary.namespace_scope_id, self.ast.idents.b.main)
     }
 
+    fn add_block(&mut self, builder: BlockBuilder, type_id: TypeId) -> TypedExprId {
+        let statements = builder.statements.to_slice();
+        let block = self.mem.push_h(TypedBlock { scope_id: builder.scope_id, statements });
+        self.exprs.add(TypedExpr::Block(block), type_id, builder.span)
+    }
+
     fn add_match_expr(&mut self, m: TypedMatchExpr, type_id: TypeId, span: Span) -> TypedExprId {
         if let Some(last) = self.mem.getn_mut(m.arms).last_mut() {
             last.case = None;
@@ -3328,6 +3305,7 @@ impl TypedProgram {
             }
             last.condition.instrs = last.condition.instrs.take(binding_count);
         }
+        let m = self.mem.push_h(m);
         self.exprs.add(TypedExpr::Match(m), type_id, span)
     }
 
@@ -5488,7 +5466,7 @@ impl TypedProgram {
                 Ok(self.exprs.add(
                     TypedExpr::StructFieldAccess(FieldAccess {
                         base_struct: base_agg_expr,
-                        field_index: field_index as u32,
+                        field_index: field_index as u16,
                         packed,
                     }),
                     result_type,
@@ -5523,11 +5501,11 @@ impl TypedProgram {
         span: Span,
     ) -> K1Result<TypedExprId> {
         if let ParsedExpr::Call(call) = self.ast.exprs.get(base_expr)
+            && let call = *self.ast.mem.get(*call)
             && !call.type_args(&self.ast.mem).is_empty()
             && call.args.is_empty()
             && !call.is_method
         {
-            let call = *call;
             let call_span = self.ast.exprs.get_span(base_expr);
             if let Some(CallBinding::Function(fn_id)) =
                 self.find_callee(ctx.scope_id, &call.name)?
@@ -5560,7 +5538,7 @@ impl TypedProgram {
     fn is_place_in_packed(&self, expr: TypedExprId) -> bool {
         match self.exprs.get(expr) {
             TypedExpr::StructFieldAccess(fa) => fa.packed,
-            TypedExpr::ArrayGetElement(array_get) => array_get.packed,
+            TypedExpr::ArrayGetElement(array_get) => self.mem.get(*array_get).packed,
             TypedExpr::SumGetPayload(get_payload) => get_payload.packed,
             _ => false,
         }
@@ -5593,7 +5571,7 @@ impl TypedProgram {
         let input_type = self.exprs.get_type(input);
         let reference_type = self.add_reference_type(input_type);
         let addr_of_expr = self.exprs.add(
-            TypedExpr::AddressOf(AddressOfExpr { target_expr: input, kind }),
+            TypedExpr::AddressOf(AddressOfExpr { target_expr: input }),
             reference_type,
             span,
         );
@@ -5638,7 +5616,7 @@ impl TypedProgram {
             }
             TypedExpr::ArrayGetElement(array_get) => {
                 // The index is evaluated as a value; only the base affects placeness
-                self.check_address_of(array_get.base_array, allowed_root_kind, span)
+                self.check_address_of(self.mem.get(*array_get).base_array, allowed_root_kind, span)
             }
             TypedExpr::SumGetPayload(get_payload) => {
                 self.check_address_of(get_payload.sum_expr, allowed_root_kind, span)
@@ -5648,7 +5626,7 @@ impl TypedProgram {
             TypedExpr::Deref(_) => Ok(AddressOfKind::ReferenceExpr),
             // A block is a place if its resulting expression is a place
             TypedExpr::Block(block) => {
-                let last_stmt = self.mem.getn(block.statements).last().copied();
+                let last_stmt = self.mem.getn(self.mem.get(*block).statements).last().copied();
                 if let Some(TypedStmt::Expr(trailing_expr, _)) =
                     last_stmt.map(|s| self.stmts.get(s))
                 {
@@ -5769,13 +5747,7 @@ impl TypedProgram {
             DeferExtent::FunctionTop,
             make_error_call,
             span,
-            |k1, value| {
-                k1.exprs.add(
-                    TypedExpr::Return(TypedReturn { value, returned_variable: None }),
-                    NEVER_TYPE_ID,
-                    span,
-                )
-            },
+            |k1, value| k1.exprs.add_return(value, false, span),
         )?;
         let if_expr = self.synth_if_else(
             value_success_type,
@@ -5788,7 +5760,7 @@ impl TypedProgram {
         self.push_block_stmt_id(&mut result_block, try_value_var.defn_stmt);
         self.push_block_expr_id(&mut result_block, if_expr);
 
-        Ok(self.exprs.add_block(result_block, value_success_type))
+        Ok(self.add_block(result_block, value_success_type))
     }
 
     fn eval_unwrap_operator(
@@ -5858,25 +5830,29 @@ impl TypedProgram {
                 let part_ctx = ctx.with_no_expected_type();
                 match *self.ast.exprs.get(expr_id) {
                     ParsedExpr::Call(call) => {
-                        for arg in self.ast.mem.getn(call.args) {
+                        for arg in self.ast.mem.getn(self.ast.mem.get(call).args) {
                             let _ = self.eval_expr(arg.value, part_ctx);
                         }
                     }
                     ParsedExpr::Struct(parsed_struct) => {
-                        for field in self.ast.mem.getn(parsed_struct.fields) {
+                        for field in self.ast.mem.getn(self.ast.mem.get(parsed_struct).fields) {
                             if let StructValueFieldKind::Expr(value) = field.value {
                                 let _ = self.eval_expr(value, part_ctx);
                             }
                         }
                     }
-                    ParsedExpr::Variant(ParsedVariant { payload: Some(payload), .. }) => {
-                        let _ = self.eval_expr(payload, part_ctx);
+                    ParsedExpr::Variant(variant) => {
+                        if let Some(payload) = self.ast.mem.get(variant).payload {
+                            let _ = self.eval_expr(payload, part_ctx);
+                        }
                     }
-                    ParsedExpr::ListLiteral(parse::ParsedListLiteral {
-                        elements: parts, ..
-                    })
-                    | ParsedExpr::Index(parse::ParsedIndex { elements: parts, .. }) => {
-                        for part in self.ast.mem.getn(parts) {
+                    ParsedExpr::ListLiteral(list) => {
+                        for part in self.ast.mem.getn(self.ast.mem.get(list).elements) {
+                            let _ = self.eval_expr(*part, part_ctx);
+                        }
+                    }
+                    ParsedExpr::Index(index) => {
+                        for part in self.ast.mem.getn(self.ast.mem.get(index).elements) {
                             let _ = self.eval_expr(*part, part_ctx);
                         }
                     }
@@ -5913,13 +5889,13 @@ impl TypedProgram {
         let span = self.ast.exprs.get_span(expr_id);
         match expr {
             ParsedExpr::ListLiteral(list) => {
-                let list = *list;
+                let list = *self.ast.mem.get(*list);
                 let (nominated_type, type_args) = self.eval_literal_type(list.ty, ctx.scope_id)?;
                 self.eval_list_literal(nominated_type, type_args, list.elements, ctx, span)
             }
             ParsedExpr::Struct(parsed_struct) => {
                 let (nominated_type, type_args) =
-                    self.eval_literal_type(parsed_struct.ty, ctx.scope_id)?;
+                    self.eval_literal_type(self.ast.mem.get(*parsed_struct).ty, ctx.scope_id)?;
                 let wanted_type = nominated_type.or(ctx.expected_type_id);
                 if let Some(wanted) = wanted_type
                     && let Some(generic) = self.get_generic_to_infer(wanted)
@@ -5939,9 +5915,18 @@ impl TypedProgram {
                     _ => self.eval_struct_anonymous(expr_id, ctx),
                 }
             }
-            ParsedExpr::If(if_expr) => self.eval_if_expr(&if_expr.clone(), span, ctx),
-            ParsedExpr::While(while_expr) => self.eval_while_loop(&while_expr.clone(), span, ctx),
-            ParsedExpr::Loop(loop_expr) => self.eval_loop_expr(&loop_expr.clone(), span, ctx),
+            ParsedExpr::If(if_expr) => {
+                let if_expr = *self.ast.mem.get(*if_expr);
+                self.eval_if_expr(&if_expr, span, ctx)
+            }
+            ParsedExpr::While(while_expr) => {
+                let while_expr = *self.ast.mem.get(*while_expr);
+                self.eval_while_loop(&while_expr, span, ctx)
+            }
+            ParsedExpr::Loop(loop_expr) => {
+                let loop_expr = *self.ast.mem.get(*loop_expr);
+                self.eval_loop_expr(&loop_expr, span, ctx)
+            }
             ParsedExpr::Return(r) => {
                 let r = *r;
                 self.eval_return(r.value, ctx, span)
@@ -5959,31 +5944,29 @@ impl TypedProgram {
                 if self.exprs.get_type(base) == NEVER_TYPE_ID {
                     Ok(base)
                 } else {
-                    let op = ScalarOp {
-                        kind: ScalarOpKind::BoolNegate,
-                        operands: self.mem.pushn(&[base]),
-                    };
+                    let operands = self.mem.pushn(&[base]);
+                    let op = self.mem.push_h(ScalarOp { kind: ScalarOpKind::BoolNegate, operands });
                     Ok(self.exprs.add(TypedExpr::ScalarOp(op), BOOL_TYPE_ID, span))
                 }
             }
-            ParsedExpr::Literal(ParsedLiteral::Char(byte)) => {
+            ParsedExpr::Char(byte) => {
                 let value_id = self.static_values.add(StaticValue::Char(*byte));
                 let expr_id = self.add_static_constant_expr(value_id, span);
                 Ok(expr_id)
             }
-            ParsedExpr::Literal(ParsedLiteral::Int(int_literal)) => {
+            ParsedExpr::Int(int_literal) => {
                 let int_value =
                     self.eval_integer_value(*int_literal, span, ctx.expected_type_id)?;
                 let value_id = self.static_values.add(StaticValue::Int(int_value));
                 Ok(self.add_static_constant_expr(value_id, span))
             }
-            ParsedExpr::Literal(ParsedLiteral::Float { text_span }) => {
+            ParsedExpr::Float { text_span } => {
                 let float_value = self.eval_float_value(*text_span, ctx.expected_type_id)?;
                 let value_id = self.static_values.add(StaticValue::Float(float_value));
                 Ok(self.add_static_constant_expr(value_id, span))
             }
-            ParsedExpr::Literal(ParsedLiteral::Bool(b)) => Ok(self.synth_bool(*b, span)),
-            ParsedExpr::Literal(ParsedLiteral::String(string_id)) => {
+            ParsedExpr::Bool(b) => Ok(self.synth_bool(*b, span)),
+            ParsedExpr::String(string_id) => {
                 let string_id = *string_id;
                 if self.expected_type_is_code(ctx.expected_type_id) {
                     let value_id = self.make_static_code_value(string_id, span);
@@ -6012,7 +5995,7 @@ impl TypedProgram {
                 Ok(static_expr)
             }
             ParsedExpr::Variable(variable) => {
-                let name = variable.name;
+                let name = variable.get_name(&self.ast.mem, span);
                 Ok(self.eval_variable_named(name, ctx, false)?.1)
             }
             ParsedExpr::FieldAccess(field_access) => {
@@ -6020,7 +6003,7 @@ impl TypedProgram {
                 self.eval_field_access(&field_access, span, ctx)
             }
             ParsedExpr::Block(block) => {
-                let block = *block;
+                let block = *self.ast.mem.get(*block);
                 let scope_type = match block.kind {
                     ParsedBlockKind::FunctionBody => ScopeType::FunctionScope,
                     ParsedBlockKind::LexicalBlock => ScopeType::LexicalBlock,
@@ -6052,9 +6035,12 @@ impl TypedProgram {
                 let block = self.eval_block(&block, block_ctx, needs_terminator)?;
                 Ok(block)
             }
-            ParsedExpr::Call(call) => self.eval_function_call(&call.clone(), span, None, ctx, None),
+            ParsedExpr::Call(call) => {
+                let call = *self.ast.mem.get(*call);
+                self.eval_function_call(&call, span, None, ctx, None)
+            }
             ParsedExpr::CallOnExpr(call) => {
-                let call = *call;
+                let call = *self.ast.mem.get(*call);
                 let called_expr_span = self.ast.exprs.get_span(call.called_expr);
                 let called_expr = self.eval_expr(call.called_expr, ctx.with_no_expected_type())?;
                 let call = ParsedCall::without_type_args(
@@ -6065,19 +6051,18 @@ impl TypedProgram {
                 self.eval_call_on_value(called_expr, &call, span, None, ctx, &[])
             }
             ParsedExpr::For(for_expr) => {
-                let for_expr = *self.ast.mem.get(for_expr.inner);
+                let for_expr = *self.ast.mem.get(*for_expr);
                 self.eval_for_expr(&for_expr, span, ctx)
             }
-            ParsedExpr::Variant(parsed_variant) => self.eval_variant(*parsed_variant, span, ctx),
+            ParsedExpr::Variant(variant) => {
+                self.eval_variant(*self.ast.mem.get(*variant), span, ctx)
+            }
             ParsedExpr::Is(is_expr) => {
                 let is_expr = *is_expr;
                 // If the 'is' is attached to an if/else, that is handled by if/else
                 // This is just the case of the detached 'is' where we want to return a boolean
                 // indicating whether or not the pattern matched only
-                let true_expression = self
-                    .ast
-                    .exprs
-                    .add(parse::ParsedExpr::Literal(parse::ParsedLiteral::Bool(true)), span);
+                let true_expression = self.ast.exprs.add(ParsedExpr::Bool(true), span);
                 let true_case = parse::ParsedMatchCase {
                     patterns: MSpillSlice::one(is_expr.pattern),
                     guard_condition_expr: None,
@@ -6094,15 +6079,18 @@ impl TypedProgram {
                 self.eval_match_expr(as_match_expr, span, ctx, allow_bindings, Some(false_expr))
             }
             ParsedExpr::Match(match_expr) => {
-                let match_expr = *match_expr;
+                let match_expr = *self.ast.mem.get(*match_expr);
                 if match_expr.is_static {
-                    self.eval_static_match_expr(expr_id, ctx)
+                    self.eval_static_match_expr(match_expr, span, ctx)
                 } else {
                     let allow_bindings = true;
                     self.eval_match_expr(match_expr, span, ctx, allow_bindings, None)
                 }
             }
-            ParsedExpr::Lambda(_lambda) => self.eval_lambda(expr_id, ctx),
+            ParsedExpr::Lambda(lambda) => {
+                let lambda = *self.ast.mem.get(*lambda);
+                self.eval_lambda(expr_id, lambda, ctx)
+            }
             ParsedExpr::InterpolatedString(is) => {
                 if self.expected_type_is_code(ctx.expected_type_id) {
                     let is = *is;
@@ -6122,7 +6110,7 @@ impl TypedProgram {
                 Ok(self.synth_zero(type_id, span))
             }
             ParsedExpr::Static(stat) => {
-                let stat = *stat;
+                let stat = *self.ast.mem.get(*stat);
                 match self.compile_static_or_meta(expr_id, stat, false, ctx)? {
                     StaticExecutionResult::TypedExpr(typed_expr) => Ok(typed_expr),
                     StaticExecutionResult::Definitions(_) => {
@@ -6144,15 +6132,16 @@ impl TypedProgram {
                 )
             }
             ParsedExpr::Index(index) => {
-                let index = *index;
+                let index = *self.ast.mem.get(*index);
                 if let ParsedExpr::Variable(base) = *self.ast.exprs.get(index.base)
-                    && self.find_variable_namespaced(ctx.scope_id, &base.name)?.is_none()
-                    && let Some((type_id, _)) =
-                        self.find_type_namespaced(ctx.scope_id, &base.name)?
+                    && let base_span = self.ast.exprs.get_span(index.base)
+                    && let base = base.get_name(&self.ast.mem, base_span)
+                    && self.find_variable_namespaced(ctx.scope_id, &base)?.is_none()
+                    && let Some((type_id, _)) = self.find_type_namespaced(ctx.scope_id, &base)?
                     && self.get_static_type_of_type(type_id).is_none()
                 {
                     self.emit_ls_entity(
-                        base.name.name_span,
+                        base.name_span,
                         LsEntityKind::Type { type_id, applied_type_id: None },
                     );
                     return self.eval_list_literal(
@@ -6445,7 +6434,7 @@ impl TypedProgram {
             }
         }
         self.push_block_expr_id(&mut block, target);
-        Ok(self.exprs.add_block(block, target_type))
+        Ok(self.add_block(block, target_type))
     }
 
     fn get_struct_literal(
@@ -6456,6 +6445,7 @@ impl TypedProgram {
         let ParsedExpr::Struct(parsed_struct) = *self.ast.exprs.get(expr_id) else {
             self.ice_span(self.ast.exprs.get_span(expr_id), "expected struct")
         };
+        let parsed_struct = *self.ast.mem.get(parsed_struct);
         let fields = self.ast.mem.getn(parsed_struct.fields);
         self.check_unique_field_names(fields, |f| (f.name, f.span))?;
         if let Some(type_id) = struct_type
@@ -6497,7 +6487,7 @@ impl TypedProgram {
         }
 
         let struct_type_id = self.add_struct_type(field_defns.as_slice(), RecordKind::Struct)?;
-        let typed_struct = StructLiteral { fields: field_values.to_slice() };
+        let typed_struct = self.mem.push_h(StructLiteral { fields: field_values.to_slice() });
         Ok(self.exprs.add(TypedExpr::Struct(typed_struct), struct_type_id, struct_span))
     }
 
@@ -6674,7 +6664,7 @@ impl TypedProgram {
             })
         };
 
-        let typed_struct = StructLiteral { fields: field_values };
+        let typed_struct = self.mem.push_h(StructLiteral { fields: field_values });
         Ok(self.exprs.add(TypedExpr::Struct(typed_struct), output_struct_type_id, struct_span))
     }
 
@@ -6684,8 +6674,7 @@ impl TypedProgram {
         span: Span,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
-        if let ParsedExpr::Literal(ParsedLiteral::Bool(true)) = self.ast.exprs.get(while_expr.cond)
-        {
+        if let ParsedExpr::Bool(true) = self.ast.exprs.get(while_expr.cond) {
             kbail!(
                 self,
                 self.ast.exprs.get_span(while_expr.cond),
@@ -6732,12 +6721,9 @@ impl TypedProgram {
         )?;
 
         let loop_type = self.builtin_types.empty;
+        let while_loop = self.mem.push_h(WhileLoop { condition, body: body_block });
 
-        Ok(self.exprs.add(
-            TypedExpr::WhileLoop(WhileLoop { condition, body: body_block }),
-            loop_type,
-            span,
-        ))
+        Ok(self.exprs.add(TypedExpr::WhileLoop(while_loop), loop_type, span))
     }
 
     fn eval_loop_expr(
@@ -6775,6 +6761,7 @@ impl TypedProgram {
     fn eval_lambda(
         &mut self,
         expr_id: ParsedExprId,
+        lambda: parse::ParsedLambda,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
         struct ClosureSetup {
@@ -6785,7 +6772,6 @@ impl TypedProgram {
             capture_bindings: TmpList<(VariableId, Span)>,
         }
 
-        let lambda = self.ast.exprs.get(expr_id).expect_lambda();
         let lambda_captures = lambda.captures;
         let lambda_arguments = lambda.arguments;
         let lambda_body = lambda.body;
@@ -6929,12 +6915,10 @@ impl TypedProgram {
         let closure_setup: Option<ClosureSetup> = if is_closure {
             let environment_struct_type =
                 self.add_struct_type(env_field_types.as_slice(), RecordKind::Struct)?;
-            let env_fields = self.mem.pushn(env_field_exprs.as_slice());
-            let environment_struct = self.exprs.add(
-                TypedExpr::Struct(StructLiteral { fields: env_fields }),
-                environment_struct_type,
-                span,
-            );
+            let fields = self.mem.pushn(env_field_exprs.as_slice());
+            let env_struct = self.mem.push_h(StructLiteral { fields });
+            let environment_struct =
+                self.exprs.add(TypedExpr::Struct(env_struct), environment_struct_type, span);
             let environment_struct_reference_type =
                 self.add_reference_type(environment_struct_type);
 
@@ -6981,7 +6965,7 @@ impl TypedProgram {
                 let field_access = self.exprs.add(
                     TypedExpr::StructFieldAccess(FieldAccess {
                         base_struct: env_deref,
-                        field_index: field_index as u32,
+                        field_index: field_index as u16,
                         packed: false,
                     }),
                     field_type,
@@ -7127,13 +7111,14 @@ impl TypedProgram {
             },
         );
 
-        if let TypedExpr::Block(body) = self.exprs.get_mut(body_expr_id) {
-            let mut new_stmts =
-                self.mem.new_list(body.statements.len() + prologue_stmts.len() as u32);
+        if let TypedExpr::Block(body) = self.exprs.get(body_expr_id) {
+            let body = *body;
+            let statements = self.mem.get(body).statements;
+            let mut new_stmts = self.mem.new_list(statements.len() + prologue_stmts.len() as u32);
             new_stmts.extend(&prologue_stmts);
-            new_stmts.extend(self.mem.getn(body.statements));
+            new_stmts.extend(self.mem.getn(statements));
 
-            body.statements = new_stmts.to_slice();
+            self.mem.get_mut(body).statements = new_stmts.to_slice();
         } else {
             panic!()
         }
@@ -7183,7 +7168,7 @@ impl TypedProgram {
         kind: ParsedBlockKind,
     ) -> ParsedBlock {
         match self.ast.exprs.get(body) {
-            ParsedExpr::Block(b) => *b,
+            ParsedExpr::Block(b) => *self.ast.mem.get(*b),
             _ => {
                 let block = parse::ParsedBlock {
                     span: self.ast.exprs.get_span(body),
@@ -7558,7 +7543,7 @@ impl TypedProgram {
         };
         let binding_ident = match for_expr.binding {
             None => self.ast.idents.b.it,
-            Some(b) => self.ast.exprs.get(b).expect_variable().name.name,
+            Some(b) => self.ast.exprs.get(b).expect_variable().name,
         };
         let binding_span = match for_expr.binding {
             None => Span::NONE,
@@ -7720,14 +7705,11 @@ impl TypedProgram {
         if index_used {
             let one_expr = self.synth_i64(1, iterable_span);
             let index_value = self.synth_variable_ref(index_variable.variable_id);
-            let add_operation = self.exprs.add(
-                TypedExpr::ScalarOp(ScalarOp {
-                    kind: ScalarOpKind::IntBinop(IntOp::Add),
-                    operands: self.mem.pushn(&[index_value, one_expr]),
-                }),
-                I64_TYPE_ID,
-                iterable_span,
-            );
+            let operands = self.mem.pushn(&[index_value, one_expr]);
+            let add =
+                self.mem.push_h(ScalarOp { kind: ScalarOpKind::IntBinop(IntOp::Add), operands });
+            let add_operation =
+                self.exprs.add(TypedExpr::ScalarOp(add), I64_TYPE_ID, iterable_span);
             let index_place = self.synth_variable_ref(index_variable.variable_id);
             let index_increment_statement =
                 self.add_assignment_stmt(index_place, add_operation, iterable_span);
@@ -7743,13 +7725,10 @@ impl TypedProgram {
         let next_is_some = self.synth_sum_is_variant(next_is_some_base, 1, iterable_span);
         let next_is_some = MatchingCondition { instrs: self.mem.pushn(&[next_is_some]) };
         let empty_break = self.synth_empty_value(body_span);
-        let break_expr = self.exprs.add(
-            TypedExpr::Break(TypedBreak { value: empty_break, loop_scope: loop_scope_id }),
-            NEVER_TYPE_ID,
-            body_span,
-        );
+        let brk = self.mem.push_h(TypedBreak { value: empty_break, loop_scope: loop_scope_id });
+        let break_expr = self.exprs.add(TypedExpr::Break(brk), NEVER_TYPE_ID, body_span);
         let consequent_type = self.exprs.get_type(body_block);
-        let consequent_block_id = self.exprs.add_block(consequent_block, consequent_type);
+        let consequent_block_id = self.add_block(consequent_block, consequent_type);
         let if_next_loop_else_break_expr = self.synth_matching_if_else(
             self.builtin_types.empty,
             next_is_some,
@@ -7759,7 +7738,7 @@ impl TypedProgram {
         );
         self.push_block_expr_id(&mut loop_block, if_next_loop_else_break_expr);
 
-        let body_block = self.exprs.add_block(loop_block, self.builtin_types.empty);
+        let body_block = self.add_block(loop_block, self.builtin_types.empty);
         let loop_expr = self.exprs.add(
             TypedExpr::LoopExpr(LoopExpr { body_block }),
             self.builtin_types.empty,
@@ -7779,7 +7758,7 @@ impl TypedProgram {
 
         let final_type =
             self.get_stmt_type(*for_expr_initial_statements.as_slice().last().unwrap());
-        let final_expr = self.exprs.add_block(
+        let final_expr = self.add_block(
             BlockBuilder {
                 scope_id: outer_for_expr_scope,
                 statements: for_expr_initial_statements,
@@ -7823,7 +7802,7 @@ impl TypedProgram {
         );
         let binding_name = match for_expr.binding {
             None => self.ast.idents.b.it,
-            Some(binding) => self.ast.exprs.get(binding).expect_variable().name.name,
+            Some(binding) => self.ast.exprs.get(binding).expect_variable().name,
         };
         let binding_span = match for_expr.binding {
             None => span,
@@ -7843,7 +7822,7 @@ impl TypedProgram {
             self.push_block_stmt_id(&mut block, v.defn_stmt);
             self.push_block_expr_id(&mut block, user_expr);
         }
-        let block_id = self.exprs.add_block(block, self.builtin_types.empty);
+        let block_id = self.add_block(block, self.builtin_types.empty);
 
         Ok(block_id)
     }
@@ -8233,10 +8212,8 @@ impl TypedProgram {
         match binary_op.op_kind {
             K::Pipe => self.eval_pipe_expr(binary_op.lhs, binary_op.rhs, ctx, span),
             K::BitOr
-                if matches!(
-                    self.ast.exprs.get(binary_op.rhs),
-                    ParsedExpr::Struct(parse::ParsedStruct { ty: None, .. })
-                ) =>
+                if let ParsedExpr::Struct(patch) = self.ast.exprs.get(binary_op.rhs)
+                    && self.ast.mem.get(*patch).ty.is_none() =>
             {
                 self.eval_struct_patch(binary_op, span, ctx)
             }
@@ -8368,7 +8345,7 @@ impl TypedProgram {
         )?;
         self.push_block_expr_id(&mut block, patched);
         let patched_type = self.exprs.get_type(patched);
-        Ok(self.exprs.add_block(block, patched_type))
+        Ok(self.add_block(block, patched_type))
     }
 
     fn eval_operator_call(
@@ -8511,7 +8488,7 @@ impl TypedProgram {
         let if_else = self.synth_if_else(output_type, lhs_has_value, lhs_get_expr, rhs, span);
         self.push_block_stmt_id(&mut coalesce_block, lhs_variable.defn_stmt);
         self.push_block_expr_id(&mut coalesce_block, if_else);
-        Ok(self.exprs.add_block(coalesce_block, output_type))
+        Ok(self.add_block(coalesce_block, output_type))
     }
 
     fn eval_pipe_expr(
@@ -8524,9 +8501,11 @@ impl TypedProgram {
         let new_fn_call = match self.ast.exprs.get(rhs) {
             ParsedExpr::Variable(var) => {
                 let args = self.ast.mem.pushn(&[ParsedCallArg::unnamed(lhs)]);
-                ParsedCall::without_type_args(var.name, args, false)
+                let name = var.get_name(&self.ast.mem, self.ast.exprs.get_span(rhs));
+                ParsedCall::without_type_args(name, args, false)
             }
             ParsedExpr::Call(fn_call) => {
+                let fn_call = *self.ast.mem.get(*fn_call);
                 let mut args_with_piped = self.ast.mem.new_list(fn_call.args.len() + 1);
                 args_with_piped.push(ParsedCallArg::unnamed(lhs));
                 args_with_piped.extend(self.ast.mem.getn(fn_call.args));
@@ -8721,25 +8700,25 @@ impl TypedProgram {
         );
         let extent = DeferExtent::LoopScope(loop_scope_id);
         self.synth_exit(ctx.scope_id, extent, break_value, span, |k1, value| {
-            k1.exprs.add(
-                TypedExpr::Break(TypedBreak { value, loop_scope: loop_scope_id }),
-                NEVER_TYPE_ID,
-                span,
-            )
+            let brk = k1.mem.push_h(TypedBreak { value, loop_scope: loop_scope_id });
+            k1.exprs.add(TypedExpr::Break(brk), NEVER_TYPE_ID, span)
         })
     }
 
     pub fn get_expr_trivial_exit(&self, expr: TypedExprId) -> Option<TrivialExit> {
         match self.exprs.get(expr) {
-            TypedExpr::StaticValue(s) if s.value_id == StaticValuePool::EMPTY => {
+            TypedExpr::StaticValue(s) if { s.value_id } == StaticValuePool::EMPTY => {
                 Some(TrivialExit::Fallthrough)
             }
-            TypedExpr::Break(brk) => match self.get_expr_trivial_exit(brk.value) {
-                Some(TrivialExit::Fallthrough) => Some(TrivialExit::Break(brk.loop_scope)),
-                _ => None,
-            },
+            TypedExpr::Break(brk) => {
+                let brk = self.mem.get(*brk);
+                match self.get_expr_trivial_exit(brk.value) {
+                    Some(TrivialExit::Fallthrough) => Some(TrivialExit::Break(brk.loop_scope)),
+                    _ => None,
+                }
+            }
             TypedExpr::Continue { loop_scope } => Some(TrivialExit::Continue(*loop_scope)),
-            TypedExpr::Block(block) => match self.mem.getn(block.statements) {
+            TypedExpr::Block(block) => match self.mem.getn(self.mem.get(*block).statements) {
                 [stmt] => match self.stmts.get(*stmt) {
                     TypedStmt::Expr(inner, _) => self.get_expr_trivial_exit(*inner),
                     _ => None,
@@ -8779,7 +8758,7 @@ impl TypedProgram {
                 true,
             )?,
         };
-        let returned_variable = self.check_returned_value_expr(return_value, ctx.scope_id)?;
+        let is_returned_variable = self.check_returned_value_expr(return_value, ctx.scope_id)?;
 
         let return_value_type = self.exprs.get_type(return_value);
         if return_value_type == NEVER_TYPE_ID {
@@ -8789,7 +8768,7 @@ impl TypedProgram {
             kbail!(self, span, "The return type here is unknown; annotate it");
         }
         self.synth_exit(ctx.scope_id, DeferExtent::FunctionTop, return_value, span, |k1, value| {
-            k1.exprs.add_return(value, returned_variable, span)
+            k1.exprs.add_return(value, is_returned_variable, span)
         })
     }
 
@@ -8861,7 +8840,7 @@ impl TypedProgram {
         let value = self.push_defers(&mut block.statements, &defers, value, block.scope_id);
         let exit = make_exit(self, value);
         self.push_block_stmt(&mut block, TypedStmt::Expr(exit, NEVER_TYPE_ID));
-        Ok(self.exprs.add_block(block, NEVER_TYPE_ID))
+        Ok(self.add_block(block, NEVER_TYPE_ID))
     }
 
     fn push_defers(
@@ -8927,10 +8906,7 @@ impl TypedProgram {
         if fn_call.is_method && n == self.ast.idents.b.fmt && fn_call.args.len() == 2 {
             let receiver =
                 self.ast.exprs.skip_type_hint(self.ast.mem.get_nth(fn_call.args, 0).value);
-            if matches!(
-                self.ast.exprs.get(receiver),
-                ParsedExpr::Literal(ParsedLiteral::String(..))
-            ) {
+            if matches!(self.ast.exprs.get(receiver), ParsedExpr::String(..)) {
                 kbail!(
                     self,
                     call_span,
@@ -9041,7 +9017,8 @@ impl TypedProgram {
                 }
             }
         };
-        let get_element = ArrayGetElement { base_array: array_expr, index, packed };
+        let get_element =
+            self.mem.push_h(ArrayGetElement { base_array: array_expr, index, packed });
         Ok(self.exprs.add(TypedExpr::ArrayGetElement(get_element), element_type, span))
     }
 
@@ -9418,7 +9395,7 @@ impl TypedProgram {
             let template_arg = self.ast.mem.get_nth(call.args, 1).value;
             let is_template = matches!(
                 self.ast.exprs.get(template_arg),
-                ParsedExpr::InterpolatedString(_) | ParsedExpr::Literal(ParsedLiteral::String(..))
+                ParsedExpr::InterpolatedString(_) | ParsedExpr::String(..)
             );
             let writer_impl = if is_template {
                 self.expect_ability_impl(
@@ -9448,7 +9425,7 @@ impl TypedProgram {
                     span: template_span,
                 };
                 let parts = match self.ast.exprs.get(template_arg) {
-                    ParsedExpr::Literal(ParsedLiteral::String(string_id)) => {
+                    ParsedExpr::String(string_id) => {
                         let string_part = InterpolatedStringPart::String {
                             string_id: *string_id,
                             span: template_span,
@@ -9773,7 +9750,8 @@ impl TypedProgram {
         let env_ptr_field =
             StructLiteralField { name: self.ast.idents.b.env_ptr, expr: Some(env_ptr) };
         let fields = self.mem.pushn(&[fn_ptr_field, env_ptr_field]);
-        self.exprs.add(TypedExpr::Struct(StructLiteral { fields }), lambda_object_type_id, span)
+        let literal = self.mem.push_h(StructLiteral { fields });
+        self.exprs.add(TypedExpr::Struct(literal), lambda_object_type_id, span)
     }
 
     fn get_thunk(
@@ -10648,7 +10626,7 @@ impl TypedProgram {
         for arg in self.ast.mem.getn(fn_call.args) {
             let is_marker = match self.ast.exprs.get(arg.value) {
                 ParsedExpr::Variable(v) => {
-                    !v.name.has_path() && self.string_is_completion_marker(v.name.name, false)
+                    !v.has_path(&self.ast.mem) && self.string_is_completion_marker(v.name, false)
                 }
                 _ => false,
             };
@@ -11231,8 +11209,8 @@ impl TypedProgram {
         span: Span,
     ) -> TypedExprId {
         if let Some(Builtin::Ir(BuiltinIr::Scalar(kind))) = self.get_callee_builtin(&call.callee) {
-            let op = TypedExpr::ScalarOp(ScalarOp { kind, operands: call.args });
-            return self.exprs.add(op, return_type, span);
+            let op = self.mem.push_h(ScalarOp { kind, operands: call.args });
+            return self.exprs.add(TypedExpr::ScalarOp(op), return_type, span);
         }
         let call_id = self.calls.add(call);
         self.exprs.add(TypedExpr::Call { call_id }, return_type, span)
@@ -11921,19 +11899,24 @@ impl TypedProgram {
     /// For example, the last statement of a block, rather than the entire span
     pub fn get_span_responsible_for_expr_type(&self, typed_expr_id: TypedExprId) -> Span {
         match self.exprs.get(typed_expr_id) {
-            TypedExpr::Block(typed_block) => match self.mem.get_last_opt(typed_block.statements) {
-                None => self.exprs.get_span(typed_expr_id),
-                Some(stmt) => match self.stmts.get(*stmt) {
-                    TypedStmt::Expr(typed_expr_id, _) => {
-                        self.get_span_responsible_for_expr_type(*typed_expr_id)
-                    }
-                    TypedStmt::Let(let_stmt) => let_stmt.span,
-                    TypedStmt::Assignment(a) => a.span,
-                    TypedStmt::Require(r) => r.span,
-                },
-            },
+            TypedExpr::Block(typed_block) => {
+                match self.mem.get_last_opt(self.mem.get(*typed_block).statements) {
+                    None => self.exprs.get_span(typed_expr_id),
+                    Some(stmt) => match self.stmts.get(*stmt) {
+                        TypedStmt::Expr(typed_expr_id, _) => {
+                            self.get_span_responsible_for_expr_type(*typed_expr_id)
+                        }
+                        TypedStmt::Let(let_stmt) => let_stmt.span,
+                        TypedStmt::Assignment(a) => a.span,
+                        TypedStmt::Require(r) => r.span,
+                    },
+                }
+            }
             TypedExpr::Match(typed_match_expr) => self.get_span_responsible_for_expr_type(
-                self.mem.get_nth_opt(typed_match_expr.arms, 0).unwrap().consequent_expr,
+                self.mem
+                    .get_nth_opt(self.mem.get(*typed_match_expr).arms, 0)
+                    .unwrap()
+                    .consequent_expr,
             ),
             TypedExpr::Return(r) => self.get_span_responsible_for_expr_type(r.value),
             _e => self.exprs.get_span(typed_expr_id),
@@ -12295,8 +12278,8 @@ impl TypedProgram {
                 let destination = if let ParsedExpr::Variable(lhs_variable) =
                     self.ast.exprs.get(assignment.lhs)
                 {
-                    let (typed_variable_id, lhs) =
-                        self.eval_variable_named(lhs_variable.name, ctx, true)?;
+                    let name = lhs_variable.get_name(&self.ast.mem, lhs_span);
+                    let (typed_variable_id, lhs) = self.eval_variable_named(name, ctx, true)?;
                     if typed_variable_id.is_none() {
                         kbail!(self, lhs_span, "Must be a regular variable, eg not a function");
                     }
@@ -12421,15 +12404,15 @@ impl TypedProgram {
             let unit = self.coerce_to_expected(unit, ctx, false)?;
             let unit_type = self.exprs.get_type(unit);
             let stmt = if needs_terminator {
-                let returned_variable = self.check_returned_value_expr(unit, block_scope)?;
-                let return_expr = self.exprs.add_return(unit, returned_variable, block.span);
+                let is_returned_variable = self.check_returned_value_expr(unit, block_scope)?;
+                let return_expr = self.exprs.add_return(unit, is_returned_variable, block.span);
                 self.stmts.add(TypedStmt::Expr(return_expr, NEVER_TYPE_ID))
             } else {
                 self.stmts.add(TypedStmt::Expr(unit, unit_type))
             };
             let mut statements = self.mem.new_list(1);
             statements.push(stmt);
-            return Ok(self.exprs.add_block(
+            return Ok(self.add_block(
                 BlockBuilder { scope_id: block_scope, statements, span: block.span },
                 unit_type,
             ));
@@ -12548,11 +12531,11 @@ impl TypedProgram {
                     };
                     let value = self.push_defers(&mut stmts, &defers, value, block_scope);
                     let exit = if needs_terminator {
-                        let returned_variable =
+                        let is_returned_variable =
                             self.check_returned_value_expr(value, block_scope)?;
                         let value_span = self.exprs.get_span(value);
                         let return_expr =
-                            self.exprs.add_return(value, returned_variable, value_span);
+                            self.exprs.add_return(value, is_returned_variable, value_span);
                         TypedStmt::Expr(return_expr, NEVER_TYPE_ID)
                     } else {
                         TypedStmt::Expr(value, last_expr_type)
@@ -12563,19 +12546,18 @@ impl TypedProgram {
             }
         }
 
-        let id = self.exprs.add_block(
+        let id = self.add_block(
             BlockBuilder { scope_id: block_scope, statements: stmts, span: block.span },
             last_expr_type,
         );
         Ok(id)
     }
 
-    // Handle 'returned variable' case
     fn check_returned_value_expr(
         &mut self,
         expr: TypedExprId,
         scope_id: ScopeId,
-    ) -> K1Result<Option<VariableId>> {
+    ) -> K1Result<bool> {
         let expr_span = self.exprs.get_span(expr);
         if let Some(returned_variable_id) = self.get_returned_var_for_scope(scope_id) {
             let err = Err(kerr!(
@@ -12593,9 +12575,9 @@ impl TypedProgram {
             if actual_variable_id != returned_variable_id {
                 return err;
             }
-            Ok(Some(returned_variable_id))
+            Ok(true)
         } else {
-            Ok(None)
+            Ok(false)
         }
     }
 
@@ -13034,7 +13016,10 @@ impl TypedProgram {
         }
 
         let sum_constructor = self.exprs.add(
-            TypedExpr::SumConstructor(TypedSumConstructor { variant_index, payload }),
+            TypedExpr::SumConstructor(TypedSumConstructor {
+                variant_index: variant_index as u16,
+                payload,
+            }),
             concrete_sum_type,
             variant_span,
         );
@@ -13797,17 +13782,16 @@ impl TypedProgram {
                 }
             }
         }
-        let table_expr = self.exprs.add(
-            TypedExpr::Struct(StructLiteral { fields: self.mem.pushn(slot_fields.as_slice()) }),
-            table_type,
-            span,
-        );
+        let fields = self.mem.pushn(slot_fields.as_slice());
+        let slots = self.mem.push_h(StructLiteral { fields });
+        let table_expr = self.exprs.add(TypedExpr::Struct(slots), table_type, span);
         let state_expr = self.synth_cast(base_expr, POINTER_TYPE_ID, CastType::Reinterpret, None);
         let fields = self.mem.pushn(&[
             StructLiteralField { name: self.ast.idents.b.table, expr: Some(table_expr) },
             StructLiteralField { name: self.ast.idents.b.state, expr: Some(state_expr) },
         ]);
-        Ok(self.exprs.add(TypedExpr::Struct(StructLiteral { fields }), target_dyn_type, span))
+        let literal = self.mem.push_h(StructLiteral { fields });
+        Ok(self.exprs.add(TypedExpr::Struct(literal), target_dyn_type, span))
     }
 
     fn declare_function(
@@ -14586,6 +14570,7 @@ impl TypedProgram {
             let ParsedExpr::Block(parsed_block) = *self.ast.exprs.get(parsed_body) else {
                 kbail!(self, signature_span, "[bug] function bodies must be blocks");
             };
+            let parsed_block = *self.ast.mem.get(parsed_block);
             let ctx = EvalExprContext::make(fn_scope_id).with_expected_type(Some(return_type));
             let block = self.with_clean_inference(|k1| k1.eval_block(&parsed_block, ctx, true))?;
             if let Err(msg) = self.check_types(return_type, self.exprs.get_type(block), fn_scope_id)
@@ -14875,7 +14860,7 @@ impl TypedProgram {
                     self.push_block_expr_id(&mut block, write_cbrace);
                 }
 
-                let block_expr_id = self.exprs.add_block(block, EMPTY_TYPE_ID);
+                let block_expr_id = self.add_block(block, EMPTY_TYPE_ID);
                 Ok(block_expr_id)
             }
             BuiltinTyperFunction::SumPrintTo => {
@@ -14919,7 +14904,7 @@ impl TypedProgram {
                     arms.push(TypedMatchArm {
                         case: Some(case),
                         condition: MatchingCondition { instrs: MSlice::empty() },
-                        consequent_expr: self.exprs.add_block(block, EMPTY_TYPE_ID),
+                        consequent_expr: self.add_block(block, EMPTY_TYPE_ID),
                     });
                 }
                 let match_expr = TypedMatchExpr {
@@ -14945,13 +14930,9 @@ impl TypedProgram {
             self.ice_span(fn_span, format!("Builtin wrong return type: {msg}"))
         }
         let mut block = self.new_block_builder(fn_scope_id, ScopeType::FunctionScope, fn_span, 1);
-        let ret = self.exprs.add(
-            TypedExpr::Return(TypedReturn { value: body_expr, returned_variable: None }),
-            NEVER_TYPE_ID,
-            fn_span,
-        );
+        let ret = self.exprs.add_return(body_expr, false, fn_span);
         self.push_block_expr_id(&mut block, ret);
-        let block_id = self.exprs.add_block(block, NEVER_TYPE_ID);
+        let block_id = self.add_block(block, NEVER_TYPE_ID);
         Ok(block_id)
     }
 
@@ -15701,7 +15682,7 @@ impl TypedProgram {
                 let ParsedExpr::Static(s) = self.ast.exprs.get(static_expr_id) else {
                     unreachable!()
                 };
-                let s = *s;
+                let s = *self.ast.mem.get(*s);
                 let is_metaprogram = s.kind.is_metaprogram();
                 // For value programs, we want to run them in the body phase
                 // so that they have access to as much code as possible
@@ -16344,7 +16325,7 @@ impl TypedProgram {
                     let ParsedExpr::Static(s) = self.ast.exprs.get(static_expr_id) else {
                         unreachable!()
                     };
-                    let s = *s;
+                    let s = *self.ast.mem.get(*s);
                     let is_metaprogram = s.kind.is_metaprogram();
                     if !is_metaprogram {
                         continue;

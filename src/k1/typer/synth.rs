@@ -314,7 +314,7 @@ impl TypedProgram {
         let sum = self.types.get(self.exprs.get_type(sum_expr)).expect_sum();
         let payload_type = self.sum_variant_by_index(sum.variants, variant_index).payload.unwrap();
         let packed = self.is_place_in_packed(sum_expr);
-        let get_payload = GetSumPayload { sum_expr, variant_index, packed };
+        let get_payload = GetSumPayload { sum_expr, variant_index: variant_index as u16, packed };
         self.exprs.add(TypedExpr::SumGetPayload(get_payload), payload_type, span)
     }
 
@@ -348,7 +348,7 @@ impl TypedProgram {
             let e_type_id = self.exprs.get_type(*e);
             self.push_block_stmt(&mut b, TypedStmt::Expr(*e, e_type_id));
         }
-        self.exprs.add_block(b, NEVER_TYPE_ID)
+        self.add_block(b, NEVER_TYPE_ID)
     }
 
     pub(super) fn make_never_condition_block(
@@ -370,7 +370,7 @@ impl TypedProgram {
                 }
             }
         }
-        self.exprs.add_block(b, NEVER_TYPE_ID)
+        self.add_block(b, NEVER_TYPE_ID)
     }
 
     /// Creates a non-mutable, mangled, non-referencing variable defn.
@@ -601,7 +601,7 @@ impl TypedProgram {
             false,
         )?;
         self.push_block_expr_id(&mut block, align_call);
-        Ok(self.exprs.add_block(block, EMPTY_TYPE_ID))
+        Ok(self.add_block(block, EMPTY_TYPE_ID))
     }
 
     pub(super) fn synth_string_literal(&mut self, string_id: StringId, span: Span) -> TypedExprId {
@@ -616,10 +616,10 @@ impl TypedProgram {
         expr: TypedExprId,
         span: Span,
     ) -> TypedExprId {
-        let return_expr = self.exprs.add_return(expr, None, span);
+        let return_expr = self.exprs.add_return(expr, false, span);
         let mut block_builder = BlockBuilder { statements: self.mem.new_list(1), scope_id, span };
         self.push_block_stmt(&mut block_builder, TypedStmt::Expr(return_expr, NEVER_TYPE_ID));
-        self.exprs.add_block(block_builder, NEVER_TYPE_ID)
+        self.add_block(block_builder, NEVER_TYPE_ID)
     }
 
     pub(super) fn synth_string_literal_from_str(
@@ -692,7 +692,7 @@ impl TypedProgram {
         let mut b = BlockBuilder { statements: self.mem.new_list(2), scope_id, span };
         self.push_block_expr_id(&mut b, discarded);
         self.push_block_expr_id(&mut b, result);
-        self.exprs.add_block(b, self.exprs.get_type(result))
+        self.add_block(b, self.exprs.get_type(result))
     }
 
     pub(super) fn synth_discard(&mut self, value: TypedExprId) -> TypedExprId {
@@ -739,7 +739,7 @@ impl TypedProgram {
         let expr_id = self.exprs.add(
             TypedExpr::StructFieldAccess(FieldAccess {
                 base_struct: struct_expr,
-                field_index: field_index as u32,
+                field_index: field_index as u16,
                 packed,
             }),
             field.type_id,
@@ -917,9 +917,7 @@ impl TypedProgram {
                     let parsed_expr = self.ast.exprs.get(*expr_id);
                     let expr_span = self.ast.exprs.get_span(*expr_id);
                     let naked_variable_name = match parsed_expr {
-                        ParsedExpr::Variable(ParsedVariable { name, .. }) if !name.has_path() => {
-                            Some(name.name)
-                        }
+                        ParsedExpr::Variable(v) if !v.has_path(&self.ast.mem) => Some(v.name),
                         _ => None,
                     };
                     // Must be a naked variable expr, look for it in the struct, then in the scope
@@ -965,7 +963,7 @@ impl TypedProgram {
             }
             i += 1
         }
-        Ok(self.exprs.add_block(block, EMPTY_TYPE_ID))
+        Ok(self.add_block(block, EMPTY_TYPE_ID))
     }
 
     /// Produces a string, resulting from using a core/string-builder
@@ -1035,7 +1033,7 @@ impl TypedProgram {
         self.push_block_expr_id(&mut block, build_call);
 
         let string_type = self.exprs.get_type(build_call);
-        Ok(self.exprs.add_block(block, string_type))
+        Ok(self.add_block(block, string_type))
     }
 
     pub(super) fn expected_type_is_code(&self, expected: Option<TypeId>) -> bool {
@@ -1099,7 +1097,7 @@ impl TypedProgram {
         self.push_block_expr_id(&mut block, build_call);
 
         let build_call_type = self.exprs.get_type(build_call);
-        Ok(self.exprs.add_block(block, build_call_type))
+        Ok(self.add_block(block, build_call_type))
     }
 
     pub(crate) fn synth_variable_expr(

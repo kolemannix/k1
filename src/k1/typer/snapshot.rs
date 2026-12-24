@@ -188,10 +188,8 @@ impl TypedProgram {
         lambda_types.snap(w);
         w.write_t(type_idents);
         globals.snap(w);
-        let TypedExprPool { exprs: e_exprs, type_ids: e_type_ids, spans: e_spans } = exprs;
-        e_exprs.snap(w);
-        e_type_ids.snap(w);
-        e_spans.snap(w);
+        let TypedExprPool { nodes } = exprs;
+        nodes.snap(w);
         calls.snap(w);
         stmts.snap(w);
         static_values.snap(w);
@@ -309,9 +307,7 @@ impl TypedProgram {
         k1.trace_pop(section);
 
         let section = k1.trace_push(TraceKind::SnapRestoreSection, restore_section("exprs"), 0);
-        k1.exprs.exprs.restore(r);
-        k1.exprs.type_ids.restore(r);
-        k1.exprs.spans.restore(r);
+        k1.exprs.nodes.restore(r);
         k1.calls.restore(r);
         k1.stmts.restore(r);
         k1.static_values.restore(r);

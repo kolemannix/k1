@@ -533,9 +533,9 @@ impl TypedProgram {
             ParsedPattern::Wildcard(span) => Ok(self.patterns.add(TypedPattern::Wildcard(*span))),
             ParsedPattern::Literal(literal_expr_id) => {
                 let span = self.ast.exprs.get_span(*literal_expr_id);
-                match self.ast.exprs.get(*literal_expr_id).expect_literal() {
-                    ParsedLiteral::Char(c) => match self.types.get(target_type_id) {
-                        Type::Char => Ok(self.patterns.add(TypedPattern::LiteralChar(*c, span))),
+                match *self.ast.exprs.get(*literal_expr_id) {
+                    ParsedExpr::Char(c) => match self.types.get(target_type_id) {
+                        Type::Char => Ok(self.patterns.add(TypedPattern::LiteralChar(c, span))),
                         _ => Err(kerr!(
                             self,
                             self.ast.get_pattern_span(pat_expr),
@@ -543,10 +543,10 @@ impl TypedProgram {
                             target_type_id
                         )),
                     },
-                    ParsedLiteral::Int(int_literal) => match self.types.get(target_type_id) {
+                    ParsedExpr::Int(int_literal) => match self.types.get(target_type_id) {
                         Type::Integer(_) => {
                             let int_value =
-                                self.eval_integer_value(*int_literal, span, Some(target_type_id))?;
+                                self.eval_integer_value(int_literal, span, Some(target_type_id))?;
                             let value_id = self.static_values.add(StaticValue::Int(int_value));
                             Ok(self.patterns.add(TypedPattern::LiteralInteger(value_id, span)))
                         }
@@ -557,10 +557,10 @@ impl TypedProgram {
                             target_type_id
                         )),
                     },
-                    ParsedLiteral::Float { text_span } => match self.types.get(target_type_id) {
+                    ParsedExpr::Float { text_span } => match self.types.get(target_type_id) {
                         Type::Float(_) => {
                             let float_value =
-                                self.eval_float_value(*text_span, Some(target_type_id))?;
+                                self.eval_float_value(text_span, Some(target_type_id))?;
                             let value_id = self.static_values.add(StaticValue::Float(float_value));
                             Ok(self.patterns.add(TypedPattern::LiteralFloat(value_id, span)))
                         }
@@ -571,8 +571,8 @@ impl TypedProgram {
                             target_type_id
                         )),
                     },
-                    ParsedLiteral::Bool(b) => match self.types.get(target_type_id) {
-                        Type::Bool => Ok(self.patterns.add(TypedPattern::LiteralBool(*b, span))),
+                    ParsedExpr::Bool(b) => match self.types.get(target_type_id) {
+                        Type::Bool => Ok(self.patterns.add(TypedPattern::LiteralBool(b, span))),
                         _ => Err(kerr!(
                             self,
                             self.ast.get_pattern_span(pat_expr),
@@ -580,7 +580,7 @@ impl TypedProgram {
                             target_type_id
                         )),
                     },
-                    ParsedLiteral::String(string_id) => {
+                    ParsedExpr::String(string_id) => {
                         if self.get_type_family_type(target_type_id) == self.builtin_types.string()
                         {
                             Ok(())
@@ -592,8 +592,9 @@ impl TypedProgram {
                                 target_type_id
                             ))
                         }?;
-                        Ok(self.patterns.add(TypedPattern::LiteralString(*string_id, span)))
+                        Ok(self.patterns.add(TypedPattern::LiteralString(string_id, span)))
                     }
+                    _ => self.ice_span(span, "literal pattern is not a literal"),
                 }
             }
             ParsedPattern::Variable(ident_id, span) => {
@@ -1179,12 +1180,10 @@ impl TypedProgram {
 
     pub(super) fn eval_static_match_expr(
         &mut self,
-        match_expr_id: ParsedExprId,
+        parsed_match: parse::ParsedMatch,
+        span: Span,
         ctx: EvalExprContext,
     ) -> K1Result<TypedExprId> {
-        let ParsedExpr::Match(parsed_match) = self.ast.exprs.get(match_expr_id) else { panic!() };
-        let parsed_match = *parsed_match;
-        let span = self.ast.exprs.get_span(match_expr_id);
         if self.is_generic_pass(ctx.scope_id) {
             return self.synth_deferred_static(ctx, span);
         }
@@ -1254,7 +1253,7 @@ impl TypedProgram {
         let body = self.eval_expr(winner, ctx.with_scope(block.scope_id))?;
         let body_type = self.exprs.get_type(body);
         self.push_block_expr_id(&mut block, body);
-        Ok(self.exprs.add_block(block, body_type))
+        Ok(self.add_block(block, body_type))
     }
 
     fn check_static_pattern_matches(

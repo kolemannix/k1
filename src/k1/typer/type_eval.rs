@@ -1,5 +1,7 @@
 use super::*;
 
+const MAX_MEMBERS: usize = u16::MAX as usize + 1;
+
 pub(super) const BUILTIN_TYPE_DEFNS: [(&str, TypeId, Type); 14] = [
     ("u8", U8_TYPE_ID, Type::Integer(IntegerType::U8)),
     ("u16", U16_TYPE_ID, Type::Integer(IntegerType::U16)),
@@ -499,9 +501,23 @@ impl TypedProgram {
                 let static_type_id = self.add_type(Type::StaticValue(value_type));
                 Ok(static_type_id)
             }
-            ParsedTypeExpr::StaticLiteral(parsed_literal, span) => {
-                let (static_value_id, inner_type_id) =
-                    self.literal_to_static_value_and_type(*parsed_literal, *span)?;
+            ParsedTypeExpr::StaticLiteral(literal) => {
+                let span = self.ast.exprs.get_span(*literal);
+                let (value, inner_type_id) = match *self.ast.exprs.get(*literal) {
+                    ParsedExpr::Char(byte) => (StaticValue::Char(byte), CHAR_TYPE_ID),
+                    ParsedExpr::Bool(b) => (StaticValue::Bool(b), BOOL_TYPE_ID),
+                    ParsedExpr::String(s) => (StaticValue::String(s), self.builtin_types.string()),
+                    ParsedExpr::Int(int_literal) => {
+                        let int_value = self.eval_integer_value(int_literal, span, None)?;
+                        (StaticValue::Int(int_value), int_value.get_type())
+                    }
+                    ParsedExpr::Float { text_span } => {
+                        let float_value = self.eval_float_value(text_span, None)?;
+                        (StaticValue::Float(float_value), float_value.get_type())
+                    }
+                    _ => self.ice_span(span, "static type literal is not a literal"),
+                };
+                let static_value_id = self.static_values.add(value);
                 let static_type_id = self.add_value_type(inner_type_id, Some(static_value_id));
                 Ok(static_type_id)
             }
@@ -533,32 +549,6 @@ impl TypedProgram {
                         Ok(static_type_id)
                     }
                 }
-            }
-        }
-    }
-
-    pub(super) fn literal_to_static_value_and_type(
-        &mut self,
-        parsed_literal: ParsedLiteral,
-        span: Span,
-    ) -> K1Result<(StaticValueId, TypeId)> {
-        match parsed_literal {
-            ParsedLiteral::Char(byte) => {
-                Ok((self.static_values.add(StaticValue::Char(byte)), CHAR_TYPE_ID))
-            }
-            ParsedLiteral::Bool(b) => Ok((StaticValuePool::get_bool_id(b), BOOL_TYPE_ID)),
-            ParsedLiteral::String(s) => {
-                Ok((self.static_values.add(StaticValue::String(s)), self.builtin_types.string()))
-            }
-            ParsedLiteral::Int(int_literal) => {
-                let int_value = self.eval_integer_value(int_literal, span, None)?;
-                let type_id = int_value.get_type();
-                Ok((self.static_values.add(StaticValue::Int(int_value)), type_id))
-            }
-            ParsedLiteral::Float { text_span } => {
-                let float_value = self.eval_float_value(text_span, None)?;
-                let type_id = float_value.get_type();
-                Ok((self.static_values.add(StaticValue::Float(float_value)), type_id))
             }
         }
     }
@@ -681,10 +671,8 @@ impl TypedProgram {
                                 ty_app.span,
                                 ty_app.name.name,
                             )?;
-                            let ParsedTypeExpr::StaticLiteral(
-                                ParsedLiteral::Int(size_literal),
-                                size_span,
-                            ) = *self.ast.type_exprs.get(size_expr)
+                            let Some((size_literal, size_span)) =
+                                self.ast.get_int_type_literal(size_expr)
                             else {
                                 kbail!(
                                     self,
@@ -692,10 +680,8 @@ impl TypedProgram {
                                     "Expected an integer literal for opaque size"
                                 );
                             };
-                            let ParsedTypeExpr::StaticLiteral(
-                                ParsedLiteral::Int(align_literal),
-                                align_span,
-                            ) = *self.ast.type_exprs.get(align_expr)
+                            let Some((align_literal, align_span)) =
+                                self.ast.get_int_type_literal(align_expr)
                             else {
                                 kbail!(
                                     self,
@@ -1308,6 +1294,9 @@ impl TypedProgram {
         record_kind: RecordKind,
     ) -> K1Result<TypeId> {
         self.check_unique_field_names(fields, |f| (f.name, f.span))?;
+        if let Some(field) = fields.get(MAX_MEMBERS) {
+            kbail!(self, field.span, "struct cannot have more than {MAX_MEMBERS} fields");
+        }
         Ok(self.add_type_with_storage(|mem| {
             Type::Struct(StructType { fields: mem.pushn(fields), record_kind })
         }))
@@ -1319,20 +1308,16 @@ impl TypedProgram {
         variant_count: u32,
         span: Span,
     ) -> K1Result<IntegerType> {
+        if variant_count as usize > MAX_MEMBERS {
+            kbail!(self, span, "sum cannot have more than {MAX_MEMBERS} variants");
+        }
         match explicit_tag_type {
             Some((tag_type, tag_span)) => match self.types.get(tag_type) {
                 Type::Integer(int_type) => Ok(*int_type),
                 _ => kbail!(self, tag_span, "Tag type must be an integer type; got {}", tag_type),
             },
-            None => {
-                const U8_MAX_VARIANTS: u32 = u8::MAX as u32 + 1;
-                const MAX_VARIANTS: u32 = u16::MAX as u32 + 1;
-                match variant_count {
-                    c if c <= U8_MAX_VARIANTS => Ok(IntegerType::U8),
-                    c if c <= MAX_VARIANTS => Ok(IntegerType::U16),
-                    _ => kbail!(self, span, "sum cannot have more than {MAX_VARIANTS} variants"),
-                }
-            }
+            None if variant_count <= u8::MAX as u32 + 1 => Ok(IntegerType::U8),
+            None => Ok(IntegerType::U16),
         }
     }
 

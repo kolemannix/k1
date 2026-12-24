@@ -1968,7 +1968,7 @@ impl TypedProgram {
     }
 
     pub fn get_pt_homogeneous_aggregate(&self, pt: PhysicalType) -> Option<HomogeneousAggregate> {
-        const MAX_MEMBERS: u32 = 4;
+        const MAX_HFA_MEMBERS: u32 = 4;
         let size = self.get_pt_layout(pt).size;
         if size == 0 {
             return None;
@@ -1988,7 +1988,7 @@ impl TypedProgram {
             if !same_base
                 || (lanes == 1 && !st.is_float())
                 || offset % base_size != 0
-                || offset / base_size >= MAX_MEMBERS
+                || offset / base_size >= MAX_HFA_MEMBERS
             {
                 homogeneous = false;
                 return;
@@ -1999,7 +1999,7 @@ impl TypedProgram {
         let count = size / base.base_size();
         if homogeneous
             && size.is_multiple_of(base.base_size())
-            && count <= MAX_MEMBERS
+            && count <= MAX_HFA_MEMBERS
             && slots == (1 << count) - 1
         {
             Some(HomogeneousAggregate { count, ..base })
