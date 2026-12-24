@@ -1,0 +1,22 @@
+type header = { magic: u32, version: u8, flags: u16, created: u64, entries: u32 }
+
+type padded-header = #type layout/make-padded[header]()
+type disk-header = #type layout/make-reserved[header](64)
+
+#static types/assert-layout[padded-header](24, 8, [0, 4, 5, 6, 8, 16, 20])
+#static types/assert-layout[disk-header](64, 8, [0, 4, 5, 6, 8, 16, 20])
+
+fn print-layout[t]() {
+  let fields = types/id[t].struct-parts().fields
+  let named = fields.fold(0, fn named, f. named + f.type-id.size())
+  let stride = types/stride[t]
+  println("${types/name[t]}: $stride bytes, ${stride - named} of them padding")
+  for f in fields { println("  ${f.offset:>2}  ${f.name:<8}  ${f.type-id.name()}") }
+  println("")
+}
+
+fn main() {
+  print-layout[header]()
+  print-layout[padded-header]()
+  print-layout[disk-header]()
+}

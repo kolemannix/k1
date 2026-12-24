@@ -10,7 +10,7 @@ use anyhow::{Result, bail};
 use colored::Colorize;
 use inkwell::context::Context;
 use k1::{
-    compiler::{self, Command, CompileProgramError, CompileRequest, HOST_TARGET},
+    compiler::{self, Command, CompileProgramError, CompileRequest},
     typer::{ErrorKind, K1Message, MessageLevel},
 };
 
@@ -57,7 +57,7 @@ fn get_expected_error(test_file: &Path) -> Option<String> {
 }
 
 fn compile(path: &Path, k1_home: &str, command: Command) -> CompileResult {
-    let mut request = CompileRequest::new(path.to_owned(), command, HOST_TARGET);
+    let mut request = CompileRequest::new(path.to_owned(), command);
     request.tools.emit_llvm = true;
     request.tools.cache = false;
     request.k1_home = Some(k1_home.to_string());

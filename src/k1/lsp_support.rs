@@ -1,4 +1,5 @@
-use crate::lex::{Lexed, Span, TokenKind, is_ident_char, lex};
+use crate::kmem::Mem;
+use crate::lex::{Span, TokenKind, is_ident_char, lex};
 use crate::parse::{FileId, ParsedExpr, ParsedId, ParsedProgram, StringId};
 use crate::typer::dump::TypeDisplayMode;
 use crate::typer::scopes::{Provenance, ScopeId, ScopeMember};
@@ -181,14 +182,16 @@ pub fn splice_completion_marker(content: &str, mut offset: usize) -> String {
     let mut cursor_end = spliced.len();
     spliced.push_str(&content[wend..]);
 
+    let mut mem: Mem = Mem::make();
     loop {
+        mem.reset(false);
         // Delimiters open at the cursor, and how many the text leaves unclosed
-        let lexed = lex(&spliced, Lexed::default());
+        let lexed = lex(&mut mem, &spliced);
         let mut is_marker_code = false;
         let mut open: Vec<(char, Option<char>)> = Vec::new();
         let mut unclosed = 0isize;
         let mut open_string_quote = None;
-        for token in &lexed.tokens {
+        for token in lexed.tokens {
             let token_start = lexed.get_token_start_len(*token).0 as usize;
             let interpolated_quote = open_string_quote;
             open_string_quote = match token.kind.as_string() {
@@ -753,8 +756,7 @@ pub fn get_expr_at_point(
 mod completion_tests {
     use super::*;
     use crate::compiler::{
-        Command, CompileProgramError, CompileRequest, HOST_TARGET, LspCompileOptions,
-        compile_program,
+        Command, CompileProgramError, CompileRequest, LspCompileOptions, compile_program,
     };
 
     const M: &str = COMPLETION_MARKER;
@@ -799,10 +801,14 @@ mod completion_tests {
         if let Some(spliced) = spliced {
             source_overlay.insert(crate::kpath::canonicalize_owned(&path).unwrap(), spliced);
         }
-        let mut request = CompileRequest::new(path, Command::Check, HOST_TARGET);
+        let mut request = CompileRequest::new(path, Command::Check);
         request.tools.cache = false;
         request.build.editor = true;
-        request.lsp = LspCompileOptions { source_overlay, completion, ..Default::default() };
+        request.lsp = LspCompileOptions {
+            source_overlay: source_overlay.into(),
+            completion,
+            ..Default::default()
+        };
         match compile_program(request) {
             Ok(program) => Box::new(program),
             Err(CompileProgramError::TyperFailure(program)) => program,

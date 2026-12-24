@@ -3,7 +3,6 @@ use std/process
 fn module(): k1/module {
   .0 | .{
     libs = [.{ name = "harfbuzz", kind = :dynamic }],
-    setup-inputs = ["hb-all.h"],
     setup-outputs = ["libs/libharfbuzz.dylib", "c.k1"],
   }
 }
@@ -13,6 +12,7 @@ fn module(): k1/module {
 // module stays independent of the freetype module. Endgame is a vendored
 // single-file harfbuzz.cc static build.
 fn setup() {
+  k1/track-input("hb-all.h")
   process/sh-verbose(`
     mkdir -p libs
     ln -sf "$(brew --prefix harfbuzz)/lib/libharfbuzz.dylib" libs/libharfbuzz.dylib

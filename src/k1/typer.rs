@@ -2,7 +2,6 @@ pub(crate) mod annotations;
 pub(crate) mod dump;
 pub(crate) mod host;
 pub(crate) mod infer;
-pub(crate) mod megarepl;
 mod pattern_match;
 pub(crate) mod reflect;
 pub(crate) mod report;
@@ -20,7 +19,6 @@ use crate::arith::{
     Cmp3Op, FloatCmpPred, FloatOp, FloatUnop, IntCmpPred, IntOp, IntUnop, OverflowOp,
 };
 use crate::ir::{AtomicOrderingIr, BackendBuiltin, IrUnitId};
-use crate::typer::megarepl::MegareplState;
 use crate::typer::trace::TraceKind;
 use crate::{bc, clock, compiler, debug, ir, k1_format, k1_format_user, kbail, kerr, kwarn, vm};
 use bitflags::bitflags;
@@ -345,11 +343,6 @@ pub struct TypeDefnStackEntry {
 pub enum StaticExecutionResult {
     TypedExpr(TypedExprId),
     Definitions(AstSlice<ParsedId>),
-}
-
-pub enum ParseReplSourceResult {
-    Stmts(List<ParsedStmtId, ParsedProgram>),
-    Defn(ParsedId),
 }
 
 bitflags! {
@@ -1692,9 +1685,8 @@ impl Variable {
 pub enum GlobalInitialValue {
     /// The initializer has not been evaluated yet
     Pending,
-    /// Evaluated: this global has no compile-time value. Currently this means an
-    /// external global, whose storage arrives at link time
-    Uninit,
+    /// Has no compile-time value: its storage arrives at link time
+    External,
     /// Evaluated to a value
     Value(StaticValueId),
     Failed(K1Message),
@@ -1705,7 +1697,7 @@ impl GlobalInitialValue {
         match self {
             GlobalInitialValue::Value(v) => Some(*v),
             GlobalInitialValue::Pending
-            | GlobalInitialValue::Uninit
+            | GlobalInitialValue::External
             | GlobalInitialValue::Failed(_) => None,
         }
     }
@@ -2235,11 +2227,6 @@ pub enum SelfAdjust {
     Deref,
 }
 
-/// Allocations that we re-use
-pub struct TypedModuleBuffers {
-    lexed: lex::Lexed,
-}
-
 nz_u32_id!(ModuleId);
 
 pub const MODULE_ID_CORE: ModuleId = ModuleId::ONE;
@@ -2360,12 +2347,6 @@ impl TypedExprPool {
 
     pub fn get(&self, id: TypedExprId) -> &TypedExpr {
         self.exprs.get(id)
-    }
-
-    pub fn set_full(&mut self, id: TypedExprId, expr: TypedExpr, type_id: TypeId, span: Span) {
-        *self.exprs.get_mut(id) = expr;
-        *self.type_ids.get_mut(id) = type_id;
-        *self.spans.get_mut(id) = span;
     }
 
     pub fn get_full(&self, id: TypedExprId) -> (&TypedExpr, TypeId, Span) {
@@ -2494,6 +2475,7 @@ pub struct TypedProgram {
     pub completed_module_count: u32,
     pub config: CompilerConfig,
     pub plan: crate::plan::BuildPlan,
+    pub tracked_inputs: crate::compiler::TrackedInputs,
     pub ast: ParsedProgram,
 
     pub functions: VPool<TypedFunction, FunctionId>,
@@ -2573,8 +2555,6 @@ pub struct TypedProgram {
     type_defn_context: TypeDefnContext,
 
     // reused memory
-    buffers: TypedModuleBuffers,
-
     pub patterns: TypedPatternPool,
 
     // `vm`: Can execute code statically; primary VM; gets 'rented out'
@@ -2602,7 +2582,7 @@ pub struct TypedProgram {
     pub vm_process_dlopen_handle: *mut std::ffi::c_void,
 
     pub vm_dylib_handles: FxHashMap<(ModuleId, StringId), *mut std::ffi::c_void>,
-    pub vm_ffi_functions: FxHashMap<FunctionId, vm::VmFfiHandle>,
+    pub vm_ffi: vm::vm_ffi::FfiState,
 
     pub mem: kmem::Mem<TypedProgram>,
     pub tmp: kmem::Mem<MemTmp>,
@@ -2613,7 +2593,6 @@ pub struct TypedProgram {
     pub trace: trace::Trace,
 
     pub global_id_k1_arena: Option<TypedGlobalId>,
-    pub megarepl: Option<MegareplState>,
 
     /// diagnostic only, for --chatty and tests
     pub restored_module_count: u32,
@@ -2646,9 +2625,9 @@ pub enum HostProgram {
 }
 
 // SAFETY: TypedProgram's raw pointers point into its own heap allocations
-// (kmem arenas, pools) or are process-wide dlopen handles; none of them are
-// tied to the thread that created them, so the value may move between
-// threads. Sync is deliberately not asserted: concurrent access still needs
+// (kmem arenas, pools) or are process-wide dlopen handles and libffi
+// closures; none of them are tied to the thread that created them, so the
+// value may move between threads. Sync is deliberately not asserted: concurrent access still needs
 // external synchronization (e.g. the server's Mutex).
 unsafe impl Send for TypedProgram {}
 
@@ -2729,6 +2708,7 @@ impl TypedProgram {
             completed_module_count: 0,
             config,
             plan,
+            tracked_inputs: crate::compiler::TrackedInputs::default(),
             functions: VPool::make("typed_functions"),
             function_specializations: hashbrown::HashTable::new(),
             variables: VPool::make("typed_variables"),
@@ -2782,7 +2762,6 @@ impl TypedProgram {
             pending_defers: Vec::new(),
             exported_symbols: FxHashMap::new(),
             type_defn_context: TypeDefnContext::default(),
-            buffers: TypedModuleBuffers { lexed: lex::Lexed::default() },
             patterns: TypedPatternPool::make(),
             vm: Box::new(Some(vm::Vm::make())),
             vm_alts: vec![
@@ -2800,7 +2779,7 @@ impl TypedProgram {
             vm_static_value_lookups: FxHashMap::default(),
             vm_process_dlopen_handle: process_dlopen_handle,
             vm_dylib_handles: FxHashMap::with_capacity(32),
-            vm_ffi_functions: FxHashMap::with_capacity(64),
+            vm_ffi: vm::vm_ffi::FfiState::make(),
 
             mem: kmem::Mem::make(),
             tmp: kmem::Mem::make(),
@@ -2810,7 +2789,6 @@ impl TypedProgram {
 
             trace: trace::Trace::make(clock, progress_sink, config.tools.record_trace()),
             global_id_k1_arena: None,
-            megarepl: None,
             restored_module_count: 0,
             test_suite: None,
             test_expected_failures: FxHashMap::default(),
@@ -2871,12 +2849,12 @@ impl TypedProgram {
             && self.config.tools.cache
             && self.lsp.source_overlay.is_empty()
             && !self.lsp.completion
-            && self.megarepl.is_none()
             && self.ast.errors.is_empty()
         {
             let path = crate::snap::cache_entry_path(self.cache_dir(), index, settings);
             let frame = self.trace_push(TraceKind::SnapStore, module_id.as_u32(), 0);
             let stored = crate::snap::cache_store_begin(&path, module_hash).and_then(|mut w| {
+                self.tracked_inputs.snap(&mut w);
                 self.snap_into(&mut w);
                 crate::snap::cache_store_finish(&path, w)
             });
@@ -2896,7 +2874,7 @@ impl TypedProgram {
         &mut self,
         name: StringId,
         sources: compiler::ModuleSources,
-    ) -> K1Result<Vec<compiler::SourceFile>> {
+    ) -> K1Result<compiler::ModuleFiles> {
         let frame = self.trace_push(TraceKind::ModuleRead, name.as_u32(), 0);
         if let Some(source_bytes) = sources.wait_source_bytes() {
             self.advise_for_source_bytes(source_bytes);
@@ -2924,7 +2902,7 @@ impl TypedProgram {
         &mut self,
         name: StringId,
         home_dir: StringId,
-        files: Vec<compiler::SourceFile>,
+        sources: compiler::ModuleFiles,
     ) -> K1Result<ModuleId> {
         let module_id = self.modules.next_id();
         self.modules.add_expected_id(Module::pending(module_id, name, home_dir), module_id);
@@ -2972,9 +2950,10 @@ impl TypedProgram {
         };
         self.modules.get_mut(module_id).parsed_namespace_id = parsed_namespace_id;
         let parse_frame = self.trace_push(TraceKind::Parse, name.as_u32(), 0);
-        for file in files {
+        for file in sources.files {
             self.parse_module_source_file(module_id, parsed_namespace_id, file);
         }
+        drop(sources.mems);
         self.trace_pop(parse_frame);
 
         self.module_in_progress = Some(module_id);
@@ -3098,9 +3077,13 @@ impl TypedProgram {
             Some(file_id) => file_id,
             None => {
                 let path_str = self.ast.idents.get_string(path);
-                let content = compiler::read_source(path_str, &self.lsp.source_overlay)
-                    .map_err(|e| self.make_error(self.ast.idents.intern(e), Span::NONE))?;
-                self.register_source(path, &content)
+                let mark = self.tmp.mark();
+                let content =
+                    compiler::read_source(&mut self.tmp, path_str, &self.lsp.source_overlay)
+                        .map_err(|e| self.make_error(self.ast.idents.intern(e), Span::NONE))?;
+                let file_id = self.register_source(path, content);
+                self.tmp.reset_to(mark);
+                file_id
             }
         };
         let base = self.ast.sources.get(file_id).base;
@@ -3163,8 +3146,8 @@ impl TypedProgram {
         parsed_namespace_id: ParsedNamespaceId,
         file: compiler::SourceFile,
     ) -> FileId {
-        let path = self.ast.idents.intern(&file.path);
-        let filename = self.ast.idents.intern(kpath::file_name(&file.path));
+        let path = self.ast.idents.intern(file.path);
+        let filename = self.ast.idents.intern(kpath::file_name(file.path));
         self.traced(TraceKind::Parse, filename.as_u32(), 0, |k1| {
             k1.parse_module_source_file_body(module_id, parsed_namespace_id, file, path)
         })
@@ -3177,11 +3160,12 @@ impl TypedProgram {
         mut file: compiler::SourceFile,
         path: StringId,
     ) -> FileId {
+        let newline_positions = self.ast.mem.pushn(file.newline_positions);
         let source = parse::SourceFile::make_with_newlines(
             &mut self.ast.mem,
             path,
-            &file.content,
-            &file.newline_positions,
+            file.content,
+            newline_positions,
         );
         let file_id = self.ast.sources.add_file(source);
         let lex_result = self.ast.register_lexed_file(file_id, &mut file.lexed);
@@ -12957,14 +12941,12 @@ impl TypedProgram {
                         (None, "emit-compiler-message") => {
                             Some(Builtin::Backend(BackendBuiltin::CompilerMessage))
                         }
+                        (None, "track-input") => Some(Builtin::Backend(BackendBuiltin::TrackInput)),
                         (None, "location") => {
                             Some(Builtin::TyperInline(BuiltinTyperInline::CompilerSourceLocation))
                         }
                         (None, "module-dir") => {
                             Some(Builtin::TyperInline(BuiltinTyperInline::CompilerModuleDir))
-                        }
-                        (Some("repl"), "checkbox") => {
-                            Some(Builtin::Backend(BackendBuiltin::ReplCheckbox))
                         }
                         (Some("test"), "expect-failure") => {
                             Some(Builtin::TyperInline(BuiltinTyperInline::TestExpectFailure))
@@ -16047,50 +16029,30 @@ impl TypedProgram {
     }
 
     pub fn reload_hash_for_ns(&self, ns_id: NamespaceId) -> u64 {
-        let mut sum = 0u64;
-        let mut signature = String::with_capacity(256);
+        let mut hash = 0u64;
         let mut listing = String::new();
+        let mut add_member = |name: StringId, type_id: TypeId| {
+            let name = self.ident_str(name);
+            let layout_hash = self.get_type_layout_hash(type_id);
+            hash = hash
+                .wrapping_add(xxhash_rust::xxh3::xxh3_64_with_seed(name.as_bytes(), layout_hash));
+            if self.config.tools.chatty {
+                let type_string =
+                    self.type_id_to_string_ext(type_id, dump::TypeDisplayMode::Expand);
+                writeln!(listing, "  {name} ({layout_hash:016x}): {type_string}").unwrap();
+            }
+        };
         for (function_id, function) in self.function_iter() {
             if function.is_reloadable() && self.get_function_namespace(function_id) == ns_id {
-                let name = self.ident_str(function.name);
-                signature.clear();
-                self.display_type_id(
-                    &mut signature,
-                    function.type_id,
-                    dump::TypeDisplayMode::Structural,
-                )
-                .unwrap();
-                sum = sum.wrapping_add(
-                    crate::snap::InputsHash::ZERO.add(&[name.as_bytes(), signature.as_bytes()]).0
-                        [0],
-                );
-                if self.config.tools.chatty {
-                    writeln!(listing, "  {name}: {signature}").unwrap();
-                }
+                add_member(function.name, function.type_id);
             }
         }
         for global_id in self.globals.iter_ids() {
             let global = self.globals.get(global_id);
-            if global.reload_ns == Some(ns_id) {
-                let name = self.ident_str(self.variables.get(global.variable_id).name);
-                signature.clear();
-                self.display_type_id(
-                    &mut signature,
-                    global.type_id,
-                    dump::TypeDisplayMode::Structural,
-                )
-                .unwrap();
-                sum = sum.wrapping_add(
-                    crate::snap::InputsHash::ZERO
-                        .add(&[b"let", name.as_bytes(), signature.as_bytes()])
-                        .0[0],
-                );
-                if self.config.tools.chatty {
-                    writeln!(listing, "  let {name}: {signature}").unwrap();
-                }
+            if global.reload_ns == Some(ns_id) || global.linkage.is_exported() {
+                add_member(self.variables.get(global.variable_id).name, global.type_id);
             }
         }
-        let hash = crate::snap::InputsHash([sum, 0]).add(&[crate::BUILD_ID.as_bytes()]).0[0];
         if self.config.tools.chatty {
             let ns_name = self.ident_str(self.namespaces.get(ns_id).name);
             eprint!("reload api of {ns_name} ({hash:016x}):\n{listing}");

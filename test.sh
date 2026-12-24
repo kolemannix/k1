@@ -88,19 +88,25 @@ lane unit unit
 lane test_src test_src
 lane refchess refchess
 lane k1bindgen $k1 test --no-cache tools/k1bindgen
+lane k1bindgen-expected $k1 test --no-cache --skip-runtime tools/k1bindgen/test
 lane uv $k1 test --no-cache modules/uv
 lane http $k1 test --no-cache modules/http
+lane repl $k1 test --no-cache modules/repl
 lane httpapp httpapp
 lane sqlite $k1 test --no-cache modules/sqlite
 lane dbx $k1 run --no-cache examples/dbx
 lane tls $k1 test --no-cache modules/tls
 lane profiling $k1 build --no-cache perf/profiling
 lane logreport $k1 run --no-cache examples/logreport
+lane btree $k1 test --no-cache examples/btree
+lane explicit-layout $k1 run --no-cache examples/explicit-layout
 lane brotli $k1 run --optimize --no-cache examples/brotli_parity
 if [ "$(uname -s)" = Darwin ]; then
     lane gengame $k1 build --no-cache examples/gengame
 fi
 lane fractal fractal
+lane watch-sort $k1 build --no-cache examples/watch-sort
+lane watch-memory $k1 build --no-cache examples/watch-memory
 lane klib klib
 lane reload_test env K1_EXE=$(pwd)/$k1 $k1 run examples/reload_test
 

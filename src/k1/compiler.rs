@@ -3,12 +3,15 @@ use std::fs::File;
 use std::io::{IsTerminal, Read};
 use std::os::unix::prelude::{AsRawFd, ExitStatusExt};
 use std::path::Path;
+use std::sync::Arc;
 
-use crate::kmem::{self, MStr, Mem};
+use crate::kmem::{List, MStr, Mem};
 use crate::lex::Span;
 use crate::parse::{IdentPool, Interner, StringId, write_source_location};
 use crate::plan::{BuildPlan, LibKind, PlannedLib};
-use crate::typer::{HostProgram, K1Message, K1Result, MessageLevel, NamespaceId, TypedProgram};
+use crate::typer::{
+    HostProgram, K1Message, K1Result, MemTmp, MessageLevel, NamespaceId, TmpList, TypedProgram,
+};
 use crate::{SV8, ir, kbail, kpath, typer};
 use anyhow::{Result, bail};
 use inkwell::context::Context;
@@ -371,9 +374,9 @@ pub struct TestRequest {
 }
 
 impl CompileRequest {
-    pub fn new(path: PathBuf, command: Command, target: Target) -> CompileRequest {
+    pub fn new(path: PathBuf, command: Command) -> CompileRequest {
         let mut strings = Interner::make_small();
-        let default = BuildConfig::new(target, &mut strings);
+        let default = BuildConfig::new(HOST_TARGET, &mut strings);
         CompileRequest {
             path,
             strings,
@@ -415,10 +418,12 @@ impl CompilerConfig {
     }
 }
 
+pub type SourceOverlay = fxhash::FxHashMap<String, String>;
+
 #[derive(Debug, Clone, Default)]
 pub struct LspCompileOptions {
     /// canonicalized path -> content to compile instead of the file on disk
-    pub source_overlay: fxhash::FxHashMap<String, String>,
+    pub source_overlay: Arc<SourceOverlay>,
     /// Arms completion-marker recording and parse-error tolerance; see
     /// TypedProgram::completion
     pub completion: bool,
@@ -476,18 +481,19 @@ impl Drop for CwdGuard {
     }
 }
 
-fn resolve_src_path(
+fn resolve_src_path<Tag>(
+    scratch: &mut Mem<Tag>,
     path: &Path,
-    overlay: &fxhash::FxHashMap<String, String>,
+    overlay: &SourceOverlay,
 ) -> std::result::Result<(String, Option<String>), String> {
     let requested = kpath::canonicalize_owned(path).map_err(|e| e.to_string())?;
     if !Path::new(&requested).exists() && !overlay.contains_key(&requested) {
         return Err(format!("No such file or directory: {requested}"));
     }
-    if !Path::new(&requested).is_dir() || has_build_file(&requested, overlay) {
+    if !Path::new(&requested).is_dir() || has_build_file(scratch, &requested, overlay) {
         return Ok((requested, None));
     }
-    match find_build_dir(&requested, None, overlay) {
+    match find_build_dir(scratch, &requested, None, overlay) {
         Some(submodule_owner) => Ok((submodule_owner.to_string(), Some(requested))),
         None => Err(format!("{requested} has no {}", crate::plan::BUILD_FILE_NAME)),
     }
@@ -503,7 +509,7 @@ fn module_home_from_src_path(src_path: &str) -> (bool, &str, &str) {
 }
 
 pub fn clean_module(path: &Path) -> std::result::Result<(), String> {
-    let (src_path, _) = resolve_src_path(path, &fxhash::FxHashMap::default())?;
+    let (src_path, _) = resolve_src_path(&mut Mem::<()>::make(), path, &SourceOverlay::default())?;
     let (_, home_dir, _) = module_home_from_src_path(&src_path);
     let out_dir = Path::new(home_dir).join(OUT_DIR_NAME);
     match fs::remove_dir_all(&out_dir) {
@@ -514,23 +520,31 @@ pub fn clean_module(path: &Path) -> std::result::Result<(), String> {
     }
 }
 
-pub fn source_exists(path: &str, overlay: &fxhash::FxHashMap<String, String>) -> bool {
+pub fn source_exists(path: &str, overlay: &SourceOverlay) -> bool {
     overlay.contains_key(path) || Path::new(path).is_file()
 }
 
-fn has_build_file(dir: &str, overlay: &fxhash::FxHashMap<String, String>) -> bool {
-    let build_file = Path::new(dir).join(crate::plan::BUILD_FILE_NAME);
-    source_exists(build_file.to_str().unwrap(), overlay)
+pub(crate) fn has_build_file<Tag>(
+    scratch: &mut Mem<Tag>,
+    dir: &str,
+    overlay: &SourceOverlay,
+) -> bool {
+    let mark = scratch.mark();
+    let build_file = kpath::join_str_tmp(scratch, dir, crate::plan::BUILD_FILE_NAME);
+    let exists = source_exists(build_file.as_str(), overlay);
+    scratch.reset_to(mark);
+    exists
 }
 
-pub fn find_build_dir<'a>(
+fn find_build_dir<'a, Tag>(
+    scratch: &mut Mem<Tag>,
     dir: &'a str,
     root: Option<&str>,
-    overlay: &fxhash::FxHashMap<String, String>,
+    overlay: &SourceOverlay,
 ) -> Option<&'a str> {
     let mut dir = dir;
     loop {
-        if has_build_file(dir, overlay) {
+        if has_build_file(scratch, dir, overlay) {
             return Some(dir);
         }
         let parent = kpath::parent(dir);
@@ -544,55 +558,140 @@ pub fn find_build_dir<'a>(
 pub fn find_check_target_for_file(
     file: &str,
     root: Option<&str>,
-    overlay: &fxhash::FxHashMap<String, String>,
+    overlay: &SourceOverlay,
 ) -> PathBuf {
-    PathBuf::from(find_build_dir(kpath::parent(file), root, overlay).unwrap_or(file))
+    let mut scratch: Mem = Mem::make();
+    let dir = find_build_dir(&mut scratch, kpath::parent(file), root, overlay);
+    PathBuf::from(dir.unwrap_or(file))
 }
 
 pub struct SourceFile {
-    /// canonical absolute, owned String because these are handed across the reader threads
-    pub path: String,
-    pub content: String,
+    /// canonical absolute
+    pub path: &'static str,
+    pub content: &'static str,
     pub content_hash: u64,
-    pub newline_positions: Vec<u32>,
+    pub newline_positions: &'static [u32],
     pub lexed: crate::lex::Lexed,
 }
 
-pub fn read_source(
-    path: &str,
-    overlay: &fxhash::FxHashMap<String, String>,
-) -> Result<String, String> {
-    match overlay.get(path) {
-        Some(content) => Ok(content.clone()),
-        None => fs::read_to_string(Path::new(path))
-            .map_err(|e| format!("Failed to read source file {path}: {e}")),
+/// One module's sources, with the arena of each thread that read and lexed them
+pub struct ModuleFiles {
+    pub mems: Vec<Mem<ModuleFiles>>,
+    pub files: Vec<SourceFile>,
+}
+
+fn read_file<Tag>(mem: &mut Mem<Tag>, path: &str) -> std::io::Result<&'static str> {
+    let mut file = File::open(Path::new(path))?;
+    let mut buf = mem.push_slice_uninit::<u8>(file.metadata()?.len() as usize + 1);
+    let mut len = 0;
+    loop {
+        if len == buf.len() {
+            let grown = mem.push_slice_uninit::<u8>(2 * len);
+            grown[..len].copy_from_slice(buf);
+            buf = grown;
+        }
+        let n = file.read(&mut buf[len..])?;
+        if n == 0 {
+            break;
+        }
+        len += n;
     }
+    match std::str::from_utf8(&buf[..len]) {
+        Ok(content) => Ok(content),
+        Err(e) => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+    }
+}
+
+pub fn read_source<Tag>(
+    mem: &mut Mem<Tag>,
+    path: &str,
+    overlay: &SourceOverlay,
+) -> Result<&'static str, String> {
+    match overlay.get(path) {
+        Some(content) => Ok(mem.push_str(content).as_str()),
+        None => read_file(mem, path).map_err(|e| format!("Failed to read source file {path}: {e}")),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DirEntry {
+    /// lossy unless `is_utf8`
+    name: &'static str,
+    is_utf8: bool,
+    is_file: bool,
+    is_dir: bool,
+}
+
+fn list_dir<Tag>(mem: &mut Mem<Tag>, dir: &str) -> std::io::Result<List<DirEntry, Tag>> {
+    #[cfg(target_os = "linux")]
+    use libc::__errno_location as errno_location;
+    #[cfg(target_os = "macos")]
+    use libc::__error as errno_location;
+
+    let c_path = mem.format_str(format_args!("{dir}\0"));
+    let stream = unsafe { libc::opendir(c_path.as_str().as_ptr().cast()) };
+    if stream.is_null() {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut entries = mem.new_list(0);
+    let result = loop {
+        unsafe { *errno_location() = 0 };
+        let entry = unsafe { libc::readdir(stream) };
+        if entry.is_null() {
+            let e = std::io::Error::last_os_error();
+            break if e.raw_os_error() == Some(0) { Ok(entries) } else { Err(e) };
+        }
+        let name = unsafe { std::ffi::CStr::from_ptr((&raw const (*entry).d_name).cast()) };
+        let is_utf8 = name.to_str().is_ok();
+        let name = name.to_string_lossy();
+        if name == "." || name == ".." {
+            continue;
+        }
+        let name = mem.push_str(name).as_str();
+        let (is_file, is_dir) = match unsafe { (*entry).d_type } {
+            libc::DT_UNKNOWN => {
+                let path = kpath::join_str_tmp(mem, dir, name);
+                match fs::symlink_metadata(Path::new(path.as_str())) {
+                    Ok(meta) => (meta.is_file(), meta.is_dir()),
+                    Err(_) => (false, false),
+                }
+            }
+            kind => (kind == libc::DT_REG, kind == libc::DT_DIR),
+        };
+        entries.push_grow(mem, DirEntry { name, is_utf8, is_file, is_dir });
+    };
+    unsafe { libc::closedir(stream) };
+    result
 }
 
 const SOURCE_BYTES_PER_WORKER: usize = crate::MEGABYTE;
 
 enum SourceWork {
     Lexed { file: usize, lexed: crate::lex::Lexed },
-    Scanned { file: usize, content_hash: u64, newline_positions: Vec<u32> },
+    Scanned { file: usize, content_hash: u64, newline_positions: &'static [u32] },
 }
 
 fn read_and_lex_source_files(
-    paths: Vec<String>,
-    overlay: &fxhash::FxHashMap<String, String>,
+    mut mem: Mem<ModuleFiles>,
+    paths: &[&'static str],
+    overlay: &SourceOverlay,
     source_bytes: std::sync::mpsc::Sender<usize>,
-) -> Result<Vec<SourceFile>, String> {
-    let mut contents = Vec::with_capacity(paths.len());
-    for path in &paths {
-        contents.push(read_source(path, overlay)?);
+) -> Result<ModuleFiles, String> {
+    let file_count = paths.len();
+    let mut contents: List<&str, ModuleFiles> = mem.new_list(file_count as u32);
+    for path in paths {
+        let content = read_source(&mut mem, path, overlay)?;
+        contents.push(content);
     }
-    let file_count = contents.len();
-    let mut largest_first = Vec::with_capacity(file_count);
+    let contents = contents.as_slice();
+    let mut largest_first: List<usize, ModuleFiles> = mem.new_list(file_count as u32);
     for index in 0..file_count {
         largest_first.push(index);
     }
-    largest_first.sort_by_key(|&index| std::cmp::Reverse(contents[index].len()));
+    largest_first.sort_unstable_by_key(|&index| (std::cmp::Reverse(contents[index].len()), index));
+    let largest_first = largest_first.as_slice();
     let mut total_bytes = 0;
-    for content in &contents {
+    for content in contents {
         total_bytes += content.len();
     }
     let _ = source_bytes.send(total_bytes);
@@ -600,25 +699,23 @@ fn read_and_lex_source_files(
     let worker_count =
         crate::get_thread_limit().min(task_count).min(1 + total_bytes / SOURCE_BYTES_PER_WORKER);
     let next_task = std::sync::atomic::AtomicUsize::new(0);
-    let work = || {
+    let work = |mut mem: Mem<ModuleFiles>| {
         let mut done = Vec::new();
         loop {
             let task = next_task.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if task >= task_count {
-                return done;
+                return (mem, done);
             }
             let file = largest_first[task % file_count];
-            let content = &contents[file];
+            let content = contents[file];
             if task < file_count {
-                done.push(SourceWork::Lexed {
-                    file,
-                    lexed: crate::lex::lex(content, crate::lex::Lexed::default()),
-                });
+                done.push(SourceWork::Lexed { file, lexed: crate::lex::lex(&mut mem, content) });
             } else {
                 done.push(SourceWork::Scanned {
                     file,
                     content_hash: content_hash64(content.as_bytes()),
-                    newline_positions: crate::parse::newline_positions(content),
+                    newline_positions: crate::parse::newline_positions(&mut mem, content)
+                        .as_slice(),
                 });
             }
         }
@@ -626,9 +723,9 @@ fn read_and_lex_source_files(
     let finished = std::thread::scope(|s| {
         let mut workers = Vec::with_capacity(worker_count);
         for _ in 1..worker_count {
-            workers.push(s.spawn(work));
+            workers.push(s.spawn(|| work(Mem::make())));
         }
-        let mut finished = vec![work()];
+        let mut finished = vec![work(mem)];
         for worker in workers {
             finished.push(worker.join().expect("source worker thread panicked"));
         }
@@ -640,7 +737,9 @@ fn read_and_lex_source_files(
         lexeds.push(None);
         scans.push(None);
     }
-    for done in finished {
+    let mut mems = Vec::with_capacity(worker_count);
+    for (mem, done) in finished {
+        mems.push(mem);
         for item in done {
             match item {
                 SourceWork::Lexed { file, lexed } => lexeds[file] = Some(lexed),
@@ -650,69 +749,65 @@ fn read_and_lex_source_files(
             }
         }
     }
-    let mut sources = Vec::with_capacity(file_count);
-    for (((path, content), scan), lexed) in paths.into_iter().zip(contents).zip(scans).zip(lexeds) {
+    let mut files = Vec::with_capacity(file_count);
+    for (index, (scan, lexed)) in scans.into_iter().zip(lexeds).enumerate() {
         let (content_hash, newline_positions) = scan.unwrap();
-        sources.push(SourceFile {
-            path,
-            content,
+        files.push(SourceFile {
+            path: paths[index],
+            content: contents[index],
             content_hash,
             newline_positions,
             lexed: lexed.unwrap(),
         });
     }
-    Ok(sources)
+    Ok(ModuleFiles { mems, files })
 }
 
-pub(crate) fn is_skipped_module_dir(
+pub(crate) fn is_skipped_module_dir<Tag>(
+    scratch: &mut Mem<Tag>,
     dir: &str,
     excludes: &[impl AsRef<str>],
-    overlay: &fxhash::FxHashMap<String, String>,
+    overlay: &SourceOverlay,
 ) -> bool {
     kpath::file_name(dir).starts_with('.')
         || excludes.iter().any(|e| e.as_ref() == dir)
-        || has_build_file(dir, overlay)
+        || has_build_file(scratch, dir, overlay)
 }
 
 fn collect_module_source_paths(
+    mem: &mut Mem<ModuleFiles>,
     module_dir: &str,
     is_core: bool,
     excludes: &[String],
-    overlay: &fxhash::FxHashMap<String, String>,
-) -> Result<Vec<String>, String> {
-    let is_k1 = |path: &Path| path.extension().is_some_and(|ext| ext == "k1");
-    let mut files = vec![];
-    let mut dirs = vec![module_dir.to_string()];
+    overlay: &SourceOverlay,
+) -> Result<List<&'static str, ModuleFiles>, String> {
+    let is_k1 = |path: &str| Path::new(path).extension().is_some_and(|ext| ext == "k1");
+    let mut files: List<&'static str, ModuleFiles> = mem.new_list(0);
+    let mut dirs: List<&'static str, ModuleFiles> = mem.new_list(0);
+    let root = mem.push_str(module_dir).as_str();
+    dirs.push_grow(mem, root);
     while let Some(dir) = dirs.pop() {
-        let entries = fs::read_dir(Path::new(&dir))
-            .map_err(|e| format!("Failed to list module dir {dir}: {e}"))?;
-        for item in entries {
-            let Ok(item) = item else {
-                continue;
-            };
-            let Ok(file_type) = item.file_type() else {
-                continue;
-            };
-            let path = item.path();
-            if !file_type.is_dir() && !is_k1(&path) {
+        let entries =
+            list_dir(mem, dir).map_err(|e| format!("Failed to list module dir {dir}: {e}"))?;
+        for entry in entries.iter() {
+            if !entry.is_dir && !is_k1(entry.name) {
                 continue;
             }
-            let path_string = path.into_os_string().into_string().map_err(|s| {
-                format!("Source file name is not valid UTF-8: {}", s.to_string_lossy())
-            })?;
-            if file_type.is_dir() {
-                if !is_skipped_module_dir(&path_string, excludes, overlay) {
-                    dirs.push(path_string);
+            if !entry.is_utf8 {
+                return Err(format!("file name is not valid UTF-8: {dir}/{}", entry.name));
+            }
+            let path = kpath::join_str_tmp(mem, dir, entry.name).as_str();
+            if entry.is_dir {
+                if !is_skipped_module_dir(mem, path, excludes, overlay) {
+                    dirs.push_grow(mem, path);
                 }
-            } else if dir != module_dir
-                || kpath::file_name(&path_string) != crate::plan::BUILD_FILE_NAME
-            {
-                files.push(path_string);
+            } else if dir != module_dir || entry.name != crate::plan::BUILD_FILE_NAME {
+                files.push_grow(mem, path);
             }
         }
     }
     for path in overlay.keys() {
-        if !is_k1(Path::new(path)) || files.contains(path) {
+        if !is_k1(path) || files.iter().any(|file| *file == path) {
             continue;
         }
         let Some(rest) = path.strip_prefix(module_dir).and_then(|r| r.strip_prefix('/')) else {
@@ -722,18 +817,20 @@ fn collect_module_source_paths(
             continue;
         }
         let mut dir = kpath::parent(path);
-        while dir.len() > module_dir.len() && !is_skipped_module_dir(dir, excludes, overlay) {
+        while dir.len() > module_dir.len() && !is_skipped_module_dir(mem, dir, excludes, overlay) {
             dir = kpath::parent(dir);
         }
         if dir.len() == module_dir.len() {
-            files.push(path.clone());
+            let path = mem.push_str(path).as_str();
+            files.push_grow(mem, path);
         }
     }
-    files.sort();
-    if is_core && let Some(builtin) = files.iter().position(|f| kpath::file_name(f) == "builtin.k1")
+    files.sort_unstable();
+    if is_core
+        && let Some(builtin) =
+            files.as_slice().iter().position(|f| kpath::file_name(f) == "builtin.k1")
     {
-        let builtin = files.remove(builtin);
-        files.insert(0, builtin);
+        files[0..builtin + 1].rotate_right(1);
     }
     Ok(files)
 }
@@ -742,19 +839,23 @@ pub fn spawn_module_sources_read(
     path: &str,
     is_dir: bool,
     is_core: bool,
-    excludes: Vec<String>,
-    source_overlay: &fxhash::FxHashMap<String, String>,
+    excludes: &Arc<[String]>,
+    source_overlay: &Arc<SourceOverlay>,
 ) -> ModuleSources {
+    let excludes = excludes.clone();
     let overlay = source_overlay.clone();
     let path = path.to_string();
     let (source_bytes_tx, source_bytes) = std::sync::mpsc::channel();
     let read = move || {
+        let mut mem = Mem::make();
         let paths = if is_dir {
-            collect_module_source_paths(&path, is_core, &excludes, &overlay)?
+            collect_module_source_paths(&mut mem, &path, is_core, &excludes, &overlay)?
         } else {
-            vec![path]
+            let mut paths = mem.new_list(1);
+            paths.push(mem.push_str(&path).as_str());
+            paths
         };
-        read_and_lex_source_files(paths, &overlay, source_bytes_tx)
+        read_and_lex_source_files(mem, paths.as_slice(), &overlay, source_bytes_tx)
     };
     if crate::get_thread_limit() == 1 {
         return ModuleSources::Read(read());
@@ -763,11 +864,8 @@ pub fn spawn_module_sources_read(
 }
 
 pub enum ModuleSources {
-    Reading(
-        std::thread::JoinHandle<Result<Vec<SourceFile>, String>>,
-        std::sync::mpsc::Receiver<usize>,
-    ),
-    Read(Result<Vec<SourceFile>, String>),
+    Reading(std::thread::JoinHandle<Result<ModuleFiles, String>>, std::sync::mpsc::Receiver<usize>),
+    Read(Result<ModuleFiles, String>),
 }
 
 impl ModuleSources {
@@ -778,10 +876,10 @@ impl ModuleSources {
         }
     }
 
-    pub fn wait(&mut self) -> &Result<Vec<SourceFile>, String> {
+    pub fn wait(&mut self) -> &Result<ModuleFiles, String> {
         if let ModuleSources::Reading(..) = self {
             let ModuleSources::Reading(reader, _) =
-                std::mem::replace(self, ModuleSources::Read(Ok(Vec::new())))
+                std::mem::replace(self, ModuleSources::Read(Err(String::new())))
             else {
                 unreachable!()
             };
@@ -794,7 +892,7 @@ impl ModuleSources {
         }
     }
 
-    pub fn join(self) -> Result<Vec<SourceFile>, String> {
+    pub fn join(self) -> Result<ModuleFiles, String> {
         match self {
             ModuleSources::Reading(reader, _) => {
                 reader.join().expect("module sources reader thread panicked")
@@ -808,9 +906,11 @@ pub fn content_hash64(bytes: &[u8]) -> u64 {
     xxhash_rust::xxh3::xxh3_64(bytes)
 }
 
-fn hash_file_content64(path: &str, buf: &mut [u8]) -> std::io::Result<u64> {
-    let mut file = fs::File::open(Path::new(path))?;
+fn hash_file_content64<Tag>(scratch: &mut Mem<Tag>, path: &str) -> std::io::Result<u64> {
+    let mut file = File::open(Path::new(path))?;
     let mut h = xxhash_rust::xxh3::Xxh3::new();
+    let mark = scratch.mark();
+    let buf = scratch.push_slice_uninit::<u8>(64 * crate::KILOBYTE);
     loop {
         let n = file.read(buf)?;
         if n == 0 {
@@ -818,10 +918,9 @@ fn hash_file_content64(path: &str, buf: &mut [u8]) -> std::io::Result<u64> {
         }
         h.update(&buf[..n]);
     }
+    scratch.reset_to(mark);
     Ok(h.digest())
 }
-
-const FILE_HASH_BUF_LEN: usize = 64 * 1024;
 
 pub struct SetupRequest {
     pub module_dir: StringId,
@@ -829,7 +928,6 @@ pub struct SetupRequest {
     pub build_hash: u64,
     pub params_hash: u64,
     pub outputs: SV8<StringId>,
-    pub inputs: SV8<StringId>,
     pub target: Target,
     pub force: bool,
 }
@@ -837,8 +935,6 @@ pub struct SetupRequest {
 /// Live for the duration of one setup run: holds the cross-process lock and the
 /// module dir as cwd, which `fn setup` runs in
 pub struct StartedSetup {
-    header: String,
-    inputs: Vec<StampFile>,
     _lock: SetupLock,
     _cwd: CwdGuard,
 }
@@ -851,15 +947,14 @@ pub fn start_setup<Tag>(
     scratch: &mut Mem<Tag>,
 ) -> anyhow::Result<Option<StartedSetup>> {
     let module_dir = idents.get_string(req.module_dir);
-    if !req.force && check_setup(idents, req, scratch)?.0 {
+    if !req.force && check_setup(idents, req, scratch) {
         return Ok(None);
     }
     let setup_out_dir = kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, "setup"));
     fs::create_dir_all(Path::new(setup_out_dir.as_str()))?;
     let lock_path = kpath::join_tmp(scratch, idents, setup_out_dir.as_str(), "lock");
     let lock = SetupLock::acquire(lock_path.as_str())?;
-    let (fresh, header, inputs) = check_setup(idents, req, scratch)?;
-    if !req.force && fresh {
+    if !req.force && check_setup(idents, req, scratch) {
         return Ok(None);
     }
 
@@ -874,234 +969,292 @@ pub fn start_setup<Tag>(
             fs::remove_file(p)?;
         }
     }
-    Ok(Some(StartedSetup { header, inputs, _lock: lock, _cwd: CwdGuard::enter(module_dir) }))
+    Ok(Some(StartedSetup { _lock: lock, _cwd: CwdGuard::enter(module_dir) }))
 }
 
 pub fn finish_setup<Tag>(
     idents: &IdentPool,
     req: &SetupRequest,
-    started: StartedSetup,
+    _started: StartedSetup,
+    mut tracked: TrackedInputs,
     scratch: &mut Mem<Tag>,
 ) -> Result<()> {
-    let module_name = idents.get_string(req.module_name);
-    let outputs = collect_output_files_for_setup(idents, req, scratch, None)
-        .map_err(|e| anyhow::anyhow!("fn setup for module '{module_name}' completed but {e}"))?;
+    let outputs = collect_output_files_for_setup(scratch, idents, req, &[])?;
+    if let Some(missing) = outputs.iter().find(|output| output.hash == 0) {
+        bail!(
+            "fn setup for module '{}' completed but did not produce declared output '{}'",
+            idents.get_string(req.module_name),
+            missing.path
+        );
+    }
+    drop_declared_outputs(idents, req, &mut tracked.files);
     let stamp_path =
         kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, ("setup", "stamp")));
-    let stamp_content = generate_stamp_text(&started.header, &started.inputs, &outputs);
-    fs::write(Path::new(stamp_path.as_str()), stamp_content)?;
+    let header = generate_stamp_header(scratch, idents, req);
+    let stamp_content =
+        generate_stamp_text(scratch, header, &tracked.paths, &tracked.files, &outputs);
+    fs::write(Path::new(stamp_path.as_str()), stamp_content.as_str())?;
     Ok(())
 }
 
-fn setup_is_fresh<Tag>(
-    idents: &IdentPool,
-    req: &SetupRequest,
-    scratch: &mut Mem<Tag>,
-    stamp_path: &str,
-    existing: Option<SetupStamp>,
-    header: &str,
-    inputs: &[StampFile],
-) -> bool {
-    let Some(existing) = existing else {
-        return false;
-    };
-    let Ok(outputs) = collect_output_files_for_setup(idents, req, scratch, Some(&existing)) else {
-        return false;
-    };
-    if existing.header != header
-        || existing.files.len() != inputs.len() + outputs.len()
-        || !existing.files.iter().zip(inputs.iter().chain(outputs.iter())).all(|(a, b)| {
-            a.label == b.label && a.relative_path == b.relative_path && a.hash == b.hash
-        })
-    {
-        return false;
-    }
-    let current = generate_stamp_text(header, inputs, &outputs);
-    if existing.text != current {
-        let _ = fs::write(Path::new(stamp_path), current);
-    }
-    true
-}
-
+#[derive(Clone, Copy)]
 struct StampFile {
-    label: &'static str,
-    relative_path: String,
+    path: &'static str,
     size: u64,
     mtime_ns: u64,
     hash: u64,
 }
 
-struct SetupStamp {
-    text: String,
-    header: String,
-    files: Vec<StampFile>,
+fn stamp_files_match(recorded: &[StampFile], current: &[StampFile]) -> bool {
+    recorded.len() == current.len()
+        && recorded.iter().zip(current).all(|(a, b)| a.hash == b.hash && a.path == b.path)
 }
 
-impl SetupStamp {
-    fn read(path: &str) -> Option<SetupStamp> {
-        let text = fs::read_to_string(Path::new(path)).ok()?;
-        let mut header = String::new();
-        let mut files: Vec<StampFile> = vec![];
-        for line in text.lines() {
-            let (label, rest) = if let Some(rest) = line.strip_prefix("input-file: ") {
-                ("input", rest)
-            } else if let Some(rest) = line.strip_prefix("output-file: ") {
-                ("output", rest)
-            } else {
-                if !files.is_empty() {
-                    return None;
-                }
-                header.push_str(line);
-                header.push('\n');
-                continue;
-            };
-            let mut fields = rest.rsplitn(4, ' ');
-            let hash = u64::from_str_radix(fields.next()?, 16).ok()?;
-            let mtime_ns: u64 = fields.next()?.parse().ok()?;
-            let size: u64 = fields.next()?.parse().ok()?;
-            let rel = fields.next()?.to_string();
-            files.push(StampFile { label, relative_path: rel, size, mtime_ns, hash });
+fn sort_stamp_files_by_path<Tag>(
+    scratch: &mut Mem<Tag>,
+    files: &[StampFile],
+) -> List<StampFile, Tag> {
+    let mut sorted = scratch.new_list(files.len() as u32);
+    sorted.extend(files);
+    sorted.sort_unstable_by_key(|f| f.path);
+    sorted
+}
+
+fn restamp_files<Tag>(
+    scratch: &mut Mem<Tag>,
+    base_dir: &str,
+    paths: &[&str],
+    recorded: &[StampFile],
+) -> Result<List<StampFile, Tag>> {
+    let known = sort_stamp_files_by_path(scratch, recorded);
+    let mut current = scratch.new_list(recorded.len() as u32);
+    for path in paths {
+        collect_and_stamp_files(scratch, base_dir, path, &known, &mut current)?;
+    }
+    Ok(current)
+}
+
+pub struct TrackedInputs {
+    mem: Mem<TrackedInputs>,
+    paths: List<&'static str, TrackedInputs>,
+    files: List<StampFile, TrackedInputs>,
+}
+
+impl Default for TrackedInputs {
+    fn default() -> TrackedInputs {
+        TrackedInputs { mem: Mem::make(), paths: List::empty(), files: List::empty() }
+    }
+}
+
+impl TrackedInputs {
+    fn push_path(&mut self, path: &str) {
+        let path = self.mem.push_str(path).as_str();
+        self.paths.push_grow(&mut self.mem, path);
+    }
+
+    fn push_file(&mut self, path: &str, [size, mtime_ns, hash]: [u64; 3]) {
+        let path = self.mem.push_str(path).as_str();
+        self.files.push_grow(&mut self.mem, StampFile { path, size, mtime_ns, hash });
+    }
+
+    pub fn track<Tag>(&mut self, scratch: &mut Mem<Tag>, path: &str) -> Result<()> {
+        if self.paths.contains(&path) {
+            return Ok(());
         }
-        Some(SetupStamp { text, header, files })
-    }
-
-    fn known_hashes(&self) -> fxhash::FxHashMap<&str, &StampFile> {
-        let mut known = fxhash::FxHashMap::default();
-        for f in &self.files {
-            known.insert(f.relative_path.as_str(), f);
+        let mark = scratch.mark();
+        let mut files = scratch.new_list(0);
+        collect_and_stamp_files(scratch, "", path, &[], &mut files)?;
+        for f in files.iter() {
+            self.push_file(f.path, [f.size, f.mtime_ns, f.hash]);
         }
-        known
+        self.push_path(path);
+        scratch.reset_to(mark);
+        Ok(())
+    }
+
+    pub fn is_current<Tag>(&self, scratch: &mut Mem<Tag>) -> bool {
+        let mark = scratch.mark();
+        let is_current = match restamp_files(scratch, "", &self.paths, &self.files) {
+            Ok(current) => stamp_files_match(&self.files, &current),
+            Err(_) => false,
+        };
+        scratch.reset_to(mark);
+        is_current
+    }
+
+    pub fn add_to_hash(&self, mut hash: crate::snap::InputsHash) -> crate::snap::InputsHash {
+        for f in self.files.iter() {
+            hash = hash.add(&[f.path.as_bytes(), &f.hash.to_le_bytes()]);
+        }
+        hash
+    }
+
+    pub fn snap(&self, w: &mut crate::snap::SnapWriter) {
+        w.write_len(self.paths.len());
+        for path in self.paths.iter() {
+            w.write_str(path);
+        }
+        w.write_len(self.files.len());
+        for f in self.files.iter() {
+            w.write_str(f.path);
+            w.write_t(&[f.size, f.mtime_ns, f.hash]);
+        }
+    }
+
+    pub fn restore(r: &mut crate::snap::SnapReader) -> TrackedInputs {
+        let mut tracked = TrackedInputs::default();
+        for _ in 0..r.read_len() {
+            tracked.push_path(r.str());
+        }
+        for _ in 0..r.read_len() {
+            tracked.push_file(r.str(), r.read_t());
+        }
+        tracked
     }
 }
 
-fn generate_stamp_text(header: &str, inputs: &[StampFile], outputs: &[StampFile]) -> String {
-    use std::fmt::Write;
-    let mut s = header.to_string();
-    for f in inputs.iter().chain(outputs.iter()) {
-        writeln!(
-            s,
-            "{}-file: {} {} {} {:016x}",
-            f.label, f.relative_path, f.size, f.mtime_ns, f.hash
-        )
-        .unwrap();
-    }
-    s
-}
-
-/// A file whose size and mtime match its stamp entry keeps that entry's hash
-fn stamp_file(
-    label: &'static str,
-    module_dir: &str,
-    file: &str,
-    known: &fxhash::FxHashMap<&str, &StampFile>,
-    buf: &mut [u8],
-) -> Result<StampFile> {
-    let relative_path =
-        file.strip_prefix(module_dir).unwrap_or(file).trim_start_matches('/').to_string();
-    let meta = fs::metadata(Path::new(file))
-        .map_err(|e| anyhow::anyhow!("failed to stat setup {label} {file}: {e}"))?;
-    let size = meta.len();
-    let mtime_ns = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
-    let hash = match known.get(relative_path.as_str()) {
-        Some(k) if k.size == size && k.mtime_ns == mtime_ns => k.hash,
-        _ => hash_file_content64(file, buf)
-            .map_err(|e| anyhow::anyhow!("failed to read setup {label} {file}: {e}"))?,
+fn collect_and_stamp_files<Tag>(
+    mem: &mut Mem<Tag>,
+    base_dir: &str,
+    path: &str,
+    known_by_path: &[StampFile],
+    out: &mut List<StampFile, Tag>,
+) -> Result<()> {
+    let resolved = if base_dir.is_empty() || path.starts_with('/') {
+        mem.push_str(path).as_str()
+    } else {
+        kpath::join_str_tmp(mem, base_dir, path).as_str()
     };
-    Ok(StampFile { label, relative_path, size, mtime_ns, hash })
+    let Ok(meta) = fs::metadata(Path::new(resolved)) else {
+        let path = mem.push_str(path).as_str();
+        out.push_grow(mem, StampFile { path, size: 0, mtime_ns: 0, hash: 0 });
+        return Ok(());
+    };
+    let mut files = mem.new_list(0);
+    if meta.is_file() {
+        files.push_grow(mem, resolved);
+    } else if meta.is_dir() {
+        collect_files_within_dir(mem, resolved, &mut files)?;
+    } else {
+        bail!("'{resolved}' is neither a file nor a folder");
+    }
+    files.sort_unstable();
+    // a file whose size and mtime match its known entry keeps that entry's hash
+    for &file in files.iter() {
+        let recorded_path =
+            mem.format_str(format_args!("{path}{}", &file[resolved.len()..])).as_str();
+        let meta = fs::metadata(Path::new(file))
+            .map_err(|e| anyhow::anyhow!("failed to stat {file}: {e}"))?;
+        let size = meta.len();
+        let mtime_ns = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let known = known_by_path.binary_search_by(|k| k.path.cmp(recorded_path));
+        let hash = match known {
+            Ok(i) if known_by_path[i].size == size && known_by_path[i].mtime_ns == mtime_ns => {
+                known_by_path[i].hash
+            }
+            _ => hash_file_content64(mem, file)
+                .map_err(|e| anyhow::anyhow!("failed to read {file}: {e}"))?,
+        };
+        out.push_grow(mem, StampFile { path: recorded_path, size, mtime_ns, hash });
+    }
+    Ok(())
+}
+
+fn generate_stamp_text<Tag>(
+    mem: &mut Mem<Tag>,
+    header: MStr<Tag>,
+    tracked_paths: &[&str],
+    inputs: &[StampFile],
+    outputs: &[StampFile],
+) -> MStr<Tag> {
+    fn write_stamp_files(
+        w: &mut impl std::fmt::Write,
+        label: &str,
+        files: &[StampFile],
+    ) -> std::fmt::Result {
+        for f in files {
+            writeln!(w, "{label}: {} {} {} {:016x}", f.path, f.size, f.mtime_ns, f.hash)?;
+        }
+        Ok(())
+    }
+    mem.format_with(&(), &(), |w, _, _| {
+        use std::fmt::Write;
+        w.write_str(header.as_str())?;
+        for path in tracked_paths {
+            writeln!(w, "input: {path}")?;
+        }
+        write_stamp_files(w, "input-file", inputs)?;
+        write_stamp_files(w, "output-file", outputs)
+    })
+}
+
+fn drop_declared_outputs<Tag>(
+    idents: &IdentPool,
+    req: &SetupRequest,
+    inputs: &mut List<StampFile, Tag>,
+) {
+    let module_dir = Path::new(idents.get_string(req.module_dir));
+    inputs.retain(|input| {
+        let path = Path::new(input.path);
+        let path = path.strip_prefix(module_dir).unwrap_or(path);
+        let path = path.strip_prefix(".").unwrap_or(path);
+        !req.outputs.iter().any(|output| {
+            let output = Path::new(idents.get_string(*output));
+            path.starts_with(output.strip_prefix(".").unwrap_or(output))
+        })
+    });
 }
 
 /// every file under every declared output
 fn collect_output_files_for_setup<Tag>(
+    mem: &mut Mem<Tag>,
     idents: &IdentPool,
     req: &SetupRequest,
-    scratch: &mut Mem<Tag>,
-    existing: Option<&SetupStamp>,
-) -> Result<Vec<StampFile>> {
+    known_by_path: &[StampFile],
+) -> Result<List<StampFile, Tag>> {
     let module_dir = idents.get_string(req.module_dir);
-    let known = existing.map(SetupStamp::known_hashes).unwrap_or_default();
-    let buf = scratch.push_slice_uninit::<u8>(FILE_HASH_BUF_LEN);
-    let mut files: Vec<StampFile> = vec![];
-    let mut collected_filenames: Vec<String> = vec![];
+    let mut files = mem.new_list(0);
     for output in &req.outputs {
-        let output_path = kpath::join_tmp(scratch, idents, req.module_dir, *output);
-        if !Path::new(output_path.as_str()).exists() {
-            bail!("did not produce declared output '{}'", idents.get_string(*output));
-        }
-        collected_filenames.clear();
-        collect_files_within_dir(output_path.as_str(), &mut collected_filenames)?;
-        collected_filenames.sort();
-        for file in &collected_filenames {
-            files.push(stamp_file("output", module_dir, file, &known, buf)?);
-        }
+        let output = idents.get_string(*output);
+        collect_and_stamp_files(mem, module_dir, output, known_by_path, &mut files)?;
     }
     Ok(files)
 }
 
-fn compute_setup_fingerprint<Tag>(
-    idents: &IdentPool,
-    req: &SetupRequest,
-    scratch: &mut Mem<Tag>,
-    existing: Option<&SetupStamp>,
-) -> Result<(String, Vec<StampFile>)> {
-    use std::fmt::Write;
-    let module_dir = idents.get_string(req.module_dir);
-    let mut s = String::new();
-    writeln!(s, "k1-setup-stamp v7").unwrap();
-    writeln!(s, "target: {}", req.target.to_str()).unwrap();
-    writeln!(s, "build: {:016x}", req.build_hash).unwrap();
-    writeln!(s, "params: {:016x}", req.params_hash).unwrap();
-    for (label, ids) in [("outputs", &req.outputs), ("inputs", &req.inputs)] {
-        write!(s, "{label}: ").unwrap();
-        for (i, id) in ids.iter().enumerate() {
-            if i > 0 {
-                s.push('|');
+fn collect_files_within_dir<Tag>(
+    mem: &mut Mem<Tag>,
+    dir: &str,
+    out: &mut List<&'static str, Tag>,
+) -> Result<()> {
+    let entries = list_dir(mem, dir).map_err(|e| anyhow::anyhow!("failed to list {dir}: {e}"))?;
+    for entry in entries.iter() {
+        if entry.name == OUT_DIR_NAME {
+            continue;
+        }
+        if !entry.is_utf8 {
+            bail!("file name is not valid UTF-8: {dir}/{}", entry.name);
+        }
+        let path = kpath::join_str_tmp(mem, dir, entry.name).as_str();
+        let (is_file, is_dir) = if entry.is_file || entry.is_dir {
+            (entry.is_file, entry.is_dir)
+        } else {
+            match fs::metadata(Path::new(path)) {
+                Ok(meta) => (meta.is_file(), meta.is_dir()),
+                Err(_) => (false, false),
             }
-            s.push_str(idents.get_string(*id));
+        };
+        if is_file {
+            out.push_grow(mem, path);
+        } else if is_dir {
+            collect_files_within_dir(mem, path, out)?;
+        } else {
+            bail!("'{path}' is neither a file nor a folder");
         }
-        s.push('\n');
-    }
-    let mut output_paths: kmem::List<MStr<Tag>, Tag> = scratch.new_list(req.outputs.len() as u32);
-    for o in &req.outputs {
-        let path = kpath::join_tmp(scratch, idents, req.module_dir, *o);
-        output_paths.push(path);
-    }
-    let known = existing.map(SetupStamp::known_hashes).unwrap_or_default();
-    let buf = scratch.push_slice_uninit::<u8>(FILE_HASH_BUF_LEN);
-    let mut files: Vec<StampFile> = vec![];
-    let mut files_named_by_path: Vec<String> = vec![];
-    for input in &req.inputs {
-        let input_path = kpath::join_tmp(scratch, idents, req.module_dir, *input);
-        files_named_by_path.clear();
-        collect_files_within_dir(input_path.as_str(), &mut files_named_by_path)?;
-        files_named_by_path.sort();
-        for file in &files_named_by_path {
-            if output_paths.iter().any(|o| o.as_str() == file) {
-                continue;
-            }
-            files.push(stamp_file("input", module_dir, file, &known, buf)?);
-        }
-    }
-    Ok((s, files))
-}
-
-fn collect_files_within_dir(path: &str, out: &mut Vec<String>) -> Result<()> {
-    let p = Path::new(path);
-    if p.is_file() {
-        out.push(path.to_string());
-    } else if p.is_dir() {
-        for entry in fs::read_dir(p)? {
-            let child = entry?.path().into_os_string().into_string().map_err(|s| {
-                anyhow::anyhow!("setup path is not valid UTF-8: {}", s.to_string_lossy())
-            })?;
-            collect_files_within_dir(&child, out)?;
-        }
-    } else {
-        bail!("setup input '{path}' does not exist");
     }
     Ok(())
 }
@@ -1124,26 +1277,86 @@ impl SetupLock {
     }
 }
 
-fn check_setup<Tag>(
+fn generate_stamp_header<Tag>(
+    mem: &mut Mem<Tag>,
     idents: &IdentPool,
     req: &SetupRequest,
-    scratch: &mut Mem<Tag>,
-) -> Result<(bool, String, Vec<StampFile>)> {
-    let stamp_path =
-        kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, ("setup", "stamp")));
-    let existing = SetupStamp::read(stamp_path.as_str());
-    let (header, inputs) = compute_setup_fingerprint(idents, req, scratch, existing.as_ref())?;
-    let fresh =
-        setup_is_fresh(idents, req, scratch, stamp_path.as_str(), existing, &header, &inputs);
-    Ok((fresh, header, inputs))
+) -> MStr<Tag> {
+    mem.format_with(idents, req, |w, idents, req| {
+        use std::fmt::Write;
+        writeln!(w, "k1-setup-stamp v8")?;
+        writeln!(w, "target: {}", req.target.to_str())?;
+        writeln!(w, "build: {:016x}", req.build_hash)?;
+        writeln!(w, "params: {:016x}", req.params_hash)?;
+        w.write_str("outputs: ")?;
+        for (i, output) in req.outputs.iter().enumerate() {
+            if i > 0 {
+                w.write_str("|")?;
+            }
+            w.write_str(idents.get_string(*output))?;
+        }
+        w.write_str("\n")
+    })
 }
 
-pub fn setup_is_current<Tag>(
-    idents: &IdentPool,
-    req: &SetupRequest,
-    scratch: &mut Mem<Tag>,
-) -> bool {
-    matches!(check_setup(idents, req, scratch), Ok((true, _, _)))
+pub fn check_setup<Tag>(idents: &IdentPool, req: &SetupRequest, scratch: &mut Mem<Tag>) -> bool {
+    let stamp_path =
+        kpath::join_tmp(scratch, idents, req.module_dir, (OUT_DIR_NAME, ("setup", "stamp")));
+    let Ok(text) = read_file(scratch, stamp_path.as_str()) else { return false };
+
+    // parse the existing stamp
+    let header = generate_stamp_header(scratch, idents, req);
+    let Some(recorded_files) = text.strip_prefix(header.as_str()) else { return false };
+    let mut tracked_paths: List<&str, Tag> = scratch.new_list(0);
+    let mut recorded_inputs: List<StampFile, Tag> = scratch.new_list(0);
+    let mut recorded_outputs: List<StampFile, Tag> = scratch.new_list(0);
+    for line in recorded_files.lines() {
+        if let Some(path) = line.strip_prefix("input: ") {
+            tracked_paths.push_grow(scratch, path);
+            continue;
+        }
+        let (recorded, rest) = if let Some(rest) = line.strip_prefix("input-file: ") {
+            (&mut recorded_inputs, rest)
+        } else if let Some(rest) = line.strip_prefix("output-file: ") {
+            (&mut recorded_outputs, rest)
+        } else {
+            return false;
+        };
+        let mut fields = rest.rsplitn(4, ' ');
+        let (Some(hash), Some(mtime_ns), Some(size), Some(path)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return false;
+        };
+        let (Ok(hash), Ok(mtime_ns), Ok(size)) =
+            (u64::from_str_radix(hash, 16), mtime_ns.parse::<u64>(), size.parse::<u64>())
+        else {
+            return false;
+        };
+        recorded.push_grow(scratch, StampFile { path, size, mtime_ns, hash });
+    }
+
+    // stamp the outputs and tracked inputs as they are now
+    let known_outputs = sort_stamp_files_by_path(scratch, &recorded_outputs);
+    let Ok(outputs) = collect_output_files_for_setup(scratch, idents, req, &known_outputs) else {
+        return false;
+    };
+    let module_dir = idents.get_string(req.module_dir);
+    let Ok(mut inputs) = restamp_files(scratch, module_dir, &tracked_paths, &recorded_inputs)
+    else {
+        return false;
+    };
+    drop_declared_outputs(idents, req, &mut inputs);
+    if !stamp_files_match(&recorded_inputs, &inputs)
+        || !stamp_files_match(&recorded_outputs, &outputs)
+    {
+        return false;
+    }
+    let current = generate_stamp_text(scratch, header, &tracked_paths, &inputs, &outputs);
+    if text != current.as_str() {
+        let _ = fs::write(Path::new(stamp_path.as_str()), current.as_str());
+    }
+    true
 }
 
 fn dump_checked_ir(k1: &mut TypedProgram) -> K1Result<()> {
@@ -1156,40 +1369,49 @@ fn dump_checked_ir(k1: &mut TypedProgram) -> K1Result<()> {
 }
 
 fn write_program_dump(p: &TypedProgram) {
-    let _ = std::fs::write(format!("{}_module_dump.txt", p.program_name()), format!("{}", p));
+    use std::io::Write;
+    if let Ok(file) = File::create(format!("{}_module_dump.txt", p.program_name())) {
+        let _ = write!(std::io::BufWriter::new(file), "{p}");
+    }
 }
 
-fn write_idents_dump(p: &TypedProgram) {
-    use std::fmt::Write;
+fn write_idents_dump(p: &TypedProgram) -> std::io::Result<()> {
+    use std::io::Write;
     let idents = &p.ast.idents;
+    let path = format!("{}_idents_dump.txt", p.program_name());
+    let mut out = std::io::BufWriter::new(File::create(&path)?);
     let count = idents.len();
     let content_bytes = idents.content_bytes();
-    let mut out = String::with_capacity(content_bytes + count * 16);
     let avg = if count == 0 { 0.0 } else { content_bytes as f64 / count as f64 };
     writeln!(
         out,
         "; ident pool: {} strings, {} content bytes, avg len {:.1}",
         count, content_bytes, avg
-    )
-    .unwrap();
+    )?;
 
-    let mut by_len: Vec<(StringId, &str)> = idents.iter().collect();
-    by_len.sort_by_key(|(_, s)| std::cmp::Reverse(s.len()));
-    writeln!(out, "; 20 longest:").unwrap();
+    let tmp = p.get_tmp_unsafe();
+    let mark = tmp.mark();
+    let mut by_len: TmpList<(StringId, &str)> = tmp.new_list(count as u32);
+    for ident in idents.iter() {
+        by_len.push(ident);
+    }
+    by_len.sort_unstable_by_key(|(id, s)| (std::cmp::Reverse(s.len()), *id));
+    writeln!(out, "; 20 longest:")?;
     for (id, s) in by_len.iter().take(20) {
         let mut end = s.len().min(120);
         while !s.is_char_boundary(end) {
             end -= 1;
         }
-        writeln!(out, ";   [{}] len={} {:?}", id, s.len(), &s[..end]).unwrap();
+        writeln!(out, ";   [{}] len={} {:?}", id, s.len(), &s[..end])?;
     }
+    tmp.reset_to(mark);
 
     for (id, s) in idents.iter() {
-        writeln!(out, "[{}] {:?}", id, s).unwrap();
+        writeln!(out, "[{}] {:?}", id, s)?;
     }
-    let path = format!("{}_idents_dump.txt", p.program_name());
+    out.flush()?;
     eprintln!("Wrote ident pool dump to {path}");
-    let _ = std::fs::write(path, out);
+    Ok(())
 }
 
 enum Planned {
@@ -1268,7 +1490,7 @@ fn plan_program(
 }
 
 pub(crate) fn open_program(
-    ast: crate::parse::ParsedProgram,
+    mut ast: crate::parse::ParsedProgram,
     config: CompilerConfig,
     mut plan: crate::plan::BuildPlan,
     lsp: LspCompileOptions,
@@ -1278,13 +1500,14 @@ pub(crate) fn open_program(
     for exclude in plan.excludes() {
         excludes.push(plan.get(*exclude).to_string());
     }
+    let excludes: Arc<[String]> = excludes.into();
     let mut sources: Vec<ModuleSources> = Vec::with_capacity(plan.modules().len());
     for (index, m) in plan.modules().iter().enumerate() {
         sources.push(spawn_module_sources_read(
             plan.get(m.path),
             m.is_dir,
             index == 0,
-            excludes.clone(),
+            &excludes,
             &lsp.source_overlay,
         ));
     }
@@ -1298,28 +1521,37 @@ pub(crate) fn open_program(
                 let hash = typer::snapshot::module_inputs_hash(&plan, index, files);
                 plan.push_inputs_hash(hash);
             }
-            let cache_dir = Path::new(ast.idents.get_string(config.cache_dir));
             let clock = crate::clock::Clock::new();
             for index in (0..plan.inputs_hashes().len() - 1).rev() {
                 let load_start = clock.raw();
+                let cache_dir = Path::new(ast.idents.get_string(config.cache_dir));
                 let path = crate::snap::cache_entry_path(cache_dir, index, settings);
                 let Some(bytes) = crate::snap::cache_load(&path) else { continue };
                 let load_end = clock.raw();
-                let reader = match crate::snap::SnapReader::new(&bytes, plan.inputs_hashes()[index + 1]) {
-                    Ok(reader) => reader,
-                    Err(e) => {
-                        if config.tools.chatty {
-                            eprintln!("ignoring cache entry: {e}");
+                let mut reader =
+                    match crate::snap::SnapReader::new(&bytes, plan.inputs_hashes()[index + 1]) {
+                        Ok(reader) => reader,
+                        Err(e) => {
+                            if config.tools.chatty {
+                                eprintln!("ignoring cache entry: {e}");
+                            }
+                            continue;
                         }
-                        continue;
+                    };
+                let tracked_inputs = TrackedInputs::restore(&mut reader);
+                if !tracked_inputs.is_current(&mut ast.tmp) {
+                    if config.tools.chatty {
+                        eprintln!("ignoring cache entry: a tracked input changed");
                     }
-                };
+                    continue;
+                }
                 plan.inputs_hashes.truncate(index as u32 + 2);
                 let mut restored = TypedProgram::restore(
                     reader,
                     config,
                     &ast.idents,
                     plan,
+                    tracked_inputs,
                     lsp,
                     (load_start, load_end),
                 );
@@ -1394,8 +1626,8 @@ pub fn compile_program(
     let clock_start = crate::clock::Clock::new().raw();
 
     let mut ast = crate::parse::ParsedProgram::make();
-    let (src_path, submodule_dir) =
-        resolve_src_path(&path, &lsp.source_overlay).map_err(CompileProgramError::Build)?;
+    let (src_path, submodule_dir) = resolve_src_path(&mut ast.tmp, &path, &lsp.source_overlay)
+        .map_err(CompileProgramError::Build)?;
     let (is_dir, home_dir, module_name) = module_home_from_src_path(&src_path);
     let idents = &ast.idents;
     let (home_dir, module_name) = (idents.intern(home_dir), idents.intern(module_name));
@@ -1498,7 +1730,7 @@ pub fn compile_program(
         write_program_dump(&k1);
     }
     if tools.dump_idents {
-        write_idents_dump(&k1);
+        let _ = write_idents_dump(&k1);
     }
 
     let host_ok = match &k1.host_program {
@@ -1573,7 +1805,7 @@ pub enum LinkOutputKind {
     Dylib,
 }
 
-fn get_static_lib_path(plan: &BuildPlan, lib: PlannedLib) -> String {
+fn get_static_lib_path(tmp: &mut Mem<MemTmp>, plan: &BuildPlan, lib: PlannedLib) -> MStr<MemTmp> {
     let (dir, name) = (plan.get(lib.dir), plan.get(lib.name));
     let target = plan.config.target;
     let (target_sep, target_suffix) = match target.platform() {
@@ -1582,25 +1814,29 @@ fn get_static_lib_path(plan: &BuildPlan, lib: PlannedLib) -> String {
         _ => ("", ""),
     };
     let filc_suffix = if plan.config.filc { "-filc" } else { "" };
-    format!("{dir}/lib{name}{target_sep}{target_suffix}{filc_suffix}.a")
+    tmp.format_str(format_args!("{dir}/lib{name}{target_sep}{target_suffix}{filc_suffix}.a"))
 }
 
-fn push_module_lib_args(plan: &BuildPlan, args: &mut Vec<String>) -> Result<()> {
+fn push_module_lib_args(
+    tmp: &mut Mem<MemTmp>,
+    plan: &BuildPlan,
+    args: &mut TmpList<MStr<MemTmp>>,
+) -> Result<()> {
     let target = plan.config.target;
     for module in plan.modules() {
         for lib in plan.mem.getn(module.libs) {
             let name = plan.get(lib.name);
-            match (lib.kind, target.platform()) {
-                (LibKind::Static, _) => args.push(get_static_lib_path(plan, *lib)),
+            let arg = match (lib.kind, target.platform()) {
+                (LibKind::Static, _) => get_static_lib_path(tmp, plan, *lib),
                 (LibKind::System, Platform::PosixLinux | Platform::PosixMacos) => {
-                    args.push(format!("-l{name}"))
+                    tmp.format_str(format_args!("-l{name}"))
                 }
                 (LibKind::Dynamic, platform @ (Platform::PosixLinux | Platform::PosixMacos)) => {
-                    args.push(plan.get_dylib_path(*lib, platform))
+                    tmp.push_str(plan.get_dylib_path(*lib, platform))
                 }
                 (LibKind::Framework, Platform::PosixMacos) => {
-                    args.push("-framework".to_string());
-                    args.push(name.to_string());
+                    args.push_grow(tmp, "-framework".into());
+                    tmp.push_str(name)
                 }
                 (kind, _) => bail!(
                     "{} cannot link {} library '{name}' of module '{}'",
@@ -1608,10 +1844,12 @@ fn push_module_lib_args(plan: &BuildPlan, args: &mut Vec<String>) -> Result<()> 
                     kind.to_str(),
                     plan.get(module.name)
                 ),
-            }
+            };
+            args.push_grow(tmp, arg);
         }
         for link_arg in plan.mem.getn(module.link_args) {
-            args.push(plan.get(*link_arg).to_string());
+            let arg = tmp.push_str(plan.get(*link_arg));
+            args.push_grow(tmp, arg);
         }
     }
     Ok(())
@@ -1649,7 +1887,7 @@ pub fn write_linked_output(
     k1: &TypedProgram,
     module_name: &str,
     objects: &[String],
-    extra_options: &[String],
+    extra_options: &[&str],
     kind: LinkOutputKind,
 ) -> Result<()> {
     let target = k1.plan.config.target;
@@ -1671,30 +1909,32 @@ pub fn write_linked_output(
     };
 
     if target.arch() == Arch::Wasm {
-        let mut ld_args: Vec<String> = vec!["wasm-ld".into(), "-mwasm64".into()];
-        ld_args.extend_from_slice(objects);
-        push_module_lib_args(&k1.plan, &mut ld_args)?;
+        let tmp = k1.get_tmp_unsafe();
+        let mut ld_args: TmpList<MStr<MemTmp>> = tmp.new_list(0);
+        ld_args.extend_grow(tmp, &["wasm-ld".into(), "-mwasm64".into()]);
+        for object in objects {
+            let arg = tmp.push_str(object);
+            ld_args.push_grow(tmp, arg);
+        }
+        push_module_lib_args(tmp, &k1.plan, &mut ld_args)?;
         // stack-first makes null (0) deref trap
-        ld_args.push("--stack-first".into());
-        ld_args.push("-z".into());
-        ld_args.push("stack-size=8388608".into());
-        ld_args.extend_from_slice(extra_options);
-        ld_args.push("-o".into());
-        ld_args.push(out_name.as_str().into());
+        ld_args
+            .extend_grow(tmp, &["--stack-first".into(), "-z".into(), "stack-size=8388608".into()]);
+        for option in extra_options {
+            let arg = tmp.push_str(option);
+            ld_args.push_grow(tmp, arg);
+        }
+        ld_args.extend_grow(tmp, &["-o".into(), out_name]);
         if crate::get_thread_limit() == 1 {
-            ld_args.push("--threads=1".into());
+            ld_args.push_grow(tmp, "--threads=1".into());
         }
 
         // === our linked-in lld; args[0] names its flavor ===
-        let mut cstrings: Vec<std::ffi::CString> = Vec::with_capacity(ld_args.len());
-        for arg in &ld_args {
-            cstrings.push(std::ffi::CString::new(arg.as_str())?);
+        let mut ptrs: TmpList<*const std::ffi::c_char> = tmp.new_list(ld_args.len() as u32);
+        for arg in ld_args.iter() {
+            log::debug!("wasm-ld arg: {arg}");
+            ptrs.push(tmp.format_str(format_args!("{arg}\0")).as_str().as_ptr().cast());
         }
-        let mut ptrs: Vec<*const std::ffi::c_char> = Vec::with_capacity(cstrings.len());
-        for c in &cstrings {
-            ptrs.push(c.as_ptr());
-        }
-        log::debug!("{}", ld_args.join(" "));
         let code = unsafe { k1_lld_link(ptrs.as_ptr(), ptrs.len()) };
         if code != 0 {
             bail!("linking {out_name}: wasm-ld failed with code {code}");
@@ -1749,9 +1989,12 @@ pub fn write_linked_output(
     build_cmd.args(objects);
 
     // Each module's libs, then its raw link args
-    let mut lib_args: Vec<String> = vec![];
-    push_module_lib_args(&k1.plan, &mut lib_args)?;
-    build_cmd.args(lib_args);
+    let tmp = k1.get_tmp_unsafe();
+    let mut lib_args = tmp.new_list(0);
+    push_module_lib_args(tmp, &k1.plan, &mut lib_args)?;
+    for arg in lib_args.iter() {
+        build_cmd.arg(arg.as_str());
+    }
 
     // libm is part of libSystem on darwin but a separate library on linux, and
     // it has to come after the objects and archives that reference it
@@ -1772,71 +2015,62 @@ pub fn write_linked_output(
     Ok(())
 }
 
-fn build_export_list_file_path(k1: &TypedProgram, module_name: &str) -> String {
-    let path = kpath::join_tmp(
+fn build_export_list_file_path(k1: &TypedProgram, module_name: &str) -> MStr<MemTmp> {
+    kpath::join_tmp(
         k1.get_tmp_unsafe(),
         &k1.ast.idents,
         k1.config.out_dir,
         format_args!("{module_name}.exports"),
-    );
-    path.as_str().to_string()
+    )
 }
 
-fn build_version_script_file_path(k1: &TypedProgram, module_name: &str) -> String {
-    let path = kpath::join_tmp(
+fn build_version_script_file_path(k1: &TypedProgram, module_name: &str) -> MStr<MemTmp> {
+    kpath::join_tmp(
         k1.get_tmp_unsafe(),
         &k1.ast.idents,
         k1.config.out_dir,
         format_args!("{module_name}.version"),
-    );
-    path.as_str().to_string()
+    )
 }
 
 pub fn write_library_export_files(k1: &TypedProgram, module_name: &str) -> Result<()> {
-    let mut symbols: Vec<String> = vec![];
+    let tmp = k1.get_tmp_unsafe();
+    let mut symbols: TmpList<MStr<MemTmp>> = tmp.new_list(0);
     for (_, function) in k1.function_iter() {
         if function.linkage.is_exported() {
             let symbol = function.linkage.link_symbol(function.name).unwrap();
-            symbols.push(k1.ident_str(symbol).to_string());
+            let symbol = tmp.push_str(k1.ident_str(symbol));
+            symbols.push_grow(tmp, symbol);
         }
     }
     for global_id in k1.globals.iter_ids() {
         let global = k1.globals.get(global_id);
         if global.linkage.is_exported() {
-            symbols.push(k1.global_link_symbol(global));
+            let symbol = tmp.push_str(k1.global_link_symbol(global));
+            symbols.push_grow(tmp, symbol);
         }
     }
-    symbols.sort();
+    symbols.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
 
+    let write_symbols = |path: MStr<MemTmp>, start: &str, prefix: &str, suffix: &str, end: &str| {
+        let text = k1.get_tmp_unsafe().format_with(&(), &(), |w, _, _| {
+            use std::fmt::Write;
+            w.write_str(start)?;
+            for symbol in symbols.iter() {
+                write!(w, "{prefix}{symbol}{suffix}")?;
+            }
+            w.write_str(end)
+        });
+        std::fs::write(path.as_str(), text.as_str())
+            .map_err(|e| anyhow::anyhow!("Failed to write {path}: {e}"))
+    };
+    let list_path = build_export_list_file_path(k1, module_name);
     match k1.plan.config.target.platform() {
-        Platform::PosixMacos => {
-            let mut list = String::with_capacity(symbols.len() * 24);
-            for s in &symbols {
-                list.push('_');
-                list.push_str(s);
-                list.push('\n');
-            }
-            let list_path = build_export_list_file_path(k1, module_name);
-            std::fs::write(&list_path, list)
-                .map_err(|e| anyhow::anyhow!("Failed to write {list_path}: {e}"))?;
-        }
+        Platform::PosixMacos => write_symbols(list_path, "", "_", "\n", "")?,
         Platform::PosixLinux => {
-            let mut list = String::with_capacity(symbols.len() * 24);
-            let mut script = String::with_capacity(symbols.len() * 24 + 32);
-            script.push_str("{ global:\n");
-            for s in &symbols {
-                list.push_str(s);
-                list.push('\n');
-                script.push_str(s);
-                script.push_str(";\n");
-            }
-            script.push_str("local: *; };\n");
-            let list_path = build_export_list_file_path(k1, module_name);
-            std::fs::write(&list_path, list)
-                .map_err(|e| anyhow::anyhow!("Failed to write {list_path}: {e}"))?;
+            write_symbols(list_path, "", "", "\n", "")?;
             let script_path = build_version_script_file_path(k1, module_name);
-            std::fs::write(&script_path, script)
-                .map_err(|e| anyhow::anyhow!("Failed to write {script_path}: {e}"))?;
+            write_symbols(script_path, "{ global:\n", "", ";\n", "local: *; };\n")?;
         }
         Platform::Wasi | Platform::Bare => {
             bail!("library output is not supported on {}", k1.plan.config.target.to_str())
@@ -1865,14 +2099,14 @@ pub fn write_library_archive(
     for module in k1.plan.modules() {
         for lib in k1.plan.mem.getn(module.libs) {
             if lib.kind == LibKind::Static {
-                ld_cmd.arg(get_static_lib_path(&k1.plan, *lib));
+                ld_cmd.arg(get_static_lib_path(k1.get_tmp_unsafe(), &k1.plan, *lib).as_str());
             }
         }
     }
     match target.platform() {
         Platform::PosixMacos => {
             ld_cmd.arg("-exported_symbols_list");
-            ld_cmd.arg(build_export_list_file_path(k1, module_name));
+            ld_cmd.arg(build_export_list_file_path(k1, module_name).as_str());
         }
         Platform::PosixLinux => {}
         Platform::Wasi | Platform::Bare => {
@@ -1986,24 +2220,24 @@ pub fn codegen_module(ctx: &Context, k1: &mut TypedProgram) -> Result<()> {
         if k1.plan.config.target.platform() == Platform::Bare {
             bail!("bare targets emit objects only, not executables");
         }
-        let mut link_options: Vec<String> = vec![];
-        if !reload_nss.is_empty() {
-            // Ensure host globals are visible to dlopen'd reload dylibs
-            let export_flag = match k1.plan.config.target.platform() {
-                Platform::PosixMacos => "-Wl,-export_dynamic",
-                Platform::PosixLinux => "-rdynamic",
+        // Ensure host globals are visible to dlopen'd reload dylibs
+        let link_options: &[&str] = if reload_nss.is_empty() {
+            &[]
+        } else {
+            match k1.plan.config.target.platform() {
+                Platform::PosixMacos => &["-Wl,-export_dynamic"],
+                Platform::PosixLinux => &["-rdynamic"],
                 Platform::Wasi | Platform::Bare => {
                     bail!("@reload ns is not supported on {}", k1.plan.config.target.to_str())
                 }
-            };
-            link_options.push(export_flag.to_string());
-        }
+            }
+        };
         let frame = k1.trace_push(TraceKind::Link, 0, 0);
         let linked = write_linked_output(
             k1,
             &module_name,
             &objects,
-            &link_options,
+            link_options,
             LinkOutputKind::Executable,
         );
         k1.trace_pop(frame);
@@ -2313,7 +2547,7 @@ pub(crate) mod test_support {
         fs::create_dir_all(&dir).unwrap();
         let app = dir.join("app.k1");
         fs::write(&app, source).unwrap();
-        let mut request = CompileRequest::new(app, Command::Check, HOST_TARGET);
+        let mut request = CompileRequest::new(app, Command::Check);
         request.build.default.no_std = true;
         request.tools.cache = false;
         compile_program(request).ok().expect("compile must succeed")
@@ -2335,7 +2569,7 @@ mod compiler_test {
     use super::*;
 
     fn check(file: &Path) -> CompileRequest {
-        let mut request = CompileRequest::new(file.to_path_buf(), Command::Check, HOST_TARGET);
+        let mut request = CompileRequest::new(file.to_path_buf(), Command::Check);
         request.build.default.no_std = true;
         request
     }
@@ -2410,6 +2644,15 @@ mod compiler_test {
         assert_eq!(dep_edited.restored_module_count, 1, "an edited dep restores only core");
         assert_eq!(snapshot_count(&cache_dir), stored, "the dep's entry is replaced, not added");
 
+        let input = lib.join("input.txt");
+        let tracking =
+            format!("let tracked: i32 = {{\n  k1/track-input(\"{}\")\n  1\n}}\n", input.display());
+        fs::write(lib.join("tracked.k1"), tracking).unwrap();
+        compile_program(check(&app)).ok().expect("tracking compile must succeed");
+        fs::write(&input, "appeared").unwrap();
+        let input_changed = compile_program(check(&app)).ok().expect("compile must succeed");
+        assert_eq!(input_changed.restored_module_count, 1, "a changed input restores only core");
+
         let libs = "libs = [.{ name = \"z\", kind = :system }]";
         fs::write(
             lib.join("build.k1"),
@@ -2438,7 +2681,7 @@ mod compiler_test {
 
     #[test]
     fn crash_backtrace_is_symbolized() {
-        if cfg!(target_os = "macos") && !Path::new("/usr/bin/atos").exists() {
+        if HOST_TARGET.platform() == Platform::PosixMacos && !Path::new("/usr/bin/atos").exists() {
             return;
         }
         set_home();
@@ -2447,7 +2690,7 @@ mod compiler_test {
         fs::create_dir_all(&dir).unwrap();
         let app = dir.join("crasher.k1");
         fs::write(&app, "fn main() { crash(\"boom\") }\n").unwrap();
-        let mut request = CompileRequest::new(app, Command::Build, HOST_TARGET);
+        let mut request = CompileRequest::new(app, Command::Build);
         request.tools.cache = false;
         let mut k1 = program_of(compile_program(request));
         let ctx = Context::create();
@@ -2469,7 +2712,7 @@ mod compiler_test {
         let app = dir.join("traced.k1");
         let src = "fn inner[t](x: t): t { x }\nfn outer[t](x: t): t { inner(x) }\nfn main() { println(outer(3)) }\n";
         fs::write(&app, src).unwrap();
-        let mut request = CompileRequest::new(app, Command::Check, HOST_TARGET);
+        let mut request = CompileRequest::new(app, Command::Check);
         request.tools.cache = false;
         request.tools.dump_trace = true;
         let k1 = program_of(compile_program(request));

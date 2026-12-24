@@ -1,0 +1,348 @@
+:root {
+  color-scheme: light dark;
+
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas,
+    monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --bg:          light-dark(#f7f7f5, #14161a);
+  --surface:     light-dark(#ffffff, #1c1f26);
+  --surface-2:   light-dark(#f0f0ee, #232730);
+  --border:      light-dark(#d9d9d4, #2e3340);
+  --text:        light-dark(#1d2024, #d7dae0);
+  --text-muted:  light-dark(#6b7076, #8a90a0);
+  --accent:      light-dark(#0d66d0, #6cb2ff);
+  --accent-soft: light-dark(#e3efff, #1a2c44);
+  --danger:      light-dark(#c22f2f, #ff7b72);
+
+  --radius: 8px;
+  --space: 1rem;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+
+/* 2. Reset ---------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+/* 3. Base ------------------------------------------------------ */
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* 4. Components ------------------------------------------------ */
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
+  padding: 0.5rem calc(var(--space) * 1.25);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+/* card: bordered surface panel (browse listings) */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.card-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 0.35rem 0.9rem;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+/* browse: namespace tree rail + per-namespace member listings */
+.site-nav {
+  display: flex;
+  gap: 0.25rem;
+
+  & a {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    text-decoration: none;
+    padding: 0.2rem 0.65rem;
+    border-radius: calc(var(--radius) - 3px);
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+  }
+}
+
+.browse-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+}
+
+.ns-rail {
+  overflow-y: auto;
+  background: var(--surface-2);
+  border-right: 1px solid var(--border);
+  padding: 0.6rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.ns-tree,
+.tree-kids {
+  list-style: none;
+  padding: 0;
+}
+
+.tree-kids {
+  padding-left: 0.9rem;
+}
+
+.tree-node {
+  display: block;
+  padding: 0.14rem 0.9rem;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:hover {
+    color: var(--accent);
+  }
+
+  &.selected {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+
+.ns-main {
+  background-image: radial-gradient(
+    light-dark(#d3d3cd, #2a2f3a) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+  overflow-y: auto;
+  padding: calc(var(--space) * 1.25);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+}
+
+.ns-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+
+  & a {
+    color: var(--text-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--accent);
+    }
+  }
+}
+
+.crumb-sep {
+  color: var(--text-muted);
+}
+
+.crumb-here {
+  font-weight: 650;
+}
+
+.ns-kind-chip {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05rem 0.4rem;
+  background: var(--surface);
+}
+
+.member-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.28rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+
+  & + .member-row {
+    border-top: 1px dashed var(--border);
+  }
+}
+
+a.member-row:hover {
+  background: var(--accent-soft);
+}
+
+.member-kw {
+  color: var(--text-muted);
+}
+
+.member-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.member-sig {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-meta {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+}
+
+/* 5. Utilities -------------------------------------------------- */
+.error {
+  color: var(--danger);
+}
+
+/* size: code-size treemap */
+.size-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.size-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space);
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.size-crumbs a {
+  color: var(--accent);
+  cursor: pointer;
+
+  &.crumb-here {
+    color: var(--text);
+    cursor: default;
+  }
+}
+
+.size-stats {
+  color: var(--text-muted);
+}
+
+.treemap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  margin: 0.5rem;
+  overflow: hidden;
+}
+
+.tile {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &.k-ns,
+  &.k-ability,
+  &.k-generic {
+    cursor: zoom-in;
+  }
+
+  &.k-fn,
+  &.k-specialization,
+  &.k-lambda {
+    padding: 1px 3px;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  }
+}
+
+.tile-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 14px;
+  padding: 0 3px;
+  font-weight: 600;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.size-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: 32rem;
+  padding: 0.35rem 0.55rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

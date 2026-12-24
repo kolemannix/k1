@@ -151,7 +151,7 @@ alias CXCursorVisitor = *fn(current: CXCursor, parent: CXCursor, client-data: CX
 
 @extern("clang_Cursor_isBitField") fn Cursor_isBitField(C: CXCursor): u32
 
-@extern("clang_getFieldDeclBitWidth") fn getFieldDeclBitWidth(C: CXCursor): int
+@extern("clang_getFieldDeclBitWidth") fn getFieldDeclBitWidth(C: CXCursor): c-int
 
 @extern("clang_getArrayElementType") fn getArrayElementType(T: CXType): CXType 
 @extern("clang_getArraySize") fn getArraySize(T: CXType): i64
@@ -174,6 +174,8 @@ alias CXCursorVisitor = *fn(current: CXCursor, parent: CXCursor, client-data: CX
 @extern("clang_getCursorDefinition") fn getCursorDefinition(C: CXCursor): CXCursor
 
 @extern("clang_Cursor_isNull") fn Cursor_isNull(C: CXCursor): i32
+@extern("clang_getCanonicalCursor") fn getCanonicalCursor(C: CXCursor): CXCursor
+@extern("clang_equalCursors") fn equalCursors(a: CXCursor, b: CXCursor): c-unsigned
 
 type CXSourceLocation = {
   ptr_data: array[ptr, 2],
@@ -208,6 +210,8 @@ type CXDiagnosticSeverity = either(c-unsigned, partial) {
 }
  
 @extern("clang_getDiagnosticSeverity") fn getDiagnosticSeverity(CXDiagnostic): CXDiagnosticSeverity
+@extern("clang_formatDiagnostic") fn formatDiagnostic(CXDiagnostic, options: c-unsigned): CXString
+@extern("clang_defaultDiagnosticDisplayOptions") fn defaultDiagnosticDisplayOptions(): c-unsigned
 
 alias CXFile = ptr
 
@@ -1486,7 +1490,3 @@ type CXTypeKind = either(c-unsigned, partial) {
 }
 let CXType_FirstBuiltin: CXTypeKind = :Void
 let CXType_LastBuiltin: CXTypeKind = :Ibm128
-// let CXType_OCLIntelSubgroupAVCImeResultSingleRefStreamout: CXTypeKind = :OCLIntelSubgroupAVCImeResultSingleReferenceStreamout
-// let CXType_OCLIntelSubgroupAVCImeResultDualRefStreamout: CXTypeKind = 173
-// let CXType_OCLIntelSubgroupAVCImeSingleRefStreamin: CXTypeKind = 174
-// let CXType_OCLIntelSubgroupAVCImeDualRefStreamin: CXTypeKind = 175

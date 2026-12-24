@@ -16,5 +16,5 @@ fn module(b: k1/build-config): k1/module {
   } else {
     for ["-Wl,--end-group", "-Wl,-Bstatic", "-lstdc++", "-Wl,-Bdynamic"] { link-args.append(it) }
   }
-  .0 | .{ libs = [.{ name = "clang", kind = :static }], libs-dir = llvm-lib, link-args, ignore = ["test"] }
+  .0 | .{ libs = [.{ name = "clang", kind = :static }], libs-dir = llvm-lib, link-args }
 }

@@ -13,6 +13,7 @@ own license.
 | ffc (fast_float) | `modules/core/libs/ffc.h`, `modules/core/ffc.h.k1` | MIT | in `ffc.h` |
 | Brotli | `modules/brotli` (a k1 port) and `modules/brotli/vendor` | MIT | `vendor/LICENSE` |
 | llhttp | `modules/http/vendor` | MIT | `LICENSE` there |
+| Datastar | `modules/repl/datastar-1.0.4.js`, `examples/grove/assets/datastar-1.0.4.js`, `examples/httpapp/web/assets/datastar.js` | MIT | https://github.com/starfederation/datastar |
 | SDL3 | `modules/sdl3/vendor` | Zlib | `LICENSE.txt` there |
 | SQLite | `modules/sqlite/vendor` | public domain | in `sqlite3.c` |
 | stb_truetype | `modules/stb/vendor` | MIT or public domain | in `stb_truetype.h` |

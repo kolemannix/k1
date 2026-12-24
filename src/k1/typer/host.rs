@@ -7,7 +7,7 @@ use crate::compiler::{
 use crate::parse::Interner;
 use crate::plan::{
     BUILD_FILE_NAME, BuildPlan, EditorSettings, LIBS_DIR_NAME, LibKind, PlanMem, PlannedLib,
-    PlannedModule, PlannedParams, PlannedSetup, TextOrigin,
+    PlannedModule, PlannedParams, TextOrigin,
 };
 use crate::vm::k1_types::K1CodeSpan;
 use std::path::PathBuf;
@@ -163,6 +163,7 @@ impl TypedProgram {
         }
         let order = self.get_dependency_order(&planner)?;
         let force_primary = matches!(request.command, Command::Setup { force: true });
+        planner.plan.tracked_inputs = std::mem::take(&mut self.tracked_inputs);
         self.run_setups(&planner, &order, build_value.unwrap(), force_primary)?;
         Ok(self.order_plan_modules(planner, &order))
     }
@@ -205,7 +206,7 @@ impl TypedProgram {
                 build_path,
                 false,
                 false,
-                Vec::new(),
+                &Default::default(),
                 overlay,
             )
         });
@@ -226,7 +227,7 @@ impl TypedProgram {
                 let module = planner.entries[index].module;
                 let name = self.ast.idents.intern(planner.plan.get(module.name));
                 let files = self.read_module_sources(name, read)?;
-                let hash = files[0].content_hash;
+                let hash = files.files[0].content_hash;
                 let dir = self.ast.idents.intern(planner.plan.get(module.path));
                 planner.entries[index].host = Some(self.compile_module(name, dir, files)?);
                 planner.entries[index].module.build_file_hash = Some(hash);
@@ -450,8 +451,7 @@ impl TypedProgram {
         )?
         else {
             if has_setup {
-                planner.entries[entry_index].module.setup =
-                    Some(PlannedSetup { outputs: MSlice::empty(), inputs: MSlice::empty() });
+                planner.entries[entry_index].module.setup_outputs = Some(MSlice::empty());
             }
             return Ok(());
         };
@@ -491,9 +491,7 @@ impl TypedProgram {
                 Err(e) => kbail!(self, span, "submodule '{}': {}", dir_spec, e),
             };
             let tmp = self.get_tmp_unsafe();
-            if crate::plan::build_file_path(&self.ast.idents, tmp, dir, &self.lsp.source_overlay)
-                .is_some()
-            {
+            if crate::compiler::has_build_file(tmp, dir, &self.lsp.source_overlay) {
                 kbail!(self, span, "submodule folder {} has its own {}", dir, BUILD_FILE_NAME);
             }
             let short_name = kpath::file_name(dir);
@@ -603,15 +601,8 @@ impl TypedProgram {
             self.plan_strings(&mut planner.plan, self.field_list(manifest, "link-args"));
         let outputs =
             self.plan_strings(&mut planner.plan, self.field_list(manifest, "setup-outputs"));
-        let inputs =
-            self.plan_strings(&mut planner.plan, self.field_list(manifest, "setup-inputs"));
-        if !has_setup && !(outputs.is_empty() && inputs.is_empty()) {
-            kbail!(
-                self,
-                span,
-                "setup-inputs and setup-outputs need a fn setup in this {}",
-                BUILD_FILE_NAME
-            );
+        if !has_setup && !outputs.is_empty() {
+            kbail!(self, span, "setup-outputs need a fn setup in this {}", BUILD_FILE_NAME);
         }
         let is_library = self.field_bool(manifest, "library");
 
@@ -625,7 +616,7 @@ impl TypedProgram {
         entry.module.libs = libs;
         entry.module.link_args = link_args;
         if has_setup {
-            entry.module.setup = Some(PlannedSetup { outputs, inputs });
+            entry.module.setup_outputs = Some(outputs);
         }
         Ok(())
     }
@@ -930,12 +921,14 @@ impl TypedProgram {
             let ctx_value = self.encode_struct(setup_ctx_type, &[("build", build_value)]);
             let frame = self.trace_push(TraceKind::SetupFn, req.module_name.as_u32(), 0);
             let ran = self.execute_static_function(setup_fn, &[ctx_value][..param_count], span);
+            let setup_inputs = std::mem::take(&mut self.tracked_inputs);
             self.trace_pop(frame);
             ran?;
             let tmp = self.get_tmp_unsafe();
             let mark = tmp.mark();
-            let finished = crate::compiler::finish_setup(&self.ast.idents, &req, started, tmp)
-                .map_err(|e| self.error_from_anyhow(e, span));
+            let finished =
+                crate::compiler::finish_setup(&self.ast.idents, &req, started, setup_inputs, tmp)
+                    .map_err(|e| self.error_from_anyhow(e, span));
             tmp.reset_to(mark);
             finished?;
         }

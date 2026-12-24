@@ -20,7 +20,7 @@ fn main(argc: u32, argv: ptr): i32 {
   app/init(args.db ? "grove.sqlite")
   let config = server/config/default() | .{ host = "127.0.0.1", port }
   let pool = uv/worker-pool/start(target-free-count = 4, max-worker-count = 32, capacity = 512)
-  let server = server/start(config, pool, (fn[bus](req: http/request) app/handle(req, bus)).to-dyn()).!
+  let server = server/start(config, libuv/default_loop().get(), pool, (fn[bus](req: http/request) app/handle(req, bus)).to-dyn()).!
   app/start-clock(bus)
   eprintln("The Grove   http://127.0.0.1:${server.port}/")
   server.run()

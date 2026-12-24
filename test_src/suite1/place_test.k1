@@ -45,10 +45,17 @@ ns for inner {
 
 @inline:never fn read-agg-param(v: array[int, 8]): int { v.&.[5] }
 @inline:never fn read-param(n: int): int { n.&.* }
+@inline:never fn make-inner(): inner { .{ a = 1, b = 2 } }
+@inline fn keep-agg-param-address(v: inner): int {
+  let kept: { at: *inner } = .{ at = v.& }
+  kept.at.b
+}
 
 @test fn param-addresses() {
   let v: array[int, 8] = .0
   v.[5] = 7
   assert-equals(read-agg-param(v), 7)
   assert-equals(read-param(2), 2)
+  assert-equals(keep-agg-param-address(.{ a = 1, b = 2 }), 2)
+  assert-equals(keep-agg-param-address(make-inner()), 2)
 }

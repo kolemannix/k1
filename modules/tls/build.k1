@@ -11,12 +11,13 @@ fn module(b: k1/build-config): k1/module {
   }
   .0 | .{
     libs,
-    setup-inputs  = ["vendor", "config"],
     setup-outputs = ["libs/libmbedtls.a", "libs/libmbedx509.a", "libs/libtfpsacrypto.a", "mbedtls.k1"],
   }
 }
 
 fn setup(ctx: k1/setup-ctx) {
+  k1/track-input("vendor")
+  k1/track-input("config")
   let deploy-target = if (ctx.build.target is :arm64-macos) "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0.0" else ""
   process/sh-verbose(`
     mkdir -p libs

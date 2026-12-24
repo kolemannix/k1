@@ -15,7 +15,6 @@ fn module(b: k1/build-config): k1/module {
   }
   .0 | .{
     libs,
-    setup-inputs  = ["vendor"],
     setup-outputs = ["libs/libsdl3.a", "c.k1"],
   }
 }
@@ -24,6 +23,7 @@ fn module(b: k1/build-config): k1/module {
 // vendor bumps replace vendor/ wholesale) and regenerates the sdl3 bindings.
 // Needs cmake and k1bindgen on PATH.
 fn setup(ctx: k1/setup-ctx) {
+  k1/track-input("vendor")
   let deploy-target = if (ctx.build.target is :arm64-macos) "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0.0" else ""
   process/sh-verbose(`
     mkdir -p libs

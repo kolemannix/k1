@@ -12,6 +12,7 @@ type migration = { name: string, sql: string, checksum: u64 }
 macro load-schema(name: code) { `sqlite/dbx/load-schema-from-dir($name, "\${k1/module-dir()}/schema")` }
 
 fn load-schema-from-dir(name: string, dir: string): schema {
+  k1/track-input(dir)
   let file-names: list[string] = list/empty()
   for files/list-dir(dir).! {
     if it.ends-with(".sql") { file-names.append(it) }

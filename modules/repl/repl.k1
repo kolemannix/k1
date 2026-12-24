@@ -1,0 +1,288 @@
+use http/response
+use http/server
+use http/sse-encoder
+use std/html
+use std/html/dom
+use std/json
+use std/stream/source
+use std/stream/waker
+use std/thread
+use uv/libuv
+
+type cell = {
+  name: string,
+  data: ptr,
+  draw-fn: ptr,
+  render-fn: *fn(cell) -> dom/node,
+  set-fn: *fn(ptr, string),
+}
+
+type input = { name: string, value: string }
+
+type session = {
+  cells: list[cell],
+  frame: int,
+  delay-ms: int,
+  is-paused: bool,
+  is-stepping: bool,
+  published-ns: u64,
+  scratch: *arena,
+  shared: uv/mutex[shared],
+}
+
+type shared = {
+  inputs: list[input],
+  input-arena: *arena,
+  page: list[u8],
+  page-no: int,
+  viewers: list[*viewer],
+}
+
+@mutable let opened: ?*session = :none
+
+let PAGE_INTERVAL_MS: u64 = 16
+
+// Cells: a name over memory the program owns, upserted by name
+
+fn put-cell(cell) {
+  #if params.on {
+    let session = get-session()
+    for r in session.cells.ref-iter() {
+      if r.name == cell.name { r.* = cell | .{ name = r.name }; return }
+    }
+    session.cells.append-in(heap, cell | .{ name = cell.name.copied-in(heap) })
+  } else { let _ = cell }
+}
+
+fn ignore-input(_data: ptr, _value: string) {}
+
+fn show[t](name: string, value: *t) { draw(name, value, fn(value: *t) display/display(value)) }
+
+fn bars[t](name: string, values: *t) {
+  draw(name, values, fn(values: *t) {
+    #if types/id[t].impl-of[as-span]() is :some _ or types/id[*t].impl-of[as-span]() is :some _ display-bars(values.as-span())
+    else #meta crash("repl/bars draws a list of numbers, not ${types/id[t].name()}")
+  })
+}
+
+fn draw[t](name: string, state: *t, draw-fn: *fn(*t) -> dom/node) {
+  put-cell(.{
+    name,
+    data = state.as[ptr],
+    draw-fn = draw-fn.as[ptr],
+    render-fn = fn(cell: cell -> dom/node) {
+      (cell.draw-fn.narrow[*fn(*t) -> dom/node])(cell.data.ref[t])
+    },
+    set-fn = ignore-input.&,
+  })
+}
+
+fn make-send-action(name: string, value: string): string {
+  "@post('/set',{payload:{name:${json/to-string(name)},value:$value}})"
+}
+
+fn checkbox(name: string, value: *bool) {
+  put-cell(.{
+    name,
+    data = value.as[ptr],
+    draw-fn = ptr/null,
+    render-fn = fn(cell: cell -> dom/node) {
+      let send = make-send-action(cell.name, "String(el.checked)")
+      $html/markup { <input type="checkbox" checked=${cell.data.ref[bool].*} data-on:change=${send}> }
+    },
+    set-fn = fn(data: ptr, value: string) { data.ref[bool].* = value == "true" },
+  })
+}
+
+fn button(name: string, is-pressed: *bool) {
+  put-cell(.{
+    name,
+    data = is-pressed.as[ptr],
+    draw-fn = ptr/null,
+    render-fn = fn(cell: cell -> dom/node) {
+      $html/markup { <button data-on:click=${make-send-action(cell.name, "''")}>${cell.name}</button> }
+    },
+    set-fn = fn(data: ptr, _value: string) { data.ref[bool].* = true },
+  })
+}
+
+fn slider[low: static int, high: static int](name: string, value: *int) {
+  put-cell(.{
+    name,
+    data = value.as[ptr],
+    draw-fn = ptr/null,
+    render-fn = fn(cell: cell -> dom/node) {
+      let send = make-send-action(cell.name, "el.value")
+      let value = cell.data.ref[int].*
+      $html/markup {
+        <input type="range" min=${low} max=${high} value=${value} data-on:input=${send}> <output>${value}</output>
+      }
+    },
+    set-fn = fn(data: ptr, value: string) {
+      if i64/from-string(value) is :ok n { data.ref[int].* = n.max(low).min(high) }
+    },
+  })
+}
+
+// Frames: the program's thread applies inputs and draws every cell here, so nothing races it
+
+fn frame() {
+  #if params.on {
+    let session = get-session()
+    session.frame = session.frame + 1
+    session.is-stepping = false
+    loop {
+      session.apply-inputs()
+      session.publish()
+      if session.is-stepping or not session.is-paused break
+      thread/sleep-ms(PAGE_INTERVAL_MS)
+    }
+    thread/sleep-ms(session.delay-ms.u())
+  }
+}
+
+ns for session {
+  fn apply-inputs(*self) {
+    uv/locked(self.shared, shared, {
+      for input in shared.inputs {
+        for self.cells { if it.name == input.name { (it.set-fn)(it.data, input.value) } }
+      }
+      shared.inputs.clear()
+      shared.input-arena.reset()
+    })
+  }
+
+  fn publish(*self) {
+    let now = libuv/hrtime()
+    if now - self.published-ns < PAGE_INTERVAL_MS * 1_000_000 return
+    self.published-ns = now
+    mem/with-arena(self.scratch, {
+      let page = $html/markup {
+        <main id="repl">
+          <p>"frame ${self.frame}"</p>
+          #for cell in self.cells {
+            <section><h2>${cell.name}</h2>${(cell.render-fn)(cell)}</section>
+          }
+        </main>
+      }
+      let bytes = page.to-string().span-bytes()
+      uv/locked(self.shared, shared, {
+        if bytes != shared.page.as-span() {
+          shared.page.clear()
+          shared.page.append-span-in(heap, bytes)
+          shared.page-no = shared.page-no + 1
+          for shared.viewers { it.waker.wake() }
+        }
+      })
+    })
+    self.scratch.reset()
+  }
+}
+
+// Viewers: each tab streams the latest page, skipping the ones it was too slow for
+
+type viewer = { *session, page: list[u8], page-no: int, waker, part: span[u8] }
+
+impl source[t = u8] for viewer {
+  fn start(self: *viewer, waker) {
+    self.waker = waker
+    uv/locked(self.session.shared, shared, { shared.viewers.append-in(heap, self) })
+  }
+
+  fn pull(self: *viewer): std/stream/pull[u8] {
+    uv/locked(self.session.shared, shared, {
+      if self.page-no == shared.page-no return :pending
+      self.page-no = shared.page-no
+      self.page.clear()
+      self.page.append-span(shared.page.as-span())
+    })
+    self.part = self.page.as-span()
+    :chunk span/wrap-single(self.part.&)
+  }
+
+  fn stop(self: *viewer) {
+    uv/locked(self.session.shared, shared, {
+      shared.viewers.filter-in-place(fn[self] v. v.as[ptr] != self.as[ptr])
+    })
+  }
+}
+
+// Server: its own thread and loop
+
+$http/routing/define(route) {
+  get home "/"
+  get client-js "/datastar.js"
+  get events "/events"
+  post set "/set"
+}
+
+fn read-input(path: string): string {
+  k1/track-input(path)
+  std/files/read-to-string(path).!
+}
+
+fn handle(req: http/request): response {
+  let session = opened.!
+  require route/parse-request(req.head) is :ok r else return response/not-found()
+  if r is {
+    :home -> {
+      let style = #static read-input("${k1/module-dir()}/repl.css")
+      response/html(`
+        <!doctype html><meta charset="utf-8"><title>k1 repl</title><style>$style</style>
+        <script type="module" src="/datastar.js"></script>
+        <body data-init="@get('/events',{openWhenHidden:true,retry:'always',retryMaxCount:Infinity,retryInterval:200})">
+        <main id="repl"></main>
+        `)
+    },
+    :client-js -> response/from-string(
+      :ok,
+      "text/javascript",
+      #static read-input("${k1/module-dir()}/datastar-1.0.4.js"),
+    ),
+    :events -> {
+      let viewer: *viewer = mem/new(.{ session, page = [], page-no = 0, waker = waker/noop(), part = span/empty() })
+      response/sse(source/through(viewer.to-dyn(), sse-encoder/new("datastar-patch-elements", "elements")))
+    },
+    :set -> {
+      require json/parse[input](string/wrap-bytes(req.body)) is :ok input else return response/new(:bad-request)
+      uv/locked(session.shared, shared, {
+        shared.inputs.append-in(heap, .{
+          name  = input.name.copied-in(shared.input-arena),
+          value = input.value.copied-in(shared.input-arena),
+        })
+      })
+      response/no-content()
+    },
+  }
+}
+
+fn get-session(): *session {
+  if opened is :some session return session
+  let session: *session = heap.new(.{
+    cells        = [],
+    frame        = 0,
+    delay-ms     = 10,
+    is-paused    = false,
+    is-stepping  = false,
+    published-ns = 0,
+    scratch      = arena/init(8 * arena/mb),
+    shared       = uninit,
+  })
+  session.shared.init(.{ inputs = [], input-arena = arena/init(arena/mb), page = [], page-no = 0, viewers = [] })
+  opened = :some session
+  checkbox("repl/paused", session.is-paused.&)
+  button("repl/step", session.is-stepping.&)
+  slider[0, 200]("repl/delay-ms", session.delay-ms.&)
+
+  let pool = uv/worker-pool/start(target-free-count = 2, max-worker-count = 8, capacity = 64)
+  let config = server/config/default() | .{ port = params.port, handle-signals = false }
+  let uv-loop: *libuv/uv-loop = heap.alloc-t()
+  uv/check(libuv/loop_init(uv-loop.as())).!
+  let server = if server/start(config, uv-loop, pool, (fn(req: http/request) handle(req)).to-dyn()) is {
+    :ok server -> server,
+    :err e -> crash("repl: port ${params.port}: $e; choose another with -D repl.port=<port>"),
+  }
+  thread/start-detached(fn(server: *server -> ptr) { server.run(); ptr/null }, server)
+  eprintln("repl: http://127.0.0.1:${server.port}/")
+  session
+}

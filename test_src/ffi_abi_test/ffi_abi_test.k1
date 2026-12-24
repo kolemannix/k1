@@ -75,6 +75,12 @@
 
   @extern("takesFnStruct") fn takes-fn-struct(f: *fn(s: { a: u64, b: u64, c: u64, d: u64 }) -> i32): i32
 
+  alias narrow-fn = *fn(a: i8, b: u16) -> i8
+  type fn-ops = { narrow: narrow-fn }
+  @extern("takesNarrowFn") fn takes-narrow-fn(f: narrow-fn): i32
+  @extern("callsFnOps") fn calls-fn-ops(ops: *fn-ops): i32
+  @extern("getCFn") fn get-c-fn(): narrow-fn
+
   type tag-union = either(u32) { a(i32) = 0, b(i64) = 1, c(ptr) = 2 }
   // fn-level lib overrides the ns-level lib (same lib here; exercises the explicit form)
   @extern("TagUnion_iszero") @lib("foo") fn tag-union-iszero(x: tag-union): i32
@@ -272,12 +278,7 @@
 
 }
 
-@test:runtime fn test-fn-ptr() {
-  // We don't run this one at compile-time because there is no actual function to pass.
-  // FIXME: You can't pass a k1 function to a compiled library at comptime
-  //        since the function pointer doesn't exist; we'd have to JIT the function.
-  //        We should prevent this, somehow
-
+@test fn test-fn-ptr() {
   let sum = foo/takes-fn(sum-fn.&)
   assert-equals(sum, 1+2+3+4)
 
@@ -290,7 +291,14 @@
   assert-equals(rt3.r, 2)
   assert-equals(rt3.g, 3)
   assert-equals(rt3.b, 4)
+
+  assert-equals(foo/takes-narrow-fn(add-narrow.&), -5)
+  let ops: foo/fn-ops = .{ narrow = add-narrow.& }
+  assert-equals(foo/calls-fn-ops(ops.&), -5)
+  assert-equals((foo/get-c-fn())(-3i8, 1u16), -2i8)
 }
+
+fn add-narrow(a: i8, b: u16): i8 { a + b.low[i8] }
 
 fn bump-rgb3(x: foo/rgb3): foo/rgb3 {
   .{ r = x.r + 1, g = x.g + 1, b = x.b + 1 }

@@ -8,19 +8,18 @@ fn make_test_ast() -> ParsedProgram {
     ast
 }
 
-fn set_up<'ast>(input: &str, ast: &'ast mut ParsedProgram) -> Parser<'static, 'ast> {
+fn set_up<'ast>(input: &str, ast: &'ast mut ParsedProgram) -> Parser<'ast> {
     let file_path = ast.idents.intern("unit_test/unit_test.k1");
     let source = SourceFile::make(&mut ast.mem, file_path, input);
     let module_id = ModuleId::ONE;
     let module_name = ast.idents.intern("unit_test");
     let file_id = ast.sources.add_file(source);
-    let mut lexed = lex(input, Lexed::default());
+    let mut lexed = lex(&mut ast.mem, input);
     ast.register_lexed_file(file_id, &mut lexed).unwrap();
     println!("{:#?}", lexed.tokens);
     println!("{:#?}", lexed.kinds);
-    let lexed: &'static Lexed = Box::leak(Box::new(lexed));
     let ns_id = init_module(module_name, ast);
-    Parser::make_for_file(module_id, ns_id, ast, lexed, file_id)
+    Parser::make_for_file(module_id, ns_id, ast, &lexed, file_id)
 }
 
 fn test_single_expr(input: &str) -> Result<(ParsedProgram, ParsedExpr), ParseError> {
@@ -617,33 +616,6 @@ fn consecutive_strings() -> ParseResult<()> {
 }
 
 #[test]
-fn lex_error_does_not_poison_reused_token_buffer() {
-    let mut ast = make_test_ast();
-    let bad_file_path = ast.idents.intern("unit_test/bad.k1");
-    let bad =
-        SourceFile::make(&mut ast.mem, bad_file_path, "let x = \"unterminated\nfn f(): i32 { 0 }");
-    let good_file_path = ast.idents.intern("unit_test/good.k1");
-    let good = SourceFile::make(&mut ast.mem, good_file_path, "fn g(): i32 { 42 }");
-
-    let bad_id = ast.sources.add_file(bad);
-    let bad_content = ast.sources.get(bad_id).content(&ast.mem);
-    let mut lexed = lex(bad_content, Lexed::default());
-    assert!(ast.register_lexed_file(bad_id, &mut lexed).is_err());
-    assert!(!lexed.tokens.is_empty());
-
-    let good_id = ast.sources.add_file(good);
-    let good_content = ast.sources.get(good_id).content(&ast.mem);
-    let mut lexed = lex(good_content, lexed);
-    ast.register_lexed_file(good_id, &mut lexed).unwrap();
-    let base = ast.sources.get(good_id).base;
-    for t in &lexed.tokens {
-        if t.kind != TokenKind::Eof {
-            assert_eq!(ast.sources.file_of(t.span(base, &lexed.long_tokens).global_start), good_id);
-        }
-    }
-}
-
-#[test]
 fn long_token_has_a_span() {
     let mut ast = make_test_ast();
     let path = ast.idents.intern("unit_test/long.k1");
@@ -651,14 +623,14 @@ fn long_token_has_a_span() {
     let content = format!("let s = \"{literal}\"\nlet t = 1");
     let source = SourceFile::make(&mut ast.mem, path, &content);
     let file_id = ast.sources.add_file(source);
-    let mut lexed = lex(&content, Lexed::default());
+    let mut lexed = lex(&mut ast.mem, &content);
     assert_eq!(lexed.long_tokens.len(), 1);
     assert_eq!(lexed.get_token_start_len(lexed.tokens[3]), (8, 70_002));
     ast.register_lexed_file(file_id, &mut lexed).unwrap();
     let string_token = lexed.tokens[3];
     assert_eq!(string_token.kind, TokenKind::StringDoneDq);
     let source = ast.sources.get(file_id);
-    let span = string_token.span(source.base, &lexed.long_tokens);
+    let span = string_token.span(source.base, lexed.long_tokens);
     assert_eq!(
         (
             ast.sources.file_of(span.global_start),

@@ -5,13 +5,8 @@ use clang/CXCursor
 use clang/CXString
 use std/map
 use std/set
+use types/layout
 
-// TODO:
-// - [x] Extract fn param names by traversing the children, not just cheating by only looking at its 'cx-type' like we are now
-// - [ ] support bitfields (track bitfield start/end; if possible emit a std/deftype/bitfield call
-// - [x] Use derived cli arg parser
-// - [x] Embed sizeof / alignof / offsetof assertions
-// - [x] Support Unions
 fn main(argc: u32, argv: ptr): i32 {
   let output = start(std/sys/parse-main-args(argc, argv))
   if output is :err msg { eprintln("ERROR: $msg"); return 1 }
@@ -67,7 +62,7 @@ fn start(args: span[string]): result[string, string] {
   let args = if std/settings/from-args[bindgen-args](args) is { :ok args -> args, :err msg -> return :err "Failed to parse arguments: $msg" }
 
 
-  let index: CXIndex = clang/createIndex(1, 1)
+  let index: CXIndex = clang/createIndex(1, 0)
   let unit: CXTranslationUnit = uninit
 
   // Ours goes first so a caller-supplied -resource-dir wins
@@ -91,28 +86,22 @@ fn start(args: span[string]): result[string, string] {
     :none, 0,
     clang/tu-flag/DetailedPreprocessingRecord.bit-or(clang/tu-flag/SkipFunctionBodies), unit.&
   )
-  if err != 0 {
-    crash("clang failed on ${args.lib-name}")
-  }
-
-  let num-diagnostics = clang/getNumDiagnostics(unit)
-  for 0.until(num-diagnostics) {
+  if err != 0 return :err "clang failed to parse ${args.in-path}"
+  let clang-failed = false
+  for 0.until(clang/getNumDiagnostics(unit)) {
     let d = clang/getDiagnostic(unit, it.low[u32])
+    eprintln(clang/formatDiagnostic(d, clang/defaultDiagnosticDisplayOptions()).to-string())
     let severity = clang/getDiagnosticSeverity(d)
-    eprintln("diag: ${severity.enum-name()}")
+    if severity == :CXDiagnostic_Error or severity == :CXDiagnostic_Fatal { clang-failed = true }
   }
+  if clang-failed return :err "clang reported errors in ${args.in-path}"
 
-  let cursor: clang/CXCursor = clang/getTranslationUnitCursor(unit)
   let parsed-renames = map/with-capacity-in[k = string, v = string](mem/tmp(), args.rename.len())
   for s in args.rename {
-    require s.split-once(":") is .{ before = from, after = :some to } and to.non-empty() and not to.contains(':') else {
-      eprintln("Bad rename: $s")
-      continue
-    }
+    require s.split-once(":") is .{ before = from, after = :some to } and to.non-empty() and not to.contains(':') else return :err "Bad rename: $s"
     parsed-renames.insert-in(mem/tmp(), from, to)
   }
   let state: bindgen-state = .{
-    out-path = args.out-path,
     unit,
     defns = list/empty(),
     macro-names = set/new(),
@@ -123,11 +112,7 @@ fn start(args: span[string]): result[string, string] {
     opaque-names = set/from-span-in(mem/tmp(), args.opaque.as-span()),
     name-config = .{ suffix-strips = args.strip-suffix, prefix-strips = args.strip-prefix, renames = parsed-renames },
   }
-  clang/visitChildren(
-    parent = cursor,
-    visitor = visit-root.&,
-    client_data = state.&.as[ptr]
-  )
+  for collect-children(clang/getTranslationUnitCursor(unit)) { visit-root(state.&, it) }
 
   info("Found ${state.defns.len()} definitions in ${args.in-path}. Emitting to ${args.out-path ? "stdout"}")
 
@@ -154,25 +139,24 @@ fn start(args: span[string]): result[string, string] {
         out.writeln("// BINDGEN ERROR: $raw-name: $e")
         if it.layout is :some layout {
           out.write("type $name = ")
-          write-k1-type(:opaque .{ size = layout.size, align = layout.align }, indent = 0)
+          write-k1-type(:opaque layout, indent = 0)
           out.write("\n")
         }
         continue
       }
       if it.kind is {
         :typedef typedef -> {
-          let skip = false
-          if typedef.alias {
-            if typedef.type is :name target-name and state.name-config.transformed-name(target-name) == name {
-              skip = true
+          if typedef.type is :struct s {
+            for unit in s.units {
+              out.writeln("\$std/deftype/bitfield(${unit.name}(${unit.backing})) {")
+              for unit.members { out.writeln("  ${mangle-name(it.name)} = ${it.width},") }
+              out.writeln("}")
             }
           }
-          if not skip {
-            out.write("${if typedef.alias "alias" else "type"} $name = ")
-            write-k1-type(typedef.type, indent = 0)
-            out.write("\n")
-            write-layout-assertion(layout-asserts.&, name, typedef.type, it.layout)
-          }
+          out.write("${if typedef.alias "alias" else "type"} $name = ")
+          write-k1-type(typedef.type, indent = 0)
+          out.write("\n")
+          write-layout-assertion(layout-asserts.&, name, typedef.type, it.layout)
         },
         :constant constant -> {
           out.write("let ")
@@ -223,7 +207,7 @@ fn start(args: span[string]): result[string, string] {
   }
 
   let s = out.build()
-  if state.out-path is {
+  if args.out-path is {
     :none -> { print(s) },
     :some path -> { files/write-entire-file(out-path = path, contents = s).! }
   }
@@ -233,18 +217,11 @@ fn start(args: span[string]): result[string, string] {
 fn write-layout-assertion(w: *string-builder, name: string, type: k1-type, ?layout) {
   if layout is :some layout {
     w.write("  assert-layout[$name](${layout.size}, ${layout.align}, [")
-    if type is :struct .{ fields, kind = :struct } {
-      for fields {
-        w.write("${it.offset ? 0}, ")
-      }
+    if type is :struct s and not (s.kind is :union) {
+      for s.fields { w.write("${it.offset}, ") }
     }
     w.writeln("])")
   }
-}
-
-type layout = {
-  size,
-  align: size,
 }
 
 type k1-defn = { 
@@ -266,19 +243,23 @@ type k1-type = either {
   error-c(string),
   k1(string),
   name(string),
-  struct({ fields: list[{ name: string, type: k1-type, offset: ?size }], kind: either { struct, union } }),
+  struct({
+    fields: list[{ name: string, type: k1-type, offset: size, layout }],
+    kind: either { struct, union, packed },
+    units: list[{ name: string, backing: string, members: list[{ name: string, width: size }] }],
+  }),
   enum({ int-type: string, members: list[{ name: string, explicit-value: string }] }),
   fn-type({ *fn-type }),
   ref({ inner: *k1-type }),
   fn-pointer({ inner: *k1-type }),
   array({ elem-type: *k1-type, size }),
-  opaque({ size, align: size })
+  opaque(layout)
 }
 
 let k1-keywords: span[string] = [
   "fn", "let", "and", "or", "if", "else", "while", "loop", "ns",
-  "for", "in", "ability", "impl", "not", "is", "builtin", "where",
-  "context", "use", "require", "defer",
+  "for", "in", "ability", "impl", "not", "is", "where",
+  "context", "use", "require", "defer", "self",
 ]
 fn mangle-name(name: string): string {
   for k1-keywords {
@@ -307,7 +288,7 @@ fn write-k1-type(context w: *string-builder, name-config)(k1-type, indent: size)
       w.write(transformed-name)
     },
     :struct s -> {
-      if s.kind is :union { w.write("union ") }
+      if s.kind is :union { w.write("union ") } else if s.kind is :packed { w.write("packed ") }
       w.write("{")
       if s.fields.non-empty() w.writeln("")
       for s.fields {
@@ -360,8 +341,8 @@ fn write-k1-type(context w: *string-builder, name-config)(k1-type, indent: size)
       a.size.print-to(w)
       w.write("]")
     },
-    :opaque opaque -> {
-      w.write("opaque[$size, $align]", opaque)
+    :opaque layout -> {
+      w.write("opaque[$size, $align]", layout)
     }
   }
 }
@@ -400,7 +381,6 @@ ns for name-config {
   }
 }
 type bindgen-state = {
-  out-path: ?string,
   unit: CXTranslationUnit,
   // state / output
   defns: list[k1-defn],
@@ -422,14 +402,9 @@ ns for bindgen-state {
     debug("is-opaque-name $name? $result")
     result
   }
-  fn is-whitelist-mode(self: *bindgen-state): bool {
-    self.include-names.non-empty()
-  }
   fn should-include-name(self: *bindgen-state, name: string): bool {
-    if self.is-whitelist-mode() {
-      return self.include-names.contains(name)
-    }
-    
+    if self.include-names.non-empty() return self.include-names.contains(name)
+
     for exclude in self.exclude-substrings {
       if exclude.ends-with("$") {
         if name.ends-with(exclude.drop-right(1)) return false
@@ -441,227 +416,229 @@ ns for bindgen-state {
   }
 }
 
-fn visit-struct(struct-root: CXCursor): { fields: k1-type:struct.fields, nested: list[k1-defn], pending-anon-decl: ?k1-type, error: ?string } {
-  @returned let result = .0
-  debug("Handling struct decl")
-  clang/visitChildren(
-    parent = struct-root,
-    visitor = visit-struct-member.&,
-    client_data = result.&.as[ptr]
-  )
+fn collect-children(parent: CXCursor): list[CXCursor] {
+  let children: list[CXCursor] = list/empty()
+  let append-child = fn(
+    current: CXCursor,
+    _parent: CXCursor,
+    data: clang/CXClientData -> clang/CXChildVisitResult
+  ) {
+    data.narrow[*list[CXCursor]].append(current)
+    :Continue
+  }
+  clang/visitChildren(parent = parent, visitor = append-child.&, client_data = children.&.as[ptr])
+  children
+}
+
+fn visit-struct(bg: *bindgen-state, decl: CXCursor): { struct: k1-type:struct, error: ?string } {
+  @returned let result = .{
+    struct = .{
+      fields = list/empty(),
+      kind = if clang/getCursorKind(decl) is :UnionDecl { :union } else :struct,
+      units = list/empty(),
+    },
+    error = :none,
+  }
+  let c-layout = layout-for-cursor(decl).!
+  let is-union = result.struct.kind is :union
+  let fields: list[CXCursor] = list/empty()
+  for member in collect-children(decl) {
+    let kind = clang/getCursorKind(member)
+    if kind is {
+      :FieldDecl -> fields.append(member),
+      :StructDecl or :UnionDecl -> {
+        if clang/Cursor_isAnonymousRecordDecl(member).as-bool() {
+          result.error = :some "anonymous struct or union member"
+        } else {
+          append-record(bg, member)
+        }
+      },
+      :EnumDecl -> append-enum(bg, member),
+      :StaticAssert -> {},
+      _ -> if not clang/isAttribute(kind).as-bool() {
+        result.error = :some "Encountered unexpected cursor kind in struct member: ${kind.enum-name()} ${clang/getCursorDisplayName(member).to-string()}"
+      }
+    }
+  }
+  if result.error is :some _ return result
+  let run: list[{ name: string, offset: size, width: size, unit-start: size, unit-bits: size }] = list/empty()
+  for member in fields {
+    let name = clang/getCursorSpelling(member).to-string()
+    let cx-type = clang/getCanonicalType(clang/getCursorType(member))
+    let offset = clang/Cursor_getOffsetOfField(member)
+    if clang/Cursor_isBitField(member).as-bool() {
+      let width: size = clang/getFieldDeclBitWidth(member)
+      let int-type = if cx-type.kind is :Enum {
+        clang/getCanonicalType(clang/getEnumDeclIntegerType(clang/getTypeDeclaration(cx-type)))
+      } else cx-type
+      let is-unsigned = if int-type.kind is {
+        :Bool or :Char_U or :UChar or :UShort or :UInt or :ULong or :ULongLong -> true,
+        _ -> false,
+      }
+      let unit-bits = clang/Type_getSizeOf(int-type) * 8
+      let unit-start = offset - offset % unit-bits
+      result.error = if is-union {
+        :some "bitfield in a union"
+      } else if clang/Cursor_isAnonymous(decl).as-bool() {
+        :some "bitfield in an anonymous record"
+      } else if width > 1 and name.non-empty() and not is-unsigned {
+        :some "signed bitfield '$name'"
+      } else if offset + width > unit-start + unit-bits {
+        :some "bitfield '$name' crosses its type's storage unit"
+      } else :none
+      if result.error is :some _ return result
+      if width > 0 run.append(.{ name, offset, width, unit-start, unit-bits })
+
+      let has-next = it-index + 1 < fields.len()
+      if not (has-next and clang/Cursor_isBitField(fields.[it-index + 1]).as-bool()) {
+        let run-limit = if has-next clang/Cursor_getOffsetOfField(fields.[it-index + 1]) else c-layout.size * 8
+        let ordinary-end = if result.struct.fields.last() is :some f (f.offset + f.layout.size) * 8 else 0
+        let first = 0
+        while first < run.len() {
+          // === unit: the widest declared unit of the run that holds this bitfield ===
+          let start = run.[first].unit-start
+          let bits = run.[first].unit-bits
+          for other in run {
+            if other.unit-start <= start and start + bits <= other.unit-start + other.unit-bits {
+              start = other.unit-start
+              bits = other.unit-bits
+            }
+          }
+          let last = first
+          while last + 1 < run.len() and run.[last + 1].offset < start + bits { last = last + 1 }
+
+          // === halved while an ordinary neighbour sits inside it ===
+          let used-end = run.[last].offset + run.[last].width
+          while bits > 8 and (start < ordinary-end or start + bits > run-limit) {
+            let half = bits / 2
+            let half-start = if run.[first].offset >= start + half { start + half } else start
+            if used-end > half-start + half break
+            start = half-start
+            bits = half
+          }
+
+          let index = result.struct.units.len()
+          let unit-name = "${bg.name-config.transformed-name(clang/getCursorSpelling(decl).to-string())}-bits-$index"
+          let members: k1-type:struct.units.t.members = list/empty()
+          let filled = start
+          for first.until(last + 1) {
+            let bitfield = run.[it]
+            if bitfield.offset > filled members.append(.{ name = "pad-${filled - start}", width = bitfield.offset - filled })
+            let member-name = if bitfield.name.is-empty() "pad-${bitfield.offset - start}" else bitfield.name
+            members.append(.{ name = member-name, width = bitfield.width })
+            filled = bitfield.offset + bitfield.width
+          }
+          result.struct.units.append(.{ name = unit-name, backing = "u$bits", members })
+          result.struct.fields.append(.{ name = "bits-$index", type = :k1 unit-name, offset = start / 8, layout = .{ size = bits / 8, align = bits / 8 } })
+          first = last + 1
+        }
+        run.clear()
+      }
+    } else {
+      let type = map-type(bg, clang/getCursorType(member))
+      if find-type-error(type) is :some msg {
+        result.error = :some "Failed to map type of struct field '$name': $msg"
+        return result
+      }
+      let size = clang/Type_getSizeOf(cx-type).max(0)
+      let align = if size == 0 1 else clang/Type_getAlignOf(cx-type)
+      result.struct.fields.append(.{ name, type, offset = offset / 8, layout = .{ size, align } })
+    }
+  }
+
+  // === layout: where K1 would put these fields, against where C put them ===
+  let end = 0
+  let packed-end = 0
+  let align = 1
+  let offsets-natural = true
+  let offsets-packed = not is-union
+  for result.struct.fields {
+    let start = if is-union 0 else end + ptr/get-align-offset(end, it.layout.align)
+    if it.offset != start { offsets-natural = false }
+    if it.offset != packed-end { offsets-packed = false }
+    end = if is-union end.max(it.layout.size) else start + it.layout.size
+    packed-end = packed-end + it.layout.size
+    align = align.max(it.layout.align)
+  }
+  let is-natural = offsets-natural and c-layout.align == align and c-layout.size == end + ptr/get-align-offset(end, align)
+  let is-packed = offsets-packed and c-layout.align == 1 and c-layout.size == packed-end
+  if not is-natural {
+    if is-packed { result.struct.kind = :packed } else { result.error = :some "layout is neither natural nor packed" }
+  }
   result
 }
 
-fn visit-struct-member(
-  current: CXCursor,
-  _parent: CXCursor,
-  data: clang/CXClientData,
-): clang/CXChildVisitResult {
-  let result = data.narrow[*visit-struct.return]
-  let cursor-display-name = clang/getCursorDisplayName(current).to-string()
-  let cursor-spelling = clang/getCursorSpelling(current).to-string()
-  debug("visit-struct-member $cursor-display-name")
-  let cursor-kind = clang/getCursorKind(current)
-  if cursor-kind is {
-    :FieldDecl -> {
-      let field-name = cursor-spelling
-      let typ = if result.pending-anon-decl is {
-        :none -> {
-          let cx-type = clang/getCursorType(current)
-          let is-bitfield = clang/Cursor_isBitField(current).as-bool()
-          if is-bitfield {
-            result.error = :some "bitfields are not supported yet"
-            return :Break
-          }
-          let mapped = map-type(cx-type)
-          if find-type-error(mapped) is :some msg {
-            result.error = :some "Failed to map type of struct field '$field-name': $msg"
-            return :Break
-          }
-          mapped
-        },
-        :some pending -> pending
-      }
-      result.pending-anon-decl = :none
-      let offset-bits = clang/Cursor_getOffsetOfField(current)
-      let offset: ?size = if offset-bits >= 0 :some(offset-bits / 8) else :none
-      result.fields.append(.{ name = field-name, type = typ, offset })
-      :Continue
-    },
-    :StructDecl or :UnionDecl -> {
-      // Anonymous member
-      let kind: k1-type:struct.kind = if cursor-kind is :StructDecl { :struct } else :union
-      let is-anon = clang/Cursor_isAnonymous(current).as-bool()
-      if is-anon {
-        debug("recursing into struct member $cursor-spelling")
-        let anon-result = visit-struct(current)
-        for anon-result.nested { result.nested.append(it) }
-        if anon-result.error is :some msg {
-          result.error = :some msg
-          :Break
-        } else {
-           result.pending-anon-decl = :some :struct .{ fields = anon-result.fields, kind }
-          :Continue
-        }
-      } else {
-        if not clang/isCursorDefinition(current).as-bool() return :Continue
-        let nested-result = visit-struct(current)
-        for nested-result.nested { result.nested.append(it) }
-        result.nested.append(.{
-          name = cursor-spelling,
-          error = nested-result.error,
-          kind = :typedef .{ type = :struct .{ fields = nested-result.fields, kind }, alias = false },
-          layout = layout-for-cursor(current),
-        })
-        :Continue
-      }
-    },
-    _ -> {
-      result.error = :some "Encountered unexpected cursor kind in struct member: ${cursor-kind.enum-name()} $cursor-display-name"
-      :Break
-    }
-  }
-}
-
-fn visit-enum(enum-root: CXCursor): { enum: k1-type:enum, error: ?string } {
+fn visit-enum(bg: *bindgen-state, enum-root: CXCursor): { enum: k1-type:enum, error: ?string } {
   @returned let result = .0
-  let int-cx-type = clang/getEnumDeclIntegerType(enum-root)
-  let int-type = if map-type(int-cx-type) is {
+  let int-type = if map-type(bg, clang/getEnumDeclIntegerType(enum-root)) is {
     :error-c c-type -> { result.error = :some "Failed to map type: $c-type"; return result },
     :k1 t -> t,
     other -> { result.error = :some "bad int type"; return result },
   }
   result.enum.int-type = int-type
-  let visit-enum-member = fn(
-    current: CXCursor,
-    _parent: CXCursor,
-    data: clang/CXClientData -> clang/CXChildVisitResult
-  ) {
-    let result = data.narrow[*visit-enum.return]
-    let cursor-display-name = clang/getCursorDisplayName(current).to-string()
-    let cursor-spelling = clang/getCursorSpelling(current).to-string()
-    let cursor-kind = clang/getCursorKind(current)
-    if clang/isAttribute(cursor-kind).as-bool() return :Continue
-    if cursor-kind is {
-      :EnumConstantDecl -> {
-        let member-name = cursor-spelling
-        let value-i64 = clang/getEnumConstantDeclValue(current)
-        let value: string = value-i64.to-string()
-        let dup = false
-        for result.enum.members { if it.explicit-value == value { dup = true } }
-        if not dup {
-          result.enum.members.append(.{ name = member-name, explicit-value = value })
-        }
-        :Continue
-      },
-      _ -> {
-        result.error = :some "Encountered unexpected cursor kind in enum: ${cursor-kind.enum-name()} $cursor-display-name"
-        :Break
-      }
+  for member in collect-children(enum-root) {
+    let kind = clang/getCursorKind(member)
+    if clang/isAttribute(kind).as-bool() continue
+    if not (kind is :EnumConstantDecl) {
+      result.error = :some "Encountered unexpected cursor kind in enum: ${kind.enum-name()} ${clang/getCursorDisplayName(member).to-string()}"
+      return result
+    }
+    let value: string = if int-type.starts-with("u") {
+      clang/getEnumConstantDeclUnsignedValue(member).to-string()
+    } else {
+      clang/getEnumConstantDeclValue(member).to-string()
+    }
+    let dup = false
+    for result.enum.members { if it.explicit-value == value { dup = true } }
+    if not dup {
+      result.enum.members.append(.{ name = clang/getCursorSpelling(member).to-string(), explicit-value = value })
     }
   }
-  clang/visitChildren(
-    parent = enum-root,
-    visitor = visit-enum-member.&,
-    client_data = result.&.as[ptr]
-  )
   result
 }
 
-fn get-location(cursor: CXCursor): { location: clang/CXSourceLocation, filename: string, line: u32 } {
-  let location = clang/getCursorLocation(cursor)
-  let nulllocn = clang/getNullLocation()
-  if clang/equalLocations(location, nulllocn).as-bool() {
-    info("ERROR: got null location, but We Continue")
-  }
-  let file: clang/CXFile = uninit
-  let line: u32 = uninit
-  clang/getFileLocation(location, file.&.as(), line.&.as(), :none, :none)
-  // Compiler-predefined macros have no file
-  let filename = if file.is-null() "" else clang/getFileName(file).to-string()
-  .{ location, filename, line }
-}
-
-fn visit-root(
-  current: CXCursor,
-  _parent: CXCursor,
-  client-data: clang/CXClientData,
-): clang/CXChildVisitResult {
-  let bg = client-data.narrow[*bindgen-state]
+fn visit-root(bg: *bindgen-state, current: CXCursor) {
   let cursor-kind = clang/getCursorKind(current)
 
   let display-name = clang/getCursorDisplayName(current).to-string()
-  let locn = get-location(current)
-  let is-system = clang/Location_isInSystemHeader(locn.location).as-bool()
+  let is-system = clang/Location_isInSystemHeader(clang/getCursorLocation(current)).as-bool()
   debug("visiting definition: `$display-name` is-system=$is-system")
   if is-system and bg.skip-system-defns {
     debug("  skipping system defn")
-    return :Continue
+    return
   }
+  let is-redeclaration = clang/equalCursors(current, clang/getCanonicalCursor(current)) == 0
+  if is-redeclaration and (cursor-kind == :FunctionDecl or cursor-kind == :VarDecl or cursor-kind == :TypedefDecl) return
 
   if cursor-kind is {
-    :StructDecl or :UnionDecl -> {
-      let name = clang/getCursorSpelling(current).to-string()
-      let kind = if cursor-kind is :StructDecl { :struct: k1-type:struct.kind } else :union
-      if clang/isCursorDefinition(current).as-bool() {
-
-        if bg.is-opaque-name(name) {
-          append-opaque(bg, name, visit-opaque(current))
-          return :Continue
-        }
-
-        let struct-decl-result = visit-struct(current)
-        for struct-decl-result.nested { bg.defns.append(it) }
-
-        bg.defns.append(.{
-          name,
-          error = struct-decl-result.error,
-          kind = :typedef .{ type = :struct .{ fields = struct-decl-result.fields, kind }, alias = false },
-          layout = layout-for-cursor(current),
-        })
-      }
-      :Continue
-    },
-    :EnumDecl -> {
-      let is-anon = clang/Cursor_isAnonymous(current).as-bool()
-      if is-anon { return :Continue }
-      let name = clang/getCursorSpelling(current).to-string()
-      let enum-decl-result = visit-enum(current)
-      enum-decl-result.enum.members.filter-in-place(fn[bg] m. bg.should-include-name(m.name))
-
-      bg.defns.append(.{
-        name,
-        error = enum-decl-result.error,
-        kind = :typedef .{ type = :enum enum-decl-result.enum, alias = false },
-        layout = layout-for-cursor(current)
-      })
-      :Continue
-    },
+    :StructDecl or :UnionDecl -> append-record(bg, current),
+    :EnumDecl -> append-enum(bg, current),
     :TypedefDecl -> {
       let name = clang/getCursorSpelling(current).to-string()
 
       if bg.is-opaque-name(name) {
-        append-opaque(bg, name, visit-opaque(current))
-        return :Continue
+        append-opaque(bg, name, layout-for-cursor(current))
+        return
       }
 
-      let cx-type = clang/getTypedefDeclUnderlyingType(current)
-      stub-undefined-record(bg, cx-type)
-      let type = map-type(cx-type)
+      let type = map-type(bg, clang/getTypedefDeclUnderlyingType(current))
+      if type is :name target and bg.name-config.transformed-name(target) == bg.name-config.transformed-name(name) return
       bg.defns.append(.{
         name,
         error = find-type-error(type),
         kind = :typedef .{ type, alias = true },
         layout = if type is :fn-type _ :none else layout-for-cursor(current)
       })
-      :Continue
     },
     :MacroDefinition -> {
-      if locn.filename.is-empty() return :Continue // compiler-predefined
-      if clang/Cursor_isMacroFunctionLike(current).as-bool() return :Continue
-      if clang/Cursor_isMacroBuiltin(current).as-bool() return :Continue
+      let file: clang/CXFile = uninit
+      clang/getFileLocation(clang/getCursorLocation(current), file.&.as(), :none, :none, :none)
+      if file.is-null() return // compiler-predefined
+      if clang/Cursor_isMacroFunctionLike(current).as-bool() return
+      if clang/Cursor_isMacroBuiltin(current).as-bool() return
       let name = clang/getCursorSpelling(current).to-string()
-      if not bg.macro-names.add(bg.name-config.transformed-name(name)) return :Continue
+      if not bg.should-include-name(name) return
+      if not bg.macro-names.add(bg.name-config.transformed-name(name)) return
       let body = macro-body-tokens(bg.unit, current)
       if transpile-macro-body(bg.name-config, bg.emitted-macros, body.as-span()) is {
         :ok value -> {
@@ -675,13 +652,12 @@ fn visit-root(
         },
         :err msg -> { debug("skipping macro $name: $msg") }
       }
-      :Continue
     },
     :VarDecl -> {
       let name = clang/getCursorSpelling(current).to-string()
       if not (clang/getCursorLinkage(current) is :External) {
         debug("skipping VarDecl $name: not externally linked")
-        return :Continue
+        return
       }
       let cx-type = clang/getCursorType(current)
       let cx-type = if (cx-type.kind is :IncompleteArray) clang/getArrayElementType(cx-type) else cx-type
@@ -689,20 +665,17 @@ fn visit-root(
       while elem-type.kind is :ConstantArray { elem-type = clang/getArrayElementType(elem-type) }
       let mutable = clang/isConstQualifiedType(elem-type) == 0
       let tls = not (clang/getCursorTLSKind(current) is :None)
-      let type = map-type(cx-type)
+      let type = map-type(bg, cx-type)
       bg.defns.append(.{
         name,
         kind = :global .{ type, mutable, tls },
         error = find-type-error(type),
         layout = :none,
       })
-      :Continue
     },
     :FunctionDecl -> {
       let name = clang/getCursorSpelling(current).to-string()
-      let cx-type = clang/getCursorType(current)
-      debug("FunctionDecl $name ${cx-type.kind.enum-name()}")
-      let fn-type = map-fn-decl(current)
+      let fn-type = map-fn-type(bg, clang/getCursorType(current), :some current)
 
       bg.defns.append(.{
         name,
@@ -710,15 +683,24 @@ fn visit-root(
         kind = :function .{ fn-type },
         layout = :none,
       })
-
-      :Continue
     },
     _ -> {
       let cursor-kind-name = clang/getCursorKindSpelling(cursor-kind).to-string()
       debug("Skipping CXCursorKind: $cursor-kind-name")
-      :Continue
     }
   }
+}
+
+fn append-enum(bg: *bindgen-state, decl: CXCursor) {
+  if clang/Cursor_isAnonymous(decl).as-bool() return
+  let result = visit-enum(bg, decl)
+  result.enum.members.filter-in-place(fn[bg] m. bg.should-include-name(m.name))
+  bg.defns.append(.{
+    name = clang/getCursorSpelling(decl).to-string(),
+    error = result.error,
+    kind = :typedef .{ type = :enum result.enum, alias = false },
+    layout = layout-for-cursor(decl)
+  })
 }
 
 fn layout-for-cursor(cursor: CXCursor): ?layout {
@@ -729,114 +711,52 @@ fn layout-for-cursor(cursor: CXCursor): ?layout {
   :some .{ size, align }
 }
 
-fn stub-undefined-record(bg: *bindgen-state, cx-type: clang/CXType) {
-  let t = cx-type
-  loop {
-    if t.kind is {
-      :Elaborated -> { t = clang/Type_getNamedType(t) },
-      :Pointer -> { t = clang/getPointeeType(t) },
-      :Record -> {
-        let decl = clang/getTypeDeclaration(t)
-        if clang/Cursor_isNull(clang/getCursorDefinition(decl)) == 0 { return }
-        let name = clang/getCursorSpelling(decl).to-string()
-        if name.is-empty() { return }
-        append-opaque(bg, name, :opaque .{ size = 0, align = 1 })
-        return
-      },
-      _ -> { return },
-    }
+fn append-record(bg: *bindgen-state, decl: CXCursor) {
+  if clang/Cursor_isAnonymous(decl).as-bool() or not clang/isCursorDefinition(decl).as-bool() return
+  let name = clang/getCursorSpelling(decl).to-string()
+  if bg.is-opaque-name(name) {
+    append-opaque(bg, name, layout-for-cursor(decl))
+  } else {
+    let record = visit-struct(bg, decl)
+    bg.defns.append(.{
+      name,
+      error = record.error,
+      kind = :typedef .{ type = :struct record.struct, alias = false },
+      layout = layout-for-cursor(decl),
+    })
   }
 }
 
-fn visit-opaque(cursor: CXCursor): k1-type {
-  let size = clang/Type_getSizeOf(clang/getCursorType(cursor))
-  let align = clang/Type_getAlignOf(clang/getCursorType(cursor))
-  :opaque .{ size, align }
-}
-
-fn append-opaque(bg: *bindgen-state, name: string, type: k1-type) {
+fn append-opaque(bg: *bindgen-state, name: string, layout: ?layout) {
   for bg.defns { if it.name == name return }
   bg.defns.append(.{
     name,
     error = :none,
-    kind = :typedef .{ type, alias = false },
+    kind = :typedef .{ type = :opaque (layout ? .{ size = 0, align = 1 }), alias = false },
     layout = :none,
   })
 }
 
-fn map-fn-decl(cursor: CXCursor): fn-type {
-  @returned let result = {
-    let cx-type = clang/getCursorType(cursor)
-    let ret-cx-type = clang/getResultType(cx-type)
-    let return-type = map-type(ret-cx-type)
-    .{ params = list/empty(), return-type }
+fn map-fn-type(bg: *bindgen-state, cx-type: clang/CXType, decl: ?CXCursor): fn-type {
+  let params = list/empty[fn-type.params.t]()
+  for 0.until(clang/getNumArgTypes(cx-type)) {
+    let name: ?string = if decl is :some decl {
+      let spelling = clang/getCursorSpelling(clang/Cursor_getArgument(decl, it.low[u32])).to-string()
+      if spelling.is-empty() :none else :some spelling
+    } else :none
+    params.append(.{ name, type = map-param-type(bg, clang/getArgType(cx-type, it.low[u32])) })
   }
-
-  clang/visitChildren(
-    parent = cursor,
-    visitor = visit-fn-param.&,
-    client_data = result.&.as[ptr]
-  )
-  if clang/isFunctionTypeVariadic(clang/getCursorType(cursor)) == 1 {
-    result.params.append(.{ name = :some "varargs", type = :k1 "core/c-varargs" })
+  if clang/isFunctionTypeVariadic(cx-type) == 1 and clang/getCanonicalType(cx-type).kind == :FunctionProto {
+    let name: ?string = if decl is :some _ { :some "varargs" } else :none
+    params.append(.{ name, type = :k1 "core/c-varargs" })
   }
-
-  result
+  .{ return-type = map-type(bg, clang/getResultType(cx-type)), params }
 }
-
-fn visit-fn-param(
-  current: CXCursor,
-  _parent: CXCursor,
-  data: clang/CXClientData,
-): clang/CXChildVisitResult {
-  let result = data.narrow[*map-fn-decl.return]
-  let cursor-kind = clang/getCursorKind(current)
-  if cursor-kind is {
-    :ParmDecl -> {
-      let name-spelling = clang/getCursorSpelling(current).to-string()
-      let name: ?string = if name-spelling.is-empty() :none else :some name-spelling
-      let cx-type = clang/getCursorType(current)
-      let arg-type = map-type-ext(cx-type, :fn-param)
-      result.params.append(.{ name, type = arg-type })
-      :Continue
-    },
-    _ -> :Continue
-  }
-}
-
-fn map-fn-type(cx-type: clang/CXType): fn-type {
-  if cx-type.kind != :FunctionProto {
-    info("map-fn-type on unexpected type: ${cx-type.kind.enum-name()}")
-  }
-  let ret-type = clang/getResultType(cx-type)
-  let arg-count = clang/getNumArgTypes(cx-type)
-  let args = list/empty[fn-type.params.t]()
-  for 0.until(arg-count) {
-    let arg-cx-type = clang/getArgType(cx-type, it.low[u32])
-    let arg-type = map-type-ext(arg-cx-type, :fn-param)
-    let name: ?string = :none
-    args.append(.{ name, type = arg-type })
-  }
-  if clang/isFunctionTypeVariadic(cx-type) == 1 {
-    args.append(.{ name = :none, type = :k1 "core/c-varargs" })
-  }
-
-  let ret-type = map-type(ret-type)
-  .{ return-type = ret-type, params = args }
-}
-
-// Experimenting with an 'error free' style, where
-// we just have a failure variant in k1-type, simplifies
-// this program massively. But how much complexity do we give back
-// to handle these failed type mappings later?
-// fn map-type(cx-type: clang/CXType): result[k1-type, string]
-// fn map-type(cx-type: clang/CXType): k1-type
 
 fn find-type-error(type: k1-type): ?string {
   if type is {
     :error-c msg -> :some msg,
     :fn-type f -> find-fn-type-error(f.fn-type),
-    :ref r -> find-type-error(r.inner),
     :array a -> find-type-error(a.elem-type),
     _ -> :none,
   }
@@ -846,42 +766,44 @@ fn find-fn-type-error(fn-type): ?string {
   find-type-error(fn-type.return-type)
 }
 
-fn map-type(cx-type: clang/CXType): k1-type {
-  map-type-ext(cx-type, :default)
+fn map-param-type(bg: *bindgen-state, cx-type: clang/CXType): k1-type {
+  if is-fn-type(cx-type) return map-pointer-to(bg, cx-type)
+  let mapped = map-type(bg, cx-type)
+  let array-type = if mapped is :name _ { clang/getCanonicalType(cx-type) } else { cx-type }
+  let elem-type = clang/getArrayElementType(array-type)
+  if elem-type.kind is :Invalid { mapped } else { map-pointer-to(bg, elem-type) }
 }
-fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }): k1-type {
-  // debug("  map-type {cx-type.kind.enum-name()}");
-  let s: k1-type = if cx-type.kind is {
+
+fn is-fn-type(cx-type: clang/CXType): bool {
+  let kind = clang/getCanonicalType(cx-type).kind
+  kind == :FunctionProto or kind == :FunctionNoProto
+}
+
+fn map-pointer-to(bg: *bindgen-state, pointee: clang/CXType): k1-type {
+  let pointee-mapped = map-type(bg, pointee)
+  if pointee-mapped is :k1 "{}" or find-type-error(pointee-mapped) is :some _ {
+    :k1 "ptr"
+  } else {
+    let inner: *k1-type = mem/new(pointee-mapped)
+    if is-fn-type(pointee) { :fn-pointer .{ inner } } else { :ref .{ inner } }
+  }
+}
+
+fn map-type(bg: *bindgen-state, cx-type: clang/CXType): k1-type {
+  if cx-type.kind is {
     :Void      -> :k1 "{}",
     :Bool      -> :k1 "bool",
     :Char_U    -> :k1 "u8",
     :UChar     -> :k1 "u8",
-    :Char16    -> :k1 "i16",
-    :Char32    -> :k1 "i32",
     :UShort    -> :k1 "u16",
     :UInt      -> :k1 "u32",
     :ULong     -> :k1 "u64",
     :ULongLong -> :k1 "u64",
     :Char_S    -> :k1 "u8",
     :SChar     -> :k1 "i8",
-    :WChar     -> :k1 "i32",
     :Short     -> :k1 "i16",
     :Int       -> :k1 "i32",
-    :Pointer   -> {
-      let pointee = clang/getPointeeType(cx-type)
-      let pointee-mapped = map-type(pointee)
-      if pointee-mapped is :k1 "{}" or find-type-error(pointee-mapped) is :some _ {
-        :k1 "ptr"
-      } else {
-        let inner: *k1-type = mem/new(pointee-mapped)
-        let pointee-kind = clang/getCanonicalType(pointee).kind
-        if pointee-kind == :FunctionProto or pointee-kind == :FunctionNoProto {
-          :fn-pointer .{ inner }
-        } else {
-          :ref .{ inner }
-        }
-      }
-    },
+    :Pointer   -> map-pointer-to(bg, clang/getPointeeType(cx-type)),
     :Float     -> :k1 "f32",
     :Double    -> :k1 "f64",
     :LongDouble -> {
@@ -892,7 +814,7 @@ fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }):
     :Long      -> :k1 "i64",
     :Elaborated -> {
       let named-type = clang/Type_getNamedType(cx-type)
-      map-type(named-type)
+      map-type(bg, named-type)
     },
     :Typedef -> {
       let name = clang/getTypedefName(cx-type).to-string()
@@ -924,63 +846,42 @@ fn map-type-ext(cx-type: clang/CXType, c-context: either { default, fn-param }):
       }
     },
     :Record -> {
-      let decl-cursor = clang/getTypeDeclaration(cx-type)
-      let is-anon = clang/Cursor_isAnonymousRecordDecl(decl-cursor).as-bool()
-      if is-anon {
-        return :error-c "anon record (struct/union)"
+      let decl = clang/getTypeDeclaration(cx-type)
+      if clang/Cursor_isAnonymous(decl).as-bool() {
+        let record = visit-struct(bg, decl)
+        if record.error is :some msg { :error-c msg } else { :struct record.struct }
       } else {
-        let name = clang/getCursorSpelling(decl-cursor).to-string()
+        let name = clang/getCursorSpelling(decl).to-string()
+        if clang/Cursor_isNull(clang/getCursorDefinition(decl)) != 0 { append-opaque(bg, name, :none) }
         :name name
       }
     },
     :ConstantArray -> {
       let elem-type = clang/getArrayElementType(cx-type)
-      let elem-type-mapped = mem/new(map-type(elem-type))
+      let elem-type-mapped = mem/new(map-type(bg, elem-type))
       let size = clang/getArraySize(cx-type)
       :array .{ elem-type = elem-type-mapped, size }
     },
     :IncompleteArray -> {
       let elem-type = clang/getArrayElementType(cx-type)
-      let elem-mapped = mem/new(map-type(elem-type))
-      if c-context is {
-        :default -> {
-          // Typically, an IncompleteArray means a Flexible Array member
-          // Which we can model very nicely as 0-sized array
-          :array .{ elem-type = elem-mapped, size = 0 }
-        },
-        :fn-param -> {
-          // If it occurs in a function param, it just decays to a pointer
-          :ref .{ inner = elem-mapped }
-        }
+      :array .{ elem-type = mem/new(map-type(bg, elem-type)), size = 0 }
+    },
+    :Invalid -> :error-c "invalid type",
+    :Enum -> {
+      let decl = clang/getTypeDeclaration(cx-type)
+      if clang/Cursor_isAnonymous(decl).as-bool() {
+        map-type(bg, clang/getEnumDeclIntegerType(decl))
+      } else {
+        :name clang/getCursorSpelling(decl).to-string()
       }
     },
-    :Invalid -> {
-      return :error-c "Encountered an Invalid type TODO locn"
-    },
-    :Enum -> {
-      // enum CXCursorKind kind;
-      let decl-cursor = clang/getTypeDeclaration(cx-type)
-      let name = clang/getCursorSpelling(decl-cursor).to-string()
-      :name name
-    },
-    :FunctionProto -> {
-      // typedef struct {
-      //   int (*abortQuery)(CXClientData client_data, void *reserved);
-      // }
-      :fn-type .{ fn-type = mem/new(map-fn-type(cx-type)) }
-    },
+    :FunctionProto or :FunctionNoProto -> :fn-type .{ fn-type = mem/new(map-fn-type(bg, cx-type, :none)) },
     o -> {
       :error-c "other type: ${o.enum-name()} (${cx-type.kind.value})"
     }
   }
-  s
 }
 
-// TODO: finish basic log solution; put it in std
-// - need lazy eval of the messages
-// - need push/pop verbosity
-// - need 'tags' we can switch on/off to target things like
-//   for example 'struct', 'enum', 'root'
 @mutable let log-level: either { debug, info } = :info
 fn info(msg: string) {
   eprintln("INFO $msg")

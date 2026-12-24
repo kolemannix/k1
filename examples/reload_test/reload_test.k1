@@ -7,28 +7,43 @@ use std/thread
 
 let app-dir: string = "/tmp/k1-reload-driver/app"
 
-fn scene-source(greeting: string, two-arg-helper: bool, speed: i64, extra-global: bool): string {
+type scene = {
+  greeting: string,
+  speed: i64,
+  two-arg-helper: bool,
+  extra-global: bool,
+  padded-mark: bool,
+  padded-note: bool,
+}
+
+fn write-type(sb: *string-builder, name: string, padded: bool) {
+  let padding = if padded "pad: i64, " else ""
+  sb.writeln("type ${name} = { ${padding}v: i64 }")
+}
+
+fn scene-source(s: scene): string {
   let sb = string-builder/new()
+  write-type(sb.&, "mark", s.padded-mark)
+  write-type(sb.&, "note", s.padded-note)
   sb.writeln("@reload ns scene {")
-  sb.writeln("  @mutable let speed: i64 = ${speed}")
-  if extra-global {
+  sb.writeln("  @mutable let speed: i64 = ${s.speed}")
+  if s.extra-global {
     sb.writeln("  let extra: i64 = 5")
   }
-  sb.writeln("  fn greeting(): string { \"${greeting}\" }")
-  if two-arg-helper {
+  sb.writeln("  fn greeting(): string { \"${s.greeting}\" }")
+  if s.two-arg-helper {
     sb.writeln("  fn helper(x: i64, y: i64): i64 { x + y }")
   } else {
     sb.writeln("  fn helper(x: i64): i64 { x + 1 }")
   }
+  sb.writeln("  fn count-marks(marks: *list[mark]): i64 { marks.len() }")
+  sb.writeln("  fn count-notes(): i64 { notes.len() }")
   sb.writeln("}")
   sb.build()
 }
 
-fn build-app(k1-exe: string, greeting: string, two-arg-helper: bool, speed: i64, extra-global: bool) {
-  files/write-entire-file(
-    "${app-dir}/scene.k1",
-    scene-source(greeting, two-arg-helper, speed, extra-global)
-  ).!
+fn build-app(k1-exe: string, s: scene) {
+  files/write-entire-file("${app-dir}/scene.k1", scene-source(s)).!
   if process/run(k1-exe, ["build", app-dir]) is {
     :ok _ -> .{},
     :err e -> crash("app build failed: ${e}"),
@@ -87,7 +102,15 @@ fn main(argc: u32, argv: ptr): i32 {
   ).!
   files/write-entire-file("${app-dir}/build.k1", "").!
 
-  build-app(k1-exe, "one", false, 10, false)
+  let original: scene = .{
+    greeting = "one",
+    speed = 10,
+    two-arg-helper = false,
+    extra-global = false,
+    padded-mark = false,
+    padded-note = false,
+  }
+  build-app(k1-exe, original)
   test-evaluation-order()
   let app = process/spawn("${app-dir}/.k1-out/app", []).!
 
@@ -109,7 +132,10 @@ fn main(argc: u32, argv: ptr): i32 {
   // Body-only rebuild: same api, the running app swaps to the new behavior.
   // A global's value edit rides the same lane, and the swap maps fresh
   // storage: the bump above is gone
-  build-app(k1-exe, "two", false, 20, false)
+  let body-edit = original
+  body-edit.greeting = "two"
+  body-edit.speed = 20
+  build-app(k1-exe, body-edit)
   send(app.&, "load")
   expect(app.&, "load ok")
   send(app.&, "greet")
@@ -121,7 +147,10 @@ fn main(argc: u32, argv: ptr): i32 {
 
   // Signature change on a fn main never calls: hash drifts, load refuses,
   // nothing is patched
-  build-app(k1-exe, "three", true, 20, false)
+  let signature-edit = body-edit
+  signature-edit.greeting = "three"
+  signature-edit.two-arg-helper = true
+  build-app(k1-exe, signature-edit)
   send(app.&, "load")
   expect(app.&, "load err: restart required: api of app/scene changed")
   send(app.&, "greet")
@@ -130,17 +159,41 @@ fn main(argc: u32, argv: ptr): i32 {
   expect(app.&, "version: 2")
 
   // Adding a global drifts the hash the same way
-  build-app(k1-exe, "three", false, 20, true)
+  let added-global = body-edit
+  added-global.extra-global = true
+  build-app(k1-exe, added-global)
   send(app.&, "load")
   expect(app.&, "load err: restart required: api of app/scene changed")
   send(app.&, "speed")
   expect(app.&, "speed: 20")
 
+  // A list's element layout drifts the hash
+  let mark-edit = body-edit
+  mark-edit.padded-mark = true
+  build-app(k1-exe, mark-edit)
+  send(app.&, "load")
+  expect(app.&, "load err: restart required: api of app/scene changed")
+
+  // A host global's element layout stops the dylib from binding to it
+  let note-edit = body-edit
+  note-edit.padded-note = true
+  build-app(k1-exe, note-edit)
+  send(app.&, "load")
+  if app.stdout.read-line().! is {
+    :some line -> assert(line.contains-string("app/notes#")),
+    :none -> crash("app closed stdout; expected a refused load"),
+  }
+  send(app.&, "greet")
+  expect(app.&, "greet: two")
+
   // watch(): the app now keeps itself current; a rebuild with the original
   // api swaps in with no further poking
   send(app.&, "watch")
   expect(app.&, "watch ok")
-  build-app(k1-exe, "four", false, 40, false)
+  let watched-edit = original
+  watched-edit.greeting = "four"
+  watched-edit.speed = 40
+  build-app(k1-exe, watched-edit)
   let tries = 0
   loop {
     thread/sleep-ms(200)

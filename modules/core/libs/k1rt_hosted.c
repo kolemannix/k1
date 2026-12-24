@@ -4,6 +4,17 @@ void _k1_print_backtrace(int max_count) {
   (void)max_count;
   zdump_stack();
 }
+int _k1_capture_backtrace(void **addresses, int max_count) {
+  (void)addresses;
+  (void)max_count;
+  return 0;
+}
+void _k1_symbolize(void **addresses, int count, void *on_frame, void *data) {
+  (void)addresses;
+  (void)count;
+  (void)on_frame;
+  (void)data;
+}
 #else
 #include <execinfo.h>
 #include <stdint.h>
@@ -13,41 +24,36 @@ void _k1_print_backtrace(int max_count) {
 
 #define K1_BT_NAME_WIDTH_MAX 60
 
-struct _k1_frame {
-  char name[256];
-  char where[256];
+typedef void (*_k1_frame_fn)(void *data, int address_index, const char *name, const char *where);
+
+struct _k1_symbolizer {
+  _k1_frame_fn on_frame;
+  void *data;
+  int address_index;
+  int frame_count;
 };
 
-struct _k1_frames {
-  struct _k1_frame *items;
-  int len;
-  int cap;
-};
-
-static void _k1_frames_push(struct _k1_frames *frames, const char *name, size_t name_len,
-                            const char *where, size_t where_len) {
-  if (frames->len == frames->cap) {
-    int cap = frames->cap == 0 ? 64 : frames->cap * 2;
-    struct _k1_frame *items = realloc(frames->items, (size_t)cap * sizeof(*items));
-    if (items == NULL) return;
-    frames->items = items;
-    frames->cap = cap;
-  }
+static void _k1_report_frame(struct _k1_symbolizer *out, const char *name, size_t name_len,
+                             const char *where, size_t where_len) {
   const char *id = memchr(name, '#', name_len);
   if (id != NULL) name_len = (size_t)(id - name);
-  struct _k1_frame *frame = &frames->items[frames->len];
-  frames->len += 1;
-  snprintf(frame->name, sizeof(frame->name), "%.*s", (int)name_len, name);
-  snprintf(frame->where, sizeof(frame->where), "%.*s", (int)where_len, where);
+  char name_text[256];
+  char where_text[256];
+  snprintf(name_text, sizeof(name_text), "%.*s", (int)name_len, name);
+  snprintf(where_text, sizeof(where_text), "%.*s", (int)where_len, where);
+  out->frame_count += 1;
+  out->on_frame(out->data, out->address_index, name_text, where_text);
 }
 
 #ifdef __APPLE__
 #include <unistd.h>
 
-static void _k1_symbolize_atos(void **frames, int count, struct _k1_frames *out) {
+static void _k1_symbolize_atos(void **frames, int count, struct _k1_symbolizer *out) {
   char cmd[4096];
+  int first_index = out->address_index;
   int off = snprintf(cmd, sizeof(cmd), "atos -i -p %d", (int)getpid());
-  for (int i = 0; i < count; i++) {
+  int i = 0;
+  for (; i < count; i++) {
     int n = snprintf(cmd + off, sizeof(cmd) - (size_t)off, " 0x%llx",
                      (unsigned long long)((uintptr_t)frames[i] - 1));
     if (n < 0 || off + n + 16 >= (int)sizeof(cmd)) break;
@@ -60,13 +66,16 @@ static void _k1_symbolize_atos(void **frames, int count, struct _k1_frames *out)
   char line[1024];
   while (fgets(line, sizeof(line), pipe) != NULL) {
     size_t len = strcspn(line, "\n");
-    if (len == 0) continue;
+    if (len == 0) {
+      out->address_index += 1;
+      continue;
+    }
     line[len] = '\0';
     char *in = strstr(line, " (in ");
     char *image = in == NULL ? NULL : in + 5;
     char *image_end = image == NULL ? NULL : strchr(image, ')');
     if (image_end == NULL) {
-      _k1_frames_push(out, line, len, "", 0);
+      _k1_report_frame(out, line, len, "", 0);
       continue;
     }
     size_t name_len = (size_t)(in - line);
@@ -74,24 +83,23 @@ static void _k1_symbolize_atos(void **frames, int count, struct _k1_frames *out)
     char *location = strstr(image_end, " (");
     char *location_end = location == NULL ? NULL : strrchr(location, ')');
     if (location_end != NULL) {
-      _k1_frames_push(out, line, name_len, location + 2, (size_t)(location_end - location - 2));
+      _k1_report_frame(out, line, name_len, location + 2, (size_t)(location_end - location - 2));
     } else if (strlen(self_image) == image_len && strncmp(image, self_image, image_len) == 0) {
-      _k1_frames_push(out, line, name_len, "", 0);
+      _k1_report_frame(out, line, name_len, "", 0);
     } else {
-      _k1_frames_push(out, line, name_len, image, image_len);
+      _k1_report_frame(out, line, name_len, image, image_len);
     }
   }
   pclose(pipe);
+  if (i > 0 && i < count) {
+    out->address_index = first_index + i;
+    _k1_symbolize_atos(frames + i, count - i, out);
+  }
 }
 #else
 #include "vendor/libbacktrace/backtrace.h"
 
 static struct backtrace_state *_k1_bt_state;
-
-struct _k1_bt_ctx {
-  int remaining;
-  struct _k1_frames *frames;
-};
 
 static void _k1_bt_error(void *data, const char *msg, int errnum) {
   (void)data;
@@ -111,9 +119,6 @@ static void _k1_bt_syminfo(void *data, uintptr_t pc, const char *symname, uintpt
 
 static int _k1_bt_frame(void *data, uintptr_t pc, const char *filename, int lineno,
                         const char *function) {
-  struct _k1_bt_ctx *ctx = data;
-  if (ctx->remaining <= 0) return 1;
-  ctx->remaining -= 1;
   const char *name = function;
   if (name == NULL) {
     backtrace_syminfo(_k1_bt_state, pc, _k1_bt_syminfo, _k1_bt_error, &name);
@@ -131,28 +136,55 @@ static int _k1_bt_frame(void *data, uintptr_t pc, const char *filename, int line
   }
   if (where_len < 0) where_len = 0;
   if (where_len >= (int)sizeof(where)) where_len = (int)sizeof(where) - 1;
-  _k1_frames_push(ctx->frames, name, strlen(name), where, (size_t)where_len);
+  _k1_report_frame(data, name, strlen(name), where, (size_t)where_len);
   return 0;
 }
 #endif
 
-static void _k1_frames_print(struct _k1_frames *frames) {
-  if (frames->len == 0) return;
-  int outermost = frames->len - 1;
-  for (int i = 0; i < frames->len; i++) {
-    if (strcmp(frames->items[i].name, "main") == 0) {
+struct _k1_frame {
+  char name[256];
+  char where[256];
+};
+
+struct _k1_frames {
+  struct _k1_frame *items;
+  int len;
+  int cap;
+};
+
+static void _k1_frames_push(void *data, int address_index, const char *name, const char *where) {
+  (void)address_index;
+  struct _k1_frames *frames = data;
+  if (frames->len == frames->cap) {
+    int cap = frames->cap == 0 ? 64 : frames->cap * 2;
+    struct _k1_frame *items = realloc(frames->items, (size_t)cap * sizeof(*items));
+    if (items == NULL) return;
+    frames->items = items;
+    frames->cap = cap;
+  }
+  struct _k1_frame *frame = &frames->items[frames->len];
+  frames->len += 1;
+  snprintf(frame->name, sizeof(frame->name), "%s", name);
+  snprintf(frame->where, sizeof(frame->where), "%s", where);
+}
+
+static void _k1_frames_print(struct _k1_frame *frames, int len) {
+  if (len == 0) return;
+  int outermost = len - 1;
+  for (int i = 0; i < len; i++) {
+    if (strcmp(frames[i].name, "main") == 0) {
       outermost = i;
       break;
     }
   }
   int width = 0;
   for (int i = 0; i <= outermost; i++) {
-    int len = (int)strlen(frames->items[i].name);
-    if (len > width && len <= K1_BT_NAME_WIDTH_MAX) width = len;
+    int name_len = (int)strlen(frames[i].name);
+    if (name_len > width && name_len <= K1_BT_NAME_WIDTH_MAX) width = name_len;
   }
   fputs("backtrace, most recent call last:\n", stderr);
   for (int i = outermost; i >= 0; i--) {
-    struct _k1_frame *frame = &frames->items[i];
+    struct _k1_frame *frame = &frames[i];
     if (frame->where[0] == '\0') {
       fprintf(stderr, "  %s\n", frame->name);
     } else {
@@ -162,34 +194,45 @@ static void _k1_frames_print(struct _k1_frames *frames) {
   fputc('\n', stderr);
 }
 
-void _k1_print_backtrace(int max_count) {
-  struct _k1_frames frames = {NULL, 0, 0};
-  void *addresses[max_count];
-  int count = backtrace(addresses, max_count);
-  if (count <= 1) return;
+int _k1_capture_backtrace(void **addresses, int max_count) {
+  return backtrace(addresses, max_count);
+}
+
+void _k1_symbolize(void **addresses, int count, _k1_frame_fn on_frame, void *data) {
+  if (count <= 0) return;
+  struct _k1_symbolizer out = {on_frame, data, 0, 0};
 #ifdef __APPLE__
-  _k1_symbolize_atos(addresses + 1, count - 1, &frames);
+  _k1_symbolize_atos(addresses, count, &out);
 #else
   if (_k1_bt_state == NULL) {
     _k1_bt_state = backtrace_create_state(NULL, 1, _k1_bt_error, NULL);
   }
   if (_k1_bt_state != NULL) {
-    struct _k1_bt_ctx ctx = {max_count, &frames};
-    for (int i = 1; i < count && ctx.remaining > 0; i++) {
-      backtrace_pcinfo(_k1_bt_state, (uintptr_t)addresses[i] - 1, _k1_bt_frame, _k1_bt_error, &ctx);
+    for (int i = 0; i < count; i++) {
+      out.address_index = i;
+      backtrace_pcinfo(_k1_bt_state, (uintptr_t)addresses[i] - 1, _k1_bt_frame, _k1_bt_error, &out);
     }
   }
 #endif
-  if (frames.len == 0) {
-    char **symbols = backtrace_symbols(addresses + 1, count - 1);
+  if (out.frame_count == 0) {
+    char **symbols = backtrace_symbols(addresses, count);
     if (symbols != NULL) {
-      for (int i = 0; i < count - 1; i++) {
-        _k1_frames_push(&frames, symbols[i], strlen(symbols[i]), "", 0);
+      for (int i = 0; i < count; i++) {
+        out.address_index = i;
+        _k1_report_frame(&out, symbols[i], strlen(symbols[i]), "", 0);
       }
       free(symbols);
     }
   }
-  _k1_frames_print(&frames);
+}
+
+void _k1_print_backtrace(int max_count) {
+  void *addresses[max_count];
+  int count = backtrace(addresses, max_count);
+  if (count <= 1) return;
+  struct _k1_frames frames = {NULL, 0, 0};
+  _k1_symbolize(addresses + 1, count - 1, _k1_frames_push, &frames);
+  _k1_frames_print(frames.items, frames.len);
   free(frames.items);
 }
 #endif

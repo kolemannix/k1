@@ -201,6 +201,12 @@ int takesFn(int(*fn)(uint64_t, uint64_t, uint64_t, uint64_t)) {
   int result = fn(1,2,3,4);
   return result;
 }
+typedef int8_t (*narrowFn)(int8_t, uint16_t);
+struct fnOps { narrowFn narrow; };
+static int8_t addNarrow(int8_t a, uint16_t b) { return (int8_t)(a + b); }
+int takesNarrowFn(narrowFn fn) { return fn(-7, 2); }
+int callsFnOps(const struct fnOps* ops) { return ops->narrow(-7, 2); }
+narrowFn getCFn(void) { return addNarrow; }
 struct takesFnStructArg { uint64_t a; uint64_t b; uint64_t c; uint64_t d; };
 int takesFnStruct(int(*fn)(struct takesFnStructArg)) {
   struct takesFnStructArg in;

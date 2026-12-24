@@ -1,0 +1,62 @@
+type particle = { id: u8, position: { x: f32, y: f32 }, is-alive: bool }
+type item = { name: string, price: f32, count: u8 }
+
+type contents = { items: list[item], count: int }
+type saved = { arena-mark, contents }
+
+type buttons = {
+  new-particle: bool,
+  new-bytes: bool,
+  append-item: bool,
+  mark: bool,
+  pop-to-mark: bool,
+  reset: bool,
+}
+
+fn main() {
+  view/watch().!
+  let a = arena/init-tracked(512)
+  let pressed = buttons.0
+  let byte-count = 24
+  let contents = contents.0
+  let marks: list[saved] = []
+  let names = ["tea", "sourdough", "oat milk"]
+
+  repl/button("new particle", pressed.new-particle.&)
+  repl/button("append item to list", pressed.append-item.&)
+  repl/button("new bytes", pressed.new-bytes.&)
+  repl/slider[1, 256]("byte count", byte-count.&)
+  repl/button("mark", pressed.mark.&)
+  repl/button("pop to mark", pressed.pop-to-mark.&)
+  repl/button("reset", pressed.reset.&)
+  repl/draw("arena", a, fn(a: *arena) view/draw(layout/read(a)))
+
+  loop {
+    repl/frame()
+    let n = contents.count
+    if pressed.new-particle {
+      a.new(.{ id = n.low[u8], position = .{ x = n.to-f32(), y = 0.5 }, is-alive = true }: particle)
+    }
+    if pressed.append-item {
+      if contents.items.cap() == 0 { contents.items = list/new-in(a, capacity = 1) }
+      let name = names.[contents.items.len % names.len].copied-in(a)
+      contents.items.append-in(a, .{ name, price = 1.25, count = n.low[u8] })
+    }
+    if pressed.new-bytes { a.alloc-buffer[u8](byte-count).fill('a'.as-u8() + (n % 26).low[u8]) }
+    if pressed.mark {
+      marks.append-in(heap, .{ arena-mark = a.mark(), contents })
+      contents.items = []
+    }
+    if pressed.pop-to-mark and marks.pop() is :some saved {
+      a.pop-to-mark(saved.arena-mark)
+      contents = saved.contents
+    }
+    if pressed.reset {
+      a.reset()
+      marks.clear()
+      contents = .0
+    }
+    if pressed != buttons.0 { contents.count = contents.count + 1 }
+    pressed = .0
+  }
+}

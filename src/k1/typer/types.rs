@@ -809,6 +809,122 @@ impl TypedProgram {
         }
         state.finish()
     }
+
+    pub fn get_type_layout_hash(&self, type_id: TypeId) -> u64 {
+        let mut state = xxhash_rust::xxh3::Xxh3::new();
+        state.update(crate::BUILD_ID.as_bytes());
+        state.update(&self.plan.config.vector_abi_bytes(&self.plan.strings).to_ne_bytes());
+        self.hash_type_layout(type_id, &mut FxHashMap::default(), &mut state);
+        state.digest()
+    }
+
+    fn hash_type_layout(
+        &self,
+        type_id: TypeId,
+        visited: &mut FxHashMap<TypeId, u32>,
+        state: &mut xxhash_rust::xxh3::Xxh3,
+    ) {
+        use std::hash::Hash;
+        use std::mem::discriminant;
+
+        let visit_index = visited.len() as u32;
+        if let Some(first_visit) = visited.get(&type_id) {
+            first_visit.hash(state);
+            return;
+        }
+        visit_index.hash(state);
+        visited.insert(type_id, visit_index);
+
+        // Type arguments
+        if let Some(instance) = self.get_instance_info(type_id) {
+            for arg in self.get_type_slice(instance.type_args) {
+                self.hash_type_layout(*arg, visited, state);
+            }
+        }
+
+        let typ = self.types.get(type_id);
+        discriminant(typ).hash(state);
+        match typ {
+            Type::Char | Type::Bool | Type::Pointer | Type::Never => {}
+            Type::Integer(int) => discriminant(int).hash(state),
+            Type::Float(float) => discriminant(float).hash(state),
+            Type::Enum(e) => {
+                e.partial.hash(state);
+                discriminant(&e.int_type).hash(state);
+                e.member_values.len().hash(state);
+                for member in self.mem.getn(e.member_values) {
+                    self.ident_str(member.name).hash(state);
+                    member.int_value.to_zext_bits().hash(state);
+                }
+            }
+            Type::Struct(s) => {
+                s.record_kind.hash(state);
+                s.fields.len().hash(state);
+                for field in self.mem.getn(s.fields) {
+                    self.ident_str(field.name).hash(state);
+                    self.hash_type_layout(field.type_id, visited, state);
+                }
+            }
+            Type::Sum(sum) => {
+                discriminant(&sum.tag_type).hash(state);
+                sum.variants.len().hash(state);
+                for variant in self.mem.getn(sum.variants) {
+                    self.ident_str(variant.name).hash(state);
+                    variant.tag_value.to_zext_bits().hash(state);
+                    variant.is_null.hash(state);
+                    variant.payload.is_some().hash(state);
+                    if let Some(payload) = variant.payload {
+                        self.hash_type_layout(payload, visited, state);
+                    }
+                }
+            }
+            Type::Opaque(opaque) => {
+                opaque.size.hash(state);
+                opaque.align.hash(state);
+            }
+            Type::Reference(r) => self.hash_type_layout(r.inner_type, visited, state),
+            Type::Array(array) | Type::Vector(array) => {
+                self.hash_type_layout(array.element_type, visited, state);
+                self.hash_type_layout(array.size_type, visited, state);
+            }
+            Type::Function(function) => {
+                function.is_lambda.hash(state);
+                function.physical_params.len().hash(state);
+                for param in self.mem.getn(function.physical_params) {
+                    param.kind.hash(state);
+                    self.hash_type_layout(param.type_id, visited, state);
+                }
+                self.hash_type_layout(function.return_type, visited, state);
+            }
+            Type::FunctionPointer(fp) => self.hash_type_layout(fp.function_type_id, visited, state),
+            Type::FunctionIdReference(fr) => {
+                self.make_function_qualified_name(fr.function_id).hash(state)
+            }
+            Type::Lambda(lambda_id) => {
+                self.hash_type_layout(self.lambda_types.get(*lambda_id).env_type, visited, state)
+            }
+            Type::LambdaObject(lo) => {
+                self.hash_type_layout(lo.struct_representation, visited, state)
+            }
+            Type::AbilityObject(ao) => {
+                self.hash_type_layout(ao.struct_representation, visited, state);
+            }
+            Type::StaticValue(svt) => {
+                self.hash_type_layout(svt.family_type_id, visited, state);
+                let Some(value_id) = svt.value_id else { return };
+                match self.get_type_id_from_value(self.static_values.get(value_id)) {
+                    Some(type_id) => self.hash_type_layout(type_id, visited, state),
+                    None => self.static_value_to_string(value_id).hash(state),
+                }
+            }
+            Type::Generic(_)
+            | Type::TypeParameter(_)
+            | Type::FunctionTypeParameter(_)
+            | Type::InferenceHole(_) => {
+                self.ice(format!("layout hash of a {} type", typ.kind_name()), None)
+            }
+        }
+    }
 }
 
 impl Type {

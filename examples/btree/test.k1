@@ -1,0 +1,99 @@
+use std/map
+use std/hash
+
+#if k1/test ns btree-test {
+
+  // Random inserts, overwrites and removals against a map, down to an empty tree
+  fn check-against-map[k: tree-key[rest = r] and hash and equals and comparable and print, r](keys: span[k], lowest: k) {
+    let tree = btree/new[k, u64]()
+    let model = map/new[k, u64]()
+    let state = 7: u64
+    for step in 0.until(keys.len() * 3) {
+      let random = next-random(state.&)
+      let key = keys.[(random >> 8).i() & (keys.len() - 1)]
+      if random & 3 == 0 {
+        assert-equals(tree.remove-in(heap, key), model.remove(key))
+      } else {
+        tree.insert-in(heap, key, step.u())
+        model.insert(key, step.u())
+      }
+      assert-equals(tree.len(), model.len())
+    }
+
+    // Thin the tree so that leaves merge, then walk what is left
+    for keys.drop(keys.len() / 8) { assert-equals(tree.remove-in(heap, it), model.remove(it)) }
+    let count = 0
+    let previous: ?k = :none
+    for tree.seek(lowest) {
+      if previous is :some p { assert(p.compare(it.key) is :less) }
+      previous = :some it.key
+      assert-equals(model.get(it.key), :some it.value)
+      count = count + 1
+    }
+    assert-equals(count, model.len())
+
+    let batch-count = 0
+    tree.get-batch(keys, fn[batch-count.&, model.&, keys] i, value. {
+      assert-equals(model.get(keys.[i]), :some value)
+      batch-count.* = batch-count.* + 1
+    })
+    let present-count = 0
+    for keys {
+      assert-equals(tree.get(it), model.get(it))
+      if model.contains(it) { present-count = present-count + 1 }
+    }
+    assert-equals(batch-count, present-count)
+    tree.get-batch(span/empty(), fn _i, _value. { crash("found a key in no keys") })
+
+    for keys {
+      assert-equals(tree.remove-in(heap, it), model.remove(it))
+      assert-equals(tree.get(it), :none)
+    }
+    assert(tree.len() == 0 and tree.height == 0)
+  }
+
+  @test fn integers() {
+    let keys: list[u64] = [0, 0xffffffffffffffff, 0xfffffffffffffffe]
+    let state = 3: u64
+    while keys.len() < 4096 { keys.append(next-random(state.&)) }
+    check-against-map(keys.as-span(), 0)
+  }
+
+  // Two letters, one of them the zero byte words are padded with, so that keys
+  // share long prefixes and are prefixes of each other
+  @test fn strings() {
+    let keys: list[string] = []
+    let state = 5: u64
+    while keys.len() < 4096 {
+      let bits = next-random(state.&)
+      let text = string-builder/new()
+      for 0.until((bits >> 32).i() % 24) { text.write(if bits >> it & 1 == 0 "\0" else "a") }
+      keys.append(text.build())
+    }
+    check-against-map(keys.as-span(), "")
+  }
+
+  @test fn ascending() {
+    let keys = 0.until(8192).to-list().map(fn i. "key/${i:08}")
+    let tree = btree/new[string, u64]()
+    for keys { tree.insert-in(heap, it, it-index.u()) }
+    for keys { assert-equals(tree.get(it), :some it-index.u()) }
+    let hit-count = 0
+    tree.get-batch(keys.as-span(), fn[hit-count.&] i, value. {
+      assert-equals(value, i.u())
+      hit-count.* = hit-count.* + 1
+    })
+    assert-equals(hit-count, keys.len())
+    let cursor = tree.seek("key/00000100x")
+    assert-equals(cursor.next().!.key, "key/00000101")
+    assert(tree.get("key/") is :none and tree.get("zzz") is :none and tree.get("") is :none)
+  }
+
+  // A queue: every node it leaves behind must be freed
+  @test:runtime fn drains-in-order() {
+    let tree = btree/new[u64, u64]()
+    for i in 0.until(100_000) { tree.insert-in(heap, i.u(), i.u()) }
+    for i in 0.until(100_000) { assert-equals(tree.remove-in(heap, i.u()), :some i.u()) }
+    assert(tree.len() == 0 and tree.height == 0)
+  }
+}

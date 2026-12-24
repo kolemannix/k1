@@ -5,7 +5,7 @@
 //! paths.
 
 use std::fmt;
-use std::path::{MAIN_SEPARATOR, Path, PathBuf, is_separator};
+use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path, PathBuf, is_separator};
 
 use crate::kmem::{MStr, Mem};
 use crate::parse::{IdentPool, StringId};
@@ -133,6 +133,11 @@ pub(crate) fn join_tmp<Tag>(
     seg: impl Seg,
 ) -> MStr<Tag> {
     mem.format_with(&(), &(), |w, _, _| write_join(idents, base.as_str(idents), &seg, w))
+}
+
+pub(crate) fn join_str_tmp<Tag>(mem: &mut Mem<Tag>, base: &str, seg: &str) -> MStr<Tag> {
+    let separator = if base.ends_with(is_separator) { "" } else { MAIN_SEPARATOR_STR };
+    mem.format_str(format_args!("{base}{separator}{seg}"))
 }
 
 pub(crate) fn join_id<Tag>(

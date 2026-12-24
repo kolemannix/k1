@@ -458,7 +458,7 @@ fn phase2() {
     weight-fn = fn(payload: rc-bytes) payload.bytes().len(),
   )
   let pool = uv/worker-pool/start(target-free-count = 4, max-worker-count = 8, capacity = 64)
-  let s = server/start(config, pool, (fn[bus, pool](req: http/request) handle(req, bus, pool)).to-dyn()).!
+  let s = server/start(config, libuv/default_loop().get(), pool, (fn[bus, pool](req: http/request) handle(req, bus, pool)).to-dyn()).!
   srv = s.as[ptr]
   assert(s.port != 0)
   client/start(s.port, "GET / HTTP/1.1\r\nHost: x\r\n", on-slowloris-eof.&)

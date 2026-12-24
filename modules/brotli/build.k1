@@ -1,9 +1,12 @@
 use std/files
 fn module(): k1/module {
-  .0 | .{ setup-inputs = ["vendor"], setup-outputs = ["tables.k1"] }
+  .0 | .{ setup-outputs = ["tables.k1"] }
 }
 
-fn setup() { tablegen/generate() }
+fn setup() {
+  k1/track-input(tablegen/VENDOR)
+  tablegen/generate()
+}
 
 ns tablegen {
   let VENDOR: string = "vendor"

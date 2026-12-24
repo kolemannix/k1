@@ -204,9 +204,5 @@ install-linux host:
 install-modules:
   rsync -a --exclude .k1-out modules/ ~/.k1/modules/
 
-repl +args:
-  RUST_BACKTRACE=1 RUST_LOG=info \
-    cargo run --features=llvm-sys/prefer-dynamic -- repl {{args}}
-
 server +args:
   RUST_BACKTRACE=1 cargo run --bin k1 -- server {{args}}

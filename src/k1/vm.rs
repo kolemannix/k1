@@ -1,5 +1,3 @@
-use std::ffi::c_void;
-
 use crate::debug;
 use ahash::HashMapExt;
 use colored::Colorize;
@@ -15,9 +13,8 @@ use crate::typer::types::{
     PhysicalTypeResult, RecordKind, ScalarType, Type, TypeId,
 };
 use crate::typer::{
-    ErrorKind, FunctionId, GlobalInitialValue, K1Message, K1Result, MessageLevel, StaticSum,
-    StaticValue, StaticValueId, StaticValuePool, TypedFloatValue, TypedGlobalId, TypedIntValue,
-    TypedProgram,
+    ErrorKind, GlobalInitialValue, K1Message, K1Result, MessageLevel, StaticSum, StaticValue,
+    StaticValueId, StaticValuePool, TypedFloatValue, TypedGlobalId, TypedIntValue, TypedProgram,
 };
 use crate::{
     ice_span, kbail, kerr,
@@ -79,6 +76,7 @@ pub mod k1_types {
         pub fixed: bool,
         pub ownsFirst: bool,
         pub name: K1BufferLike,
+        pub tracker: *const u8,
     }
 
     /// types/make-struct field descriptor: `{ name: string, type: type-id }`
@@ -205,24 +203,11 @@ pub mod k1_types {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct VmFfiHandle {
-    function_pointer: *mut c_void,
-    cif: libffi::raw::ffi_cif,
-}
-
 #[derive(Clone)]
 pub struct CompilerMessage {
     pub(crate) level: MessageLevel,
     pub(crate) message: StringId,
     pub(crate) span: Span,
-}
-
-/// A repl command issued by cell code during execution (`k1/repl/*`
-/// builtins); the megarepl engine drains these after each run
-#[derive(Clone, Copy)]
-pub enum ReplCommand {
-    Checkbox { name: StringId, get: FunctionId, set: FunctionId },
 }
 
 pub struct Vm {
@@ -231,12 +216,9 @@ pub struct Vm {
     pub stack: Stack,
     pub(crate) eval_span: Span,
     pub(crate) compiler_messages: Vec<CompilerMessage>,
-    pub(crate) repl_commands: Vec<ReplCommand>,
-    /// When set, emitted messages are only recorded, not printed to the
-    /// console; the megarepl harvests them as the cell's stdout/stderr
+    /// When set, emitted messages are only recorded, for the caller to collect
     pub quiet_messages: bool,
-    // This is just the first valid address in `stack`, before the first frame
-    pub(crate) overall_return_addr: *mut u8,
+    pub(crate) instrs_run: i64,
     /// (fp, pc) at the point of a bc execution error, for bc stack traces
     pub(crate) bc_fault: Option<(u64, u32)>,
     pub(crate) meta_call_site: Option<(crate::typer::EvalExprContext, Span)>,
@@ -256,8 +238,6 @@ impl Vm {
         self.static_stack.reset();
         self.globals.clear();
         self.compiler_messages.clear();
-        self.repl_commands.clear();
-        self.overall_return_addr = core::ptr::null_mut();
         self.bc_fault = None;
         self.meta_call_site = None;
 
@@ -286,11 +266,10 @@ impl Vm {
         Self {
             globals: FxHashMap::with_capacity(8192),
             static_stack,
-            overall_return_addr: core::ptr::null_mut(),
+            instrs_run: 0,
             stack,
             eval_span: Span::NONE,
             compiler_messages: Vec::with_capacity(16),
-            repl_commands: vec![],
             quiet_messages: false,
             bc_fault: None,
             meta_call_site: None,
@@ -488,27 +467,21 @@ pub(crate) fn resolve_global(
                 k1.variables.get(global.variable_id).name
             );
         }
-        GlobalInitialValue::Uninit => {
-            if global.linkage.is_external() {
-                let name = k1.variables.get(global.variable_id).name;
-                let sym = k1.get_extern_symbol(global.linkage, name, vm.eval_span)?;
-                let addr = Value::ptr(sym as *const u8);
-                vm.globals.insert(global_id, addr);
-                return Ok(addr);
-            } else {
-                None
-            }
+        GlobalInitialValue::External => {
+            let name = k1.variables.get(global.variable_id).name;
+            let sym = k1.get_extern_symbol(global.linkage, name, vm.eval_span)?;
+            let addr = Value::ptr(sym as *const u8);
+            vm.globals.insert(global_id, addr);
+            return Ok(addr);
         }
-        GlobalInitialValue::Value(value_id) => Some(value_id),
+        GlobalInitialValue::Value(value_id) => value_id,
     };
 
     let layout = k1.get_pt_layout(t);
     let mut target =
         if is_constant { StaticStack::Shared } else { StaticStack::Vm(&mut vm.static_stack) };
     let dst = push_static_layout(k1, &mut target, layout);
-    if let Some(initial_value_id) = initial_value_id
-        && !t.is_empty()
-    {
+    if !t.is_empty() {
         store_static_value(k1, &mut target, dst, initial_value_id);
     }
 
@@ -564,7 +537,9 @@ pub fn static_value_to_vm_value(
         | StaticValue::Int(_)
         | StaticValue::Enum(..)
         | StaticValue::Float(_)) => Value(scalar.scalar_bits().unwrap().1),
-        StaticValue::FunctionPointer(_, function_id) => Value(function_id.as_u32() as u64),
+        StaticValue::FunctionPointer(_, function_id) => {
+            Value(vm_ffi::get_function_address(k1, function_id, span))
+        }
         StaticValue::Pointer(pointee) => {
             let mut layout = k1.get_layout(k1.get_static_value_type(pointee)).unwrap();
             layout.size = layout.size.max(1);
@@ -610,10 +585,7 @@ pub fn store_static_value(
             let (t, bits) = scalar.scalar_bits().unwrap();
             store_scalar(t, dst, Value(bits))
         }
-        StaticValue::FunctionPointer(_, function_id) => {
-            store_scalar(ScalarType::Pointer, dst, Value(function_id.as_u32() as u64))
-        }
-        StaticValue::Pointer(_) => {
+        StaticValue::FunctionPointer(..) | StaticValue::Pointer(_) => {
             let address = static_value_to_vm_value(k1, static_value_id, Span::NONE);
             store_scalar(ScalarType::Pointer, dst, address)
         }
@@ -1243,10 +1215,13 @@ pub fn vm_value_to_static_value(
             }))
         }
         Type::FunctionPointer(_) => {
-            let Some(function_id) = FunctionId::from_u32(vm_value.bits() as u32) else {
+            if vm_value.bits() == 0 {
                 kbail!(k1, span, "Cannot bake a null function pointer");
+            }
+            let Some(function) = k1.vm_ffi.functions_by_address.get(&vm_value.bits()) else {
+                kbail!(k1, span, "Cannot bake a pointer to an undeclared function");
             };
-            k1.add_static_function_pointer(type_id, function_id)
+            k1.add_static_function_pointer(type_id, function.function_id)
         }
         Type::Reference(_) => {
             kbail!(k1, span, "References cannot be statically baked");
@@ -1439,6 +1414,18 @@ pub(crate) fn builtin_compiler_message(
     Ok(())
 }
 
+pub(crate) fn builtin_track_input(
+    k1: &mut TypedProgram,
+    vm: &mut Vm,
+    path_arg: Value,
+) -> K1Result<()> {
+    let path = value_to_rust_str(path_arg)
+        .map_err(|msg| kerr!(k1, vm.eval_span, "Bad path string passed to track-input: {msg}"))?;
+    k1.tracked_inputs
+        .track(&mut k1.tmp, path)
+        .map_err(|e| kerr!(k1, vm.eval_span, "track-input: {e}"))
+}
+
 fn write_compiler_message(k1: &TypedProgram, w: &mut String, message: &CompilerMessage) {
     use std::fmt::Write;
     let msg_str = k1.get_string(message.message);
@@ -1456,79 +1443,6 @@ fn write_compiler_message(k1: &TypedProgram, w: &mut String, message: &CompilerM
         msg_str
     )
     .unwrap();
-}
-
-/// The ReplCheckbox builtin body:
-/// `k1/repl/checkbox(name, get, set)`. Function-pointer args carry the
-/// FunctionId in their bits (same encoding CallIndirect uses).
-pub(crate) fn builtin_repl_checkbox(
-    k1: &mut TypedProgram,
-    vm: &mut Vm,
-    name_arg: Value,
-    get_arg: Value,
-    set_arg: Value,
-) -> K1Result<()> {
-    let name = value_to_string_id(k1, name_arg)
-        .map_err(|msg| kerr!(k1, vm.eval_span, "Bad name string passed to repl/checkbox: {msg}"))?;
-    let Some(get) = FunctionId::from_u32(get_arg.bits() as u32) else {
-        kbail!(k1, vm.eval_span, "repl/checkbox: `get` is a null function pointer");
-    };
-    let Some(set) = FunctionId::from_u32(set_arg.bits() as u32) else {
-        kbail!(k1, vm.eval_span, "repl/checkbox: `set` is a null function pointer");
-    };
-    vm.repl_commands.push(ReplCommand::Checkbox { name, get, set });
-    Ok(())
-}
-
-/// Removes captured print messages from `from` onward and splits them into
-/// (stdout, stderr) text: core's print/eprint emit Info/Warn compiler messages
-/// when running on the VM (k1/is-static and k1/capture-prints)
-pub fn drain_captured_prints(k1: &TypedProgram, vm: &mut Vm, from: usize) -> (String, String) {
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    for message in vm.compiler_messages.drain(from..) {
-        let s = k1.get_string(message.message);
-        match message.level {
-            MessageLevel::Info | MessageLevel::Hint => stdout.push_str(s),
-            MessageLevel::Warn | MessageLevel::Error => stderr.push_str(s),
-        }
-    }
-    (stdout, stderr)
-}
-
-/// Reads a global's current value out of VM memory as a static value
-pub fn read_global_as_static(
-    k1: &mut TypedProgram,
-    vm: &mut Vm,
-    global_id: TypedGlobalId,
-    type_id: TypeId,
-) -> K1Result<StaticValueId> {
-    let span = vm.eval_span;
-    let pt = match k1.get_physical_type(type_id) {
-        PhysicalTypeResult::Yes(pt) => pt,
-        _ => return Ok(StaticValuePool::EMPTY),
-    };
-    let addr = resolve_global(k1, vm, global_id, pt)?;
-    let loaded = load_value(pt, addr.as_ptr());
-    vm_value_to_static_value(k1, type_id, loaded, span)
-}
-
-/// A global's current value, if this VM (or the shared constant space)
-/// already holds storage for it; unlike `read_global_as_static` this never
-/// materializes an untouched global, whose contents would be uninitialized
-/// garbage
-pub fn peek_global_as_static(
-    k1: &mut TypedProgram,
-    vm: &mut Vm,
-    global_id: TypedGlobalId,
-    type_id: TypeId,
-) -> Option<StaticValueId> {
-    let materialized = vm.globals.contains_key(&global_id)
-        || k1.vm_global_constant_lookups.contains_key(&global_id);
-    if !materialized {
-        return None;
-    }
-    read_global_as_static(k1, vm, global_id, type_id).ok()
 }
 
 pub(crate) fn report_execution_messages(

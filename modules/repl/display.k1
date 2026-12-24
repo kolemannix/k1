@@ -1,0 +1,63 @@
+use std/html
+use std/html/dom
+
+ability display { fn display(*self): dom/node }
+
+impl[t] display for t {
+  fn display(self: *t): dom/node {
+    #if types/id[t].is-string() display-text(self)
+    else #if types/id[t].impl-of[as-span]() is :some _ or types/id[*t].impl-of[as-span]() is :some _ display-items(self.as-span())
+    else #if types/schema[t] is { :struct _ -> display-fields(self), _ -> display-text(self) }
+  }
+}
+
+fn display-text[t](value: *t): dom/node { $html/markup { <code>${"${value.*}"}</code> } }
+
+fn display-items[e](xs: span[e]): dom/node {
+  $html/markup { <ol>#for x in xs.ref-iter() { <li>${display/display(x)}</li> }</ol> }
+}
+
+fn display-fields[t](value: *t): dom/node {
+  #meta {
+    require types/schema[t] is :struct .{ fields } else crash("not a struct")
+    let cb = code-builder/new()
+    cb.line("\$html/markup { <dl>")
+    for fields { cb.line("<dt>\"${it.name}\"</dt><dd>\${display/display(value.${it.name}.&)}</dd>") }
+    cb.line("</dl> }")
+    cb.build()
+  }
+}
+
+fn display-bars[e](xs: span[e]): dom/node {
+  #if types/schema[e] is {
+    :int _ or :float _ -> {
+      let values = xs.map(fn x. #if types/id[e] == types/id[f64] x else x.to-f64())
+      let low = values.fold(0.0, fn low, x. low.min(x))
+      let high = values.fold(0.0, fn high, x. high.max(x))
+      let scale = if high == low 0.0 else 100.0 / (high - low)
+      let box = "0 0 ${xs.len()} 100"
+      $html/markup {
+        <svg viewBox=${box} preserveAspectRatio="none">
+          #for value in values {
+            #do {
+              let top = (high - value.max(0.0)) * scale
+              $html/write { <rect x=${it-index} y=${top} width="0.9" height=${value.max(0.0 - value) * scale}></rect> }
+            }
+          }
+        </svg>
+      }
+    },
+    _ -> #meta crash("repl/bars draws numbers, not ${types/id[e].name()}"),
+  }
+}
+
+@test fn displays-values() {
+  let points = [.{ x = 1.5, y = [-2, 3] }]
+  assert-equals(
+    display/display(points.&).to-string(),
+    "<ol><li><dl><dt>x</dt><dd><code>1.5</code></dd><dt>y</dt><dd><ol><li><code>-2</code></li><li><code>3</code></li></ol></dd></dl></li></ol>",
+  )
+  let bars = display-bars([1.0, -1.0].as-span()).to-string()
+  assert(bars.contains-string("<rect x=\"0\" y=\"0.0\" width=\"0.9\" height=\"50.0\">"))
+  assert(bars.contains-string("<rect x=\"1\" y=\"50.0\" width=\"0.9\" height=\"50.0\">"))
+}

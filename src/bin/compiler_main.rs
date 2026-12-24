@@ -156,7 +156,7 @@ Commands:
   run, r      Build and run; pass program arguments after --
   test, t     Run the tests, at compile-time then via native executable;
               filters by name after --
-  server      Serve the megarepl for the program
+  server      Browse the program's namespaces and code size in a browser
   setup       Run the given module's setup program
   clean       Delete the given module's .k1-out
   parse       Print one file's tokens as `<start> <len> <class>` lines for highlighting
@@ -321,11 +321,12 @@ fn parse_cli() -> Result<Cli, lexopt::Error> {
         (command, ..) => (command, false, Vec::new(), Vec::new()),
     };
     let path = path.unwrap_or_else(|| PathBuf::from("."));
-    let mut request = CompileRequest::new(path, command, target);
+    let mut request = CompileRequest::new(path, command);
     request.tests.static_tests = static_tests;
     request.tests.show_output = show_output;
     request.tests.filter = filter;
     let build = &mut request.build.default;
+    build.target = target;
     build.optimize = optimize;
     build.debug = debug;
     build.sanitize = sanitize;

@@ -1,0 +1,3 @@
+let params: { on: bool, port: u16 } = k1/module-params(.{ on = true, port = 4111 })
+
+fn module(): k1/module { .0 | .{ depend = ["http", "uv"] } }

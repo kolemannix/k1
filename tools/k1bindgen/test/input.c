@@ -36,7 +36,8 @@ struct foo {
   float _muh_floats[];
 };
 
-void myFunction(char incompleteArray[]) {
+typedef int cinput_pair[2];
+void myFunction(char incompleteArray[], int sized[2], int grid[2][3], cinput_pair named, int visit(int)) {
   return;
 }
 
@@ -50,6 +51,17 @@ size_t cinput_copy(void *ptr, size_t size, cinput_i2 i2);
 int cinput_format(char *out, const char *fmt, ...);
 typedef int (*cinput_logger)(int level, const char *fmt, ...);
 typedef void (*cinput_on_done)(int code);
+typedef void cinput_handler(int code);
+cinput_handler cinput_on_event;
+struct cinput_fwd_user { struct cinput_fwd *next; };
+struct cinput_members { enum cinput_kind { cinput_kind_a } kind; struct { int x; } *anon_p; };
+struct cinput_c11 { union { int a; float b; }; int c; };
+int cinput_sum(int lhs, unsigned int rhs);
+int cinput_unprototyped();
+struct __attribute__((packed)) cinput_wire { char tag; int value; };
+struct cinput_overaligned { char tag; int value __attribute__((aligned(16))); };
+struct cinput_reg { unsigned char tag; unsigned char kind : 3; int : 2; enum cinput_mode { cinput_mode_on = 1 } mode : 2; unsigned wide : 20; unsigned char low : 6; int tail; };
+struct cinput_signed_bits { int level : 4; };
 
 enum Color {
   Color_Red = 577,

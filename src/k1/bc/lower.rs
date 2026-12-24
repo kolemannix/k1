@@ -11,7 +11,7 @@ use crate::lex::Span;
 use crate::typer::trace::TraceKind;
 use crate::typer::types::{Layout, PhysicalType, ScalarType};
 use crate::typer::{FunctionId, K1Result, TypedExprId, TypedProgram};
-use crate::vm;
+use crate::vm::{self, vm_ffi};
 
 use super::{
     FRAME_ALIGN, FRAME_HEADER_WORDS, Opcode, PENDING_PC, UnitInfo, UnitKind, VALUE_MASK_CONST_ID,
@@ -357,17 +357,8 @@ fn resolve_lowered_value(k1: &mut TypedProgram, ctx: &mut LowerCtx, value: ir::V
             k1.bc.intern_const(v.bits())
         }
         ir::Value::FunctionAddr(function_id) => {
-            if !k1.bc.functions.contains_key(&function_id)
-                && !k1.trace.stack_contains_key(TraceKind::Bcgen, function_id.as_u32())
-            {
-                if let Err(e) = get_or_lower_function(k1, function_id, ctx.cur_span) {
-                    debug!(
-                        "[bc] deferred: address-taken function failed to lower: {}",
-                        k1.ident_str(e.message)
-                    );
-                }
-            }
-            k1.bc.intern_const(function_id.as_u32() as u64)
+            let address = vm_ffi::get_function_address(k1, function_id, ctx.cur_span);
+            k1.bc.intern_const(address)
         }
         ir::Value::Empty => k1.bc.intern_const(0),
         ir::Value::GlobalAddr { storage_pt, id } => {
@@ -659,6 +650,7 @@ fn lower_unit_with_ctx(
     match unit_id {
         IrUnitId::Function(fid) => {
             k1.bc.functions.insert(fid, info);
+            k1.vm_ffi.set_entry_pc(fid, base);
             if let Some(waiting) = k1.bc.pending_call_fixups.remove(&fid) {
                 for at in waiting {
                     debug_assert_eq!(k1.bc.code[at as usize], PENDING_PC);
@@ -1300,21 +1292,11 @@ fn emit_call(
         sret_lowered = park;
     }
 
-    let emit_call_indirect = |k1: &mut TypedProgram,
-                              ctx: &mut LowerCtx,
-                              fn_value: ir::Value,
-                              fixed_arg_count: u32|
-     -> K1Result<u32> {
-        ctx.begin_inst();
-        let fn_lowered = resolve_lowered_value(k1, ctx, fn_value);
-        let variadic_count = nargs - fixed_arg_count;
-        if variadic_count > u8::MAX as u32 {
-            kbail!(k1, ctx.cur_span, "Call with more than 255 c-varargs");
+    let count_varargs = |k1: &mut TypedProgram, fixed_arg_count: u32| -> K1Result<u8> {
+        match u8::try_from(nargs - fixed_arg_count) {
+            Ok(count) => Ok(count),
+            Err(_) => kbail!(k1, ctx.cur_span, "Call with more than 255 c-varargs"),
         }
-        ctx.emit(Opcode::CallIndirect, variadic_count as u8, nargs as u16);
-        ctx.push(fn_lowered);
-        ctx.push(frame_bytes);
-        Ok(variadic_count)
     };
     let variadic_count = match call.callee {
         IrCallee::Direct(function_id)
@@ -1337,8 +1319,11 @@ fn emit_call(
                     0
                 }
                 UnitKind::Extern => {
-                    let fn_value = ir::Value::FunctionAddr(function_id);
-                    emit_call_indirect(k1, ctx, fn_value, info.param_count)?
+                    let variadic_count = count_varargs(k1, info.param_count)?;
+                    ctx.emit(Opcode::CallExtern, variadic_count, nargs as u16);
+                    ctx.push(function_id.as_u32());
+                    ctx.push(frame_bytes);
+                    variadic_count
                 }
                 UnitKind::Builtin => {
                     unreachable!("backend builtins lower as BackendBuiltin")
@@ -1346,7 +1331,13 @@ fn emit_call(
             }
         }
         IrCallee::Indirect(fn_type, fn_value) => {
-            emit_call_indirect(k1, ctx, fn_value, fn_type.params.len())?
+            let variadic_count = count_varargs(k1, fn_type.params.len())?;
+            ctx.begin_inst();
+            let fn_lowered = resolve_lowered_value(k1, ctx, fn_value);
+            ctx.emit(Opcode::CallIndirect, variadic_count, nargs as u16);
+            ctx.push(fn_lowered);
+            ctx.push(frame_bytes);
+            variadic_count
         }
         IrCallee::BackendBuiltin(function_id, builtin) => {
             ctx.emit(Opcode::CallBuiltin, builtin.to_tag(), nargs as u16);
@@ -1361,11 +1352,15 @@ fn emit_call(
         }
     };
     ctx.push(sret_lowered);
+    if let IrCallee::Indirect(fn_type, _) = call.callee {
+        ctx.push(k1.bc.fn_types.len() as u32);
+        k1.bc.fn_types.push(fn_type);
+    }
     for i in 0..ctx.call_arg_values.len() {
         let s = ctx.call_arg_values[i];
         ctx.push(s);
     }
-    let varargs_slice = &args[(nargs - variadic_count) as usize..];
+    let varargs_slice = &args[nargs as usize - variadic_count as usize..];
     for vararg in varargs_slice {
         let InstKind::Value(pt) = ir::get_value_kind(&ctx.u, *vararg) else {
             unreachable!("c-varargs arg without a value")
@@ -1570,7 +1565,7 @@ mod tests {
 
         let mut vm = vm::Vm::make();
         let raw =
-            super::super::exec::execute_compiled_function_raw(&mut k1, &mut vm, f, &[], false)
+            super::super::exec::execute_compiled_function_raw(&mut k1, &mut vm, f, &[])
                 .unwrap();
         vm::load_value(raw.ret_pt, raw.ret_addr).bits()
     }

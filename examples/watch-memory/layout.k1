@@ -1,0 +1,160 @@
+ns layout
+
+type kind = either { value, pointer, padding, free }
+
+type cell = { size, label: string, text: string, kind, allocation: ?int, target: ?int }
+
+type block = { type-name: string, count: size, size, is-freed: bool, location: string }
+
+type memory = { blocks: list[block], chunks: list[list[cell]] }
+
+type reader = { allocations: span[arena/allocation], index: int, cells: list[cell], chunk: ptr, end: ptr }
+
+let ROW: size = 32
+
+fn read(a: *arena): memory {
+  let memory = memory.0
+  let reader: reader = .{ allocations = a.allocations(), index = 0, cells = [], chunk = ptr/null, end = ptr/null }
+  for allocation in reader.allocations {
+    memory.blocks.append(.{
+      type-name = allocation.type-id.name(),
+      count     = allocation.count(),
+      size      = allocation.size,
+      is-freed  = allocation.is-freed,
+      location  = a.get-location(allocation),
+    })
+  }
+  for chunk in list-chunks(a) {
+    reader.cells = []
+    reader.chunk = chunk.start
+    reader.end = chunk.start
+    for allocation in reader.allocations {
+      if allocation.chunk != chunk.start continue
+      reader.pad-to(allocation.data, :padding, :none)
+      reader.index = it-index
+      reader.read-allocation(allocation)
+      reader.pad-to(allocation.data.add-bytes(allocation.size), :padding, :some it-index)
+      reader.pad-to(reader.end.aligned(arena/MIN_ALIGN), :padding, :none)
+    }
+    reader.pad-to(chunk.end, :free, :none)
+    memory.chunks.append(reader.cells)
+  }
+  memory
+}
+
+fn list-chunks(a: *arena): list[{ start: ptr, end: ptr }] {
+  let chunks: list-chunks.return = []
+  let extra = a.extra-chunks
+  while extra != ptr/null {
+    let record = extra.ref[core/arena-chunk]
+    chunks.append(.{ start = arena/_chunk-data-start(extra), end = extra.add-bytes(record.region.len) })
+    extra = record.next
+  }
+  chunks.append(.{ start = a.first-base, end = a.first-end })
+  chunks.reverse()
+  chunks
+}
+
+ns for reader {
+  fn put(self: *reader, at: ptr, size, label: string, text: string) {
+    self.pad-to(at, :padding, :some self.index)
+    self.cells.append(.{ size, label, text, kind = :value, allocation = :some self.index, target = :none })
+    self.end = at.add-bytes(size)
+  }
+
+  fn pad-to(self: *reader, at: ptr, kind, allocation: ?int) {
+    while self.end < at {
+      let row-left = ROW - self.end.diff(self.chunk) % ROW
+      let size = at.diff(self.end).min(row-left)
+      self.cells.append(.{ size, label = "$kind", text = "", kind, allocation, target = :none })
+      self.end = self.end.add-bytes(size)
+    }
+  }
+
+  fn read-allocation(self: *reader, allocation: arena/allocation) {
+    let id = allocation.type-id
+    if id == types/id[char] or id == types/id[byte] {
+      let start = 0
+      while start < allocation.size {
+        let size = (allocation.size - start).min(types/size[ptr])
+        let at = allocation.data.add-bytes(start)
+        self.put(at, size, "[$start]", to-visible-text(buffer/wrap-raw(at, size)))
+        start = start + size
+      }
+      return
+    }
+    for i in 0.until(allocation.count()) {
+      let label = if allocation.count() == 1 "" else "[$i]"
+      self.read-value(allocation.data.add-bytes(i * id.stride()), id, label)
+    }
+  }
+
+  fn read-value(self: *reader, at: ptr, id: types/type-id, label: string) {
+    if id.schema() is {
+      :bool -> self.put(at, 1, label, "${at.ref[bool].*}"),
+      :char -> self.put(at, 1, label, to-visible-text(buffer/wrap-raw(at, 1))),
+      :int kind -> self.put(at, id.size(), label, "${read-int(at, kind)}"),
+      :float kind -> self.put(at, id.size(), label, if kind is { :f32 -> "${at.ref[f32].*}", :f64 -> "${at.ref[f64].*}" }),
+      :enum e -> {
+        let value = read-int(at, e.int-kind)
+        let text = "$value"
+        for e.members { if it.value == value { text = it.name; break } }
+        self.put(at, id.size(), label, text)
+      },
+      :ptr or :reference _ or :function-pointer _ -> self.put-pointer(at, label),
+      :struct s -> for field in s.fields {
+        let is-wrapped = id == types/id[string] or id.is-instance-of[span]
+        self.read-value(
+          at.add-bytes(field.offset),
+          field.type-id,
+          if is-wrapped label else if label.is-empty() field.name else "$label.${field.name}",
+        )
+      },
+      :array .{ element-type-id, size = :some count } -> for i in 0.until(count) {
+        self.read-value(at.add-bytes(i * element-type-id.stride()), element-type-id, "$label[$i]")
+      },
+      :sum s -> {
+        if s.payload-offset == 0 return self.put-pointer(at, label)
+        let tag = read-int(at, s.tag-type)
+        for s.variants {
+          if it.tag == tag {
+            self.put(at, types/int-kind/type-id(s.tag-type).size(), label, it.name)
+            if it.payload is :some payload self.read-value(at.add-bytes(s.payload-offset), payload, "$label.${it.name}")
+          }
+        }
+      },
+      _ -> self.put(at, id.size(), label, id.name()),
+    }
+  }
+
+  fn put-pointer(self: *reader, at: ptr, label: string) {
+    let pointee = at.ref[ptr].*
+    let target: ?int = :none
+    for self.allocations {
+      if pointee >= it.data and pointee < it.data.add-bytes(it.size) { target = :some it-index }
+    }
+    let text = if pointee is null "null" else if target is :some index "→ #$index" else "→ outside"
+    self.put(at, types/size[ptr], label, text)
+    self.cells.last-ref().!.kind = :pointer
+    self.cells.last-ref().!.target = target
+  }
+}
+
+fn read-int(at: ptr, kind: types/int-kind): types/int-value {
+  if kind is {
+    :u8  -> :u8 at.ref().*,
+    :u16 -> :u16 at.ref().*,
+    :u32 -> :u32 at.ref().*,
+    :u64 -> :u64 at.ref().*,
+    :i8  -> :i8 at.ref().*,
+    :i16 -> :i16 at.ref().*,
+    :i32 -> :i32 at.ref().*,
+    :i64 -> :i64 at.ref().*,
+  }
+}
+
+fn to-visible-text(bytes: buffer[u8]): string {
+  let out = string-builder/new()
+  for byte in bytes { out.write-byte(if byte >= 32 and byte < 127 byte else 0x2e) }
+  out.build()
+}

@@ -181,7 +181,8 @@ impl TypedProgram {
             return Ok(shortcut_value_id);
         }
         self.compile_static_unit(expr, self.ast.exprs.is_debug(parsed_expr))?;
-        bc::exec::execute_compiled_expr(self, vm, expr, true)
+        let span = self.exprs.get_span(expr);
+        bc::exec::execute_compiled_unit(self, vm, IrUnitId::Expr(expr), &[], span)
     }
 
     pub(super) fn typecheck_parsed_expr_for_exec(
@@ -288,9 +289,7 @@ impl TypedProgram {
             let (result, mut output) = self.do_with_vm(test.span, 0, |k1, vm| {
                 vm.quiet_messages = true;
                 let result = Self::static_exec_prepare_function(k1, test.thunk_id, test.span)
-                    .and_then(|()| {
-                        bc::exec::execute_compiled_function(k1, vm, test.thunk_id, &[], false)
-                    });
+                    .and_then(|()| bc::exec::execute_compiled_function(k1, vm, test.thunk_id, &[]));
                 vm.quiet_messages = false;
                 let mut output = String::new();
                 for message in vm.compiler_messages.drain(..) {
@@ -419,7 +418,7 @@ impl TypedProgram {
         span: Span,
     ) -> K1Result<StaticValueId> {
         Self::static_exec_prepare_function(k1, function_id, span)?;
-        bc::exec::execute_compiled_function(k1, vm, function_id, function_parameters, true)
+        bc::exec::execute_compiled_function(k1, vm, function_id, function_parameters)
     }
 
     pub(super) fn execute_static_condition(
@@ -618,7 +617,7 @@ impl TypedProgram {
         let declared_type = typed_global.type_id;
         let variable_id = typed_global.variable_id;
         if typed_global.linkage.is_external() {
-            self.globals.get_mut(global_id).initial_value = GlobalInitialValue::Uninit;
+            self.globals.get_mut(global_id).initial_value = GlobalInitialValue::External;
             return Ok(());
         }
         let scope_id = self.variables.get(variable_id).owner_scope;
@@ -940,16 +939,17 @@ impl TypedProgram {
         parsed_expr: ParsedExprId,
     ) -> K1Result<StaticValueId> {
         let code_span = self.get_expr_span_quoted(parsed_expr);
-        let content = self.ast.sources.get_span_content(&self.ast.mem, code_span).to_string();
-        let mut lexed = crate::lex::lex(&content, std::mem::take(&mut self.buffers.lexed));
+        let mark = self.tmp.mark();
+        let content = self.ast.sources.get_span_content(&self.ast.mem, code_span);
+        let mut lexed = crate::lex::lex(&mut self.tmp, content);
         if let Some(e) = lexed.error.take() {
+            self.tmp.reset_to(mark);
             let span = Span { global_start: code_span.global_start + e.start, len: e.len };
-            self.buffers.lexed = lexed;
             kbail!(self, span, "{}", e.message);
         }
         let token_count = lexed.tokens.len();
-        let tokens = self.code_tokens_from_lexed(&lexed, &content, code_span, 0, token_count);
-        self.buffers.lexed = lexed;
+        let tokens = self.code_tokens_from_lexed(&lexed, content, code_span, 0, token_count);
+        self.tmp.reset_to(mark);
         tokens
     }
 
@@ -1272,7 +1272,7 @@ impl TypedProgram {
                         |k1, vm| {
                             let expr = k1.typecheck_parsed_expr_for_exec(base_expr, exec_ctx)?;
                             k1.compile_static_unit(expr, k1.ast.exprs.is_debug(base_expr))?;
-                            bc::exec::execute_compiled_expr_raw(k1, vm, expr, true)
+                            bc::exec::execute_compiled_expr_raw(k1, vm, expr)
                         },
                     )
                 })
@@ -1833,7 +1833,7 @@ impl TypedProgram {
         // Run the macro and compile its output
         self.execute_and_compile_emitted_code(span, ctx, content, is_definition, |k1, vm| {
             Self::static_exec_prepare_function(k1, function_to_run, span)?;
-            bc::exec::execute_compiled_function_raw(k1, vm, function_to_run, &static_args, true)
+            bc::exec::execute_compiled_function_raw(k1, vm, function_to_run, &static_args)
         })
     }
 
@@ -1843,15 +1843,14 @@ impl TypedProgram {
         file_id: FileId,
         f: impl FnOnce(&mut parse::Parser) -> parse::ParseResult<R>,
     ) -> K1Result<R> {
-        let buffer = std::mem::take(&mut self.buffers.lexed);
-
         let module = self.modules.get(module_id);
         let parsed_namespace_id = module.parsed_namespace_id;
         let code_str = self.ast.sources.get(file_id).content(&self.ast.mem);
-        let mut lexed = crate::lex::lex(code_str, buffer);
+        let mark = self.tmp.mark();
+        let mut lexed = crate::lex::lex(&mut self.tmp, code_str);
         if let Err(e) = self.ast.register_lexed_file(file_id, &mut lexed) {
             parse::print_error(&self.ast, &e);
-            self.buffers.lexed = lexed;
+            self.tmp.reset_to(mark);
             kbail!(self, e.span(), "Failed to lex code emitted from here");
         };
 
@@ -1866,7 +1865,7 @@ impl TypedProgram {
         let error_count_start = p.ast.errors.len();
         let r = f(&mut p);
         let recovered = p.ast.errors.drain(error_count_start..).next_back();
-        self.buffers.lexed = lexed;
+        self.tmp.reset_to(mark);
         match (r, recovered) {
             (Err(e), _) | (Ok(_), Some(e)) => {
                 Err(kerr!(self, e.span(), "Failed to parse the code you returned: {e}"))

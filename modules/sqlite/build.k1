@@ -5,7 +5,6 @@ let params: { compile-defines: span[string] } = k1/module-params(.{ compile-defi
 fn module(): k1/module {
   .0 | .{
     libs = [.{ name = "sqlite3", kind = :static }],
-    setup-inputs = ["vendor"],
     setup-outputs = ["libs/libsqlite3.a", "libs/libsqlite3.${k1/host-platform.dylib-ext()}", "sqlite3.k1"],
   }
 }
@@ -25,6 +24,7 @@ let defines: span[string] = [
 ]
 
 fn setup(ctx: k1/setup-ctx) {
+  k1/track-input("vendor")
   let minver = if (ctx.build.target is :arm64-macos) "-mmacosx-version-min=15.0.0" else ""
   let defines: list[string] = list/from-span(defines)
   for params.compile-defines { defines.append(it) }

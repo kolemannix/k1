@@ -7,7 +7,6 @@ HEADERS := ffc.h $(wildcard ryu/*) $(wildcard musl/*)
 
 BT_DIR := vendor/libbacktrace
 BT_SRCS := atomic.c dwarf.c elf.c fileline.c mmap.c mmapio.c posix.c sort.c state.c
-# The k1 target CC builds Linux objects for, from the arch its triple names
 CC_ARCH := $(firstword $(subst -, ,$(shell $(CC) -dumpmachine 2>/dev/null)))
 LINUX_TARGET := $(patsubst aarch64,arm64,$(patsubst x86_64,intel64,$(CC_ARCH)))-linux
 LINUX_BT_OBJS := $(BT_SRCS:%.c=bt-$(LINUX_TARGET)-%.o)

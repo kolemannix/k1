@@ -1,0 +1,3 @@
+fn build(req: k1/build-request): k1/build-config {
+  req.default | .{ optimize = req.command is :build or req.command is :run }
+}

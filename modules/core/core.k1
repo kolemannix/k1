@@ -593,6 +593,8 @@ ns for u64 {
 
 @lib("k1rt") ns k1rt {
   @extern fn _k1_print_backtrace(frame_count: c-int)
+  @extern fn _k1_capture_backtrace(addresses: ptr, max_count: c-int): c-int
+  @extern fn _k1_symbolize(addresses: ptr, count: c-int, on_frame: *fn(ptr, c-int, ptr, ptr), data: ptr)
 
   @extern("_k1_snprintf_f32") fn snprintf_f32(buf: ptr, size, float: f32, places: i32): i32
   @extern("_k1_snprintf_f64") fn snprintf_f64(buf: ptr, size, float: f64, places: i32): i32

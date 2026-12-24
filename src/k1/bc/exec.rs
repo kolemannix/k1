@@ -7,6 +7,8 @@
 //! the new frame's header; returns read it back. `code[0]` is `Halt`, so
 //! popping the top frame (return_pc 0) lands there and ends execution.
 
+use std::ops::ControlFlow;
+
 use crate::arith::{
     self, Cmp3Op, FloatCmpPred, FloatOp, FloatUnop, IntCmpPred, IntOp, IntUnop, OverflowOp,
 };
@@ -19,46 +21,36 @@ use crate::typer::{
     FunctionId, K1Message, K1Result, MemTmp, StaticSum, StaticValue, StaticValueId, TmpList,
     TypedExprId, TypedGlobalId, TypedProgram,
 };
+use crate::vm::vm_ffi::{self, AddressedFunction};
 use crate::vm::{self, Value, Vm, load_value, store_value};
 use crate::{kbail, kerr};
 
 use super::lower;
 use super::{
-    Opcode, UnitKind, VALUE_MASK_CONST_ID, VALUE_MASK_FRAME_OFFSET, header_a, header_b, header_op,
+    Opcode, UnitInfo, UnitKind, VALUE_MASK_CONST_ID, VALUE_MASK_FRAME_OFFSET, header_a, header_b,
+    header_op,
 };
 
 const STATIC_EXEC_INSTR_LIMIT: i64 = 2_000_000_000;
 const BACKTRACE_NAME_WIDTH_MAX: usize = 60;
-
-pub fn execute_compiled_expr(
-    k1: &mut TypedProgram,
-    vm: &mut Vm,
-    expr_id: TypedExprId,
-    report_messages: bool,
-) -> K1Result<StaticValueId> {
-    let span = k1.exprs.get_span(expr_id);
-    execute_compiled_unit(k1, vm, IrUnitId::Expr(expr_id), &[], span, report_messages)
-}
 
 pub fn execute_compiled_function(
     k1: &mut TypedProgram,
     vm: &mut Vm,
     function_id: FunctionId,
     arguments: &[StaticValueId],
-    report_messages: bool,
 ) -> K1Result<StaticValueId> {
     let span = k1.get_function_span(function_id);
-    execute_compiled_unit(k1, vm, IrUnitId::Function(function_id), arguments, span, report_messages)
+    execute_compiled_unit(k1, vm, IrUnitId::Function(function_id), arguments, span)
 }
 
 pub fn execute_compiled_expr_raw(
     k1: &mut TypedProgram,
     vm: &mut Vm,
     expr_id: TypedExprId,
-    report_messages: bool,
 ) -> K1Result<RawUnitResult> {
     let span = k1.exprs.get_span(expr_id);
-    execute_compiled_unit_raw(k1, vm, IrUnitId::Expr(expr_id), &[], span, report_messages)
+    execute_compiled_unit_raw(k1, vm, IrUnitId::Expr(expr_id), &[], span)
 }
 
 pub fn execute_compiled_function_raw(
@@ -66,7 +58,6 @@ pub fn execute_compiled_function_raw(
     vm: &mut Vm,
     function_id: FunctionId,
     arguments: &[StaticValueId],
-    report_messages: bool,
 ) -> K1Result<RawUnitResult> {
     let span = k1.get_function_span(function_id);
     execute_compiled_unit_raw(
@@ -75,7 +66,6 @@ pub fn execute_compiled_function_raw(
         IrUnitId::Function(function_id),
         arguments,
         span,
-        report_messages,
     )
 }
 
@@ -95,9 +85,8 @@ pub fn execute_compiled_unit(
     unit_id: IrUnitId,
     arguments: &[StaticValueId],
     span: Span,
-    report_messages: bool,
 ) -> K1Result<StaticValueId> {
-    let raw = execute_compiled_unit_raw(k1, vm, unit_id, arguments, span, report_messages)?;
+    let raw = execute_compiled_unit_raw(k1, vm, unit_id, arguments, span)?;
     if !raw.returns_value {
         return Ok(k1.static_values.add(StaticValue::Empty(raw.result_type_id)));
     }
@@ -114,10 +103,10 @@ pub fn execute_compiled_unit_raw(
     unit_id: IrUnitId,
     arguments: &[StaticValueId],
     span: Span,
-    report_messages: bool,
 ) -> K1Result<RawUnitResult> {
     vm.eval_span = span;
     vm.bc_fault = None;
+    vm.instrs_run = 0;
 
     let info = lower::get_or_lower_unit(k1, unit_id, span)?;
     if info.kind != UnitKind::Body {
@@ -130,18 +119,11 @@ pub fn execute_compiled_unit_raw(
     // Return-value storage lives just below the first frame
     let ret_layout = k1.get_pt_layout(ret_pt);
     let ret_addr = vm.stack.push_layout_uninit(ret_layout);
-    vm.overall_return_addr = ret_addr;
 
-    // Top frame: FRAME_ALIGN-aligned base, header links to Halt (pc 0, fp 0)
-    let align_mask = super::FRAME_ALIGN as usize - 1;
-    let fp0: *mut u8 = vm.stack.mem.cursor().map_addr(|a| (a + align_mask) & !align_mask);
-    vm.stack.mem.set_cursor(fp0);
+    let fp0 = push_top_frame(vm, core::ptr::null_mut(), ret_addr);
     let ferry_frame = k1.trace_push(TraceKind::VmValueFerry, span.global_start, 0);
     unsafe {
         let words = fp0 as *mut u64;
-        words.write(0); // caller_fp: none
-        words.add(1).write(0); // return_pc: Halt
-        words.add(2).write(ret_addr as u64); // sret for aggregate returns
         debug_assert_eq!(arguments.len(), info.param_count as usize);
         for (i, arg) in arguments.iter().enumerate() {
             let vm_value = vm::static_value_to_vm_value(k1, *arg, span);
@@ -151,20 +133,17 @@ pub fn execute_compiled_unit_raw(
     k1.trace_pop(ferry_frame);
 
     let run_frame = k1.trace_push_unit(TraceKind::VmRun, unit_id, None);
-    let exec_result = if k1.config.tools.chatty {
-        exec_loop::<true>(k1, vm, info.code_start, fp0, ret_pt)
-    } else {
-        exec_loop::<false>(k1, vm, info.code_start, fp0, ret_pt)
-    };
+    let exec_result = run_top_frame(k1, vm, info, fp0, ret_addr);
     k1.trace_pop(run_frame);
 
-    let reported = if report_messages { vm::report_execution_messages(k1, vm, span) } else { None };
+    let reported =
+        if vm.quiet_messages { None } else { vm::report_execution_messages(k1, vm, span) };
     let exit_code = match (exec_result, reported) {
         (_, Some(e)) | (Err(e), None) => return Err(with_bc_trace(k1, vm, e)),
-        (Ok(exit_code), None) => exit_code,
+        (Ok(ControlFlow::Continue(())), None) => 0,
+        (Ok(ControlFlow::Break(exit_code)), None) => exit_code,
     };
 
-    vm.overall_return_addr = core::ptr::null_mut();
     if exit_code != 0 {
         Err(kerr!(k1, span, "Static execution exited with code {}", exit_code))
     } else {
@@ -174,6 +153,33 @@ pub fn execute_compiled_unit_raw(
             result_type_id,
             returns_value: !(info.diverges || ret_pt.is_empty()),
         })
+    }
+}
+
+pub(crate) fn push_top_frame(vm: &mut Vm, caller_fp: *mut u8, ret_addr: *mut u8) -> *mut u8 {
+    let align_mask = super::FRAME_ALIGN as usize - 1;
+    let fp: *mut u8 = vm.stack.mem.cursor().map_addr(|a| (a + align_mask) & !align_mask);
+    vm.stack.mem.set_cursor(fp);
+    let words = fp as *mut u64;
+    unsafe {
+        words.write(caller_fp as u64);
+        words.add(1).write(0); // return_pc: Halt
+        words.add(2).write(ret_addr as u64);
+    }
+    fp
+}
+
+pub(crate) fn run_top_frame(
+    k1: &mut TypedProgram,
+    vm: &mut Vm,
+    info: UnitInfo,
+    fp: *mut u8,
+    ret_addr: *mut u8,
+) -> K1Result<ControlFlow<i32>> {
+    if k1.config.tools.chatty {
+        exec_loop::<true>(k1, vm, info.code_start, fp, info.ret_pt, ret_addr)
+    } else {
+        exec_loop::<false>(k1, vm, info.code_start, fp, info.ret_pt, ret_addr)
     }
 }
 
@@ -189,10 +195,16 @@ fn with_bc_trace(k1: &mut TypedProgram, vm: &Vm, mut e: K1Message) -> K1Message 
     let mut pc = fault_pc;
     while !fp.is_null() && pcs.len() < 256 {
         pcs.push_grow(&mut k1.tmp, pc);
-        let (caller_fp, ret_pc) =
-            unsafe { ((*(fp as *const u64)) as *const u8, (*(fp as *const u64).add(1)) as u32) };
+        let read_link = |fp: *const u8| unsafe {
+            let words = fp as *const u64;
+            (*words as *const u8, *words.add(1) as u32)
+        };
+        let (mut caller_fp, mut ret_pc) = read_link(fp);
         if ret_pc == 0 {
-            break;
+            if caller_fp.is_null() {
+                break;
+            }
+            (caller_fp, ret_pc) = read_link(caller_fp);
         }
         fp = caller_fp;
         pc = ret_pc;
@@ -231,12 +243,6 @@ fn with_bc_trace(k1: &mut TypedProgram, vm: &Vm, mut e: K1Message) -> K1Message 
     e
 }
 
-enum BuiltinOutcome {
-    Value(Value),
-    Empty,
-    Exit(i32),
-}
-
 #[inline]
 fn store_bits(width_bits: u8, dst: *mut u8, v: Value) {
     debug_assert!(!dst.is_null(), "store_bits to null (width {})", width_bits);
@@ -256,7 +262,8 @@ fn exec_loop<const COUNT_OPS: bool>(
     start_pc: u32,
     top_fp: *mut u8,
     top_ret_pt: PhysicalType,
-) -> K1Result<i32> {
+    top_ret_addr: *mut u8,
+) -> K1Result<ControlFlow<i32>> {
     // VVec's base never moves (growth commits reserved pages), so these stay
     // valid while mid-execution lowering appends to code/consts
     let code_base: *const u32 = k1.bc.code.as_ptr();
@@ -264,7 +271,7 @@ fn exec_loop<const COUNT_OPS: bool>(
     let mut pc: *const u32 = unsafe { code_base.add(start_pc as usize) };
     let mut fp: *mut u8 = top_fp;
     let mut ret_reg: Value = Value::u64(0);
-    let mut instrs_run = 0;
+    let mut instrs_run = vm.instrs_run;
     let mut op_counts = [0u64; Opcode::COUNT];
 
     // Callers wrap uses in `unsafe`; pointer arithmetic + deref together
@@ -347,7 +354,7 @@ fn exec_loop<const COUNT_OPS: bool>(
             match $e {
                 Ok(v) => v,
                 Err(err) => {
-                    vm.bc_fault = Some((fp as u64, pc_u32!()));
+                    vm.bc_fault.get_or_insert((fp as u64, pc_u32!()));
                     return Err(err);
                 }
             }
@@ -487,7 +494,7 @@ fn exec_loop<const COUNT_OPS: bool>(
             let new_fp = unsafe { fp.add(fp_delta) };
             let words = new_fp as *mut u64;
             for k in 0..header_b($h) as usize {
-                let v = read_src!(operand!(3 + k));
+                let v = read_src!(operand!(const { $opcode.operand_count() } + k));
                 unsafe { words.add(3 + k).write(v.bits()) };
             }
             let sret = read_src!(operand!(2));
@@ -495,6 +502,44 @@ fn exec_loop<const COUNT_OPS: bool>(
             let next_pc =
                 pc_u32!() as usize + 1 + $opcode.operand_count_with(header_a($h), header_b($h));
             (new_fp, next_pc)
+        }};
+    }
+    macro_rules! link_frame {
+        ($new_fp:expr, $ret_pc:expr) => {{
+            let words = $new_fp as *mut u64;
+            unsafe {
+                words.write(fp as u64);
+                words.add(1).write($ret_pc as u64);
+            }
+        }};
+    }
+    macro_rules! call_c {
+        ($h:ident, $opcode:path, $address:expr, $fn_type:expr) => {{
+            let nargs = header_b($h) as usize;
+            let (new_fp, next_pc) = write_call_frame!($h, $opcode);
+            link_frame!(new_fp, next_pc);
+            let variadic_pts: &[u32] = unsafe {
+                core::slice::from_raw_parts(
+                    pc.add(1 + $opcode.operand_count() + nargs),
+                    header_a($h) as usize,
+                )
+            };
+            vm.instrs_run = instrs_run;
+            let outcome = vmtry!(vm_ffi::call_c_function(
+                k1,
+                vm,
+                $address,
+                $fn_type,
+                new_fp,
+                nargs,
+                variadic_pts
+            ));
+            instrs_run = vm.instrs_run;
+            match outcome {
+                ControlFlow::Break(code) => return Ok(ControlFlow::Break(code)),
+                ControlFlow::Continue(v) => ret_reg = v,
+            }
+            set_pc!(next_pc);
         }};
     }
 
@@ -512,15 +557,16 @@ fn exec_loop<const COUNT_OPS: bool>(
                 // Aggregate results were already copied through the top
                 // frame's sret; scalars ride ret_reg.
                 if !top_ret_pt.is_empty() && !top_ret_pt.is_agg() {
-                    store_value(k1, top_ret_pt, vm.overall_return_addr, ret_reg);
+                    store_value(k1, top_ret_pt, top_ret_addr, ret_reg);
                 }
+                vm.instrs_run = instrs_run;
                 k1.trace.set_top_count(instrs_run as u64);
                 if COUNT_OPS {
                     for (i, n) in op_counts.iter().enumerate() {
                         k1.trace.opcode_counts[i] += *n as i64;
                     }
                 }
-                return Ok(0);
+                return Ok(ControlFlow::Continue(()));
             }
             Opcode::Enter => {
                 let frame_bytes = operand!(0) as usize;
@@ -598,62 +644,46 @@ fn exec_loop<const COUNT_OPS: bool>(
                     vmerr!("Function needs its own compiled ir while it is being compiled");
                 }
                 let (new_fp, ret_pc) = write_call_frame!(h, Opcode::Call);
-                let words = new_fp as *mut u64;
-                unsafe {
-                    words.write(fp as u64);
-                    words.add(1).write(ret_pc as u64);
-                }
+                link_frame!(new_fp, ret_pc);
                 fp = new_fp;
                 set_pc!(target);
             }
             Opcode::CallIndirect => {
                 check_instr_limit!();
-                let fn_value = read_src!(operand!(0));
-                let fid_u32 = fn_value.bits() as u32;
-                let Some(function_id) = FunctionId::from_u32(fid_u32) else {
+                let address = read_src!(operand!(0)).bits();
+                if address == 0 {
                     vmerr!("Indirect call to null function pointer");
+                }
+                let entry_pc = match k1.vm_ffi.functions_by_address.get(&address).copied() {
+                    Some(AddressedFunction { function_id, entry_pc: Some(super::PENDING_PC) }) => {
+                        vm.eval_span = k1.bc.span_for_pc(pc_u32!());
+                        let info =
+                            vmtry!(lower::get_or_lower_function(k1, function_id, vm.eval_span));
+                        Some(info.code_start)
+                    }
+                    Some(function) => function.entry_pc,
+                    None => None,
                 };
-                let info = match k1.bc.functions.get(&function_id) {
-                    Some(info) => *info,
+                match entry_pc {
+                    Some(entry_pc) => {
+                        let (new_fp, next_pc) = write_call_frame!(h, Opcode::CallIndirect);
+                        link_frame!(new_fp, next_pc);
+                        fp = new_fp;
+                        set_pc!(entry_pc);
+                    }
                     None => {
                         vm.eval_span = k1.bc.span_for_pc(pc_u32!());
-                        vmtry!(lower::get_or_lower_function(k1, function_id, vm.eval_span))
+                        let fn_type = k1.bc.fn_types[operand!(3) as usize];
+                        call_c!(h, Opcode::CallIndirect, address, fn_type)
                     }
-                };
-                if info.kind == UnitKind::Builtin {
-                    vmerr!(
-                        "Indirect call to builtin function: {}",
-                        k1.function_id_to_string(function_id, false)
-                    );
                 }
-                let nargs = header_b(h) as usize;
-                let (new_fp, next_pc) = write_call_frame!(h, Opcode::CallIndirect);
-                if info.kind == UnitKind::Extern {
-                    vm.eval_span = k1.bc.span_for_pc(pc_u32!());
-                    let variadic_pts: &[u32] = unsafe {
-                        core::slice::from_raw_parts(
-                            pc.add(1 + Opcode::CallIndirect.operand_count() + nargs),
-                            header_a(h) as usize,
-                        )
-                    };
-                    ret_reg = vmtry!(vm::vm_ffi::handle_ffi_call_resolved(
-                        k1,
-                        vm,
-                        function_id,
-                        new_fp,
-                        nargs,
-                        variadic_pts
-                    ));
-                    set_pc!(next_pc);
-                } else {
-                    let words = new_fp as *mut u64;
-                    unsafe {
-                        words.write(fp as u64);
-                        words.add(1).write(next_pc as u64);
-                    }
-                    fp = new_fp;
-                    set_pc!(info.code_start);
-                }
+            }
+            Opcode::CallExtern => {
+                let function_id = FunctionId::from_u32(operand!(0)).unwrap();
+                vm.eval_span = k1.bc.span_for_pc(pc_u32!());
+                let address = vmtry!(vm_ffi::get_extern_address(k1, function_id, vm.eval_span));
+                let fn_type = k1.ir.function_unit(function_id).unwrap().fn_type;
+                call_c!(h, Opcode::CallExtern, address, fn_type)
             }
             Opcode::CallLlvm => {
                 let fn_name = crate::parse::StringId::from_u32(operand!(0)).unwrap();
@@ -682,8 +712,8 @@ fn exec_loop<const COUNT_OPS: bool>(
                 };
                 let outcome = vmtry!(exec_builtin(k1, vm, builtin, function_id, args));
                 match outcome {
-                    BuiltinOutcome::Exit(code) => return Ok(code),
-                    BuiltinOutcome::Value(v) => {
+                    ControlFlow::Break(code) => return Ok(ControlFlow::Break(code)),
+                    ControlFlow::Continue(Some(v)) => {
                         let sret = unsafe { *(new_fp as *const u64).add(2) } as *mut u8;
                         if sret.is_null() {
                             ret_reg = v;
@@ -693,7 +723,7 @@ fn exec_loop<const COUNT_OPS: bool>(
                             store_value(k1, ret_pt, sret, v);
                         }
                     }
-                    BuiltinOutcome::Empty => {}
+                    ControlFlow::Continue(None) => {}
                 }
                 set_pc!(next_pc);
             }
@@ -1031,9 +1061,9 @@ fn exec_builtin(
     builtin: BackendBuiltin,
     function_id: FunctionId,
     args: &[Value],
-) -> K1Result<BuiltinOutcome> {
-    fn type_id_outcome(type_id: TypeId) -> BuiltinOutcome {
-        BuiltinOutcome::Value(Value::u64(type_id.as_u32() as u64))
+) -> K1Result<ControlFlow<i32, Option<Value>>> {
+    fn type_id_outcome(type_id: TypeId) -> ControlFlow<i32, Option<Value>> {
+        ControlFlow::Continue(Some(Value::u64(type_id.as_u32() as u64)))
     }
     fn get_type_arg(k1: &TypedProgram, function_id: FunctionId) -> TypeId {
         let type_args = k1.get_function(function_id).specialization_info.unwrap().type_arguments;
@@ -1044,7 +1074,7 @@ fn exec_builtin(
             let type_id = vm::value_to_type_id(k1, args[0], vm.eval_span)?;
             let info_value_id = k1.get_type_info(type_id, vm.eval_span)?;
             let info_vm_value = vm::static_value_to_vm_value(k1, info_value_id, vm.eval_span);
-            Ok(BuiltinOutcome::Value(info_vm_value))
+            Ok(ControlFlow::Continue(Some(info_vm_value)))
         }
         BackendBuiltin::ImplOf => {
             let self_type_id = vm::value_to_type_id(k1, args[0], vm.eval_span)?;
@@ -1053,18 +1083,18 @@ fn exec_builtin(
                 unsafe { vm::value_as_span(args[2]).to_slice() };
             let impl_info_value_id =
                 k1.impl_of_raw(self_type_id, raw_ability_id, raw_impl_args, vm.eval_span)?;
-            Ok(BuiltinOutcome::Value(vm::static_value_to_vm_value(
+            Ok(ControlFlow::Continue(Some(vm::static_value_to_vm_value(
                 k1,
                 impl_info_value_id,
                 vm.eval_span,
-            )))
+            ))))
         }
         BackendBuiltin::TypeSpell => {
             let type_id = vm::value_to_type_id(k1, args[0], vm.eval_span)?;
             vm.text_buffer.clear();
             k1.write_type_spelling(&mut vm.text_buffer, type_id);
             let spelling = k1.ast.idents.intern(&vm.text_buffer);
-            Ok(BuiltinOutcome::Value(vm::string_id_to_value(k1, spelling)))
+            Ok(ControlFlow::Continue(Some(vm::string_id_to_value(k1, spelling))))
         }
         BackendBuiltin::Eval | BackendBuiltin::TryEval => {
             let Some((ctx, span)) = vm.meta_call_site else {
@@ -1086,19 +1116,20 @@ fn exec_builtin(
                     payload: Some(payload),
                 }))
             };
-            Ok(BuiltinOutcome::Value(vm::static_value_to_vm_value(k1, value_id, vm.eval_span)))
+            let value = vm::static_value_to_vm_value(k1, value_id, vm.eval_span);
+            Ok(ControlFlow::Continue(Some(value)))
         }
         BackendBuiltin::BakeStaticValue => {
             let type_id = get_type_arg(k1, function_id);
             let value = if args.is_empty() { Value::u64(0) } else { args[0] };
             let value_id = vm::vm_value_to_static_value(k1, type_id, value, vm.eval_span)?;
-            Ok(BuiltinOutcome::Value(Value::u64(value_id.as_u32() as u64)))
+            Ok(ControlFlow::Continue(Some(Value::u64(value_id.as_u32() as u64))))
         }
         BackendBuiltin::TestSuite => {
             let Some(suite) = k1.test_suite else {
                 kbail!(k1, vm.eval_span, "k1/test/suite exists only in test builds");
             };
-            Ok(BuiltinOutcome::Value(vm::static_value_to_vm_value(k1, suite, vm.eval_span)))
+            Ok(ControlFlow::Continue(Some(vm::static_value_to_vm_value(k1, suite, vm.eval_span))))
         }
         BackendBuiltin::MakeStruct => {
             let Some(record_kind) = RecordKind::from_tag(args[0].as_u8()) else {
@@ -1161,7 +1192,7 @@ fn exec_builtin(
             } else {
                 vm::memmove(src.as_ptr(), dst.as_ptr(), count.as_usize());
             }
-            Ok(BuiltinOutcome::Empty)
+            Ok(ControlFlow::Continue(None))
         }
         BackendBuiltin::MemSet => {
             let dst = args[0];
@@ -1171,7 +1202,7 @@ fn exec_builtin(
             let value = args[1].bits() as u8;
             let count = args[2];
             unsafe { std::ptr::write_bytes(dst.as_ptr(), value, count.as_usize()) };
-            Ok(BuiltinOutcome::Empty)
+            Ok(ControlFlow::Continue(None))
         }
         BackendBuiltin::MemEquals => {
             let p1 = args[0].as_ptr();
@@ -1179,19 +1210,19 @@ fn exec_builtin(
             let size = args[2].bits() as usize;
             let p1_slice = unsafe { vm::slice_from_raw_parts_checked(vm, k1, p1, size) };
             let p2_slice = unsafe { vm::slice_from_raw_parts_checked(vm, k1, p2, size) };
-            Ok(BuiltinOutcome::Value(Value::bool(p1_slice == p2_slice)))
+            Ok(ControlFlow::Continue(Some(Value::bool(p1_slice == p2_slice))))
         }
         BackendBuiltin::Exit => {
             let exit_code = args[0].bits();
-            Ok(BuiltinOutcome::Exit(exit_code as i32))
+            Ok(ControlFlow::Break(exit_code as i32))
         }
         BackendBuiltin::CompilerMessage => {
             vm::builtin_compiler_message(k1, vm, args[0], args[1], args[2])?;
-            Ok(BuiltinOutcome::Empty)
+            Ok(ControlFlow::Continue(None))
         }
-        BackendBuiltin::ReplCheckbox => {
-            vm::builtin_repl_checkbox(k1, vm, args[0], args[1], args[2])?;
-            Ok(BuiltinOutcome::Empty)
+        BackendBuiltin::TrackInput => {
+            vm::builtin_track_input(k1, vm, args[0])?;
+            Ok(ControlFlow::Continue(None))
         }
     }
 }

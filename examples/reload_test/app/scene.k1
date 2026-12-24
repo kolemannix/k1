@@ -1,5 +1,9 @@
+type mark = { v: i64 }
+type note = { v: i64 }
 @reload ns scene {
   @mutable let speed: i64 = 10
   fn greeting(): string { "one" }
   fn helper(x: i64): i64 { x + 1 }
+  fn count-marks(marks: *list[mark]): i64 { marks.len() }
+  fn count-notes(): i64 { notes.len() }
 }

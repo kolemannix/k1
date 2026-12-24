@@ -60,6 +60,7 @@ ns for list {
 
   @inline fn _grow[t, a: allocator](self: *list[t], alloc: a, new-cap: size) {
     let data = buffer/_grow-raw(alloc, self.buffer.data, self.buffer.len, types/stride[t], types/align[t](), new-cap)
+    #if k1/debug alloc.record-type(data, types/id[t])
     self.buffer = .{ data, len = new-cap }
   }
 

@@ -69,6 +69,20 @@ pub(crate) fn advise_ahead(
     end
 }
 
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn panic_list_full(len: usize, added: usize, cap: usize) -> ! {
+    panic!("MList is full {len} + {added} > {cap}")
+}
+
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn panic_out_of_space(len: usize) -> ! {
+    panic!("Allocation of {len} elements exceeds the address space")
+}
+
 fn poison_arena_resets() -> bool {
     static POISON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *POISON.get_or_init(|| std::env::var_os("K1_POISON_ARENA_RESETS").is_some())
@@ -346,7 +360,7 @@ impl<Tag> MStr<Tag> {
         self.bytes.len() as u32
     }
 
-    pub fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &'static str {
         unsafe { std::str::from_utf8_unchecked(&*self.bytes) }
     }
 
@@ -417,6 +431,8 @@ impl<Tag> std::fmt::Write for MemWriter<Tag> {
     }
 }
 
+unsafe impl<Tag> Send for Mem<Tag> {}
+
 impl<Tag> Mem<Tag> {
     pub fn make() -> Self {
         // Note(knix) If we never allow larger than a 4gb allocation, then we are safe to hand out 32-bit
@@ -468,14 +484,16 @@ impl<Tag> Mem<Tag> {
 
     pub fn reset_to(&mut self, mark: MemMark<Tag>) {
         debug_assert!(mark.cursor.addr() <= self.cursor.addr());
-        self.hwm = self.hwm.max(self.bytes_used());
-        if poison_arena_resets() {
+        if cfg!(feature = "profile") {
+            self.hwm = self.hwm.max(self.bytes_used());
+        }
+        if cfg!(debug_assertions) && poison_arena_resets() {
             let freed = self.cursor.addr() - mark.cursor.addr();
             unsafe {
                 core::ptr::write_bytes(mark.cursor, 0xCD, freed);
             }
         }
-        self.set_cursor_checked(mark.cursor);
+        self.cursor = mark.cursor;
     }
 
     pub fn base_ptr(&self) -> *const u8 {
@@ -494,13 +512,8 @@ impl<Tag> Mem<Tag> {
         let base = base_ptr.addr();
         let p = ptr.addr();
         let diff = p - base;
-        if diff > u32::MAX as usize {
-            panic!("Offset exceeds 32-bit handle")
-        }
-        if diff == 0 {
-            panic!("Attempted to use index 0 (we reserve 0..8)")
-        }
-        NonZeroU32::new(diff as u32).unwrap()
+        debug_assert!((8..MEM_RESERVED_BYTES).contains(&diff));
+        unsafe { NonZeroU32::new_unchecked(diff as u32) }
     }
 
     fn offset_to_ptr<T>(&self, offset: NonZeroU32) -> *mut T {
@@ -640,8 +653,8 @@ impl<Tag> Mem<Tag> {
             let dst = self.cursor();
             let dst = dst.byte_add(dst.align_offset(align_of::<T>()));
 
-            let array_layout = core::alloc::Layout::array::<T>(len).unwrap();
-            let new_cursor = dst.byte_add(array_layout.size());
+            let Ok(layout) = core::alloc::Layout::array::<T>(len) else { panic_out_of_space(len) };
+            let new_cursor = dst.byte_add(layout.size());
             self.advance_cursor(new_cursor);
 
             dst as *mut T
@@ -664,8 +677,8 @@ impl<Tag> Mem<Tag> {
                 panic!("Cursor is not properly aligned for push_slice_uninit_prealigned");
             }
 
-            let array_layout = core::alloc::Layout::array::<T>(len).unwrap();
-            let new_cursor = dst.byte_add(array_layout.size());
+            let Ok(layout) = core::alloc::Layout::array::<T>(len) else { panic_out_of_space(len) };
+            let new_cursor = dst.byte_add(layout.size());
             self.advance_cursor(new_cursor);
 
             dst as *mut T
@@ -1605,7 +1618,7 @@ impl<T, Tag> List<T, Tag> {
     #[track_caller]
     pub fn push(&mut self, val: T) {
         if self.len == self.cap {
-            panic!("MList is full {}", self.cap);
+            panic_list_full(self.len(), 1, self.cap());
         }
         self.push_unchecked(val)
     }
@@ -1619,8 +1632,10 @@ impl<T, Tag> List<T, Tag> {
         }
     }
 
+    #[cold]
+    #[inline(never)]
     #[track_caller]
-    fn grow_to(&mut self, mem: &mut Mem<Tag>, min_cap: usize) -> Self
+    fn grow_to(&mut self, mem: &mut Mem<Tag>, min_cap: usize)
     where
         T: Copy + Sized,
     {
@@ -1644,20 +1659,13 @@ impl<T, Tag> List<T, Tag> {
             // Fast path for growth when this list is the last thing in the arena; just move the cursor forward
             let additional_ts = new_cap as usize - self.cap();
             mem.push_slice_uninit_prealigned::<T>(additional_ts);
-            let new_me = List {
-                ptr: self.ptr,
-                offset: self.offset,
-                cap: new_cap,
-                len: self.len,
-                _tag: PhantomData,
-            };
-            debug_assert_eq!(new_me.end_ptr().addr(), mem.cursor().addr());
-            new_me
+            self.cap = new_cap;
+            debug_assert_eq!(self.end_ptr().addr(), mem.cursor().addr());
         } else {
             stranded_count(&STRANDED_RELOC_BYTES, self.cap() * size_of::<T>());
             let mut new_me = mem.new_list(new_cap);
             new_me.extend(self.as_slice());
-            new_me
+            *self = new_me;
         }
     }
 
@@ -1670,7 +1678,7 @@ impl<T, Tag> List<T, Tag> {
         T: Copy,
     {
         if self.len >= self.cap {
-            *self = self.grow_to(mem, self.len as usize + 1);
+            self.grow_to(mem, self.len as usize + 1);
         }
         self.push_unchecked(val)
     }
@@ -1704,7 +1712,7 @@ impl<T, Tag> List<T, Tag> {
             panic!("MList insert index out of bounds: {} > {}", index, self.len);
         }
         if self.len >= self.cap {
-            *self = self.grow_to(mem, self.len as usize + 1)
+            self.grow_to(mem, self.len as usize + 1);
         }
         self.insert(index, val)
     }
@@ -1714,7 +1722,7 @@ impl<T, Tag> List<T, Tag> {
         T: Copy,
     {
         if self.len() + vals.len() > self.cap() {
-            panic!("MList is full {} + {} > {}", self.len, vals.len(), self.cap);
+            panic_list_full(self.len(), vals.len(), self.cap());
         }
         unsafe {
             core::ptr::copy_nonoverlapping(
@@ -1731,7 +1739,7 @@ impl<T, Tag> List<T, Tag> {
         T: Copy,
     {
         if self.len() + vals.len() > self.cap() {
-            *self = self.grow_to(mem, self.len() + vals.len());
+            self.grow_to(mem, self.len() + vals.len());
         }
         self.extend(vals)
     }
@@ -1771,6 +1779,20 @@ impl<T, Tag> List<T, Tag> {
         while self.len < self.cap {
             self.push_unchecked(value);
         }
+    }
+
+    pub fn retain(&mut self, mut keep: impl FnMut(&T) -> bool)
+    where
+        T: Copy,
+    {
+        let mut count = 0;
+        for index in 0..self.len() {
+            if keep(&self[index]) {
+                self[count] = self[index];
+                count += 1;
+            }
+        }
+        self.len = count as u32;
     }
 
     pub fn swap_remove_elem(&mut self, elem: &T) -> Option<T>

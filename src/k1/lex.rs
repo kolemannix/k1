@@ -2,6 +2,7 @@ use std::fmt;
 use std::fmt::{Display, Formatter};
 
 use crate::debug;
+use crate::kmem::{List, Mem};
 use crate::parse::BinaryOpKind;
 use crate::{static_assert_niched, static_assert_size};
 use TokenKind as K;
@@ -27,25 +28,18 @@ pub struct LongToken {
     pub len: u32,
 }
 
-#[derive(Default)]
+/// The slices live in the arena given to `lex`
 pub struct Lexed {
-    pub tokens: Vec<Token>,
-    pub kinds: Vec<TokenKind>,
-    pub trivia: TokenTriviaTable,
+    pub tokens: &'static [Token],
+    pub kinds: &'static [TokenKind],
+    /// Sparse; sorted by token_idx since the lexer emits in source order
+    pub trivia: &'static [TriviaEntry],
     /// In token order, one per TOKEN_FLAG_LONG token
-    pub long_tokens: Vec<LongToken>,
+    pub long_tokens: &'static [LongToken],
     pub error: Option<LexError>,
 }
 
 impl Lexed {
-    fn clear(&mut self) {
-        self.tokens.clear();
-        self.kinds.clear();
-        self.trivia.entries.clear();
-        self.long_tokens.clear();
-        self.error = None;
-    }
-
     pub fn get_token_start_len(&self, token: Token) -> (u32, u32) {
         if token.flags & TOKEN_FLAG_LONG != 0 {
             let long = self.long_tokens[token.start as usize];
@@ -54,21 +48,40 @@ impl Lexed {
             (token.start, token.len as u32)
         }
     }
-
-    #[inline]
-    fn push(&mut self, token: Token) {
-        self.tokens.push(token);
-        self.kinds.push(token.kind);
-    }
 }
 
-/// No pool, file id, or span in hand, so it runs on any thread; `out` is
-/// the buffer to fill and comes back in the result
-pub fn lex(content: &str, mut out: Lexed) -> Lexed {
-    out.clear();
-    let mut lexer = Lexer::make(content);
-    out.error = lexer.run(&mut out).err();
-    out
+/// No pool, file id, or span in hand, so it runs on any thread that owns an arena
+pub fn lex<Tag>(mem: &mut Mem<Tag>, content: &str) -> Lexed {
+    let estimate = content.len() as u32 / 3 + 1;
+    let mut lexer = Lexer {
+        content: content.as_bytes(),
+        pos: 0,
+        next_token_flags: TOKEN_FLAG_IS_NEWLINE_PRECEDED,
+        mode: LexMode::Tokens,
+        mode_stack: List::empty(),
+        tokens: mem.new_list(estimate),
+        kinds: mem.new_list(estimate),
+        trivia: List::empty(),
+        long_tokens: List::empty(),
+        mem,
+    };
+    let error = loop {
+        match lexer.eat_token() {
+            Ok(Some(())) => {}
+            Ok(None) => break None,
+            Err(e) => break Some(e),
+        }
+    };
+    for _ in 0..=TOKEN_LOOKAHEAD {
+        lexer.push(EOF_TOKEN);
+    }
+    Lexed {
+        tokens: lexer.tokens.as_slice(),
+        kinds: lexer.kinds.as_slice(),
+        trivia: lexer.trivia.as_slice(),
+        long_tokens: lexer.long_tokens.as_slice(),
+        error,
+    }
 }
 
 impl Display for LexError {
@@ -80,17 +93,16 @@ impl std::error::Error for LexError {}
 
 pub const TOKEN_LOOKAHEAD: usize = 2;
 
-pub struct TokenIter<'toks> {
+pub struct TokenIter {
     cursor: usize,
     end: usize,
-    tokens: &'toks [Token],
-    kinds: &'toks [TokenKind],
+    tokens: &'static [Token],
+    kinds: &'static [TokenKind],
 }
 
-impl<'toks> TokenIter<'toks> {
-    pub fn make(lexed: &'toks Lexed) -> TokenIter<'toks> {
-        let tokens = &lexed.tokens;
-        let kinds = &lexed.kinds;
+impl TokenIter {
+    pub fn make(lexed: &Lexed) -> TokenIter {
+        let Lexed { tokens, kinds, .. } = *lexed;
         assert_eq!(tokens.len(), kinds.len());
         let end = tokens.len() - (TOKEN_LOOKAHEAD + 1);
         assert!(
@@ -798,23 +810,6 @@ pub struct Token {
 static_assert_size!(Token, 8);
 
 impl Token {
-    pub fn new(
-        kind: TokenKind,
-        start: u32,
-        len: u32,
-        flags: u8,
-        long_tokens: &mut Vec<LongToken>,
-    ) -> Token {
-        match u16::try_from(len) {
-            Ok(len16) => Token { kind, flags, len: len16, start },
-            Err(_) => {
-                let index = long_tokens.len() as u32;
-                long_tokens.push(LongToken { start, len });
-                Token { kind, flags: flags | TOKEN_FLAG_LONG, len: 0, start: index }
-            }
-        }
-    }
-
     pub fn span(&self, base: u32, long_tokens: &[LongToken]) -> Span {
         if self.flags & TOKEN_FLAG_LONG != 0 {
             let long = long_tokens[self.start as usize];
@@ -863,39 +858,6 @@ pub struct TriviaEntry {
     pub trivia: TokenTrivia,
 }
 
-/// Sparse token -> trivia attachment; entries are sorted by token_idx
-/// by construction since the lexer emits them in source order
-#[derive(Debug, Default, Clone)]
-pub struct TokenTriviaTable {
-    entries: Vec<TriviaEntry>,
-}
-
-impl TokenTriviaTable {
-    pub fn entries(&self) -> &[TriviaEntry] {
-        &self.entries
-    }
-
-    pub fn push(&mut self, entry: TriviaEntry) {
-        debug_assert!(self.entries.last().is_none_or(|last| last.token_idx <= entry.token_idx));
-        self.entries.push(entry)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &TriviaEntry> {
-        self.entries.iter()
-    }
-
-    /// All trivia attached to (immediately preceding) the token at `token_idx`
-    pub fn for_token(&self, token_idx: u32) -> &[TriviaEntry] {
-        let start = self.entries.partition_point(|e| e.token_idx < token_idx);
-        let end = self.entries.partition_point(|e| e.token_idx <= token_idx);
-        &self.entries[start..end]
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LexMode {
     /// The standard mode; we're lexing code
@@ -927,112 +889,64 @@ impl LexMode {
     }
 }
 
-#[derive(Debug)]
-struct LexState {
+struct Lexer<'a, Tag> {
+    // Known valid utf8; see `lex`
+    content: &'a [u8],
+    pos: u32,
+    next_token_flags: u8,
     mode: LexMode,
-    mode_stack: Vec<LexMode>,
+    mode_stack: List<LexMode, Tag>,
+    tokens: List<Token, Tag>,
+    kinds: List<TokenKind, Tag>,
+    trivia: List<TriviaEntry, Tag>,
+    long_tokens: List<LongToken, Tag>,
+    mem: &'a mut Mem<Tag>,
 }
 
-impl LexState {
+impl<Tag> Lexer<'_, Tag> {
     fn push_mode(&mut self, mode: LexMode) {
-        self.mode_stack.push(self.mode);
+        self.mode_stack.push_grow(self.mem, self.mode);
         self.mode = mode;
     }
 
     fn pop_mode(&mut self) {
         self.mode = self.mode_stack.pop().unwrap();
     }
-}
-struct Lexer<'a> {
-    // Known valid utf8; see `make`
-    content: &'a [u8],
-    pos: u32,
-    next_token_flags: u8,
-}
 
-impl<'content> Lexer<'content> {
-    fn make(input: &'content str) -> Lexer<'content> {
-        Lexer {
-            content: input.as_bytes(),
-            pos: 0,
-            next_token_flags: TOKEN_FLAG_IS_NEWLINE_PRECEDED,
-        }
+    #[inline]
+    fn push(&mut self, token: Token) {
+        self.tokens.push_grow(self.mem, token);
+        self.kinds.push_grow(self.mem, token.kind);
+    }
+
+    #[inline]
+    fn push_token(&mut self, kind: TokenKind, start: u32, len: u32) {
+        let flags = self.next_token_flags;
+        self.next_token_flags = 0;
+        let token = match u16::try_from(len) {
+            Ok(len16) => Token { kind, flags, len: len16, start },
+            Err(_) => {
+                let index = self.long_tokens.len() as u32;
+                self.long_tokens.push_grow(self.mem, LongToken { start, len });
+                Token { kind, flags: flags | TOKEN_FLAG_LONG, len: 0, start: index }
+            }
+        };
+        self.push(token)
     }
 
     fn make_error(&mut self, message: String, start: u32, len: u32) -> LexError {
         LexError { message, start, len }
     }
 
-    fn run(&mut self, out: &mut Lexed) -> LexResult<()> {
-        let mut state = LexState { mode: LexMode::Tokens, mode_stack: Vec::new() };
-        let estimate = self.content.len() / 3 + 1;
-        out.tokens.reserve(estimate);
-        out.kinds.reserve(estimate);
-        let result = loop {
-            match self.eat_token(out, &mut state) {
-                Ok(Some(())) => {}
-                Ok(None) => break Ok(()),
-                Err(e) => break Err(e),
-            }
-        };
-        for _ in 0..=TOKEN_LOOKAHEAD {
-            out.push(EOF_TOKEN);
-        }
-        result
-    }
-
-    fn eat_token(&mut self, out: &mut Lexed, state: &mut LexState) -> LexResult<Option<()>> {
+    fn eat_token(&mut self) -> LexResult<Option<()>> {
         let mut tok_len = 0;
 
-        #[inline]
-        fn push_token(lex: &mut Lexer, out: &mut Lexed, kind: TokenKind, start: u32, len: u32) {
-            let flags = lex.next_token_flags;
-            lex.next_token_flags = 0;
-            let token = Token::new(kind, start, len, flags, &mut out.long_tokens);
-            out.push(token)
-        }
-
-        #[inline]
-        fn push_buffered_token(
-            lex: &mut Lexer,
-            out: &mut Lexed,
-            kind: TokenKind,
-            end: u32,
-            tok_len: u32,
-        ) {
-            push_token(lex, out, kind, end - tok_len, tok_len)
-        }
-
-        #[inline]
-        fn push_keyword_or_ident(
-            lex: &mut Lexer,
-            out: &mut Lexed,
-            start: u32,
-            len: u32,
-            is_number: bool,
-        ) {
-            let kind = if is_number {
-                K::Numeric
-            } else if len > 7 {
-                K::Ident
-            } else {
-                let start = start as usize;
-                let key = match lex.content.get(start..start + 8) {
-                    Some(w) => {
-                        u64::from_le_bytes(w.try_into().unwrap()) & (u64::MAX >> (64 - 8 * len))
-                    }
-                    None => make_keyword_key(&lex.content[start..start + len as usize]),
-                };
-                TokenKind::from_keyword_key(key).unwrap_or(K::Ident)
-            };
-            push_token(lex, out, kind, start, len)
-        }
         loop {
             let (c, n) = self.peek_with_pos();
             if cfg!(feature = "dbg") {
-                debug!("LEX char='{}' n={} tok_len={} state={:?}", c, n, tok_len, state);
+                debug!("LEX char='{}' n={} tok_len={} state={:?}", c, n, tok_len, self.mode);
             }
-            let lex_mode = &mut state.mode;
+            let lex_mode = self.mode;
             match lex_mode {
                 LexMode::DoubleQuoteString | LexMode::BacktickString => {
                     match c {
@@ -1069,26 +983,22 @@ impl<'content> Lexer<'content> {
                             debug!("[lex] starting code at {n} with tok_len = {tok_len}");
                             let string_delim_kind = lex_mode.string_delim_kind().unwrap();
                             // Track brace depth and done when == 0
-                            state.push_mode(LexMode::Interp { brace_depth: 1 });
-                            push_buffered_token(
-                                self,
-                                out,
+                            self.push_mode(LexMode::Interp { brace_depth: 1 });
+                            self.push_token(
                                 K::string(string_delim_kind, false),
-                                n,
+                                n - tok_len,
                                 tok_len,
                             );
                             self.advance();
                             self.advance();
-                            push_token(self, out, K::OpenBrace, n, 2);
+                            self.push_token(K::OpenBrace, n, 2);
                             return Ok(Some(()));
                         }
                         '$' if is_ident_start(self.peek_n(1)) => {
                             let string_delim_kind = lex_mode.string_delim_kind().unwrap();
-                            push_buffered_token(
-                                self,
-                                out,
+                            self.push_token(
                                 K::string(string_delim_kind, false),
-                                n,
+                                n - tok_len,
                                 tok_len,
                             );
                             // Eat the $, then the ident run; we stay in string mode.
@@ -1103,7 +1013,7 @@ impl<'content> Lexer<'content> {
                                 ident_len += 1;
                                 self.advance();
                             }
-                            push_token(self, out, K::Ident, n + 1, ident_len);
+                            self.push_token(K::Ident, n + 1, ident_len);
                             return Ok(Some(()));
                         }
                         '"' if lex_mode.is_dq_string() => {
@@ -1111,12 +1021,10 @@ impl<'content> Lexer<'content> {
                             tok_len += 1;
                             self.advance();
                             let string_delim_kind = lex_mode.string_delim_kind().unwrap();
-                            state.pop_mode();
-                            push_buffered_token(
-                                self,
-                                out,
+                            self.pop_mode();
+                            self.push_token(
                                 K::string(string_delim_kind, true),
-                                n + 1,
+                                n + 1 - tok_len,
                                 tok_len,
                             );
                             return Ok(Some(()));
@@ -1126,12 +1034,10 @@ impl<'content> Lexer<'content> {
                             tok_len += 1;
                             self.advance();
                             let string_delim_kind = lex_mode.string_delim_kind().unwrap();
-                            state.pop_mode();
-                            push_buffered_token(
-                                self,
-                                out,
+                            self.pop_mode();
+                            self.push_token(
                                 K::string(string_delim_kind, true),
-                                n + 1,
+                                n + 1 - tok_len,
                                 tok_len,
                             );
                             return Ok(Some(()));
@@ -1155,7 +1061,7 @@ impl<'content> Lexer<'content> {
                     macro_rules! return_single {
                         ($kind: expr) => {{
                             self.advance();
-                            push_token(self, out, $kind, n, 1);
+                            self.push_token($kind, n, 1);
                             return Ok(Some(()));
                         }};
                     }
@@ -1163,20 +1069,20 @@ impl<'content> Lexer<'content> {
                         ($kind: expr) => {{
                             self.advance();
                             self.advance();
-                            push_token(self, out, $kind, n, 2);
+                            self.push_token($kind, n, 2);
                             return Ok(Some(()));
                         }};
                     }
                     match c {
                         EOF_CHAR => return Ok(None),
                         '"' => {
-                            state.push_mode(LexMode::DoubleQuoteString);
+                            self.push_mode(LexMode::DoubleQuoteString);
                             tok_len += 1;
                             self.advance();
                             continue;
                         }
                         '`' => {
-                            state.push_mode(LexMode::BacktickString);
+                            self.push_mode(LexMode::BacktickString);
                             tok_len += 1;
                             self.advance();
                             continue;
@@ -1186,18 +1092,18 @@ impl<'content> Lexer<'content> {
                         '[' => return_single!(K::OpenBracket),
                         ']' => return_single!(K::CloseBracket),
                         '{' => {
-                            if let LexMode::Interp { brace_depth } = lex_mode {
+                            if let LexMode::Interp { brace_depth } = &mut self.mode {
                                 *brace_depth += 1;
                             }
                             return_single!(K::OpenBrace)
                         }
                         '}' => {
-                            if let LexMode::Interp { brace_depth } = lex_mode {
+                            if let LexMode::Interp { brace_depth } = &mut self.mode {
                                 *brace_depth -= 1;
                                 if *brace_depth == 0 {
                                     debug!("[lex] *pop* code end");
-                                    state.pop_mode();
-                                    debug_assert!(state.mode.string_delim_kind().is_some());
+                                    self.pop_mode();
+                                    debug_assert!(self.mode.string_delim_kind().is_some());
                                 }
                             }
                             return_single!(K::CloseBrace)
@@ -1225,7 +1131,7 @@ impl<'content> Lexer<'content> {
                                 && let Some(len) = self.fmt_spec_len()
                             {
                                 self.advance_n(len + 1);
-                                push_token(self, out, K::FmtSpec, n, len + 1);
+                                self.push_token(K::FmtSpec, n, len + 1);
                                 return Ok(Some(()));
                             }
                             return_single!(K::Colon)
@@ -1251,7 +1157,7 @@ impl<'content> Lexer<'content> {
                             for _ in 0..char_len {
                                 self.advance();
                             }
-                            push_token(self, out, TokenKind::Char, n, char_len);
+                            self.push_token(TokenKind::Char, n, char_len);
                             return Ok(Some(()));
                         }
                         '+' => return_single!(K::Plus),
@@ -1275,14 +1181,13 @@ impl<'content> Lexer<'content> {
                                     Some(i) => self.pos + i as u32,
                                     None => self.content.len() as u32,
                                 };
-                                out.trivia.push(TriviaEntry {
-                                    token_idx: out.tokens.len() as u32,
-                                    trivia: TokenTrivia {
-                                        start: n,
-                                        len: self.pos - n,
-                                        kind: TokenTriviaKind::LineComment,
-                                    },
-                                });
+                                let trivia = TokenTrivia {
+                                    start: n,
+                                    len: self.pos - n,
+                                    kind: TokenTriviaKind::LineComment,
+                                };
+                                let token_idx = self.tokens.len() as u32;
+                                self.trivia.push_grow(self.mem, TriviaEntry { token_idx, trivia });
                                 return Ok(Some(()));
                             } else {
                                 return_single!(K::Slash)
@@ -1333,7 +1238,25 @@ impl<'content> Lexer<'content> {
                                 }
                                 break;
                             }
-                            push_keyword_or_ident(self, out, n, self.pos - n, is_number);
+                            let len = self.pos - n;
+                            let kind = if is_number {
+                                K::Numeric
+                            } else if len > 7 {
+                                K::Ident
+                            } else {
+                                let start = n as usize;
+                                let key = match self.content.get(start..start + 8) {
+                                    Some(w) => {
+                                        u64::from_le_bytes(w.try_into().unwrap())
+                                            & (u64::MAX >> (64 - 8 * len))
+                                    }
+                                    None => {
+                                        make_keyword_key(&self.content[start..start + len as usize])
+                                    }
+                                };
+                                TokenKind::from_keyword_key(key).unwrap_or(K::Ident)
+                            };
+                            self.push_token(kind, n, len);
                             return Ok(Some(()));
                         }
                         _ => {
@@ -1472,6 +1395,7 @@ fn is_numeric_char(c: char) -> bool {
 
 #[cfg(test)]
 mod test {
+    use crate::kmem::Mem;
     use crate::lex::{Lexed, TOKEN_LOOKAHEAD, Token, TokenKind as K, TokenTriviaKind, lex};
 
     #[test]
@@ -1488,8 +1412,9 @@ mod test {
 
     #[test]
     fn non_ascii_outside_strings_is_rejected() {
+        let mut mem: Mem = Mem::make();
         for input in ["let é = 1", "let aé = 1", "let ê = 1", "let x = 日", "x²"] {
-            let lexed = lex(input, Lexed::default());
+            let lexed = lex(&mut mem, input);
             let e = lexed.error.expect(input);
             assert!(e.message.contains("only ASCII"), "{input}: {}", e.message);
             assert!(input.is_char_boundary(e.start as usize), "{input}");
@@ -1510,22 +1435,23 @@ mod test {
     }
 
     fn lex_ok(input: &str) -> anyhow::Result<Lexed> {
-        let mut lexed = lex(input, Lexed::default());
+        let mem: &'static mut Mem = Box::leak(Box::new(Mem::make()));
+        let mut lexed = lex(mem, input);
         if let Some(e) = lexed.error {
             anyhow::bail!("{}", e.message);
         }
-        lexed.tokens.truncate(lexed.tokens.len() - TOKEN_LOOKAHEAD);
+        lexed.tokens = &lexed.tokens[..lexed.tokens.len() - TOKEN_LOOKAHEAD];
         Ok(lexed)
     }
 
-    fn set_up(input: &str) -> anyhow::Result<Vec<Token>> {
+    fn set_up(input: &str) -> anyhow::Result<&'static [Token]> {
         Ok(lex_ok(input)?.tokens)
     }
 
     fn expect_token_kinds(input: &str, expected: Vec<K>) -> anyhow::Result<()> {
         let token_vec = set_up(input)?;
         let mut kinds: Vec<K> = Vec::with_capacity(token_vec.len());
-        for t in &token_vec {
+        for t in token_vec {
             kinds.push(t.kind);
         }
         assert_eq!(kinds.pop(), Some(K::Eof));
@@ -1570,7 +1496,7 @@ mod test {
         let input = "-43";
         let tokens = set_up(input)?;
         let mut kinds: Vec<K> = Vec::with_capacity(tokens.len());
-        for t in &tokens {
+        for t in tokens {
             kinds.push(t.kind);
         }
         assert_eq!(kinds, vec![K::Minus, K::Numeric, K::Eof]);
@@ -1591,7 +1517,7 @@ mod test {
         let input = "- 43";
         let tokens = set_up(input)?;
         let mut kinds: Vec<K> = Vec::with_capacity(tokens.len());
-        for t in &tokens {
+        for t in tokens {
             kinds.push(t.kind);
         }
         assert_eq!(kinds, vec![K::Minus, K::Numeric, K::Eof]);
@@ -1635,7 +1561,7 @@ mod test {
         let (tokens, trivia) = (lexed.tokens, lexed.trivia);
 
         let mut kinds: Vec<K> = Vec::with_capacity(tokens.len());
-        for t in &tokens {
+        for t in tokens {
             kinds.push(t.kind);
         }
         assert_eq!(
@@ -1654,18 +1580,19 @@ mod test {
         let let_span = tokens[0].span(0, &[]);
         assert_eq!((let_span.global_start, let_span.len), (45, 3));
 
-        let let_trivia = trivia.for_token(0);
-        assert_eq!(let_trivia.len(), 2);
+        // Trailing comments attach to the EOF sentinel, the last token
+        let mut attached = vec![];
+        for entry in trivia {
+            attached.push(entry.token_idx);
+        }
+        assert_eq!(attached, [0, 0, 7, 7]);
+
+        let (let_trivia, trailing) = trivia.split_at(2);
         assert_eq!(let_trivia[0].trivia.kind, TokenTriviaKind::LineComment);
         assert_eq!((let_trivia[0].trivia.start, let_trivia[0].trivia.len), (0, 15));
         assert_eq!(let_trivia[1].trivia.kind, TokenTriviaKind::LineComment);
         assert_eq!((let_trivia[1].trivia.start, let_trivia[1].trivia.len), (24, 12));
 
-        assert!(trivia.for_token(3).is_empty());
-
-        // Trailing comments attach to the EOF sentinel, the last token
-        let trailing = trivia.for_token(tokens.len() as u32 - 1);
-        assert_eq!(trailing.len(), 2);
         assert_eq!((trailing[0].trivia.start, trailing[0].trivia.len), (72, 33));
         assert_eq!((trailing[1].trivia.start, trailing[1].trivia.len), (114, 2));
         Ok(())

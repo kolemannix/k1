@@ -52,8 +52,15 @@ type foo = {
   },
   _muh_floats: array[f32, 0],
 }
+alias pair = array[i32, 2]
 @extern("myFunction") fn myFunction(
   incompleteArray: ?*u8,
+  sized: ?*i32,
+  grid: ?*array[i32, 3],
+  named: ?*i32,
+  visit: *fn(
+    i32
+  ) -> i32,
 )
 @extern("cinput_sum") fn sum(
   lhs: i32,
@@ -82,6 +89,55 @@ alias logger = *fn(
 alias on_done = *fn(
   i32
 )
+alias handler = fn(
+  i32
+)
+@extern("cinput_on_event") fn on_event(
+  p0: i32,
+)
+type fwd = opaque[0, 1]
+type fwd_user = {
+  next: ?*fwd,
+}
+type kind = either(u32, partial) {
+  kind_a = 0,
+}
+type members = {
+  kind,
+  anon_p: ?*{
+    x: i32,
+  },
+}
+// BINDGEN ERROR: cinput_c11: anonymous struct or union member
+type c11 = opaque[8, 4]
+@extern("cinput_unprototyped") fn unprototyped(): i32
+type wire = packed {
+  tag: u8,
+  value: i32,
+}
+// BINDGEN ERROR: cinput_overaligned: layout is neither natural nor packed
+type overaligned = opaque[32, 16]
+type mode = either(u32, partial) {
+  mode_on = 1,
+}
+$std/deftype/bitfield(reg-bits-0(u8)) {
+  kind = 3,
+  pad-3 = 2,
+  mode = 2,
+}
+$std/deftype/bitfield(reg-bits-1(u32)) {
+  wide = 20,
+  pad-20 = 4,
+  low = 6,
+}
+type reg = {
+  tag: u8,
+  bits-0: reg-bits-0,
+  bits-1: reg-bits-1,
+  tail: i32,
+}
+// BINDGEN ERROR: cinput_signed_bits: signed bitfield 'level'
+type signed_bits = opaque[4, 4]
 type Color = either(i32, partial) {
   Color_Red = 577,
   Color_Green = -10,
@@ -110,8 +166,15 @@ type opaq = opaque[104, 4]
   assert-layout[i2](8, 4, [0, 4, ])
   assert-layout[Union1](8, 8, [])
   assert-layout[foo](104, 8, [0, 1, 8, 16, 24, 32, 36, 40, 48, 56, 64, 72, 80, 88, 96, 100, ])
+  assert-layout[pair](8, 4, [])
   assert-layout[logger](8, 8, [])
   assert-layout[on_done](8, 8, [])
+  assert-layout[fwd_user](8, 8, [0, ])
+  assert-layout[kind](4, 4, [])
+  assert-layout[members](16, 8, [0, 8, ])
+  assert-layout[wire](5, 1, [0, 1, ])
+  assert-layout[mode](4, 4, [])
+  assert-layout[reg](12, 4, [0, 1, 4, 8, ])
   assert-layout[Color](4, 4, [])
   assert-layout[Size](4, 4, [])
   assert-layout[Packed](1, 1, [])

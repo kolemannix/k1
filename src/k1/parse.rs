@@ -1440,7 +1440,7 @@ impl SourceFiles {
         self.source_by_span(span).get_lines_for_span(mem, span)
     }
 
-    pub fn get_span_content<'m>(&self, mem: &'m Mem, span: Span) -> &'m str {
+    pub fn get_span_content(&self, mem: &Mem, span: Span) -> &'static str {
         self.source_by_span(span).get_span_content(mem, span)
     }
 
@@ -1532,8 +1532,6 @@ pub struct ParsedProgram {
 
 #[cfg(feature = "lsp")]
 unsafe impl Sync for ParsedProgram {}
-#[cfg(feature = "lsp")]
-unsafe impl Send for ParsedProgram {}
 
 impl ParsedProgram {
     pub fn make() -> ParsedProgram {
@@ -1977,8 +1975,9 @@ pub struct SourceFile {
     pub semantic_tokens: kmem::MList<SemanticToken, ParsedProgram>,
 }
 
-pub fn newline_positions(content: &str) -> Vec<u32> {
-    let mut positions = Vec::new();
+pub fn newline_positions<Tag>(mem: &mut kmem::Mem<Tag>, content: &str) -> kmem::List<u32, Tag> {
+    let count = memchr::memchr_iter(b'\n', content.as_bytes()).count();
+    let mut positions = mem.new_list(count as u32);
     for pos in memchr::memchr_iter(b'\n', content.as_bytes()) {
         positions.push(pos as u32);
     }
@@ -1991,21 +1990,22 @@ impl SourceFile {
         file_path: StringId,
         content: &str,
     ) -> SourceFile {
-        SourceFile::make_with_newlines(mem, file_path, content, &newline_positions(content))
+        let newlines = newline_positions(mem, content).to_slice();
+        SourceFile::make_with_newlines(mem, file_path, content, newlines)
     }
 
     pub fn make_with_newlines(
         mem: &mut kmem::Mem<ParsedProgram>,
         file_path: StringId,
         content: &str,
-        newline_positions: &[u32],
+        newline_positions: kmem::MSlice<u32, ParsedProgram>,
     ) -> SourceFile {
         SourceFile {
             file_id: 0,
             base: 0,
             file_path,
             content: mem.pushn(content.as_bytes()),
-            newline_positions: mem.pushn(newline_positions),
+            newline_positions,
             trivia: kmem::MSlice::empty(),
             semantic_tokens: kmem::MList::empty(),
         }
@@ -2035,7 +2035,7 @@ impl SourceFile {
         self.newline_positions.len() as usize
     }
 
-    pub fn get_content<'m>(&self, mem: &'m Mem, start: u32, len: u32) -> &'m str {
+    pub fn get_content(&self, mem: &Mem, start: u32, len: u32) -> &'static str {
         &self.content(mem)[start as usize..(start + len) as usize]
     }
 
@@ -2043,7 +2043,7 @@ impl SourceFile {
         global_start - self.base
     }
 
-    pub fn get_span_content<'m>(&self, mem: &'m Mem, span: Span) -> &'m str {
+    pub fn get_span_content(&self, mem: &Mem, span: Span) -> &'static str {
         self.get_content(mem, self.local_from_global_offset(span.global_start), span.len)
     }
 
@@ -2121,12 +2121,12 @@ pub fn init_module(module_name: StringId, ast: &mut ParsedProgram) -> ParsedName
     module_namespace_id
 }
 
-pub struct Parser<'toks, 'module> {
+pub struct Parser<'module> {
     pub module_id: ModuleId,
     pub module_namespace_id: ParsedNamespaceId,
     pub ast: &'module mut ParsedProgram,
-    tokens: TokenIter<'toks>,
-    long_tokens: &'toks [LongToken],
+    tokens: TokenIter,
+    long_tokens: &'static [LongToken],
     file_id: FileId,
     base: u32,
     source_text: &'static str,
@@ -2137,14 +2137,14 @@ pub struct Parser<'toks, 'module> {
     comptime_depth: u32,
 }
 
-impl<'toks, 'ast> Parser<'toks, 'ast> {
+impl<'ast> Parser<'ast> {
     pub fn make_for_file(
         module_id: ModuleId,
         module_namespace_id: ParsedNamespaceId,
         ast: &'ast mut ParsedProgram,
-        lexed: &'toks Lexed,
+        lexed: &Lexed,
         file_id: FileId,
-    ) -> Parser<'toks, 'ast> {
+    ) -> Parser<'ast> {
         let source = ast.sources.get(file_id);
         let base = source.base;
         let source_text = source.content(&ast.mem);
@@ -2153,7 +2153,7 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
             module_namespace_id,
             ast,
             tokens: TokenIter::make(lexed),
-            long_tokens: &lexed.long_tokens,
+            long_tokens: lexed.long_tokens,
             file_id,
             base,
             source_text,
@@ -2359,7 +2359,7 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
         self.error(format!("Expected {}", expected.as_ref()), token)
     }
 
-    pub fn eat_annotations(&mut self) -> ParseResult<AstSlice<ParsedAnnotation>> {
+    fn eat_annotations(&mut self) -> ParseResult<AstSlice<ParsedAnnotation>> {
         if self.peek_kind() != K::At {
             return Ok(MSlice::empty());
         }
@@ -2609,7 +2609,7 @@ impl<'toks, 'ast> Parser<'toks, 'ast> {
     }
 }
 
-impl<'toks, 'module> Parser<'toks, 'module> {
+impl<'module> Parser<'module> {
     #[inline]
     fn advance(&mut self) {
         self.tokens.advance()
@@ -4547,7 +4547,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         parse: F,
     ) -> ParseResult<Option<Span>>
     where
-        F: Fn(&mut Parser<'toks, 'module>) -> ParseResult<T>,
+        F: Fn(&mut Parser<'module>) -> ParseResult<T>,
     {
         let next = self.peek();
         if next.kind == opener {
@@ -4570,7 +4570,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         parse: F,
     ) -> ParseResult<Span>
     where
-        F: Fn(&mut Parser<'toks, 'module>) -> ParseResult<T>,
+        F: Fn(&mut Parser<'module>) -> ParseResult<T>,
     {
         match self.eat_delimited_if_opener(
             name,
@@ -4595,7 +4595,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         parse: F,
     ) -> ParseResult<()>
     where
-        F: Fn(&mut Parser<'toks, 'module>) -> ParseResult<T>,
+        F: Fn(&mut Parser<'module>) -> ParseResult<T>,
     {
         loop {
             if self.peek_kind() == terminator {
@@ -4770,13 +4770,6 @@ impl<'toks, 'module> Parser<'toks, 'module> {
 
     pub fn expect_statement(&mut self) -> ParseResult<ParsedStmtId> {
         let annotations = self.eat_annotations()?;
-        self.expect_annotated_statement(annotations)
-    }
-
-    fn expect_annotated_statement(
-        &mut self,
-        annotations: AstSlice<ParsedAnnotation>,
-    ) -> ParseResult<ParsedStmtId> {
         let stmt = match self.peek_kind() {
             K::KeywordUse => ParsedStmt::Use(UseStmt { use_id: self.expect_use(annotations)? }),
             K::KeywordLet | K::KeywordContext => ParsedStmt::Let(self.expect_let(annotations)?),
@@ -4805,35 +4798,19 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             return Ok(None);
         };
 
-        let stmts = self.parse_block_statements(MSlice::empty(), K::CloseBrace)?;
-
-        let span = self.extend_tok_to_here(block_start);
-        Ok(Some(ParsedBlock { stmts: stmts.to_slice_trim(&mut self.ast.mem), kind, span }))
-    }
-
-    pub fn parse_block_statements(
-        &mut self,
-        first_annotations: AstSlice<ParsedAnnotation>,
-        terminator: TokenKind,
-    ) -> ParseResult<List<ParsedStmtId, ParsedProgram>> {
         let mut stmts = self.ast.mem.new_list(4);
         let mut t = self.peek_kind();
         loop {
-            if t == terminator {
+            if t == K::CloseBrace {
                 self.advance();
-                return Ok(stmts);
+                break;
             }
             if t == K::Eof {
                 let back = self.peek_back();
-                return Err(self.error_expected(format!("a statement or {terminator}"), back));
+                return Err(self.error_expected("a statement or }", back));
             }
             let cursor_before = self.tokens.cursor_position();
-            let stmt = if stmts.is_empty() && !first_annotations.is_empty() {
-                self.expect_annotated_statement(first_annotations)
-            } else {
-                self.expect_statement()
-            };
-            match stmt {
+            match self.expect_statement() {
                 Ok(stmt) => {
                     stmts.push_grow(&mut self.ast.mem, stmt);
                     t = self.peek_kind();
@@ -4842,7 +4819,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
                         t = self.peek_kind();
                         continue;
                     }
-                    if t == terminator || t == K::Eof || self.peek().is_newline_preceded() {
+                    if t == K::CloseBrace || t == K::Eof || self.peek().is_newline_preceded() {
                         continue;
                     }
                     let e = self
@@ -4854,25 +4831,25 @@ impl<'toks, 'module> Parser<'toks, 'module> {
             if self.tokens.cursor_position() == cursor_before {
                 self.advance();
             }
-            if !self.recover_to_statement(terminator) {
-                let back = self.peek_back();
-                return Err(self.error_expected(format!("a statement or {terminator}"), back));
-            }
+            self.recover_to_statement();
             t = self.peek_kind();
         }
+
+        let span = self.extend_tok_to_here(block_start);
+        Ok(Some(ParsedBlock { stmts: stmts.to_slice_trim(&mut self.ast.mem), kind, span }))
     }
 
-    fn recover_to_statement(&mut self, terminator: TokenKind) -> bool {
+    fn recover_to_statement(&mut self) {
         let mut depth: u32 = 0;
         loop {
             match self.peek_kind() {
-                K::Eof => return false,
-                k if k == terminator && depth == 0 => return true,
+                K::Eof => return,
+                K::CloseBrace if depth == 0 => return,
                 K::Semicolon if depth == 0 => {
                     self.advance();
-                    return true;
+                    return;
                 }
-                _ if depth == 0 && self.peek().is_newline_preceded() => return true,
+                _ if depth == 0 && self.peek().is_newline_preceded() => return,
                 K::OpenBrace | K::OpenParen | K::OpenBracket => {
                     depth += 1;
                     self.advance();
@@ -4918,7 +4895,7 @@ impl<'toks, 'module> Parser<'toks, 'module> {
         Ok(ParsedTypeParam { name, span, constraints })
     }
 
-    pub fn expect_function(
+    fn expect_function(
         &mut self,
         condition: Option<ParsedExprId>,
         compiler_debug: bool,
@@ -6121,7 +6098,7 @@ impl ParsedProgram {
                 Err(ParseError::Lex { message: e.message, span })
             }
             None => {
-                let handle = self.mem.pushn(lexed.trivia.entries());
+                let handle = self.mem.pushn(lexed.trivia);
                 self.sources.get_mut(file_id).trivia = handle;
                 Ok(())
             }
@@ -6145,7 +6122,7 @@ pub fn parse_standalone(program_name: String, content: &str) -> (ParsedProgram, 
     };
     let source = SourceFile::make(&mut ast.mem, source_file_path, content);
     let file_id = ast.sources.add_file(source);
-    let mut lexed = lex(content, Lexed::default());
+    let mut lexed = lex(&mut ast.mem, content);
     if let Err(e) = ast.register_lexed_file(file_id, &mut lexed) {
         ast.errors.push(e);
         return (ast, lexed);

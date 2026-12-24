@@ -1,0 +1,7 @@
+fn build(req: k1/build-request): k1/build-config {
+  let b = req.default
+  b.debug = true
+  b
+}
+
+fn module(): k1/module { .0 | .{ depend = ["repl"] } }

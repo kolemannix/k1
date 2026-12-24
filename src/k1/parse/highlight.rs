@@ -68,8 +68,7 @@ fn parser_class(token: &SemanticToken) -> &'static str {
 }
 
 pub fn highlight_text(ast: &ParsedProgram, lexed: &Lexed) -> String {
-    let mut classed: Vec<Classed> =
-        Vec::with_capacity(lexed.tokens.len() + lexed.trivia.entries().len());
+    let mut classed: Vec<Classed> = Vec::with_capacity(lexed.tokens.len() + lexed.trivia.len());
     let mut index = 0;
     while index < lexed.tokens.len() {
         let token = lexed.tokens[index];
@@ -99,7 +98,7 @@ pub fn highlight_text(ast: &ParsedProgram, lexed: &Lexed) -> String {
             classed[at].class = parser_class(token);
         }
     }
-    for entry in lexed.trivia.entries() {
+    for entry in lexed.trivia {
         if entry.trivia.kind == TokenTriviaKind::LineComment {
             let t = entry.trivia;
             classed.push(Classed { start: t.start, len: t.len, class: "comment" });

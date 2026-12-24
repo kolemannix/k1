@@ -76,17 +76,17 @@ ns for config {
 
 fn start(
   config,
+  *uv-loop,
   *worker-pool,
   handler: dyn[fn(http/request) -> response]
 ): result[*server, libuv/errno] {
-  let l = libuv/default_loop()
-  libuv/thread_setname("mainthread\0".data-ref-byte().as())
+  let l = uv-loop.as[?*libuv/uv-loop]
   let scratch = arena/init(8 * arena/mb)
   scratch.set-name("loop-scratch")
 
   let s: *server = heap.new(.{
     config,
-    uv-loop = l.get(),
+    uv-loop,
     listener = uninit,
     sigint = uninit,
     sigterm = uninit,
@@ -146,6 +146,7 @@ fn install-signal(*self, handle: *libuv/signal, signum: i32) {
 }
 
 fn run(*self) {
+  libuv/thread_setname("mainthread\0".data-ref-byte().as())
   let outer-tmp = mem/tmp()
   mem/set-tmp-arena(self.scratch)
   libuv/run(self.uv-loop.as(), :UV_RUN_DEFAULT)

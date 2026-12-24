@@ -429,7 +429,7 @@ crate::tag_enum! {
         Exit,
 
         CompilerMessage,
-        ReplCheckbox,
+        TrackInput,
         Eval,
         TryEval,
         BakeStaticValue,
@@ -455,7 +455,7 @@ impl BackendBuiltin {
             BackendBuiltin::MemEquals => "mem_equals",
             BackendBuiltin::Exit => "exit",
             BackendBuiltin::CompilerMessage => "compiler_message",
-            BackendBuiltin::ReplCheckbox => "repl_checkbox",
+            BackendBuiltin::TrackInput => "track_input",
             BackendBuiltin::Eval => "eval",
             BackendBuiltin::TryEval => "try_eval",
             BackendBuiltin::BakeStaticValue => "bake_static_value",
@@ -607,7 +607,7 @@ pub struct PhysicalFunctionType {
 }
 
 impl PhysicalFunctionType {
-    const fn nil() -> PhysicalFunctionType {
+    pub(crate) const fn nil() -> PhysicalFunctionType {
         PhysicalFunctionType {
             return_type: PhysicalType::EMPTY,
             diverges: false,
@@ -1052,9 +1052,9 @@ pub fn get_value_kind(u: &UnitView, value: Value) -> InstKind {
     match value {
         Value::Inst(inst_id) => get_inst_kind(u, inst_id),
         Value::GlobalAddr { storage_pt: _, id: _ } => InstKind::PTR,
-        Value::StaticValue { t, id: _ } => InstKind::Value(t),
+        Value::StaticValue { t, id: _ } => InstKind::of_value(t),
         Value::FunctionAddr(_) => InstKind::PTR,
-        Value::FnParam { t, .. } => InstKind::Value(t),
+        Value::FnParam { t, .. } => InstKind::of_value(t),
         Value::Data32 { t: scalar_type, data: _ } => {
             InstKind::Value(PhysicalType::scalar(scalar_type))
         }
@@ -1113,7 +1113,7 @@ pub fn get_inst_kind(u: &UnitView, inst_id: InstId) -> InstKind {
         Inst::Copy { .. } | Inst::Zero { .. } => InstKind::Void,
         Inst::StructOffset { .. } => InstKind::PTR,
         Inst::ArrayOffset { .. } => InstKind::PTR,
-        Inst::Call { call_id: id } => InstKind::Value(u.call(id).ret_type),
+        Inst::Call { call_id: id } => InstKind::of_value(u.call(id).ret_type),
         Inst::Jump(_) => InstKind::Terminator,
         Inst::JumpIf { .. } => InstKind::Terminator,
         Inst::Switch { .. } => InstKind::Terminator,
@@ -1163,14 +1163,12 @@ impl InstKind {
         InstKind::Value(PhysicalType::scalar(st))
     }
 
+    fn of_value(t: PhysicalType) -> InstKind {
+        if t.is_agg() { InstKind::PTR } else { InstKind::Value(t) }
+    }
+
     fn is_ptr(&self) -> bool {
         matches!(self, InstKind::Value(pt) if pt.is_ptr())
-    }
-    fn is_aggregate(&self) -> bool {
-        matches!(self, InstKind::Value(pt) if pt.is_agg())
-    }
-    fn is_storage(&self) -> bool {
-        self.is_ptr() || self.is_aggregate()
     }
     fn is_value(&self) -> bool {
         matches!(self, InstKind::Value(_))
@@ -1190,9 +1188,6 @@ impl InstKind {
             InstKind::Value(t) => Some(*t),
             _ => None,
         }
-    }
-    fn is_terminator(&self) -> bool {
-        matches!(self, InstKind::Terminator)
     }
     pub fn kind_name(&self) -> &'static str {
         match self {
@@ -1257,7 +1252,7 @@ fn compile_function_body_into(
 
     let fn_params = f.params;
     let body_block = f.body_block;
-    let phys_fn_type = b.get_unit_fn_type(f.type_id)?;
+    let phys_fn_type = get_unit_fn_type(b.k1, f.type_id, b.cur_span)?;
     b.fn_type = phys_fn_type;
     if body_block.is_some() {
         let entry_block = b.push_block(BlockSourceKind::Entry);
@@ -1335,7 +1330,7 @@ fn compile_top_level_expr_into(
     b.goto_block(entry_block);
 
     let return_type_id = b.k1.exprs.get_type(expr);
-    let (return_type, diverges) = b.get_function_return_type(return_type_id)?;
+    let (return_type, diverges) = get_function_return_type(b.k1, return_type_id, b.cur_span)?;
     let params = MSlice::empty();
     let phys_fn_type = PhysicalFunctionType { return_type, diverges, is_variadic: false, params };
     b.fn_type = phys_fn_type;
@@ -1726,69 +1721,64 @@ impl<'k1> Builder<'k1> {
     }
 
     fn get_physical_type(&mut self, type_id: TypeId) -> K1Result<PhysicalType> {
-        match self.k1.get_physical_type(type_id) {
-            PhysicalTypeResult::No => Err(kerr!(
-                self.k1,
-                self.cur_span,
-                "cannot lower this type to a physical type: {}",
-                self.k1.type_id_to_string_ext(type_id, dump::TypeDisplayMode::Expand)
-            )),
-            PhysicalTypeResult::Yes(pt) => Ok(pt),
-        }
+        get_lowered_type(self.k1, type_id, self.cur_span)
     }
+}
 
-    fn type_to_inst_kind(&mut self, type_id: TypeId) -> K1Result<InstKind> {
-        if type_id == NEVER_TYPE_ID {
-            Ok(InstKind::Terminator)
-        } else {
-            let t = self.get_physical_type(type_id)?;
-            Ok(InstKind::Value(t))
-        }
+fn get_lowered_type(k1: &mut TypedProgram, type_id: TypeId, span: Span) -> K1Result<PhysicalType> {
+    match k1.get_physical_type(type_id) {
+        PhysicalTypeResult::No => Err(kerr!(
+            k1,
+            span,
+            "cannot lower this type to a physical type: {}",
+            k1.type_id_to_string_ext(type_id, dump::TypeDisplayMode::Expand)
+        )),
+        PhysicalTypeResult::Yes(pt) => Ok(pt),
     }
+}
 
-    fn get_unit_fn_type(&mut self, type_id: TypeId) -> K1Result<PhysicalFunctionType> {
-        if let Some(index) = self.k1.ir.unit_fn_types.lookup(type_id) {
-            return Ok(*self.k1.ir.unit_fn_type_store.get(index));
-        }
-        let function_type = *self.k1.types.get(type_id).expect_function();
-        let (return_type, diverges) = self.get_function_return_type(function_type.return_type)?;
-
-        let mut phys_params = self.k1.ir.mem.new_list(function_type.physical_params.len());
-        for (index, param) in self.k1.mem.getn(function_type.physical_params).iter().enumerate() {
-            let pt = self.get_physical_type(param.type_id)?;
-            if pt.is_empty() {
-                continue;
-            }
-            if index >= u16::MAX as usize {
-                b_ice!(self, "Too many parameters; max is {}", u16::MAX);
-            }
-            phys_params.push(PhysicalFunctionParam { original_index: Some(index as u16), pt })
-        }
-        let last_param = self.k1.mem.getn(function_type.physical_params).last();
-        let is_variadic =
-            last_param.is_some_and(|p| Some(p.type_id) == self.k1.builtin_types.c_varargs);
-        let fn_ty = PhysicalFunctionType {
-            params: phys_params.to_slice(),
-            diverges,
-            is_variadic,
-            return_type,
-        };
-
-        let index = self.k1.ir.unit_fn_type_store.add(fn_ty);
-        self.k1.ir.unit_fn_types.grow_and_set(type_id, Some(index));
-        Ok(fn_ty)
+pub fn get_unit_fn_type(
+    k1: &mut TypedProgram,
+    type_id: TypeId,
+    span: Span,
+) -> K1Result<PhysicalFunctionType> {
+    if let Some(index) = k1.ir.unit_fn_types.lookup(type_id) {
+        return Ok(*k1.ir.unit_fn_type_store.get(index));
     }
+    let function_type = *k1.types.get(type_id).expect_function();
+    let (return_type, diverges) = get_function_return_type(k1, function_type.return_type, span)?;
 
-    fn get_function_return_type(
-        &mut self,
-        return_type_id: TypeId,
-    ) -> K1Result<(PhysicalType, bool)> {
-        if return_type_id == NEVER_TYPE_ID {
-            Ok((PhysicalType::EMPTY, true))
-        } else {
-            let t = self.get_physical_type(return_type_id)?;
-            Ok((t, false))
+    let mut phys_params = k1.ir.mem.new_list(function_type.physical_params.len());
+    for (index, param) in k1.mem.getn(function_type.physical_params).iter().enumerate() {
+        let pt = get_lowered_type(k1, param.type_id, span)?;
+        if pt.is_empty() {
+            continue;
         }
+        if index >= u16::MAX as usize {
+            k1.ice_span(span, format!("Too many parameters; max is {}", u16::MAX));
+        }
+        phys_params.push(PhysicalFunctionParam { original_index: Some(index as u16), pt })
+    }
+    let last_param = k1.mem.getn(function_type.physical_params).last();
+    let is_variadic = last_param.is_some_and(|p| Some(p.type_id) == k1.builtin_types.c_varargs);
+    let fn_ty =
+        PhysicalFunctionType { params: phys_params.to_slice(), diverges, is_variadic, return_type };
+
+    let index = k1.ir.unit_fn_type_store.add(fn_ty);
+    k1.ir.unit_fn_types.grow_and_set(type_id, Some(index));
+    Ok(fn_ty)
+}
+
+fn get_function_return_type(
+    k1: &mut TypedProgram,
+    return_type_id: TypeId,
+    span: Span,
+) -> K1Result<(PhysicalType, bool)> {
+    if return_type_id == NEVER_TYPE_ID {
+        Ok((PhysicalType::EMPTY, true))
+    } else {
+        let t = get_lowered_type(k1, return_type_id, span)?;
+        Ok((t, false))
     }
 }
 
@@ -2112,7 +2102,8 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             let call = b.k1.calls.get(call_id).clone();
 
             let function_type_id = b.k1.get_callee_function_type(&call.callee);
-            let callee_fn_type = b.get_unit_fn_type(function_type_id)?;
+            let span = b.cur_span;
+            let callee_fn_type = get_unit_fn_type(b.k1, function_type_id, span)?;
 
             let maybe_function_id = call.callee.maybe_function_id();
             let maybe_builtin = match maybe_function_id {
@@ -2359,12 +2350,15 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
             }
         }
         TypedExpr::Match(match_expr) => {
-            let match_result_type = expr_type;
-            let result_inst_kind = b.type_to_inst_kind(match_result_type)?;
+            let result_pt = if expr_type == NEVER_TYPE_ID {
+                None
+            } else {
+                Some(b.get_physical_type(expr_type)?)
+            };
             if let Some(stmt) = match_expr.subject_defn {
                 compile_stmt(b, None, stmt)?;
             }
-            if let InstKind::Value(pt) = result_inst_kind
+            if let Some(pt) = result_pt
                 && let Some(t) = pt.as_scalar()
                 && let Some(selected) = compile_match_as_select(b, &match_expr, t)?
             {
@@ -2381,12 +2375,12 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                         .iter()
                         .all(|i| matches!(i, MatchingConditionInstr::Binding { .. }))
             }));
-            let match_end_block = if result_inst_kind.is_terminator() {
+            let match_end_block = if result_pt.is_none() {
                 None
             } else {
                 Some(b.push_block(BlockSourceKind::MatchEnd))
             };
-            let result_is_empty = matches!(result_inst_kind, InstKind::Value(pt) if pt.is_empty());
+            let result_is_empty = result_pt.is_some_and(|pt| pt.is_empty());
             let mut arm_targets: List<Option<BlockId>, MemTmp> =
                 b.k1.tmp.new_list(arm_count as u32);
             let mut arm_blocks = b.k1.tmp.new_list(arm_count as u32);
@@ -2433,7 +2427,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 entries.push(entry);
             }
 
-            let result_slot = match (dst, result_inst_kind.as_value()) {
+            let result_slot = match (dst, result_pt) {
                 (Some(dst), _) => Some(dst),
                 (None, Some(pt)) if pt.is_agg() => {
                     Some(b.push_alloca(pt, IrComment::MatchResultSlot).as_value())
@@ -2531,7 +2525,7 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 }
             }
 
-            let Some(match_end_block) = match_end_block else {
+            let (Some(match_end_block), Some(result_pt)) = (match_end_block, result_pt) else {
                 return Ok(match last_arm_result {
                     Some(result) => result,
                     None => {
@@ -2542,14 +2536,12 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
                 });
             };
             b.goto_block(match_end_block);
-            match result_inst_kind {
-                InstKind::Value(pt) => match result_slot {
-                    Some(slot) => Ok(slot),
-                    None if pt.is_empty() => Ok(Value::Empty),
-                    None => Ok(build_value_join(b, pt, incomings.as_slice(), IrComment::MatchPhi)),
-                },
-                InstKind::Void => Err(kerr!(b.k1, b.cur_span, "match result void")),
-                InstKind::Terminator => unreachable!(),
+            match result_slot {
+                Some(slot) => Ok(slot),
+                None if result_pt.is_empty() => Ok(Value::Empty),
+                None => {
+                    Ok(build_value_join(b, result_pt, incomings.as_slice(), IrComment::MatchPhi))
+                }
             }
         }
         TypedExpr::WhileLoop(w) => {
@@ -2893,7 +2885,7 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, Pl
         }
         _ => {
             let e = compile_expr(b, None, expr)?;
-            debug_assert!(b.get_value_kind(e).is_storage() || b.get_value_kind(e).is_empty());
+            debug_assert!(b.get_value_kind(e).is_ptr() || b.get_value_kind(e).is_empty());
             Ok((e, PlaceRoot::Frozen))
         }
     }
@@ -4133,7 +4125,7 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                 Inst::Data { .. } | Inst::ReloadGlobalAddr { .. } => (),
                 Inst::Alloca { .. } => (),
                 Inst::Store { dst, value, .. } => {
-                    if !get_value_kind(&u, dst).is_storage() {
+                    if !get_value_kind(&u, dst).is_ptr() {
                         errors.push(format!("i{inst_id}: store dst is not a ptr"))
                     }
                     if scalar_of(value).is_none() {
@@ -4141,52 +4133,53 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                     }
                 }
                 Inst::Load { src, .. } => {
-                    if !get_value_kind(&u, src).is_storage() {
-                        errors.push(format!("i{inst_id}: load src is not storage"))
+                    if !get_value_kind(&u, src).is_ptr() {
+                        errors.push(format!("i{inst_id}: load src is not a ptr"))
                     }
                 }
                 Inst::AtomicLoad { src, .. } => {
                     let src_kind = get_value_kind(&u, src);
-                    if !src_kind.is_storage() {
-                        errors.push(format!("i{inst_id}: atomic load src is not storage"))
+                    if !src_kind.is_ptr() {
+                        errors.push(format!("i{inst_id}: atomic load src is not a ptr"))
                     }
                 }
                 Inst::AtomicStore { dst, .. } => {
                     let dst_kind = get_value_kind(&u, dst);
-                    if !dst_kind.is_storage() {
-                        errors.push(format!("i{inst_id}: atomic store dst is not storage"))
+                    if !dst_kind.is_ptr() {
+                        errors.push(format!("i{inst_id}: atomic store dst is not a ptr"))
                     }
                 }
                 Inst::AtomicRmw { dst, .. } => {
                     let dst_kind = get_value_kind(&u, dst);
-                    if !dst_kind.is_storage() {
-                        errors.push(format!("i{inst_id}: atomic rmw dst is not storage"))
+                    if !dst_kind.is_ptr() {
+                        errors.push(format!("i{inst_id}: atomic rmw dst is not a ptr"))
                     }
                 }
                 Inst::AtomicCmpxchg { id } => {
                     let cas = u.cmpxchg(id);
                     for (v, operand) in [(cas.dst, "dst"), (cas.result, "result")] {
-                        if !get_value_kind(&u, v).is_storage() {
-                            errors.push(format!("i{inst_id}: atomic cmpxchg {operand} is not storage"))
+                        if !get_value_kind(&u, v).is_ptr() {
+                            errors
+                                .push(format!("i{inst_id}: atomic cmpxchg {operand} is not a ptr"))
                         }
                     }
                 }
                 Inst::VecOp { id } => {
                     let vop = u.vec_op(id);
                     if !matches!(vop.op, VecOpIr::ToMask | VecOpIr::ReduceOr)
-                        && !get_value_kind(&u, vop.dst).is_storage()
+                        && !get_value_kind(&u, vop.dst).is_ptr()
                     {
-                        errors.push(format!("i{inst_id}: vec op dst is not storage"))
+                        errors.push(format!("i{inst_id}: vec op dst is not a ptr"))
                     }
                 }
                 Inst::Fence { .. } => (),
                 Inst::Copy { dst, src, t, .. } => {
                     let src_type = get_value_kind(&u, src);
-                    if !src_type.is_storage() {
+                    if !src_type.is_ptr() {
                         errors.push(format!("i{inst_id}: copy src is not a ptr"))
                     }
                     let dst_type = get_value_kind(&u, dst);
-                    if !dst_type.is_storage() {
+                    if !dst_type.is_ptr() {
                         errors.push(format!("i{inst_id}: copy dst v{} is not a ptr", inst_id))
                     }
                     if !t.is_agg() {
@@ -4194,7 +4187,7 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                     }
                 }
                 Inst::Zero { dst, t, .. } => {
-                    if !get_value_kind(&u, dst).is_storage() {
+                    if !get_value_kind(&u, dst).is_ptr() {
                         errors.push(format!("i{inst_id}: zero dst is not a ptr"))
                     }
                     if !t.is_agg() {
@@ -4203,12 +4196,12 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                 }
                 Inst::StructOffset { base, .. } => {
                     let base_type = get_value_kind(&u, base);
-                    if !base_type.is_storage() {
+                    if !base_type.is_ptr() {
                         errors.push(format!("i{inst_id}: struct_offset base is not a ptr"))
                     }
                 }
                 Inst::ArrayOffset { base, element_index, .. } => {
-                    if !get_value_kind(&u, base).is_storage() {
+                    if !get_value_kind(&u, base).is_ptr() {
                         errors.push(format!("i{inst_id}: array_offset base is not a ptr"))
                     }
                     if !scalar_of(element_index).is_some_and(|st| st.is_word_int()) {
@@ -4296,15 +4289,9 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                     }
                 }
                 Inst::Ret { v, .. } => {
-                    let return_type = unit.fn_type.return_type;
-                    let returns = match get_value_kind(&u, v).as_value() {
-                        Some(t) => {
-                            t.machine() == return_type.machine()
-                                || (return_type.is_agg() && t.is_ptr())
-                        }
-                        None => false,
-                    };
-                    if !returns {
+                    let expected = InstKind::of_value(unit.fn_type.return_type).as_value();
+                    let returned = get_value_kind(&u, v).as_value();
+                    if returned.map(|t| t.machine()) != expected.map(|t| t.machine()) {
                         errors.push(format!("i{inst_id}: ret value is not the return type"))
                     }
                 }
@@ -4383,7 +4370,7 @@ pub fn validate_unit(k1: &TypedProgram, unit_id: IrUnitId) -> K1Result<()> {
                 }
                 Inst::PtrToWord { v, to } => {
                     let inst_type = get_value_kind(&u, v);
-                    if !inst_type.is_storage() {
+                    if !inst_type.is_ptr() {
                         errors.push(format!("i{inst_id}: ptr_to_word src is not a ptr"))
                     }
                     if !to.is_word_int() {

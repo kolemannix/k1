@@ -1,0 +1,520 @@
+// A B+tree: sorted entries in linked leaves under branches of separators.
+// The separators around a node prove a prefix that all its keys share. The node
+// skips that and holds each key's next bytes as an order-preserving word; the
+// rest of the key is compared only where words tie. Keys are not copied: what
+// they point to must outlive the tree.
+type btree[k, v] = { root: ptr, height: size, count: size }
+
+ability tree-key[impl rest] {
+  // How many leading bytes the two share, 0 for keys that are one word
+  fn shared-len(self, other: self): size
+  // Among keys that share `skip` bytes, a < b implies a's word <= b's
+  fn to-word(self, skip: size): u64
+  fn to-rest(self): rest
+  // The order of two keys that share `skip` bytes and the word after them
+  fn compare-rest(a: rest, b: rest, skip: size): ordering
+  // With a zero-size rest the word is the whole key
+  fn key-from(word: u64, rest): self
+}
+
+impl tree-key[rest = empty] for u64 {
+  @inline fn shared-len(_self: u64, _other: u64): size { 0 }
+  @inline fn to-word(self, _skip: size): u64 { self }
+  @inline fn to-rest(_self: u64): empty { .{} }
+  @inline fn compare-rest(_a: empty, _b: empty, _skip: size): ordering { :equal }
+  @inline fn key-from(word: u64, _rest: empty): u64 { word }
+}
+
+impl tree-key[rest = string] for string {
+  fn shared-len(self, other: string): size {
+    self.span-bytes().first-diff(other.span-bytes()) ? self.len()
+  }
+  @inline fn to-word(self, skip: size): u64 {
+    if self.len() >= 8 {
+      let start = skip.min(self.len() - 8)
+      let half-shift = (skip - start) * 4
+      return self.data-ptr().add-bytes(start).read-unaligned[u64].swap-bytes() << half-shift << half-shift
+    }
+    let word: u64 = 0
+    for 0.until(8) {
+      let i = skip + it
+      word = word << 8 | (if i < self.len() self.[i].as-u8() else 0)
+    }
+    word
+  }
+  @inline fn to-rest(self): string { self }
+  @inline fn compare-rest(a: string, b: string, skip: size): ordering {
+    let start = skip + 8
+    let order = mem/compare(a.data-ptr().add-bytes(start), b.data-ptr().add-bytes(start), a.len().min(b.len()) - start)
+    if order is :equal { a.len().compare(b.len()) } else order
+  }
+  @inline fn key-from(_word: u64, rest: string): string { rest }
+}
+
+let LEAF_CAP: size = 32
+let BRANCH_CAP: size = 64
+let CHILD_CAP: size = BRANCH_CAP + 1
+let MAX_HEIGHT: size = 16
+let BATCH: size = 16
+let WINDOW: size = 8
+let FILLER: u64 = 0xffffffffffffffff
+
+// Sorted keys, all sharing their first `skip` bytes; words past `len` are FILLER
+type key-block[r, n: static size] = { len: size, skip: size, words: array[u64, n], rests: array[r, n] }
+
+type leaf[r, v] = { next: ?*leaf[r, v], keys: key-block[r, LEAF_CAP], values: array[v, LEAF_CAP] }
+
+// children.[i] holds the keys below keys.[i], and at or above keys.[i - 1]
+type branch[r] = { keys: key-block[r, BRANCH_CAP], children: array[ptr, CHILD_CAP] }
+
+// The branches above a leaf, lowest first, and the child taken in each
+alias path = array[{ node: ptr, index: size }, MAX_HEIGHT]
+
+fn move-within[t](items: buffer[t], from: size, to: size, count: size) {
+  buffer/move(src = items.slice(from, from + count), dst = items.slice(to, to + count))
+}
+
+fn halves-down-to(from: size, end: size): list[size] {
+  let halves: list[size] = []
+  let half = from / 2
+  while half >= end { halves.append(half); half = half / 2 }
+  halves
+}
+
+ns for key-block {
+  @inline fn get-word[r, n: static size](self: *key-block[r, n], i: size): u64 {
+    self.words.as-buffer().index-unchecked(i).*
+  }
+  @inline fn get-rest[r, n: static size](self: *key-block[r, n], i: size): r {
+    self.rests.as-buffer().index-unchecked(i).*
+  }
+
+  // How many words are below `word`: halving without branches, then lanes
+  @inline fn count-below[r, n: static size](self: *key-block[r, n], word: u64): size {
+    let start: size = 0
+    #for halves-down-to(n, WINDOW) {
+      start = start + (self.get-word(start + it - 1) < word).as-u8().as-size() * it
+    }
+    let window = self.words.as-buffer().index-unchecked(start).as[ptr]
+    let words = vector/splat[u64, vector/simd-lanes-64](word)
+    let below: vector[u64, vector/simd-lanes-64] = .0
+    #for 0.until(WINDOW / vector/simd-lanes-64).to-list() {
+      let lanes = vector/load-unchecked[u64, vector/simd-lanes-64](window.add-bytes(it * k1/simd-bytes))
+      below = below - lanes.lt-lanes(words)
+    }
+    let count: u64 = 0
+    #for 0.until(vector/simd-lanes-64).to-list() { count = count + below.get-lane(it) }
+    start + count.i()
+  }
+
+  // The index of the first key at or above the one given, and whether it is that key
+  @inline fn find[k: tree-key[rest = r], r, n: static size](
+    self: *key-block[r, n], key: k
+  ): { index: size, is-found: bool } {
+    let word = key.to-word(self.skip)
+    let low = self.count-below(word)
+    let is-tied = low < self.len and self.get-word(low) == word
+    #if types/size[r] > 0 {
+      if is-tied { return self._find-in-ties(low, word, key) }
+    }
+    .{ index = low, is-found = is-tied }
+  }
+
+  // Tries the last tied key first: it settles single ties and ascending inserts
+  fn _find-in-ties[k: tree-key[rest = r], r, n: static size](
+    self: *key-block[r, n], low: size, word: u64, key: k
+  ): find.return {
+    let high = if low + 1 == self.len or self.get-word(low + 1) != word low + 1
+      else if word == FILLER self.len
+      else self.count-below(word + 1)
+    let low = low
+    let mid = high - 1
+    while low < high {
+      if tree-key/compare-rest[self = k](self.get-rest(mid), key.to-rest(), self.skip) is {
+        :equal -> return .{ index = mid, is-found = true },
+        :less -> { low = mid + 1 },
+        :greater -> { high = mid },
+      }
+      mid = (low + high) >> 1
+    }
+    .{ index = low, is-found = false }
+  }
+
+  // How many keys are at or below the one given
+  @inline fn count-up-to[k: tree-key[rest = r], r, n: static size](self: *key-block[r, n], key: k): size {
+    let found = self.find(key)
+    found.index + found.is-found.as-u8()
+  }
+
+  @inline fn is-at[k: tree-key[rest = r] and equals, r, n: static size](self: *key-block[r, n], i: size, key: k): bool {
+    i < self.len and self.get-word(i) == key.to-word(self.skip) and self.get-key[k = k](i) == key
+  }
+
+  @inline fn get-key[k: tree-key[rest = r], r, n: static size](self: *key-block[r, n], i: size): k {
+    tree-key/key-from[self = k](self.get-word(i), self.get-rest(i))
+  }
+
+  // Recomputes the words for a new `skip`
+  fn set-skip[k: tree-key[rest = r], r, n: static size](self: *key-block[r, n], skip: size) {
+    if skip == self.skip return
+    for i in 0.until(self.len) { self.words.[i] = self.get-key[k = k](i).to-word(skip) }
+    self.skip = skip
+  }
+
+  fn insert-at[k: tree-key[rest = r], r, n: static size](self: *key-block[r, n], i: size, key: k) {
+    move-within(self.words.as-buffer(), i, i + 1, self.len - i)
+    move-within(self.rests.as-buffer(), i, i + 1, self.len - i)
+    self.words.[i] = key.to-word(self.skip)
+    self.rests.[i] = key.to-rest()
+    self.len = self.len + 1
+  }
+
+  fn remove-at[r, n: static size](self: *key-block[r, n], i: size) {
+    self.len = self.len - 1
+    move-within(self.words.as-buffer(), i + 1, i, self.len - i)
+    move-within(self.rests.as-buffer(), i + 1, i, self.len - i)
+    self.words.[self.len] = FILLER
+  }
+
+  fn truncate[r, n: static size](self: *key-block[r, n], len: size) {
+    self.words.as-buffer().slice(len, self.len).fill(FILLER)
+    self.len = len
+  }
+
+  // Appends the keys of `from` starting at `start`; both have the same `skip`
+  fn append-from[r, n: static size](self: *key-block[r, n], from: *key-block[r, n], start: size) {
+    let end = self.len + from.len - start
+    buffer/copy(src = from.words.as-buffer().slice(start, from.len), dst = self.words.as-buffer().slice(self.len, end))
+    buffer/copy(src = from.rests.as-buffer().slice(start, from.len), dst = self.rests.as-buffer().slice(self.len, end))
+    self.len = end
+  }
+}
+
+// A position in the leaves; iterates the entries from there in key order
+type cursor[k, v, r] = { leaf: ?*leaf[r, v], index: size }
+
+ns for cursor {
+  // The values from here to the end of the leaf, at most `limit`, stepping over
+  // them; empty only at the end of the tree
+  @inline fn take-values[k, v, r](self: *cursor[k, v, r], limit: size): span[v] {
+    require self._skip-to-entry() is :some leaf else { return span/empty() }
+    let end = leaf.keys.len.min(self.index + limit)
+    let values = leaf.values.as-buffer().slice(self.index, end)
+    self.index = end
+    span/wrap-buffer(values)
+  }
+
+  // Steps over finished leaves; the leaf holding the entry at `index`, if any is left
+  @inline fn _skip-to-entry[k, v, r](self: *cursor[k, v, r]): ?*leaf[r, v] {
+    while self.leaf is :some leaf {
+      if self.index < leaf.keys.len return :some leaf
+      self.leaf = leaf.next
+      self.index = 0
+    }
+    :none
+  }
+}
+
+impl[k: tree-key[rest = r], v, r] iterator[item = { key: k, value: v }] for cursor[k, v, r] {
+  fn next(*self): ?item {
+    let leaf = self._skip-to-entry().try
+    let i = self.index
+    self.index = i + 1
+    :some .{ key = leaf.keys.get-key(i), value = leaf.values.[i] }
+  }
+}
+
+ns for btree {
+  fn new[k, v](): btree[k, v] { .0 }
+
+  @inline fn len[k, v](self: *btree[k, v]): size { self.count }
+
+  @inline fn _new-leaf[r, v, a: allocator](alloc: a): *leaf[r, v] {
+    let leaf: *leaf[r, v] = alloc.alloc-t()
+    leaf.keys.words.as-buffer().fill(FILLER)
+    leaf
+  }
+
+  @inline fn _new-branch[r, a: allocator](alloc: a): *branch[r] {
+    let branch: *branch[r] = alloc.alloc-t()
+    branch.keys.words.as-buffer().fill(FILLER)
+    branch
+  }
+
+  @inline fn _find-leaf[k: tree-key[rest = r], v, r](self: *btree[k, v], key: k): *leaf[r, v] {
+    let node = self.root
+    let level = self.height
+    while level > 0 {
+      let branch = node.ref[branch[r]]
+      node = branch.children.as-buffer().index-unchecked(branch.keys.count-up-to(key)).*
+      level = level - 1
+    }
+    node.ref[leaf[r, v]]
+  }
+
+  @inline fn _find-leaf-and-path[k: tree-key[rest = r], v, r](self: *btree[k, v], key: k, *path): *leaf[r, v] {
+    let node = self.root
+    let level = self.height
+    while level > 0 {
+      let branch = node.ref[branch[r]]
+      let index = branch.keys.count-up-to(key)
+      path.[level - 1] = .{ node, index }
+      node = branch.children.as-buffer().index-unchecked(index).*
+      level = level - 1
+    }
+    node.ref[leaf[r, v]]
+  }
+
+  fn get[k: tree-key[rest = r], v, r](self: *btree[k, v], key: k): ?v {
+    if self.count == 0 return :none
+    let leaf = self._find-leaf(key)
+    let found = leaf.keys.find(key)
+    if found.is-found :some leaf.values.as-buffer().index-unchecked(found.index).* else :none
+  }
+
+  // A cursor at the first entry at or above `key`
+  fn seek[k: tree-key[rest = r], v, r](self: *btree[k, v], key: k): cursor[k, v, r] {
+    if self.count == 0 return .{ leaf = :none, index = 0 }
+    let leaf = self._find-leaf(key)
+    .{ leaf = :some leaf, index = leaf.keys.find(key).index }
+  }
+
+  // Calls found-fn(i, value) for each keys.[i] in the tree. A run of neighbouring
+  // keys walks the leaves; the rest descend BATCH at a time, a level per pass,
+  // so that their cache misses overlap.
+  fn get-batch[k: tree-key[rest = r] and equals, v, r](self: *btree[k, v], keys: span[k], found-fn: some fn(size, v)) {
+    if self.count == 0 or keys.is-empty() return
+    let leaf: *leaf[r, v] = self._find-leaf(keys.[0])
+    let index = leaf.keys.find(keys.[0]).index
+    let i: size = 0
+    let nodes: array[ptr, BATCH] = uninit
+    while i < keys.len() {
+      // Follow the run
+      loop {
+        if index == leaf.keys.len {
+          if leaf.next is :some next { leaf = next; index = 0 }
+        }
+        if i == keys.len() return
+        let key = keys.[i]
+        if not leaf.keys.is-at(index, key) break
+        found-fn(i, leaf.values.[index])
+        index = index + 1
+        i = i + 1
+      }
+
+      // Descend together
+      let group = keys.slice(i, i + BATCH)
+      nodes.as-buffer().fill(self.root)
+      let level = self.height
+      while level > 0 {
+        for key in group {
+          let branch = nodes.[it-index].ref[branch[r]]
+          nodes.[it-index] = branch.children.as-buffer().index-unchecked(branch.keys.count-up-to(key)).*
+        }
+        level = level - 1
+      }
+      for key in group {
+        leaf = nodes.[it-index].ref[leaf[r, v]]
+        let found = leaf.keys.find(key)
+        index = found.index
+        if found.is-found {
+          found-fn(i + it-index, leaf.values.[index])
+          index = index + 1
+        }
+      }
+      i = i + group.len()
+    }
+  }
+
+  // Adds an entry, or replaces the value of a key already present
+  fn insert-in[k: tree-key[rest = r], v, r, a: allocator](self: *btree[k, v], alloc: a, key: k, value: v) {
+    if self.root is null { self.root = _new-leaf[r = r, v = v](alloc).as[ptr] }
+    let path: path = uninit
+    let leaf = self._find-leaf-and-path(key, path.&)
+    let found = leaf.keys.find(key)
+    let i = found.index
+    if found.is-found {
+      leaf.values.[i] = value
+      return
+    }
+    self.count = self.count + 1
+    if leaf.keys.len < LEAF_CAP {
+      _insert-in-leaf(leaf, i, key, value)
+      return
+    }
+
+    // Split the leaf; ascending inserts leave full nodes behind
+    let right = _new-leaf[r = r, v = v](alloc)
+    let kept = if i == LEAF_CAP and (leaf.next is :none) LEAF_CAP else LEAF_CAP / 2
+    right.keys.skip = leaf.keys.skip
+    right.keys.append-from(leaf.keys.&, kept)
+    buffer/copy(src = leaf.values.as-buffer().slice(kept, LEAF_CAP), dst = right.values.as-buffer())
+    leaf.keys.truncate(kept)
+    right.next = leaf.next
+    leaf.next = :some right
+    if i <= kept and kept < LEAF_CAP {
+      _insert-in-leaf(leaf, i, key, value)
+    } else {
+      _insert-in-leaf(right, i - kept, key, value)
+    }
+
+    // Add the separator above, splitting full branches
+    let separator: k = right.keys.get-key(0)
+    let skips = self._skips-around(path.&, 0, separator)
+    leaf.keys.set-skip[k = k](skips.left)
+    right.keys.set-skip[k = k](skips.right)
+    let child = right.as[ptr]
+    let level: size = 0
+    while level < self.height {
+      let step = path.[level]
+      let branch = step.node.ref[branch[r]]
+      if branch.keys.len < BRANCH_CAP {
+        _insert-in-branch(branch, step.index, separator, child)
+        return
+      }
+      let right = _new-branch[r = r](alloc)
+      right.keys.skip = branch.keys.skip
+      let half = if kept == LEAF_CAP BRANCH_CAP - 1 else BRANCH_CAP / 2
+      let up: k = branch.keys.get-key(half)
+      right.keys.append-from(branch.keys.&, half + 1)
+      buffer/copy(src = branch.children.as-buffer().slice(half + 1, CHILD_CAP), dst = right.children.as-buffer())
+      branch.keys.truncate(half)
+      if step.index <= half {
+        _insert-in-branch(branch, step.index, separator, child)
+      } else {
+        _insert-in-branch(right, step.index - half - 1, separator, child)
+      }
+      separator = up
+      let skips = self._skips-around(path.&, level + 1, separator)
+      branch.keys.set-skip[k = k](skips.left)
+      right.keys.set-skip[k = k](skips.right)
+      child = right.as[ptr]
+      level = level + 1
+    }
+
+    // Grow a new root
+    let root = _new-branch[r = r](alloc)
+    root.children.[0] = self.root
+    _insert-in-branch(root, 0, separator, child)
+    self.root = root.as[ptr]
+    self.height = self.height + 1
+  }
+
+  // What the keys left and right of `separator` share, in a node whose parent is
+  // path.[level]: any key between two others starts with what those two share
+  fn _skips-around[k: tree-key[rest = r], v, r](
+    self: *btree[k, v], *path, level: size, separator: k
+  ): { left: size, right: size } {
+    let left: ?size = :none
+    let right: ?size = :none
+    for i in level.until(self.height) {
+      let step = path.[i]
+      let keys = step.node.ref[branch[r]].keys.&
+      if left is :none and step.index > 0 {
+        left = :some separator.shared-len(keys.get-key(step.index - 1))
+      }
+      if right is :none and step.index < keys.len {
+        right = :some separator.shared-len(keys.get-key(step.index))
+      }
+    }
+    .{ left = left ? 0, right = right ? 0 }
+  }
+
+  @inline fn _insert-in-leaf[k: tree-key[rest = r], r, v](leaf: *leaf[r, v], i: size, key: k, value: v) {
+    move-within(leaf.values.as-buffer(), i, i + 1, leaf.keys.len - i)
+    leaf.values.[i] = value
+    leaf.keys.insert-at(i, key)
+  }
+
+  // Puts `child`, whose keys start at the separator, right of children.[i]
+  @inline fn _insert-in-branch[k: tree-key[rest = r], r](branch: *branch[r], i: size, separator: k, child: ptr) {
+    move-within(branch.children.as-buffer(), i + 1, i + 2, branch.keys.len - i)
+    branch.children.[i + 1] = child
+    branch.keys.insert-at(i, separator)
+  }
+
+  fn remove-in[k: tree-key[rest = r], v, r, a: allocator](self: *btree[k, v], alloc: a, key: k): ?v {
+    if self.count == 0 return :none
+    let path: path = uninit
+    let leaf = self._find-leaf-and-path(key, path.&)
+    let found = leaf.keys.find(key)
+    if not found.is-found return :none
+    let i = found.index
+    let removed = leaf.values.[i]
+    leaf.keys.remove-at(i)
+    move-within(leaf.values.as-buffer(), i + 1, i, leaf.keys.len - i)
+    self.count = self.count - 1
+
+    // Merge a sparse node into a sibling with room, then look at their parent
+    if leaf.keys.len >= LEAF_CAP / 4 or self.height == 0 return :some removed
+    let step = path.[0]
+    let parent = step.node.ref[branch[r]]
+    if parent.keys.len == 0 return :some removed
+    let at = _choose-merge[node = leaf[r, v]](parent, step.index, fn node. node.keys.len)
+    let left = parent.children.[at].ref[leaf[r, v]]
+    let right = parent.children.[at + 1].ref[leaf[r, v]]
+    let total = left.keys.len + right.keys.len
+    if total > LEAF_CAP return :some removed
+    buffer/copy(
+      src = right.values.as-buffer().slice(0, right.keys.len),
+      dst = left.values.as-buffer().slice(left.keys.len, total),
+    )
+    let skip = left.keys.skip.min(right.keys.skip)
+    left.keys.set-skip[k = k](skip)
+    right.keys.set-skip[k = k](skip)
+    left.keys.append-from(right.keys.&, 0)
+    left.next = right.next
+    alloc.free-t(right)
+    _remove-from-branch(parent, at)
+
+    let level: size = 1
+    while level < self.height {
+      let node = path.[level - 1].node.ref[branch[r]]
+      if node.keys.len >= BRANCH_CAP / 4 return :some removed
+      let step = path.[level]
+      let parent = step.node.ref[branch[r]]
+      if parent.keys.len == 0 return :some removed
+      let at = _choose-merge[node = branch[r]](parent, step.index, fn node. node.keys.len)
+      let left = parent.children.[at].ref[branch[r]]
+      let right = parent.children.[at + 1].ref[branch[r]]
+      let kept = left.keys.len + 1
+      if kept + right.keys.len > BRANCH_CAP return :some removed
+      buffer/copy(
+        src = right.children.as-buffer().slice(0, right.keys.len + 1),
+        dst = left.children.as-buffer().slice(kept, kept + right.keys.len + 1),
+      )
+      let skip = left.keys.skip.min(right.keys.skip)
+      left.keys.set-skip[k = k](skip)
+      right.keys.set-skip[k = k](skip)
+      left.keys.insert-at(kept - 1, parent.keys.get-key[k = k](at))
+      left.keys.append-from(right.keys.&, 0)
+      alloc.free-t(right)
+      _remove-from-branch(parent, at)
+      level = level + 1
+    }
+
+    // Drop a root with one child
+    let root = self.root.ref[branch[r]]
+    if root.keys.len == 0 {
+      self.root = root.children.[0]
+      self.height = self.height - 1
+      alloc.free-t(root)
+    }
+    :some removed
+  }
+
+  // The index of the pair of children to merge: children.[i] and its smaller neighbour
+  @inline fn _choose-merge[r, node](branch: *branch[r], i: size, len-fn: some fn *node -> size): size {
+    if i == 0 return 0
+    if i == branch.keys.len return i - 1
+    let left-len = len-fn(branch.children.[i - 1].ref[node])
+    let right-len = len-fn(branch.children.[i + 1].ref[node])
+    if left-len < right-len i - 1 else i
+  }
+
+  // Drops keys.[i] and the child right of it
+  @inline fn _remove-from-branch[r](branch: *branch[r], i: size) {
+    move-within(branch.children.as-buffer(), i + 2, i + 1, branch.keys.len - i - 1)
+    branch.keys.remove-at(i)
+  }
+}

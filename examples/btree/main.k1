@@ -1,0 +1,91 @@
+use std/time
+
+// The B+tree suite Blood publishes on its site, with the sequential and random
+// keys of github.com/MartinMikusat/hw_blood: ns per operation at 1M entries.
+
+let KEYS: size = 1_000_000
+let SCANS: size = 100_000
+let SCAN_LEN: size = 64
+
+fn next-random(state: *u64): u64 {
+  state.* = state.* + 0x9e3779b97f4a7c15
+  let z = state.*
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+  z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+  z ^ (z >> 31)
+}
+
+fn to-hex-keys(keys: span[u64]): span[string] {
+  let big-endian = keys.map(fn key. key.swap-bytes())
+  let bytes: span[u8] = span/wrap-raw(big-endian.data-ptr(), keys.len() * 8)
+  let text = core/hex/encode(bytes, upper = false)
+  0.until(keys.len()).to-list().map(fn[text] i. text.slice(i * 16, i * 16 + 16)).as-span()
+}
+
+fn report(run: string, op: string, start: u64, count: size) {
+  let nanos = time/elapsed-nanos(start).to-f64() / count.to-f64()
+  println("$run $op ${nanos:.2}")
+}
+
+fn run-suite[k: tree-key[rest = r] and equals, r](run: string, keys: span[k], misses: span[k], copy-key-fn: some fn(*arena, k) -> k) {
+  let arena = arena/init(512 * arena/mb)
+  defer arena.release()
+  let tree = btree/new[k, u64]()
+
+  let start = time/read-cpu-counter()
+  for key in keys { tree.insert-in(arena, copy-key-fn(arena, key), it-index.u()) }
+  report(run, "insert", start, KEYS)
+
+  let hit-sum: u64 = 0
+  let start = time/read-cpu-counter()
+  for keys { if tree.get(it) is :some value { hit-sum = hit-sum + value } }
+  report(run, "hit", start, KEYS)
+
+  let miss-count = 0
+  let start = time/read-cpu-counter()
+  for misses { if tree.get(it) is :none { miss-count = miss-count + 1 } }
+  report(run, "miss", start, KEYS)
+
+  let batch-sum: u64 = 0
+  let start = time/read-cpu-counter()
+  tree.get-batch(keys, fn[batch-sum.&] _i, value. { batch-sum.* = batch-sum.* + value })
+  report(run, "batch", start, KEYS)
+
+  let scan-sum: u64 = 0
+  let start = time/read-cpu-counter()
+  for i in 0.until(SCANS) {
+    let cursor = tree.seek(keys.[i * 10])
+    let left = SCAN_LEN
+    while left > 0 {
+      let values = cursor.take-values(left)
+      if values.is-empty() break
+      for values { scan-sum = scan-sum + it }
+      left = left - values.len()
+    }
+  }
+  report(run, "scan64", start, SCANS)
+
+  let removed = 0
+  let start = time/read-cpu-counter()
+  for keys { if tree.remove-in(arena, it) is :some _ { removed = removed + 1 } }
+  report(run, "delete", start, KEYS)
+
+  println("# $run hits=$hit-sum misses=$miss-count bsum=$batch-sum ssum=$scan-sum dels=$removed")
+  assert(hit-sum == batch-sum and miss-count == KEYS and removed == KEYS and tree.len() == 0)
+}
+
+fn run-both(order: string, keys: span[u64]) {
+  let misses = keys.map(fn key. key | 1)
+  run-suite("$order uint64", keys, misses, fn _arena, key. key)
+  run-suite("$order string", to-hex-keys(keys), to-hex-keys(misses), fn arena, key. key.copied-in(arena))
+}
+
+fn main() {
+  let keys = buffer/allocate[u64](KEYS)
+  for i in 0.until(KEYS) { keys.[i] = i.u() * 2 }
+  run-both("seq", span/wrap-buffer(keys))
+
+  let state = 0x123456789abcdef0: u64
+  for i in 0.until(KEYS) { keys.[i] = next-random(state.&) & 1u64.bit-not() }
+  run-both("rnd", span/wrap-buffer(keys))
+}

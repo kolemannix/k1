@@ -1,0 +1,51 @@
+#if k1/platform-posix ns c_callbacks {
+  use core/c-int
+
+  @extern fn qsort(base: ptr, count: size, width: size, compare: *fn(*i32, *i32) -> c-int)
+
+  fn sort(values: *array[i32, 4], compare: *fn(*i32, *i32) -> c-int) {
+    qsort(values.as[ptr], 4, 4, compare)
+  }
+
+  fn ascending(a: *i32, b: *i32): c-int { a.* - b.* }
+  fn sorts-inside(a: *i32, b: *i32): c-int {
+    let values: array[i32, 4] = [2, 1, 4, 3]
+    sort(values.&, ascending.&)
+    assert-equals(values.[3], 4)
+    b.* - a.*
+  }
+  fn crashes(_a: *i32, _b: *i32): c-int { crash("crashed in a callback") }
+  fn crashes-inside(_a: *i32, _b: *i32): c-int {
+    let values: array[i32, 4] = [2, 1, 4, 3]
+    sort(values.&, crashes.&)
+    0
+  }
+
+  fn recurses(_a: *i32, _b: *i32): c-int {
+    let values: array[i32, 4] = [2, 1, 4, 3]
+    sort(values.&, recurses.&)
+    0
+  }
+
+  @test fn c-calls-k1() {
+    let values: array[i32, 4] = [4, 1, 3, 2]
+    sort(values.&, ascending.&)
+    assert-equals(values.[0], 1)
+    assert-equals(values.[3], 4)
+    sort(values.&, sorts-inside.&)
+    assert-equals(values.[0], 4)
+    assert-equals(values.[3], 1)
+  }
+
+  @test fn crash-abandons-the-c-frames() {
+    k1/test/expect-failure("crashed in a callback")
+    let values: array[i32, 4] = [4, 1, 3, 2]
+    sort(values.&, crashes-inside.&)
+  }
+
+  @test:static fn recursion-through-c-overflows() {
+    k1/test/expect-failure("Comptime stack overflow")
+    let values: array[i32, 4] = [4, 1, 3, 2]
+    sort(values.&, recurses.&)
+  }
+}

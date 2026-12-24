@@ -175,7 +175,7 @@ impl TypedProgram {
     /// position within the chunk's source span, or the whole source span when
     /// the emitted text outran it (escapes, dedent). None when `span` is not
     /// chunk text: a real file, or glue
-    fn remap_span_hop(&self, span: Span) -> Option<(Span, &EmittedSource)> {
+    fn remap_span_hop(&self, span: Span) -> Option<Span> {
         let file_id = self.ast.sources.file_of(span.global_start);
         let table = &self.emitted_sources[self.emitted_source_for_file(file_id)?];
         let local = self.ast.sources.get(file_id).local_from_global_offset(span.global_start);
@@ -193,12 +193,12 @@ impl TypedProgram {
         } else {
             source_span
         };
-        Some((remapped, table))
+        Some(remapped)
     }
 
     pub fn remap_span(&self, mut span: Span) -> Span {
         for _ in 0..16 {
-            let Some((remapped, _)) = self.remap_span_hop(span) else { break };
+            let Some(remapped) = self.remap_span_hop(span) else { break };
             span = remapped;
         }
         span
@@ -217,14 +217,34 @@ impl TypedProgram {
         }
     }
 
+    fn hop_toward_call(&self, span: Span) -> Option<(Span, bool)> {
+        let file_id = self.ast.sources.file_of(span.global_start);
+        let call_span = self.emitted_sources[self.emitted_source_for_file(file_id)?].call_span;
+        match self.remap_span_hop(span) {
+            Some(remapped)
+                if remapped.global_start >= call_span.global_start
+                    && remapped.end() <= call_span.end() =>
+            {
+                Some((remapped, true))
+            }
+            _ => Some((call_span, false)),
+        }
+    }
+
     pub fn remap_call_arg_span(&self, mut span: Span) -> Span {
         for _ in 0..16 {
-            let Some((remapped, table)) = self.remap_span_hop(span) else { break };
-            if remapped.global_start < table.call_span.global_start
-                || remapped.end() > table.call_span.end()
-            {
+            let Some((remapped, true)) = self.hop_toward_call(span) else { break };
+            span = remapped;
+        }
+        span
+    }
+
+    pub fn remap_span_to_file(&self, mut span: Span, file_id: FileId) -> Span {
+        for _ in 0..16 {
+            if self.ast.sources.file_of(span.global_start) == file_id {
                 break;
             }
+            let Some((remapped, _)) = self.hop_toward_call(span) else { break };
             span = remapped;
         }
         span

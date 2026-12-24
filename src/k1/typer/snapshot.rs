@@ -48,7 +48,7 @@ pub(crate) fn inputs_hash_from_settings(
 pub(crate) fn module_inputs_hash(
     plan: &crate::plan::BuildPlan,
     index: usize,
-    files: &[crate::compiler::SourceFile],
+    sources: &crate::compiler::ModuleFiles,
 ) -> crate::snap::InputsHash {
     let m = &plan.modules()[index];
     let mut hash = plan.inputs_hashes()[index].add(&[plan.get(m.name).as_bytes()]);
@@ -65,7 +65,7 @@ pub(crate) fn module_inputs_hash(
             plan.get(lib.dir).as_bytes(),
         ]);
     }
-    for f in files {
+    for f in &sources.files {
         hash = hash.add(&[f.path.as_bytes(), &f.content_hash.to_le_bytes()]);
     }
     hash
@@ -88,6 +88,7 @@ impl TypedProgram {
             completed_module_count,
             config: _,
             plan: _,
+            tracked_inputs: _,
             emitted_parse_cache: _,
             debug_emissions: _,
             ast,
@@ -143,7 +144,6 @@ impl TypedProgram {
             inference_context_extras: _,
             pending_defers,
             type_defn_context,
-            buffers: _,
             patterns,
             vm: _,
             vm_alts: _,
@@ -153,20 +153,18 @@ impl TypedProgram {
             vm_static_value_lookups: _,
             vm_process_dlopen_handle: _,
             vm_dylib_handles: _,
-            vm_ffi_functions: _,
+            vm_ffi: _,
             mem,
             tmp: _,
             ir,
             bc: _,
             trace: _,
             global_id_k1_arena,
-            megarepl,
             restored_module_count: _,
             test_suite: _,
             test_expected_failures,
             test_results: _,
         } = self;
-        assert!(megarepl.is_none(), "cannot snapshot a megarepl session");
         assert!(inference_context_stack.is_empty(), "cannot snapshot mid-inference");
         assert!(pending_defers.is_empty(), "cannot snapshot mid-block");
 
@@ -248,6 +246,7 @@ impl TypedProgram {
         config: CompilerConfig,
         config_idents: &IdentPool,
         plan: crate::plan::BuildPlan,
+        tracked_inputs: crate::compiler::TrackedInputs,
         lsp: crate::compiler::LspCompileOptions,
         load: (u64, u64),
     ) -> TypedProgram {
@@ -259,6 +258,7 @@ impl TypedProgram {
         let ast_end = clock.raw();
         let config = config.reintern(config_idents, &ast.idents);
         let mut k1 = TypedProgram::new(ast, config, plan, lsp);
+        k1.tracked_inputs = tracked_inputs;
         let root = k1.trace_push(TraceKind::SnapRestore, 0, 0);
         if let Some(root) = root {
             k1.trace.frames.get_mut(root).clock_start = load.0;
@@ -362,8 +362,7 @@ impl TypedProgram {
 
     #[cfg(debug_assertions)]
     pub(crate) fn debug_snapshot_roundtrip(&mut self) {
-        if self.megarepl.is_some()
-            || self.lsp.completion
+        if self.lsp.completion
             || !self.lsp.source_overlay.is_empty()
             || !self.ast.errors.is_empty()
         {
@@ -383,6 +382,7 @@ impl TypedProgram {
             self.config,
             &self.ast.idents,
             plan,
+            std::mem::take(&mut self.tracked_inputs),
             self.lsp.clone(),
             (now, now),
         );

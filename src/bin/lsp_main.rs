@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use k1::compiler::{
-    Command, CompileProgramError, CompileRequest, HOST_TARGET, HostProgramMode, LspCompileOptions,
-    compile_program,
+    Command, CompileProgramError, CompileRequest, HostProgramMode, LspCompileOptions,
+    SourceOverlay, compile_program,
 };
 use k1::lex::{self, Span};
 use k1::lsp_support::NameKind;
@@ -198,7 +198,7 @@ impl std::ops::Deref for Backend {
 struct State {
     client: Client,
     module: k1::server::SharedProgram,
-    /// Url of the megarepl http server, reported to the client on `initialized`
+    /// Url of the program browser, reported to the client on `initialized`
     server_url: Option<String>,
     open_sources: Mutex<HashMap<Url, OpenSource>>,
     /// Canonical src_path of the program we compile (a module dir or single
@@ -451,7 +451,7 @@ impl State {
             return Ok(None);
         };
         let lsp_options = LspCompileOptions {
-            source_overlay,
+            source_overlay: source_overlay.into(),
             completion: true,
             host_mode: self.make_host_program_mode(),
             ..Default::default()
@@ -486,7 +486,7 @@ impl State {
         HostProgramMode::Keep { inputs_hash }
     }
 
-    fn construct_source_overlay(&self) -> fxhash::FxHashMap<String, String> {
+    fn construct_source_overlay(&self) -> SourceOverlay {
         let open_sources = self.open_sources.lock().unwrap();
         let mut overlay = fxhash::FxHashMap::default();
         for (url, open) in open_sources.iter() {
@@ -503,11 +503,7 @@ impl State {
         overlay
     }
 
-    fn target_file_for_url(
-        &self,
-        file_url: &Url,
-        overlay: &fxhash::FxHashMap<String, String>,
-    ) -> Option<PathBuf> {
+    fn target_file_for_url(&self, file_url: &Url, overlay: &SourceOverlay) -> Option<PathBuf> {
         let file_path = k1::kpath::canonicalize_owned(file_url.to_file_path().ok()?).ok()?;
         let covered = self
             .with_k1(|k1| {
@@ -573,7 +569,7 @@ impl State {
             })
             .flatten();
         let lsp_options = LspCompileOptions {
-            source_overlay,
+            source_overlay: source_overlay.into(),
             progress_sink,
             completion: false,
             host_mode: host_program_mode,
@@ -767,7 +763,7 @@ impl LanguageServer for Backend {
     async fn initialized(&self, _: InitializedParams) {
         info!("K1 LSP initialized");
         let message = match &self.server_url {
-            Some(url) => format!("K1 lsp initialized! megarepl at {url}"),
+            Some(url) => format!("K1 lsp initialized! program browser at {url}"),
             None => "K1 lsp initialized!".to_string(),
         };
         self.client.show_message(MessageType::INFO, &message).await;
@@ -1150,7 +1146,7 @@ fn compile_check(
     file: PathBuf,
     lsp: LspCompileOptions,
 ) -> std::result::Result<Box<TypedProgram>, String> {
-    let mut request = CompileRequest::new(file, Command::Check, HOST_TARGET);
+    let mut request = CompileRequest::new(file, Command::Check);
     request.build.default.debug = true;
     request.build.editor = true;
     request.lsp = lsp;

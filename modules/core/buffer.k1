@@ -67,7 +67,9 @@ ns for buffer {
   }
 
   @inline fn allocate-in[t, a: allocator](alloc: a, count: size): buffer[t] {
-    .{ data = _alloc-raw(alloc, types/stride[t], types/align[t](), count), len = count }
+    let data = _alloc-raw(alloc, types/stride[t], types/align[t](), count)
+    #if k1/debug alloc.record-type(data, types/id[t])
+    .{ data, len = count }
   }
 
   @inline fn allocate[t](count: size): buffer[t] {

@@ -1323,10 +1323,6 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
     /// contains; the reloader k1 code iterates this descriptor. Also holds signature hash for
     /// mismatch detection
     fn emit_reload_descriptors(&mut self) {
-        enum Slot {
-            Fn(FunctionId),
-            Global(TypedGlobalId),
-        }
         let mut reload_nss: Vec<NamespaceId> = vec![];
         for (ns_id, ns) in self.k1.namespaces.iter() {
             if ns.reload {
@@ -1339,20 +1335,17 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let ptr_type = self.builtin_types.ptr;
         let entry_type = self.ctx.struct_type(&[ptr_type.into(), ptr_type.into()], false);
         for ns_id in reload_nss {
-            let mut entries: Vec<(String, Slot)> = vec![];
+            let mut entries: Vec<(String, TypeId)> = vec![];
             for (function_id, function) in self.k1.function_iter() {
                 if function.is_reloadable() && self.k1.get_function_namespace(function_id) == ns_id
                 {
-                    entries
-                        .push((self.k1.function_symbol_name(function_id), Slot::Fn(function_id)));
+                    entries.push((self.k1.function_symbol_name(function_id), function.type_id));
                 }
             }
             for global_id in self.k1.globals.iter_ids() {
-                if self.k1.globals.get(global_id).reload_ns == Some(ns_id) {
-                    entries.push((
-                        self.k1.global_link_symbol(self.k1.globals.get(global_id)),
-                        Slot::Global(global_id),
-                    ));
+                let global = self.k1.globals.get(global_id);
+                if global.reload_ns == Some(ns_id) {
+                    entries.push((self.k1.global_link_symbol(global), global.type_id));
                 }
             }
             entries.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1365,12 +1358,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             let file_name_ptr =
                 self.cstring_constant(&format!("{program_name}.{ns_name}.{dylib_ext}"));
             let mut entry_values = Vec::with_capacity(entries.len());
-            for (symbol, slot) in &entries {
+            for (symbol, type_id) in &entries {
                 let symbol_ptr = self.cstring_constant(symbol);
-                let slot_global = match slot {
-                    Slot::Fn(id) => self.reload_fn_addr_global(*id),
-                    Slot::Global(id) => self.codegen_reload_global_addr_slot(*id),
-                };
+                let slot_global = self.get_reload_addr_slot(symbol, *type_id);
 
                 // an array of { symbol: cstr, addr slot the loader patches: ptr }.
                 entry_values.push(entry_type.const_named_struct(&[
@@ -1425,29 +1415,15 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         }
     }
 
-    /// A reloadable fn's current address: the `ptr` global the loader patches.
-    /// The host defines it (null until the ns is loaded); dylibs declare it
-    /// and bind to the host's copy at dlopen.
-    fn reload_fn_addr_global(&mut self, function_id: FunctionId) -> GlobalValue<'ctx> {
-        let name = format!("__k1_reload_fn_addr_{}", self.k1.function_symbol_name(function_id));
-        if let Some(existing) = self.llvm_module.get_global(&name) {
-            return existing;
-        }
-        let global = self.llvm_module.add_global(self.builtin_types.ptr, None, &name);
-        global.set_alignment(8);
-        global.set_linkage(LlvmLinkage::External);
-        if self.kind == CgKind::Host && self.is_first_unit() {
-            global.set_initializer(&self.builtin_types.ptr.const_null());
-        }
-        global
+    fn make_host_bound_symbol(&self, symbol: &str, type_id: TypeId) -> String {
+        format!("{symbol}#{:016x}", self.k1.get_type_layout_hash(type_id))
     }
 
-    /// A reloadable global's current storage: the `ptr` slot the loader
-    /// patches to the newest dylib's copy. Host defines it (null until
-    /// loaded); dylibs bind to the host's copy at dlopen.
-    fn codegen_reload_global_addr_slot(&mut self, global_id: TypedGlobalId) -> GlobalValue<'ctx> {
-        let symbol = self.k1.global_link_symbol(self.k1.globals.get(global_id));
-        let name = format!("__k1_reload_global_addr_{symbol}");
+    /// The current address of a reloadable fn or global: the `ptr` slot the loader
+    /// patches. The host defines it (null until the ns is loaded); dylibs declare it
+    /// and bind to the host's copy at dlopen.
+    fn get_reload_addr_slot(&mut self, symbol: &str, type_id: TypeId) -> GlobalValue<'ctx> {
+        let name = self.make_host_bound_symbol(&format!("__k1_reload_addr_{symbol}"), type_id);
         if let Some(existing) = self.llvm_module.get_global(&name) {
             return existing;
         }
@@ -1630,9 +1606,10 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         &mut self,
         global_id: TypedGlobalId,
     ) -> CgResult<BasicValueEnum<'ctx>> {
-        let slot = self.codegen_reload_global_addr_slot(global_id);
-        let helper = self.reload_global_load_helper()?;
         let global = self.k1.globals.get(global_id);
+        let symbol = self.k1.global_link_symbol(global);
+        let slot = self.get_reload_addr_slot(&symbol, global.type_id);
+        let helper = self.reload_global_load_helper()?;
         let global_name =
             self.k1.ident_str(self.k1.variables.get(global.variable_id).name).to_string();
         let ns_name =
@@ -1677,8 +1654,13 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             .to_string();
         let function_span = self.k1.ast.get_span_for_id(typed_fn.parsed_id);
 
-        let fn_addr_global = self.reload_fn_addr_global(function_id);
-        self.debug.push_scope(function_span, di_subprogram.as_debug_info_scope(), di_file);
+        let symbol = self.k1.function_symbol_name(function_id);
+        let fn_addr_global = self.get_reload_addr_slot(&symbol, typed_fn.type_id);
+        self.debug.push_scope(
+            self.k1.remap_call_arg_span(function_span),
+            di_subprogram.as_debug_info_scope(),
+            di_file,
+        );
         self.set_debug_location_from_span(function_span);
         let entry_block = self.ctx.append_basic_block(function_value, "entry");
         self.builder.position_at_end(entry_block);
@@ -1756,7 +1738,13 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 );
             }
         }
-        let name = self.k1.global_link_symbol(&global);
+        let mut name = self.k1.global_link_symbol(&global);
+        if self.has_reload_nss
+            && global.reload_ns.is_none()
+            && global.linkage == TyperLinkage::Standard
+        {
+            name = self.make_host_bound_symbol(&name, global.type_id);
+        }
 
         // A reloadable dylib defines only the globals of its own ns; every other
         // global is a declaration bound to the host's copy at dlopen
@@ -1825,7 +1813,17 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         self.ctx.i8_type().array_type(size_bytes)
     }
 
+    fn remap_span_to_scope_file(&self, span: Span) -> Span {
+        let scope_span = self.debug.current_span();
+        if scope_span.is_none() {
+            return span;
+        }
+        let file_id = self.k1.ast.sources.file_of(scope_span.global_start);
+        self.k1.remap_span_to_file(span, file_id)
+    }
+
     fn get_debug_location_from_span(&self, span: Span) -> DILocation<'ctx> {
+        let span = self.remap_span_to_scope_file(span);
         let source = self.k1.ast.sources.source_by_span(span);
         let line =
             source.get_line_for_span_start(&self.k1.ast.mem, span).expect("No line for span");
@@ -1866,6 +1864,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         if span.is_none() {
             return 0;
         }
+        let span = self.remap_span_to_scope_file(span);
         let line = self
             .k1
             .ast
@@ -2277,7 +2276,6 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             };
             ([range, None], [range_attribute, None])
         };
-        // === AAPCS64 leaves a small integer's upper bits unspecified ===
         let abi_extends_small_ints = !matches!(
             self.k1.plan.config.target,
             compiler::Target::Arm64Linux | compiler::Target::Arm64Bare
@@ -3623,8 +3621,9 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 self.builder.build_return(None).unwrap()
             }
             crate::compile_time_only_builtin!() => self.builder.build_unreachable().unwrap(),
-            BackendBuiltin::CompilerMessage => self.builder.build_return(None).unwrap(),
-            BackendBuiltin::ReplCheckbox => self.builder.build_return(None).unwrap(),
+            BackendBuiltin::CompilerMessage | BackendBuiltin::TrackInput => {
+                self.builder.build_return(None).unwrap()
+            }
         };
         Ok(instr)
     }
@@ -4772,6 +4771,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let (function_file_id, function_line_number) = if function_span.is_none() {
             (0, 0)
         } else {
+            let function_span = self.k1.remap_call_arg_span(function_span);
             let source = self.k1.ast.sources.source_by_span(function_span);
             let line = source
                 .get_line_for_span_start(&self.k1.ast.mem, function_span)
@@ -5083,7 +5083,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
         let function_value = codegened_function.function_value;
 
         self.debug.push_scope(
-            function_span,
+            self.k1.remap_call_arg_span(function_span),
             codegened_function.debug_info.as_debug_info_scope(),
             codegened_function.debug_file,
         );

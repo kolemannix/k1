@@ -3,12 +3,12 @@ use std/process
 fn module(): k1/module {
   .0 | .{
     libs = [.{ name = "brotli", kind = :static }],
-    setup-inputs = ["vendor"],
     setup-outputs = ["libs/libbrotli.a"],
   }
 }
 
 fn setup(ctx: k1/setup-ctx) {
+  k1/track-input("vendor")
   let minver = if (ctx.build.target is :arm64-macos) "-mmacosx-version-min=15.0.0" else ""
   let script = `
     set -e

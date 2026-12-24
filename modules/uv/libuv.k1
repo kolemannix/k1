@@ -562,14 +562,14 @@ type membership = either(u32, partial) {
   len: u32,
 ): buf
 @extern("uv_pipe") fn pipe(
-  fds: array[file, 2],
+  fds: ?*file,
   read_flags: i32,
   write_flags: i32,
 ): i32
 @extern("uv_socketpair") fn socketpair(
   type: i32,
   protocol: i32,
-  socket_vector: array[os_sock, 2],
+  socket_vector: ?*os_sock,
   flags0: i32,
   flags1: i32,
 ): i32
@@ -1666,7 +1666,7 @@ type fs_event_kind = either(u32, partial) {
   handle: ?*signal,
 ): i32
 @extern("uv_loadavg") fn loadavg(
-  avg: array[f64, 3],
+  avg: ?*f64,
 )
 type fs_event_flags = either(u32, partial) {
   UV_FS_EVENT_WATCH_ENTRY = 1,

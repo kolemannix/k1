@@ -6,7 +6,6 @@ fn module(): k1/module {
   .0 | .{
     depend        = ["uv", "brotli"],
     libs          = [.{ name = "llhttp", kind = :static }],
-    setup-inputs  = ["vendor"],
     setup-outputs = ["libs/libllhttp.a", "llhttp.k1"],
   }
 }
@@ -16,6 +15,7 @@ fn module(): k1/module {
 // bindings. Runs in the compile-time VM with cwd = the module dir; needs cc
 // and k1bindgen on PATH.
 fn setup(ctx: k1/setup-ctx) {
+  k1/track-input("vendor")
   let minver = if (ctx.build.target is :arm64-macos) "-mmacosx-version-min=15.0.0" else ""
   process/sh-verbose(`
     mkdir -p libs .k1-out/llhttp

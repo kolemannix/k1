@@ -3,12 +3,12 @@ default:
 
 test:
   k1 test .
-  k1 c test/output.k1
+  k1 test --skip-runtime test
 
 build:
   k1 b .
 
 install:
   k1 b --optimize .
-  rm ~/.k1/bin/k1bindgen
+  rm -f ~/.k1/bin/k1bindgen
   cp .k1-out/k1bindgen ~/.k1/bin/k1bindgen

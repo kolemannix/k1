@@ -13,6 +13,7 @@ type arena = {
   fixed: bool,
   owns-first: bool,
   name: string,
+  tracker: ?*arena/tracker,
 }
 
 // At the start of each chunk acquired after the first
@@ -24,7 +25,27 @@ ns for arena {
   let gb: size = 1073741824
 
   fn used-bytes(self: *arena): size {
-    self.cur-addr.diff(self.base-ptr)
+    let bytes: size = 0
+    let cursor = self.cur-addr
+    let chunk = self.extra-chunks
+    while not chunk.is-null() {
+      let record = chunk.ref[arena-chunk]
+      bytes = bytes + cursor.diff(_chunk-data-start(chunk))
+      cursor = record.prev-cur
+      chunk = record.next
+    }
+    bytes + cursor.diff(self.first-base)
+  }
+
+  fn region-bytes(self: *arena): size {
+    let bytes = self.first-end.diff(self.as[ptr])
+    let chunk = self.extra-chunks
+    while not chunk.is-null() {
+      let record = chunk.ref[arena-chunk]
+      bytes = bytes + record.region.len
+      chunk = record.next
+    }
+    bytes
   }
 
   fn set-name(self: *arena, name: string) { self.name = name }
@@ -45,6 +66,7 @@ ns for arena {
       fixed = true,
       owns-first = false,
       name = "",
+      tracker = :none,
     }
     arena
   }
@@ -65,6 +87,131 @@ ns for arena {
 
   fn init-default(): *arena {
     init(1 * gb)
+  }
+
+  fn init-tracked(region-size: size): *arena {
+    if not k1/debug crash("arena/init-tracked needs a --debug build")
+    let a = init(region-size)
+    let memory = init(1 * mb)
+    a.tracker = :some memory.new(.{ memory, allocations = [], sites = [] }: tracker)
+    a
+  }
+
+  type tracker = { memory: *arena, allocations: list[allocation], sites: list[call-site] }
+  type call-site = { stack: array[ptr, 24], location: string }
+  type allocation = { data: ptr, size, types/type-id, chunk: ptr, origin: size, is-freed: bool, site: size }
+  ns for allocation {
+    fn count(self): size {
+      let stride = self.type-id.stride()
+      (self.size + stride - 1) / stride
+    }
+  }
+
+  fn allocations(self: *arena): span[allocation] {
+    require self.tracker is :some tracker else crash("arena is not tracked: use arena/init-tracked")
+    tracker.allocations.as-span()
+  }
+
+  fn get-location(self: *arena, allocation): string {
+    require self.tracker is :some tracker else crash("arena is not tracked: use arena/init-tracked")
+    if tracker.sites.[allocation.site].location.is-empty() tracker._locate-sites()
+    tracker.sites.[allocation.site].location
+  }
+
+  ns for tracker {
+    fn _find-or-add-site(*self): size {
+      let site = call-site.0
+      if not k1/is-static {
+        #if k1/platform-posix k1rt/_k1_capture_backtrace(site.stack.&.as[ptr], site.stack.len().low[i32])
+      }
+      let i = self.sites.len
+      while i > 0 {
+        i = i - 1
+        if self.sites.[i].stack.as-span() == site.stack.as-span() return i
+      }
+      self.sites.append-in(self.memory, site)
+      self.sites.len - 1
+    }
+
+    type site-lookup = { tracker: *tracker, address-sites: list[size] }
+
+    fn _locate-sites(*self) {
+      let addresses: list[ptr] = []
+      let lookup: site-lookup = .{ tracker = self, address-sites = [] }
+      for site in self.sites {
+        let site-index = it-index
+        if not site.location.is-empty() continue
+        for address in site.stack {
+          if address is null break
+          addresses.append-in(self.memory, address)
+          lookup.address-sites.append-in(self.memory, site-index)
+        }
+      }
+      #if k1/platform-posix {
+        k1rt/_k1_symbolize(addresses.data-ptr(), addresses.len.low[i32], _locate-frame.&, lookup.&.as[ptr])
+      }
+      for self.sites.ref-iter() { if it.location.is-empty() { it.location = "unknown" } }
+    }
+
+    fn _locate-frame(data: ptr, address-index: core/c-int, name: ptr, location: ptr) {
+      let lookup = data.ref[site-lookup]
+      let function = string/wrap-c(name.ref())
+      if function.starts-with("core/") or function.starts-with("std/") return
+      let site = lookup.tracker.sites.[lookup.address-sites.[address-index.as-size()]].&
+      let line = string/wrap-c(location.ref())
+      if site.location.is-empty() and line.contains-string(".k1:") { site.location = line.copied-in(lookup.tracker.memory) }
+    }
+  }
+
+  fn _record-allocation(self: *arena, data: ptr, size) {
+    require self.tracker is :some tracker and size > 0 else return
+    tracker.allocations.append-in(tracker.memory, .{
+      data,
+      size,
+      type-id  = types/id[byte],
+      chunk    = self.base-ptr,
+      origin   = tracker.allocations.len,
+      is-freed = false,
+      site     = tracker._find-or-add-site(),
+    })
+  }
+
+  fn _find-allocation(self: *arena, data: ptr): ?*allocation {
+    require self.tracker is :some tracker else return :none
+    let allocations = tracker.allocations
+    let i = allocations.len
+    while i > 0 {
+      i = i - 1
+      if allocations.[i].data == data return :some allocations.[i].&
+    }
+    :none
+  }
+
+  fn _record-moved(self: *arena, from: ptr) {
+    if self._find-allocation(from) is :some old {
+      old.is-freed = true
+      self.tracker.!.allocations.last-ref().!.origin = old.origin
+    }
+  }
+
+  fn _record-popped(self: *arena) {
+    require self.tracker is :some tracker else return
+    let allocations = tracker.allocations.&
+    let oldest-origin = allocations.len
+    while allocations.last-ref() is :some last {
+      let is-kept = last.chunk == self.base-ptr and last.data < self.cur-addr
+      if is-kept and last.data.add-bytes(last.size) <= self.cur-addr break
+      if not last.is-freed { oldest-origin = oldest-origin.min(last.origin) }
+      if is-kept {
+        last.size = self.cur-addr.diff(last.data)
+        break
+      }
+      allocations.pop()
+    }
+    if oldest-origin < allocations.len {
+      let grown = allocations.[oldest-origin]
+      crash("arena mark popped through a ${grown.type-id.name()} allocation that grew after the mark")
+    }
   }
 
   fn _chunk-data-start(chunk: ptr): ptr {
@@ -94,9 +241,9 @@ ns for arena {
 
   fn release(self: *arena) {
     self._drop-chunks-to(ptr/null)
+    if k1/debug and self.tracker is :some tracker tracker.memory.release()
     if self.owns-first {
-      let base = self.first-base.sub-bytes(types/stride[arena])
-      platform/memory/release(.{ base, len = self.first-end.diff(base) })
+      platform/memory/release(.{ base = self.as[ptr], len = self.first-end.diff(self.as[ptr]) })
     }
   }
 
@@ -120,7 +267,9 @@ ns for arena {
     let bump = _bump-bytes(size, prefix-padding)
     if self.end-addr.diff(cursor) >= bump {
       self.cur-addr = cursor.add-bytes(bump)
-      cursor.add-bytes(prefix-padding)
+      let data = cursor.add-bytes(prefix-padding)
+      if k1/debug self._record-allocation(data, size)
+      data
     } else {
       self._alloc-in-new-chunk(size, align)
     }
@@ -150,13 +299,7 @@ ns for arena {
     self.alloc-layout(size, align)
   }
 
-  fn push[t](self: *arena, t): *t {
-    let data-start = self.alloc-layout(types/size[t], types/align[t])
-
-    let ref: *t = data-start.ref()
-    ref.* = t
-    ref
-  }
+  fn push[t](self: *arena, t): *t { self.new(t) }
 
   fn try-push-span[t](self: *arena, ts: span[t]): result[buffer[t], empty] {
     if self._has-room(ts.buffer.size-bytes(), types/align[t]) :ok ts.buffer.copied-in(self) else :err
@@ -186,6 +329,7 @@ ns for arena {
     assert(arena-mark.start <= dirty-end)
     mem/set(dst = arena-mark.start, value = 0, count = dirty-end.diff(arena-mark.start))
     self.cur-addr = arena-mark.start
+    if k1/debug self._record-popped()
   }
 
   type handle[t] = { offset: u32 }
@@ -254,18 +398,27 @@ impl allocator for *arena {
   @inline fn alloc(self: *arena, size, align: size): ptr {
     self.alloc-layout(size, align)
   }
+  fn record-type(self: *arena, data: ptr, types/type-id) {
+    if self.tracker is :some tracker and tracker.allocations.last-ref() is :some last and last.data == data {
+      last.type-id = type-id
+    }
+  }
   fn realloc(self: *arena, old-ptr: ptr, old-size: size, align: size, new-size: size): ptr {
     assert(new-size >= old-size)
     let old-end-aligned = old-ptr.add-bytes(old-size).aligned(arena/MIN_ALIGN)
     let new-end-aligned = old-ptr.add-bytes(new-size).aligned(arena/MIN_ALIGN)
     if old-end-aligned == self.cur-addr and new-end-aligned <= self.end-addr {
       self.cur-addr = new-end-aligned
+      if k1/debug { if self._find-allocation(old-ptr) is :some allocation { allocation.size = new-size } }
       old-ptr
     } else {
       let new-allocation = self.alloc-layout(new-size, align)
       mem/copy(dst = new-allocation, src = old-ptr, count = old-size)
+      if k1/debug and old-size > 0 self._record-moved(old-ptr)
       new-allocation
     }
   }
-  fn free(_self: *arena, _ptr: ptr, _size: size, _align: size) {}
+  @inline fn free(self: *arena, ptr, size, _align: size) {
+    if k1/debug and size > 0 { if self._find-allocation(ptr) is :some allocation { allocation.is-freed = true } }
+  }
 }

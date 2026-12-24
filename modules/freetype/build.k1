@@ -3,7 +3,6 @@ use std/process
 fn module(): k1/module {
   .0 | .{
     libs = [.{ name = "freetype", kind = :dynamic }],
-    setup-inputs = ["ft.h"],
     setup-outputs = ["libs/libfreetype.dylib", "c.k1"],
   }
 }
@@ -11,6 +10,7 @@ fn module(): k1/module {
 // Links the homebrew freetype dylib and regenerates bindings from ft.h.
 // Endgame is a vendored static build (like sdl3); this gets the API stable first.
 fn setup() {
+  k1/track-input("ft.h")
   process/sh-verbose(`
     mkdir -p libs
     ln -sf "$(brew --prefix freetype)/lib/libfreetype.dylib" libs/libfreetype.dylib

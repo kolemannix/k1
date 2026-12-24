@@ -1,0 +1,24 @@
+type state = { xs: list[int], a: int, b: int, count: int, compares: int, sorts: int }
+
+fn main() {
+  view/watch().!
+  let s = state.0 | .{ count = 200 }
+  let h = [1,2,3,4]
+  repl/slider[9, 400]("count", s.count.&)
+  repl/draw("sort", s.&, fn(s: *state) view/draw(s))
+  repl/show("state", s.&)
+  repl/show("hello, worlddd", h.&)
+  loop {
+    s.xs.clear()
+    for 0.until(s.count) { s.xs.append(it + 1) }
+    for i in 1.until(s.count) { s.xs.swap(i, std/sys/random((i + 1).low[u32]).as[i64]) }
+    s.xs.sort-with(fn[s.&](a: int, b: int) {
+      s.a = a
+      s.b = b
+      s.compares = s.compares + 1
+      repl/frame()
+      a.compare(b)
+    })
+    s.sorts = s.sorts + 1
+  }
+}

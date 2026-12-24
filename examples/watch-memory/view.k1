@@ -1,0 +1,47 @@
+@reload ns view
+
+use std/html
+use std/html/dom
+
+fn color(allocation: ?int): string {
+  if allocation is :some index "hsl(${index * 47 % 360} 65% 82%)" else "transparent"
+}
+
+fn draw(layout/memory): dom/node {
+  let style = `
+    .row { display: grid; grid-template-columns: repeat(32, 1fr); font-size: 11px }
+    .cell { height: 34px; overflow: hidden; white-space: nowrap; padding: 2px 4px; box-sizing: border-box; border: 1px solid #fbfaf7 }
+    .cell small { display: block; color: #0008 }
+    .padding { background-image: repeating-linear-gradient(45deg, #0002 0 2px, #0000 2px 6px) }
+    .free { border: 1px dashed #0003; color: #0003 }
+    .pointer { border-bottom-width: 5px }
+    .freed { opacity: .35; text-decoration: line-through }
+    .blocks { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; font-size: 11px }
+    .blocks span { padding: 2px 6px }
+    `
+  $html/markup {
+    <style>${style}</style>
+    <div class="blocks">
+      #for block in memory.blocks {
+        #do {
+          let class = if block.is-freed "freed" else ""
+          let background = color(:some it-index)
+          $html/write { <span class=${class} style="background:$background">"#${it-index} ${block.count} × ${block.type-name}, ${block.size} bytes, ${block.location}"</span> }
+        }
+      }
+    </div>
+    #for cells in memory.chunks {
+      <h2>"chunk ${it-index}"</h2>
+      <div class="row">#for cell in cells { ${draw-cell(memory, cell)} }</div>
+    }
+  }
+}
+
+fn draw-cell(layout/memory, layout/cell): dom/node {
+  let is-freed = cell.allocation is :some index and memory.blocks.[index].is-freed
+  let class = "cell ${cell.kind}${if is-freed " freed" else ""}"
+  let border = if cell.target is :some _ ";border-bottom-color:${color(cell.target)}" else ""
+  let style = "grid-column:span ${cell.size};background-color:${color(cell.allocation)}$border"
+  let title = "${cell.label} ${cell.text} (${cell.size} bytes)"
+  $html/markup { <div class=${class} style=${style} title=${title}><small>${cell.label}</small>${cell.text}</div> }
+}

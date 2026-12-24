@@ -2,6 +2,8 @@
 fn read-after(p: *i64, _later: i64): i64 { p.* }
 @inline fn read-after-inline(p: *i64, _later: i64): i64 { p.* }
 
+@mutable let notes: list[note] = []
+
 fn reload-value(): i64 {
   scene/load().!
   0

@@ -26,12 +26,11 @@ fn write_dst(w: &mut String, dst: u32) {
     write!(w, "f[{}]", dst).unwrap();
 }
 
-/// [sret src][arg srcs...] tail shared by call, call_indirect and call_builtin
-fn write_call_tail(w: &mut String, k1: &TypedProgram, ops: &[u32]) {
+fn write_call_tail(w: &mut String, k1: &TypedProgram, sret: u32, args: &[u32]) {
     write!(w, " sret=").unwrap();
-    write_src(w, k1, ops[2]);
+    write_src(w, k1, sret);
     write!(w, " args(").unwrap();
-    for (i, arg) in ops[3..].iter().enumerate() {
+    for (i, arg) in args.iter().enumerate() {
         if i > 0 {
             write!(w, ", ").unwrap();
         }
@@ -118,13 +117,17 @@ pub fn disasm_one(k1: &TypedProgram, w: &mut String, pc: usize) -> usize {
         }
         Opcode::Call => {
             write!(w, "call @{} fp+={}", ops[0], ops[1]).unwrap();
-            write_call_tail(w, k1, ops);
+            write_call_tail(w, k1, ops[2], &ops[3..]);
         }
         Opcode::CallIndirect => {
             write!(w, "call_indirect ").unwrap();
             write_src(w, k1, ops[0]);
             write!(w, " fp+={}", ops[1]).unwrap();
-            write_call_tail(w, k1, &ops[..3 + b as usize]);
+            write_call_tail(w, k1, ops[2], &ops[4..4 + b as usize]);
+        }
+        Opcode::CallExtern => {
+            write!(w, "call_extern fn={} fp+={}", ops[0], ops[1]).unwrap();
+            write_call_tail(w, k1, ops[2], &ops[3..3 + b as usize]);
         }
         Opcode::CallBuiltin => {
             write!(
@@ -135,7 +138,7 @@ pub fn disasm_one(k1: &TypedProgram, w: &mut String, pc: usize) -> usize {
                 ops[1]
             )
             .unwrap();
-            write_call_tail(w, k1, ops);
+            write_call_tail(w, k1, ops[2], &ops[3..]);
         }
         Opcode::CallLlvm => {
             let name = crate::parse::StringId::from_u32(ops[0]).unwrap();

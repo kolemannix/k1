@@ -5,6 +5,7 @@ use fxhash::FxHashMap;
 use maud::{Markup, html};
 
 use crate::parse::StringId;
+use crate::typer::dump::{K1DisplayArgs, depfmt};
 use crate::typer::scopes::{Provenance, ScopeMember};
 use crate::typer::types::TypeId;
 use crate::typer::{
@@ -74,7 +75,7 @@ pub fn render_page(k1: &TypedProgram, path: &[&str]) -> Option<Markup> {
         (maud::DOCTYPE)
         html {
             (super::render_head())
-            body data-init=(super::events_init_action()) {
+            body {
                 (super::render_site_header("browse"))
                 main .browse-workspace {
                     (render_tree_rail(k1, &tree, selected))
@@ -272,11 +273,10 @@ fn render_ns_main(k1: &TypedProgram, tree: &NsTree, ns_id: NamespaceId, path: &[
                                 ": " (k1.type_id_to_string(k1.variables.get(*variable_id).type_id))
                             }
                             @match global.initial_value {
-                                GlobalInitialValue::Value(value_id) => span { " = " (k1.megarepl_static_value_to_string(value_id)) }
+                                GlobalInitialValue::Value(value_id) => span { " = " (depfmt(k1, &K1DisplayArgs::user_facing(), &value_id)) }
                                 GlobalInitialValue::Pending => span { "pending" }
                                 GlobalInitialValue::Failed(_) => span { "failed" }
-                                GlobalInitialValue::Uninit if global.linkage.is_external() => span { "externally linked" }
-                                GlobalInitialValue::Uninit => span { "repl-defined" }
+                                GlobalInitialValue::External => span { "externally linked" }
                             }
                         }
                     }

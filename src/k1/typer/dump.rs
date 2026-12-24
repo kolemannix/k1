@@ -10,8 +10,6 @@ pub enum TypeDisplayMode {
     Name,
     /// Names plus expanded bodies
     Expand,
-    /// Structure only for abi identity
-    Structural,
     Symbol,
 }
 
@@ -238,10 +236,7 @@ impl TypedProgram {
             return self.write_ident(w, self.ast.get_type_defn(reserved.parsed_id).name);
         }
         let defn_info = self.get_defn_info(type_id);
-        if let Some(enclosing) = visiting.iter().position(|t| *t == type_id) {
-            if mode == TypeDisplayMode::Structural {
-                return write!(w, "#{enclosing}");
-            }
+        if visiting.contains(&type_id) {
             if let Some(defn_info) = defn_info {
                 self.write_ident(w, defn_info.name)?;
             }
@@ -281,36 +276,23 @@ impl TypedProgram {
                 Ok(())
             }
             Type::Enum(se) => {
-                if mode == TypeDisplayMode::Structural {
-                    let partial = if se.partial { ", partial" } else { "" };
-                    // Member values are abi: they cross the boundary
-                    write!(w, "enum({}{partial}) ", se.int_type)?;
+                if let Some(defn_info) = defn_info {
+                    self.display_defn_name(w, type_id, defn_info, mode, visiting)?;
+                    if mode == TypeDisplayMode::Expand {
+                        w.write_str("(")?;
+                    }
+                }
+                let is_named = defn_info.is_some();
+                if !is_named || mode == TypeDisplayMode::Expand {
+                    w.write_str("either ")?;
                     for (idx, member) in self.mem.getn(se.member_values).iter().enumerate() {
                         if idx > 0 {
                             w.write_str(", ")?;
                         }
                         self.write_ident(w, member.name)?;
-                        write!(w, "={}", member.int_value.to_i128())?;
                     }
-                } else {
-                    if let Some(defn_info) = defn_info {
-                        self.display_defn_name(w, type_id, defn_info, mode, visiting)?;
-                        if mode == TypeDisplayMode::Expand {
-                            w.write_str("(")?;
-                        }
-                    }
-                    let is_named = defn_info.is_some();
-                    if !is_named || mode == TypeDisplayMode::Expand {
-                        w.write_str("either ")?;
-                        for (idx, member) in self.mem.getn(se.member_values).iter().enumerate() {
-                            if idx > 0 {
-                                w.write_str(", ")?;
-                            }
-                            self.write_ident(w, member.name)?;
-                        }
-                        if is_named {
-                            w.write_str(")")?;
-                        }
+                    if is_named {
+                        w.write_str(")")?;
                     }
                 }
                 Ok(())
@@ -323,7 +305,7 @@ impl TypedProgram {
             Type::Pointer => w.write_str("ptr"),
             Type::Struct(struc) => {
                 match defn_info {
-                    Some(defn_info) if mode != TypeDisplayMode::Structural => {
+                    Some(defn_info) => {
                         self.display_defn_name(w, type_id, defn_info, mode, visiting)?;
                         if mode == TypeDisplayMode::Expand {
                             w.write_str("(")?;
@@ -331,7 +313,7 @@ impl TypedProgram {
                             w.write_str(")")?;
                         }
                     }
-                    _ => self.display_struct_fields(w, struc, mode, visiting)?,
+                    None => self.display_struct_fields(w, struc, mode, visiting)?,
                 }
                 Ok(())
             }
@@ -370,27 +352,6 @@ impl TypedProgram {
                 self.display_type_id_ext(w, r.inner_type, mode, visiting)?;
                 Ok(())
             }
-            Type::Sum(e) if mode == TypeDisplayMode::Structural => {
-                // Tag type and tag values are abi
-                write!(w, "either({}) ", e.tag_type)?;
-                for (idx, v) in self.mem.getn(e.variants).iter().enumerate() {
-                    if idx > 0 {
-                        w.write_str(", ")?;
-                    }
-                    self.write_ident(w, v.name)?;
-                    if let Some(payload) = &v.payload {
-                        w.write_str("(")?;
-                        self.display_type_id_ext(w, *payload, mode, visiting)?;
-                        w.write_str(")")?;
-                    }
-                    if v.is_null {
-                        w.write_str("=null")?;
-                    } else {
-                        write!(w, "={}", v.tag_value.to_i128())?;
-                    }
-                }
-                Ok(())
-            }
             Type::Sum(e) => {
                 if let Some(defn_info) = defn_info {
                     self.display_defn_name(w, type_id, defn_info, mode, visiting)?;
@@ -423,7 +384,7 @@ impl TypedProgram {
                 Ok(())
             }
             Type::Opaque(opaque) => match defn_info {
-                Some(defn_info) if mode != TypeDisplayMode::Structural => {
+                Some(defn_info) => {
                     self.display_defn_name(w, type_id, defn_info, mode, visiting)?;
                     if mode == TypeDisplayMode::Expand {
                         w.write_str("(")?;
@@ -432,8 +393,7 @@ impl TypedProgram {
                     }
                     Ok(())
                 }
-                // An opaque IS its layout; structural keeps the numbers
-                _ => write!(
+                None => write!(
                     w,
                     "opaque[{}{}{}]",
                     opaque.size,
@@ -507,12 +467,6 @@ impl TypedProgram {
                 w.write_str("dyn[")?;
                 self.display_type_id_ext(w, lambda_object.function_type, mode, visiting)?;
                 w.write_str("]")
-            }
-            Type::AbilityObject(ao) if mode == TypeDisplayMode::Structural => {
-                w.write_str("dyn(")?;
-                self.display_type_id_ext(w, ao.struct_representation, mode, visiting)?;
-                w.write_str(")")?;
-                Ok(())
             }
             Type::AbilityObject(ao) => {
                 let ability = self.abilities.get(ao.signature.specialized_ability_id);
@@ -981,12 +935,8 @@ impl TypedProgram {
     }
 
     pub fn static_value_to_string(&self, id: StaticValueId) -> String {
-        self.static_value_to_string_ext(id, false)
-    }
-
-    pub fn static_value_to_string_ext(&self, id: StaticValueId, pretty: bool) -> String {
         let mut s = String::with_capacity(256);
-        self.display_static_value(&mut s, id, pretty).unwrap();
+        self.display_static_value(&mut s, id, false).unwrap();
         s
     }
 

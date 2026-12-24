@@ -1,0 +1,21 @@
+fn make-padded[t](context locn: k1/source-location)(): type-id { make-explicit(types/id[t], :none) }
+
+fn make-reserved[t](context locn: k1/source-location)(size): type-id { make-explicit(types/id[t], :some size) }
+
+fn make-explicit(context locn: k1/source-location)(plain: type-id, ?size): type-id {
+  require plain.struct-parts() is .{ kind = :struct, fields } else crash("${plain.name()} is not a plain struct")
+  let explicit: list[types/make-struct.fields.t] = []
+  let end = 0
+  for f in fields {
+    if f.offset > end explicit.append(.{ name = "pad-$end", type = types/make-array(types/id[u8], f.offset - end) })
+    explicit.append(.{ name = f.name, type = f.type-id })
+    end = f.offset + f.type-id.stride()
+  }
+  let tail = if size is :some _ "reserved" else "pad-$end"
+  let tail-end = size ? plain.stride()
+  if tail-end < plain.stride() or tail-end % plain.align() != 0 {
+    crash("${plain.name()} needs a multiple of ${plain.align()} bytes, at least ${plain.stride()}; got $tail-end")
+  }
+  if tail-end > end explicit.append(.{ name = tail, type = types/make-array(types/id[u8], tail-end - end) })
+  types/make-struct(:struct, explicit.as-span())
+}

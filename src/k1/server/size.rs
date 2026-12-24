@@ -147,7 +147,7 @@ pub fn render_page(k1: &mut TypedProgram) -> Markup {
         (maud::DOCTYPE)
         html {
             (super::render_head())
-            body data-init=(super::events_init_action()) {
+            body {
                 (super::render_site_header("size"))
                 @match tree {
                     Err(message) => main .size-workspace { p .error { (message) } }

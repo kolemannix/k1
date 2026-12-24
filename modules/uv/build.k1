@@ -3,7 +3,6 @@ use std/process
 fn module(): k1/module {
   .0 | .{
     libs = [.{ name = "uv", kind = :static }],
-    setup-inputs = ["vendor", "uv_bindgen_prelude.k1.txt"],
     setup-outputs = ["libs/libuv.a", "libuv.k1"],
   }
 }
@@ -12,6 +11,8 @@ fn module(): k1/module {
 // vendor bumps replace vendor/ wholesale) and regenerates the uv bindings.
 // Needs cmake and k1bindgen on PATH.
 fn setup(ctx: k1/setup-ctx) {
+  k1/track-input("vendor")
+  k1/track-input("uv_bindgen_prelude.k1.txt")
   process/run-command("mkdir", ["-p", "libs"], :inherit).!
 
   let cmake-args: list[string] = ["-S", "vendor", "-B", ".k1-out/libuv-build", "-DLIBUV_BUILD_SHARED=OFF", "-DCMAKE_BUILD_TYPE=Release"]

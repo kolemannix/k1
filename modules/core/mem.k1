@@ -7,7 +7,13 @@ ability allocator {
   // free may no-op
   fn free(self, ptr, size, align: size)
 
-  @inline fn alloc-t[t](self): *t { allocator/alloc(self, types/size[t], types/align[t]).ref[t] }
+  @inline fn record-type(self, _data: ptr, _type-id: types/type-id) {}
+
+  @inline fn alloc-t[t](self): *t {
+    let data = allocator/alloc(self, types/size[t], types/align[t])
+    #if k1/debug self.record-type(data, types/id[t])
+    data.ref[t]
+  }
   @inline fn free-t[t](self, *t) { allocator/free(self, t.as(), types/size[t], types/align[t]) }
   @inline fn new[t](self, t): *t {
     let ref = self.alloc-t[t]

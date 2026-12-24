@@ -109,9 +109,11 @@ fn assert-all-zero(b: buffer[u64]) {
   }
   assert(not a.extra-chunks.is-null())
   assert(not a.extra-chunks.ref[core/arena-chunk].next.is-null())
+  assert-equals(a.used-bytes(), 101 * types/size[u64])
+  assert(a.region-bytes() > a.used-bytes())
 
   a.reset()
-  assert(a.extra-chunks.is-null())
+  assert-equals(a.region-bytes(), 256)
   let after-reset = a.push(42: u64)
   assert-equals(after-reset.*, 42)
   assert(a.try-alloc-layout(4096, 8) is :ok _)
@@ -163,3 +165,65 @@ fn generic-new[a: allocator](alloc: a, value: int): *int {
 
 type point = { x: int, y: int }
 
+#if k1/debug @test fn tracked-arena-knows-its-allocations() {
+  let a = arena/init-tracked(256)
+  mem/with-arena(a, mem/new(.{ x = 1, y = 2 }: point))
+  let numbers: list[u32] = list/new-in(a, capacity = 2)
+  numbers.append-span-in(a, [1: u32, 2, 3].as-span())
+  a.alloc(3, 1)
+  numbers.append-span-in(a, [4: u32, 5].as-span())
+  let all = a.allocations()
+  assert-equals(all.len(), 4)
+  assert(all.[0].type-id == types/id[point] and all.[0].count() == 1)
+  assert(all.[1].type-id == types/id[u32] and all.[1].count() == 4 and all.[1].size == 16)
+  assert(all.[1].is-freed and not all.[3].is-freed)
+  assert(all.[2].type-id == types/id[byte] and all.[2].size == 3)
+  assert(all.[3].data == numbers.data-ptr() and all.[3].count() == numbers.cap())
+  let mark = a.mark()
+  let popped: list[int] = []
+  for i in 0.until(100) { popped.append-in(a, i) }
+  assert(a.allocations().last().!.chunk != a.allocations().[0].chunk)
+  a.pop-to-mark(mark)
+  assert-equals(a.allocations().len(), 4)
+  a.reset()
+  assert(a.allocations().is-empty())
+  a.release()
+}
+
+#if k1/debug @test:runtime fn tracked-arena-locates-allocations() {
+  let a = arena/init-tracked(4096)
+  let lines: array[u32, 2] = .0
+  mem/with-arena(a, {
+    mem/new(1); lines.[0] = k1/location().line
+
+    "one ${lines.[0]}"; lines.[1] = k1/location().line
+  })
+  for a.allocations() { assert-equals(a.get-location(it), "allocator_test.k1:${lines.[it-index.min(1)]}") }
+  a.release()
+}
+
+#if k1/debug @test fn tracked-arena-crashes-when-a-pop-cuts-a-moved-list() {
+  k1/test/expect-failure("grew after the mark")
+  let a = arena/init-tracked(256)
+  let numbers: list[int] = list/new-in(a, capacity = 1)
+  a.push(0)
+  let mark = a.mark()
+  numbers.append-span-in(a, [1, 2].as-span())
+  a.pop-to-mark(mark)
+}
+
+#if k1/debug @test fn tracked-arena-crashes-when-a-pop-cuts-a-list() {
+  let a = arena/init-tracked(256)
+  let numbers: list[int] = list/new-in(a, capacity = 1)
+  let mark = a.mark()
+  numbers.append-span-in(a, [1, 2].as-span())
+  numbers.buffer.free-in(a)
+  a.pop-to-mark(mark)
+  assert-equals(a.allocations().[0].size, types/size[int])
+
+  k1/test/expect-failure("grew after the mark")
+  let live: list[int] = list/new-in(a, capacity = 1)
+  let live-mark = a.mark()
+  live.append-span-in(a, [1, 2].as-span())
+  a.pop-to-mark(live-mark)
+}

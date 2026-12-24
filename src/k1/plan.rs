@@ -58,12 +58,6 @@ pub struct PlannedParams {
 }
 
 #[derive(Clone, Copy)]
-pub struct PlannedSetup {
-    pub outputs: MSlice<StringId, PlanMem>,
-    pub inputs: MSlice<StringId, PlanMem>,
-}
-
-#[derive(Clone, Copy)]
 pub struct PlannedModule {
     pub name: StringId,
     pub path: StringId,
@@ -74,7 +68,7 @@ pub struct PlannedModule {
     pub libs: MSlice<PlannedLib, PlanMem>,
     pub link_args: MSlice<StringId, PlanMem>,
     pub params: Option<PlannedParams>,
-    pub setup: Option<PlannedSetup>,
+    pub setup_outputs: Option<MSlice<StringId, PlanMem>>,
     pub build_file_hash: Option<u64>,
 }
 
@@ -94,7 +88,7 @@ impl PlannedModule {
             libs: MSlice::empty(),
             link_args: MSlice::empty(),
             params: None,
-            setup: None,
+            setup_outputs: None,
             build_file_hash: None,
         }
     }
@@ -107,6 +101,7 @@ pub struct BuildPlan {
     pub editor: EditorSettings,
     pub modules: MSlice<PlannedModule, PlanMem>,
     pub excludes: MSlice<StringId, PlanMem>,
+    pub tracked_inputs: crate::compiler::TrackedInputs,
     /// Running hash of the compile inputs: [0] is the build settings, each compiled module
     /// appends its own
     pub inputs_hashes: MList<InputsHash, PlanMem>,
@@ -129,6 +124,7 @@ impl BuildPlan {
             editor: EditorSettings::default(),
             modules: MSlice::empty(),
             excludes: MSlice::empty(),
+            tracked_inputs: crate::compiler::TrackedInputs::default(),
             inputs_hashes: MList::empty(),
         }
     }
@@ -201,12 +197,13 @@ impl BuildPlan {
     pub fn find_owning_module(
         &self,
         path: &str,
-        overlay: &fxhash::FxHashMap<String, String>,
+        overlay: &crate::compiler::SourceOverlay,
     ) -> Option<ModuleId> {
         let mut excludes: Vec<&str> = Vec::with_capacity(self.excludes().len());
         for exclude in self.excludes() {
             excludes.push(self.get(*exclude));
         }
+        let mut scratch: Mem = Mem::make();
         let mut dir = kpath::parent(path);
         loop {
             for (index, m) in self.modules().iter().enumerate() {
@@ -216,7 +213,9 @@ impl BuildPlan {
                 }
             }
             let parent = kpath::parent(dir);
-            if parent == dir || crate::compiler::is_skipped_module_dir(dir, &excludes, overlay) {
+            if parent == dir
+                || crate::compiler::is_skipped_module_dir(&mut scratch, dir, &excludes, overlay)
+            {
                 return None;
             }
             dir = parent;
@@ -229,7 +228,7 @@ impl BuildPlan {
             hash = hash
                 .add(&[self.get(m.path).as_bytes(), &m.build_file_hash.unwrap_or(0).to_le_bytes()]);
         }
-        hash
+        self.tracked_inputs.add_to_hash(hash)
     }
 
     pub fn is_executable(&self) -> bool {
@@ -276,33 +275,29 @@ impl BuildPlan {
         idents: &IdentPool,
         tmp: &mut Mem<Tag>,
         m: &PlannedModule,
-        overlay: &fxhash::FxHashMap<String, String>,
+        overlay: &crate::compiler::SourceOverlay,
         force: bool,
     ) -> Option<SetupRequest> {
-        let setup = m.setup?;
+        let setup_outputs = m.setup_outputs?;
         let build_path = build_file_path(idents, tmp, self.module_dir(m), overlay)?;
         if overlay.contains_key(idents.get_string(build_path)) {
             return None;
         }
         let mut outputs = SV8::new();
-        for id in self.mem.getn(setup.outputs) {
+        for id in self.mem.getn(setup_outputs) {
             outputs.push(idents.intern(self.get(*id)));
-        }
-        let mut inputs = SV8::new();
-        for id in self.mem.getn(setup.inputs) {
-            inputs.push(idents.intern(self.get(*id)));
         }
         let params_hash = match m.params {
             None => 0,
             Some(p) => p.value_hash,
         };
+        let build_hash = InputsHash::ZERO.add(&[&m.build_file_hash.unwrap().to_le_bytes()]);
         Some(SetupRequest {
             module_dir: idents.intern(self.module_dir(m)),
             module_name: idents.intern(self.get(m.name)),
-            build_hash: m.build_file_hash.unwrap(),
+            build_hash: self.tracked_inputs.add_to_hash(build_hash).0[0],
             params_hash,
             outputs,
-            inputs,
             target: self.config.target,
             force,
         })
@@ -322,6 +317,7 @@ impl BuildPlan {
         w.write_t(&self.editor);
         w.write_t(&self.modules);
         w.write_t(&self.excludes);
+        self.tracked_inputs.snap(w);
         w.write_section("end");
     }
 
@@ -337,16 +333,26 @@ impl BuildPlan {
         let editor = r.read_t();
         let modules = r.read_t();
         let excludes = r.read_t();
+        let tracked_inputs = crate::compiler::TrackedInputs::restore(&mut r);
         r.section("end");
         let inputs_hashes = MList::empty();
-        Some(BuildPlan { strings, mem, config, editor, modules, excludes, inputs_hashes })
+        Some(BuildPlan {
+            strings,
+            mem,
+            config,
+            editor,
+            modules,
+            excludes,
+            tracked_inputs,
+            inputs_hashes,
+        })
     }
 
     pub fn is_fresh<Tag>(
         &self,
         idents: &IdentPool,
         tmp: &mut Mem<Tag>,
-        overlay: &fxhash::FxHashMap<String, String>,
+        overlay: &crate::compiler::SourceOverlay,
     ) -> bool {
         for m in self.modules() {
             let dir = self.module_dir(m);
@@ -358,14 +364,14 @@ impl BuildPlan {
             }
             if let Some(req) = self.setup_request(idents, tmp, m, overlay, false) {
                 let mark = tmp.mark();
-                let current = crate::compiler::setup_is_current(idents, &req, tmp);
+                let current = crate::compiler::check_setup(idents, &req, tmp);
                 tmp.reset_to(mark);
                 if !current {
                     return false;
                 }
             }
         }
-        true
+        self.tracked_inputs.is_current(tmp)
     }
 }
 
@@ -377,26 +383,25 @@ pub fn build_file_path<Tag>(
     idents: &IdentPool,
     tmp: &mut Mem<Tag>,
     dir: &str,
-    overlay: &fxhash::FxHashMap<String, String>,
+    overlay: &crate::compiler::SourceOverlay,
 ) -> Option<StringId> {
-    let mark = tmp.mark();
-    let path = kpath::join_tmp(tmp, idents, dir, BUILD_FILE_NAME);
-    let id = if crate::compiler::source_exists(path.as_str(), overlay) {
-        Some(idents.intern(path.as_str()))
+    if crate::compiler::has_build_file(tmp, dir, overlay) {
+        Some(kpath::join_id(idents, tmp, dir, BUILD_FILE_NAME))
     } else {
         None
-    };
-    tmp.reset_to(mark);
-    id
+    }
 }
 
 pub fn read_build_file_hash<Tag>(
     idents: &IdentPool,
     tmp: &mut Mem<Tag>,
     dir: &str,
-    overlay: &fxhash::FxHashMap<String, String>,
+    overlay: &crate::compiler::SourceOverlay,
 ) -> Option<u64> {
     let path = build_file_path(idents, tmp, dir, overlay)?;
-    let content = crate::compiler::read_source(idents.get_string(path), overlay).ok()?;
-    Some(crate::compiler::content_hash64(content.as_bytes()))
+    let mark = tmp.mark();
+    let content = crate::compiler::read_source(tmp, idents.get_string(path), overlay).ok()?;
+    let hash = crate::compiler::content_hash64(content.as_bytes());
+    tmp.reset_to(mark);
+    Some(hash)
 }

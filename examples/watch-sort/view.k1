@@ -1,0 +1,19 @@
+@reload ns view
+
+use std/html
+use std/html/dom
+
+fn draw(*state): dom/node {
+  let count = state.xs.len()
+  let box = "0 0 $count $count"
+  $html/markup {
+    <svg viewBox=${box} preserveAspectRatio="none">
+      #for x in state.xs {
+        #do {
+          let fill = if x == state.a "#d1495b" else if x == state.b "#edae49" else "#3b6ea8"
+          $html/write { <rect x=${it-index} y=${count - x} width="1" height=${x} style="fill:$fill"></rect> }
+        }
+      }
+    </svg>
+  }
+}
