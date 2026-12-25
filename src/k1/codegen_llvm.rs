@@ -2094,7 +2094,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                 cg_type
             }
             PhysicalTypeEnum::Empty => {
-                let struct_type = self.ctx.struct_type(&[], false);
+                let layout = self.k1.get_pt_layout(pt);
+                let struct_type = self.codegen_opaque_repr(layout);
                 let di_type = if self.debug.line_tables_only {
                     None
                 } else {
@@ -2106,8 +2107,8 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                                 "empty",
                                 self.debug.current_file(),
                                 1,
-                                0,
-                                1,
+                                layout.size as u64,
+                                layout.align,
                                 0,
                                 None,
                                 &[],
@@ -2123,7 +2124,7 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                     struct_type,
                     fields: MSlice::empty(),
                     di_type,
-                    layout: Layout::ZERO_SIZED,
+                    layout,
                 })
             }
         }
@@ -2204,30 +2205,12 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
     }
 
     fn codegen_opaque_repr(&self, expected_layout: Layout) -> StructType<'ctx> {
-        // For union types (and actual opaques), we generate a 2-field struct to trick LLVM.
-
-        // Field 1 is a synthetic integer wide enough to force the alignment of the
-        // struct, and Field 2 is an array of bytes, ensuring NO padding at all,
-        // large enough to get the whole thing to be exactly `size`, with no end padding.
-
-        if expected_layout.align > expected_layout.size && expected_layout.size != 0 {
-            panic!(
-                "Cannot create overaligned union with align {} > size {}",
-                expected_layout.align, expected_layout.size
-            );
-        }
-        let aligner_type = llvm_int_type(self.ctx, expected_layout.align_bits());
-        let padding_bytes = expected_layout.size.saturating_sub(aligner_type.get_bit_width() / 8);
-
-        let padding = self.padding_type(padding_bytes);
-        let aligned_struct_repr = if padding_bytes == 0 {
-            self.ctx.struct_type(&[aligner_type.as_basic_type_enum()], false)
-        } else {
-            self.ctx.struct_type(
-                &[aligner_type.as_basic_type_enum(), padding.as_basic_type_enum()],
-                false,
-            )
-        };
+        let aligner = self.ctx.i8_type().vec_type(expected_layout.align).array_type(0);
+        let bytes = self.padding_type(expected_layout.size);
+        let fields = [aligner.as_basic_type_enum(), bytes.as_basic_type_enum()];
+        let first = if expected_layout.align == 1 { 1 } else { 0 };
+        let end = if expected_layout.size == 0 { 1 } else { 2 };
+        let aligned_struct_repr = self.ctx.struct_type(&fields[first..end], false);
 
         let llvm_layout = self.layout_per_llvm(&aligned_struct_repr);
         if expected_layout.strided() != llvm_layout {
@@ -2684,12 +2667,16 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
             | AbiParamMapping::StructByIntPairArray => {
                 // The ABI value's fields can extend past the struct's own size (a
                 // 12-byte struct arrives as [2 x i64], an 11-byte one as {i64, i32}),
-                // so spill into a slot sized for the ABI type, not the struct; the
-                // struct occupies its leading bytes
+                // and a struct can extend past its ABI value (trailing padding rides
+                // in no register), so spill into a slot that holds both; the struct
+                // occupies its leading bytes
                 let abi_ty = self.mapped_abi_type_param(cg_ty.pt(), mapping);
-                let dst_ptr = self.build_alloca(abi_ty, "abi_parts_storage");
+                let layout = cg_ty.rich_repr_layout();
+                let slot_size = self.target_data.get_abi_size(&abi_ty).max(layout.size as u64);
+                let dst_ptr =
+                    self.build_alloca(self.padding_type(slot_size as u32), "abi_parts_storage");
                 let abi_align = self.target_data.get_abi_alignment(&abi_ty);
-                let align = abi_align.max(cg_ty.rich_repr_layout().align);
+                let align = abi_align.max(layout.align);
                 dst_ptr.as_instruction().unwrap().set_alignment(align).unwrap();
                 if self.k1.plan.config.filc && self.pt_has_pointer_in_union(cg_ty.pt()) {
                     self.build_zhas_union_marker(dst_ptr);
@@ -5005,9 +4992,17 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                         // SysV AMD64 3.2.3: unaligned fields force class MEMORY
                         if agg_record.has_misaligned_fields {
                             AbiParamMapping::BigStructByPtrToCopy { byval_attr: true }
-                        } else if size_bytes <= 8 {
-                            let ([class1, _], _) = self.k1.get_pt_eightbyte_classes(pt);
-                            if class1 == RegisterClass::Float {
+                        } else if size_bytes <= 16 {
+                            let ([eb1, eb2], eb2_bits) = self.k1.get_pt_eightbyte_classes(pt);
+                            if eb2 != RegisterClass::Initial {
+                                // "If the size is between 8 and 16 bytes, the logic is a little more difficult."
+                                // Pass by classified eightbytes
+                                AbiParamMapping::StructByEightbytePair {
+                                    class1: eb1,
+                                    class2: eb2,
+                                    active_bits2: eb2_bits,
+                                }
+                            } else if eb1 == RegisterClass::Float {
                                 // One SSE eightbyte: it rides in an XMM register, so it
                                 // must be typed as floats, not as an integer
                                 let (element, lanes) =
@@ -5018,26 +5013,11 @@ impl<'ctx, 'module> Cg<'ctx, 'module> {
                                 AbiParamMapping::InVectorRegisters { element, lanes, count: 1 }
                             } else {
                                 // Otherwise it rides in a GPR as an integer of its size
-                                let width_bits = size_bytes * 8;
+                                let width_bits = size_bytes.min(8) * 8;
                                 AbiParamMapping::StructInInteger {
                                     abi_width: width_bits,
                                     active_width: width_bits,
                                 }
-                            }
-                        } else if size_bytes <= 16 {
-                            // "If the size is between 8 and 16 bytes, the logic is a little more difficult."
-                            // Pass by classified eightbytes
-                            let ([eb1, eb2], eb2_bits) = self.k1.get_pt_eightbyte_classes(pt);
-                            if eb1 == RegisterClass::Initial || eb2 == RegisterClass::Initial {
-                                panic!(
-                                    "Failed to collect 2 eightbytes for 9-16 byte struct {}. Likely a bug.",
-                                    self.k1.pt_to_string(pt)
-                                )
-                            }
-                            AbiParamMapping::StructByEightbytePair {
-                                class1: eb1,
-                                class2: eb2,
-                                active_bits2: eb2_bits,
                             }
                         } else {
                             // Without the byval attribute, SYS-V does not work

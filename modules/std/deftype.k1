@@ -1,10 +1,10 @@
 ns deftype
 
 macro string-enum(type-name: span[code-token], members: span[code-token]) {
-  let declared = internal/parse-declared-type(type-name)
+  let declared = meta/parse-declared-type(type-name)
   let name = declared.name.text
   let tag-type: code = if declared.backing is :some uint "($uint)" else ""
-  let members = internal/parse-members(members)
+  let members = meta/parse-members(members)
 
   let values: list[string] = list/new(capacity = members.len())
   let variants = code-builder/new()
@@ -60,9 +60,9 @@ macro string-enum(type-name: span[code-token], members: span[code-token]) {
 }
 
 macro flags(type-name: span[code-token], members: span[code-token]) {
-  let declared = internal/parse-declared-type(type-name)
+  let declared = meta/parse-declared-type(type-name)
   let name = declared.name.text
-  let members = internal/parse-members(members)
+  let members = meta/parse-members(members)
 
   // Evaluate each member's mask; a value sees the members above it
   let masks: list[u64] = list/new(capacity = members.len())
@@ -89,7 +89,7 @@ macro flags(type-name: span[code-token], members: span[code-token]) {
     masks.append(mask)
     used = used | mask
   }
-  let backing = internal/spell-backing-uint(declared.backing, used.bit-length())
+  let backing = meta/spell-backing-uint(declared.backing, used.bit-length())
 
   let flag-variants = code-builder/new()
   let constants = code-builder/new()
@@ -144,61 +144,8 @@ macro flags(type-name: span[code-token], members: span[code-token]) {
   `
 }
 
-macro bitfield(type-name: span[code-token], members: span[code-token]) {
-  let declared = internal/parse-declared-type(type-name)
-  let name = declared.name.text
-  let members = internal/parse-members(members)
-
-  let widths: list[size] = list/new(capacity = members.len())
-  let total: size = 0
-  for member in members {
-    let width: size = if member.value is :some tokens meta/eval("$tokens") else 1
-    if width < 1 or total + width > 64 {
-      member.name.fail("`${member.name.text}` is $width bits wide at bit $total; a bitfield holds 64")
-    }
-    widths.append(width)
-    total = total + width
-  }
-  let backing = internal/spell-backing-uint(declared.backing, total)
-
-  let accessors = string-builder/new()
-  let printed-fields = string-builder/new()
-  let offset: size = 0
-  for member in members {
-    let field = member.name.text
-    let width = widths.[it-index]
-    let low-mask = u64/bitmask-low(width)
-    let mask = low-mask << offset
-    let field-type = if width == 1 "bool" else internal/spell-smallest-uint(width)
-    let narrowed = if width == 1 "field == 1" else if field-type == backing "field" else "field.low[$field-type]"
-    let widened = if width == 1 "value.as-u8()" else "value"
-    accessors.writeln(`
-      let ${field}-mask: $backing = $mask
-      fn get-$field(self): $field-type {
-        let field = (self.bits >> $offset) & $low-mask
-        $narrowed
-      }
-      fn with-$field(self, value: $field-type): $name {
-        let field: $backing = $widened
-        .{ bits = (self.bits & ${field}-mask.bit-not()) | ((field & $low-mask) << $offset) }
-      }
-    `)
-    let separator = if it-index == 0 "" else ","
-    printed-fields.write("$separator$field=\${self.get-$field()}")
-    offset = offset + width
-  }
-
-  `
-    type ${declared.name} = { bits: $backing }
-    ns for $name {
-      ${accessors.build()}
-    }
-    impl print for $name { fn print-to[w: writer](self, w) { w.write("${printed-fields.build()}") } }
-  `
-}
-
 macro flag-sum(type-name: span[code-token], flag-names: span[code-token], members: span[code-token]) {
-  let declared = internal/parse-declared-type(type-name)
+  let declared = meta/parse-declared-type(type-name)
   let name = declared.name.text
 
   let flags: list[internal/flag-sum/flag] = list/empty()
@@ -242,7 +189,7 @@ macro flag-sum(type-name: span[code-token], flag-names: span[code-token], member
     variants.append(.{ name = variant, payload-tokens, mask, tag })
   }
   let variants = variants.as-span()
-  let tag-type = internal/spell-backing-uint(declared.backing, max-tag.bit-length())
+  let tag-type = meta/spell-backing-uint(declared.backing, max-tag.bit-length())
 
   let tag-field = if is-enum "value" else "tag.value"
   let reinterpreted = "core/types/enum/enum-from-value-unchecked(self.value)"
@@ -330,49 +277,5 @@ ns internal {
     fn spell-predicate(flag, tag-field: string): string {
       "fn ${flag.name}(self): bool { (self.$tag-field & ${flag.bit}) != 0 }"
     }
-  }
-
-  type member-tokens = { name: code-token, value: ?span[code-token] }
-
-  fn parse-declared-type(tokens: span[code-token]): { name: code-token, backing: ?span[code-token] } {
-    let cursor = token-cursor/new(tokens)
-    let name = cursor.expect-ident()
-    let backing: ?span[code-token] = if cursor.peek-text-eq("(") {
-      :some cursor.eat-until-close(cursor.eat(), ")")
-    } else :none
-    if not cursor.is-at-end() cursor.peek().fail("Expected `name` or `name(uint-type)`, got `${cursor.peek().text}` after it")
-    .{ name, backing }
-  }
-
-  fn parse-members(tokens: span[code-token]): list[member-tokens] {
-    if tokens.is-empty() crash("Expected at least one member")
-    let cursor = token-cursor/new(tokens)
-    let members: list[member-tokens] = list/empty()
-    while not cursor.is-at-end() {
-      let name = cursor.expect-ident()
-      for members { if it.name.text == name.text name.fail("Duplicate member `${name.text}`") }
-      let value: ?span[code-token] = if cursor.eat-if-text-eq("=") :some cursor.eat-until-unnested(",") else :none
-      members.append(.{ name, value })
-      if not cursor.is-at-end() cursor.expect(",")
-    }
-    members
-  }
-
-  fn spell-smallest-uint(bits: size): string {
-    if bits <= 8 "u8" else if bits <= 16 "u16" else if bits <= 32 "u32" else "u64"
-  }
-
-  fn spell-backing-uint(declared: ?span[code-token], needed-bits: size): string {
-    require declared is :some uint else return spell-smallest-uint(needed-bits)
-    let id = types/id-from-code("$uint")
-    let width: size = if id.schema() is {
-      :int :u8 -> 8,
-      :int :u16 -> 16,
-      :int :u32 -> 32,
-      :int :u64 -> 64,
-      _ -> uint.[0].fail("Expected an unsigned int type, got `$uint`"),
-    }
-    if width < needed-bits uint.[0].fail("`$uint` cannot hold $needed-bits bits")
-    spell-smallest-uint(width)
   }
 }

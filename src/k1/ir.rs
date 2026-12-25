@@ -40,7 +40,6 @@ pub struct IrDebugVariableInfo {
 
 nz_u32_id!(IrCallId);
 const WORD_SIZED_INT: ScalarType = ScalarType::I64;
-pub const EMPTY_PLACE_ADDR: u32 = Layout::ZERO_SIZED.align;
 pub struct ProgramIr {
     pub mem: kmem::Mem<ProgramIr>,
     units: VPool<IrUnit, IrUnitIndex>,
@@ -1661,7 +1660,7 @@ impl<'k1> Builder<'k1> {
         volatile: bool,
         comment: IrComment,
     ) -> InstId {
-        debug_assert!(t != PhysicalType::EMPTY, "Load of the empty type");
+        debug_assert!(!t.is_empty(), "Load of the empty type");
         let unaligned = forced_unaligned || self.is_addr_unaligned(src);
         self.push_inst(Inst::Load { t, src, volatile, unaligned }, comment)
     }
@@ -2069,7 +2068,8 @@ fn compile_expr(b: &mut Builder, dst: Option<Value>, expr: TypedExprId) -> K1Res
         }
         TypedExpr::AddressOf(address_of) => {
             let (place, _root) = compile_expr_place(b, address_of.target_expr)?;
-            let addr = get_place_address(place);
+            let target_type = b.k1.exprs.get_type(address_of.target_expr);
+            let addr = get_place_address(b, place, target_type)?;
             let stored = store_scalar_if_dst(b, dst, addr);
             Ok(stored)
         }
@@ -2837,7 +2837,7 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, Pl
             let array_pt = b.get_physical_type(array_type)?;
             let index = compile_expr(b, None, array_get.index)?;
             if array_pt.is_empty() {
-                return Ok((get_place_address(array_base), root));
+                return Ok((get_place_address(b, array_base, array_type)?, root));
             }
             let (element_pt, _len) =
                 b.k1.agg_types.get(array_pt.expect_agg()).agg_type.expect_array();
@@ -2901,10 +2901,13 @@ fn compile_expr_place(b: &mut Builder, expr: TypedExprId) -> K1Result<(Value, Pl
     }
 }
 
-fn get_place_address(place: Value) -> Value {
+fn get_place_address(b: &mut Builder, place: Value, type_id: TypeId) -> K1Result<Value> {
     match place {
-        Value::Empty => Value::imm32(ScalarType::Pointer, EMPTY_PLACE_ADDR),
-        place => place,
+        Value::Empty => {
+            let align = b.get_physical_type(type_id)?.empty_align();
+            Ok(Value::imm32(ScalarType::Pointer, align))
+        }
+        place => Ok(place),
     }
 }
 
@@ -3006,7 +3009,7 @@ fn compile_variable_to_address(
             let is_constant = global.is_constant;
             let value_pt = b.get_physical_type(value_type)?;
 
-            if global_id == GLOBAL_ID_K1_IS_STATIC && !require_address {
+            if b.k1.global_id_k1_is_static == Some(global_id) && !require_address {
                 return Ok(CompileVariableResult::FoldedValue {
                     value: Value::IsStatic,
                     pt: value_pt,

@@ -42,6 +42,21 @@ alias c-int    = i32
 alias c-long   = i64
 type c-varargs = {}
 
+let c-va-list-words: size = #if k1/target is {
+  :arm64-macos or :wasm64-wasi or :wasm64-bare -> 1,
+  :intel64-linux or :intel64-bare -> 3,
+  :arm64-linux or :arm64-bare -> 4,
+}
+type c-va-list = { words: array[ptr, c-va-list-words] }
+ns for c-va-list {
+  fn to-arg(self: *c-va-list): ptr {
+    #if c-va-list-words == 1 { self.words.[0] } else { self.as[ptr] }
+  }
+  fn from-arg(arg: ptr): c-va-list {
+    #if c-va-list-words == 1 { .{ words = [arg] } } else { arg.ref[c-va-list].* }
+  }
+}
+
 type ordering = either(i8) { less = -1, equal = 0, greater = 1 }
 
 type result[t, e] = either { ok(t), err(e) }

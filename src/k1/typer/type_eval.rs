@@ -666,60 +666,34 @@ impl TypedProgram {
                             }
                             Ok(self.add_lambda_object(inner))
                         } else if name == b_opaque {
-                            let [size_expr, align_expr] = self.get_builtin_type_args(
-                                ty_app.args,
-                                ty_app.span,
-                                ty_app.name.name,
-                            )?;
-                            let Some((size_literal, size_span)) =
-                                self.ast.get_int_type_literal(size_expr)
+                            let [size_expr, align_expr] =
+                                self.get_builtin_type_args(ty_app.args, ty_app.span, name)?;
+                            let size_type =
+                                self.eval_int_type_arg(size_expr, "opaque size", scope_id)?;
+                            let align_type =
+                                self.eval_int_type_arg(align_expr, "opaque alignment", scope_id)?;
+                            let (Some(size), Some(align)) =
+                                (self.get_type_as_i64(size_type), self.get_type_as_i64(align_type))
                             else {
                                 kbail!(
                                     self,
                                     ty_app.span,
-                                    "Expected an integer literal for opaque size"
+                                    "opaque size and alignment must be known where the type is written"
                                 );
                             };
-                            let Some((align_literal, align_span)) =
-                                self.ast.get_int_type_literal(align_expr)
-                            else {
+                            let Ok(size) = u32::try_from(size) else {
+                                let span = self.ast.get_type_expr_span(size_expr);
+                                kbail!(self, span, "opaque size must fit in a u32, got {}", size);
+                            };
+                            if !(1..=128).contains(&align) || !(align as u32).is_power_of_two() {
                                 kbail!(
                                     self,
-                                    ty_app.span,
-                                    "Expected an integer literal for opaque alignment"
-                                );
-                            };
-                            let TypedIntValue::U32(size) = self.eval_integer_value(
-                                size_literal,
-                                size_span,
-                                Some(IntegerType::U32.type_id()),
-                            )?
-                            else {
-                                kbail!(self, size_span, "Expected a u32 value for opaque size");
-                            };
-                            let TypedIntValue::U32(align) = self.eval_integer_value(
-                                align_literal,
-                                align_span,
-                                Some(IntegerType::U32.type_id()),
-                            )?
-                            else {
-                                kbail!(
-                                    self,
-                                    align_span,
-                                    "Expected a u32 value for opaque alignment"
-                                );
-                            };
-
-                            if align == 0 || !align.is_power_of_two() || align > 128 {
-                                kbail!(
-                                    self,
-                                    align_span,
+                                    self.ast.get_type_expr_span(align_expr),
                                     "Alignment must be a non-zero power of two, not exceeding 128, got {}",
                                     align
                                 );
                             }
-
-                            Ok(self.add_type(Type::Opaque(OpaqueType { size, align })))
+                            Ok(self.add_type(Type::Opaque(OpaqueType { size, align: align as u32 })))
                         } else if name == b_array {
                             let (element_type, size_type) =
                                 self.eval_sized_tyapp(&ty_app, "array size", scope_id)?;
@@ -973,7 +947,7 @@ impl TypedProgram {
                 {
                     self.report(kerr!(self,
                         *span,
-                        "This type has an infinite size due to a cycle; {} was mentioned inside {} with no indirection",
+                        "This type's layout depends on itself; {} was mentioned inside {} with no indirection",
                         cycled_type_id,
                         *type_id,
                     ));
@@ -1258,20 +1232,25 @@ impl TypedProgram {
         let [element_expr, size_expr] =
             self.get_builtin_type_args(ty_app.args, ty_app.span, ty_app.name.name)?;
         let element_type = self.eval_type_expr(element_expr, scope_id)?;
-        let size_type_id = self.eval_type_expr(size_expr, scope_id)?;
-        let Some(static_type) = self.get_static_type_of_type(size_type_id) else {
-            kbail!(self, ty_app.span, "{} must be a static type", size_name);
+        let size_type_id = self.eval_int_type_arg(size_expr, size_name, scope_id)?;
+        Ok((element_type, size_type_id))
+    }
+
+    fn eval_int_type_arg(
+        &mut self,
+        arg_expr: ParsedTypeExprId,
+        arg_name: &str,
+        scope_id: ScopeId,
+    ) -> K1Result<TypeId> {
+        let type_id = self.eval_type_expr(arg_expr, scope_id)?;
+        let span = self.ast.get_type_expr_span(arg_expr);
+        let Some(static_type) = self.get_static_type_of_type(type_id) else {
+            kbail!(self, span, "{} must be a static type", arg_name);
         };
         if static_type.family_type_id != I64_TYPE_ID {
-            kbail!(
-                self,
-                ty_app.span,
-                "{} must be an int; got {}",
-                size_name,
-                static_type.family_type_id
-            );
+            kbail!(self, span, "{} must be an int; got {}", arg_name, static_type.family_type_id);
         }
-        Ok((element_type, size_type_id))
+        Ok(type_id)
     }
 
     pub(super) fn check_unique_field_names<T>(
@@ -1863,13 +1842,8 @@ impl TypedProgram {
                 }
 
                 Type::Array(array_type) => {
-                    let size_type = array_type.size_type;
                     let element_type = array_type.element_type;
-                    if self.get_concrete_count_of_array(size_type) != Some(0) {
-                        self.check_type_finite_rec(element_type, behind_indirection, stack)
-                    } else {
-                        None
-                    }
+                    self.check_type_finite_rec(element_type, behind_indirection, stack)
                 }
 
                 _ => None,

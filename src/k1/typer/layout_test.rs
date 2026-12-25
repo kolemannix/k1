@@ -104,6 +104,9 @@ fn array_me() {
     assert_eq!(l3.size, 80);
     assert_eq!(l3.align, 4);
     assert_eq!(l3.stride(), 80);
+    let l4 = l2.array_me(0);
+    assert_eq!(l4.size, 0);
+    assert_eq!(l4.align, 4);
 }
 
 #[test]
@@ -135,6 +138,12 @@ fn named_scalar_encoding() {
     assert!(agg.is_agg() && agg.as_scalar().is_none() && agg.named_scalar().is_none());
     assert_eq!(agg.machine(), agg);
     assert_eq!(PhysicalType::scalar(ScalarType::I8).named_scalar(), None);
+    let aligned_empty = PhysicalType::empty(8);
+    assert!(aligned_empty.is_empty() && !aligned_empty.is_agg() && !aligned_empty.is_scalar());
+    assert_eq!(aligned_empty.named_scalar(), None);
+    assert_eq!(aligned_empty.as_enum(), PhysicalTypeEnum::Empty);
+    assert_eq!(aligned_empty.empty_align(), 8);
+    assert_eq!(PhysicalType::empty(1), PhysicalType::EMPTY);
 }
 
 #[test]

@@ -88,7 +88,7 @@ lane unit unit
 lane test_src test_src
 lane refchess refchess
 lane k1bindgen $k1 test --no-cache tools/k1bindgen
-lane k1bindgen-expected $k1 test --no-cache --skip-runtime tools/k1bindgen/test
+lane k1bindgen-expected $k1 test --no-cache tools/k1bindgen/test
 lane uv $k1 test --no-cache modules/uv
 lane http $k1 test --no-cache modules/http
 lane repl $k1 test --no-cache modules/repl

@@ -3,7 +3,7 @@ default:
 
 test:
   k1 test .
-  k1 test --skip-runtime test
+  k1 test test
 
 build:
   k1 b .

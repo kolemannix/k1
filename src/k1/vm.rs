@@ -474,6 +474,9 @@ pub(crate) fn resolve_global(
             vm.globals.insert(global_id, addr);
             return Ok(addr);
         }
+        GlobalInitialValue::Value(_) if k1.global_id_k1_is_static == Some(global_id) => {
+            StaticValuePool::TRUE
+        }
         GlobalInitialValue::Value(value_id) => value_id,
     };
 
@@ -1488,9 +1491,7 @@ const MIN_VALID_PTR_HEUR: usize = 0x10000; // 64 KiB
 #[track_caller]
 fn sanity_check_ptr(ptr: *const u8) {
     debug_assert!(
-        ptr.addr() == 0
-            || ptr.addr() == ir::EMPTY_PLACE_ADDR as usize
-            || ptr.addr() >= MIN_VALID_PTR_HEUR,
+        ptr.addr() == 0 || ptr.addr().is_power_of_two() || ptr.addr() >= MIN_VALID_PTR_HEUR,
         "Probably not a pointer: {}",
         ptr.addr()
     );

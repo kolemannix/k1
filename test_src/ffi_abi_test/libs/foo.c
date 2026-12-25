@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdarg.h>
 
 extern int printf(const char *, ...);
 
@@ -60,6 +61,7 @@ IntWrap intWrap(IntWrap a, IntWrap b) {
   result.inner = a.inner + b.inner;
   return result;
 }
+IntWrap intBlob(IntWrap a, IntWrap b) { return intWrap(a, b); }
 
 typedef struct { uint64_t a; uint64_t b; } Medium;
 Medium medium(Medium a, Medium b) {
@@ -207,6 +209,31 @@ static int8_t addNarrow(int8_t a, uint16_t b) { return (int8_t)(a + b); }
 int takesNarrowFn(narrowFn fn) { return fn(-7, 2); }
 int callsFnOps(const struct fnOps* ops) { return ops->narrow(-7, 2); }
 narrowFn getCFn(void) { return addNarrow; }
+struct vaHolder { va_list args; int count; };
+int sumVaList(int count, va_list args) {
+  int sum = 0;
+  for (int i = 0; i < count; i++) sum += va_arg(args, int);
+  return sum;
+}
+int callsWithVaList(int (*fn)(int, va_list), int count, ...) {
+  va_list args;
+  va_start(args, count);
+  int result = fn(count, args);
+  va_end(args);
+  return result;
+}
+int callsWithVaHolder(int (*fn)(struct vaHolder *), int count, ...) {
+  struct vaHolder holder = { .count = count };
+  va_start(holder.args, count);
+  int result = fn(&holder);
+  va_end(holder.args);
+  return result;
+}
+struct emptyMember {};
+struct holdsEmpty { struct emptyMember e; int a; int b; };
+struct holdsEmpty holdsEmptyAdd(struct holdsEmpty s, int n) { s.a += n; s.b += n; return s; }
+struct paddedTail { int64_t a; __int128 pad[0]; };
+struct paddedTail paddedTailAdd(struct paddedTail s, int64_t n) { s.a += n; return s; }
 struct takesFnStructArg { uint64_t a; uint64_t b; uint64_t c; uint64_t d; };
 int takesFnStruct(int(*fn)(struct takesFnStructArg)) {
   struct takesFnStructArg in;

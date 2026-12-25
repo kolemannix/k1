@@ -81,6 +81,12 @@ fn both-picks(): int { call-pick-int() + pick[int]() + pick[u8]() }
   assert-equals(macos, k1/platform-macos)
 }
 
+let handle-bytes: size = #if MY_VALUE 24 else 8
+type handle = opaque[handle-bytes, 8]
+@test fn if-sizes-an-opaque() {
+  assert-equals(types/size[handle], 24)
+}
+
 @test fn if-per-generic-instantiation() {
   assert-equals(choose[u8](), "red")
   assert-equals(choose[u64](), "green")

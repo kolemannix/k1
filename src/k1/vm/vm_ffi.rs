@@ -19,8 +19,7 @@ use crate::kmem::{MSlice, Mem};
 use crate::lex::Span;
 use crate::parse::NumericWidth;
 use crate::typer::types::{
-    AggType, HomogeneousAggregate, Layout, PhysicalType, PhysicalTypeEnum, RegisterClass,
-    ScalarType,
+    HomogeneousAggregate, Layout, PhysicalType, PhysicalTypeEnum, RegisterClass, ScalarType,
 };
 use crate::typer::{Builtin, FunctionId, K1Message, K1Result, TypedProgram};
 use crate::vm;
@@ -454,17 +453,11 @@ fn memory_class_ffi_type(k1: &mut TypedProgram, layout: Layout) -> libffi::low::
     for _ in 0..filler_len {
         element_storage.push(unsafe { types::uint8 });
     }
-    let filler = make_struct_ffi_type(k1, element_storage.as_slice_mut(), filler_len as usize, 1);
-    let filler_ptr: *mut ffi_type = k1.vm_ffi.mem.push(filler);
-    let mut filler_ptrs = k1.vm_ffi.mem.new_list::<*mut ffi_type>(2);
-    filler_ptrs.push(filler_ptr);
-    filler_ptrs.push(core::ptr::null_mut());
-    ffi_type {
-        size: layout.size as usize,
-        alignment: layout.align as u16,
-        type_: type_tag::STRUCT,
-        elements: filler_ptrs.as_mut_ptr(),
-    }
+    let filler_layout = Layout { size: filler_len, align: 1 };
+    let filler = make_struct_ffi_type(k1, element_storage.as_slice_mut(), filler_layout);
+    let mut member_storage = k1.vm_ffi.mem.new_list(1);
+    member_storage.push(filler);
+    make_struct_ffi_type(k1, member_storage.as_slice_mut(), layout)
 }
 
 fn pt_to_ffi_type(
@@ -472,15 +465,46 @@ fn pt_to_ffi_type(
     pt: PhysicalType,
     is_return: bool,
 ) -> std::result::Result<libffi::low::ffi_type, &'static str> {
-    match k1.get_pt_vector_registers(pt, is_return, HOST_TARGET) {
-        Some(ha) => vector_registers_ffi_type(k1, ha),
-        None => member_ffi_type(k1, pt),
+    let layout = k1.get_pt_layout(pt);
+    if let Some(ha) = k1.get_pt_vector_registers(pt, is_return, HOST_TARGET) {
+        return vector_registers_ffi_type(k1, ha, layout);
     }
+    match pt.as_enum() {
+        PhysicalTypeEnum::Empty => return Ok(unsafe { types::void }),
+        PhysicalTypeEnum::Scalar(_) => return Ok(scalar_to_ffi_type(k1, pt)),
+        PhysicalTypeEnum::Agg(_) => {}
+    }
+    let is_intel = HOST_TARGET.arch() == Arch::Intel;
+    if layout.size > 16 || (is_intel && k1.pt_has_misaligned_fields(pt)) {
+        return Ok(memory_class_ffi_type(k1, layout));
+    }
+    // === one member per eightbyte, in the class K1 gave it ===
+    let (classes, _) = k1.get_pt_eightbyte_classes(pt);
+    let mut element_storage = k1.vm_ffi.mem.new_list(layout.size);
+    for (i, class) in classes.iter().enumerate() {
+        let start = i as u32 * 8;
+        if start >= layout.size || *class == RegisterClass::Initial {
+            break;
+        }
+        let bytes = (layout.size - start).min(8);
+        match (is_intel && *class == RegisterClass::Float, bytes) {
+            (true, 4) => element_storage.push(unsafe { types::float }),
+            (true, _) => element_storage.push(unsafe { types::double }),
+            (false, 8) => element_storage.push(unsafe { types::uint64 }),
+            (false, _) => {
+                for _ in 0..bytes {
+                    element_storage.push(unsafe { types::uint8 });
+                }
+            }
+        }
+    }
+    Ok(make_struct_ffi_type(k1, element_storage.as_slice_mut(), layout))
 }
 
 fn vector_registers_ffi_type(
     k1: &mut TypedProgram,
     ha: HomogeneousAggregate,
+    layout: Layout,
 ) -> std::result::Result<libffi::low::ffi_type, &'static str> {
     let base = match (ha.lanes, ha.base_size()) {
         (1, _) => scalar_to_ffi_type(k1, PhysicalType::scalar(ha.element)),
@@ -514,129 +538,13 @@ fn vector_registers_ffi_type(
     for _ in 0..ha.count {
         element_storage.push(base);
     }
-    Ok(make_struct_ffi_type(k1, element_storage.as_slice_mut(), 0, 0))
+    Ok(make_struct_ffi_type(k1, element_storage.as_slice_mut(), layout))
 }
 
-fn member_ffi_type(
-    k1: &mut TypedProgram,
-    pt: PhysicalType,
-) -> std::result::Result<libffi::low::ffi_type, &'static str> {
-    if HOST_TARGET.arch() == Arch::Intel && k1.pt_has_misaligned_fields(pt) {
-        let layout = k1.get_pt_layout(pt);
-        return Ok(memory_class_ffi_type(k1, layout));
-    }
-    match pt.as_enum() {
-        PhysicalTypeEnum::Empty => Ok(unsafe { types::void }),
-        PhysicalTypeEnum::Scalar(_) => Ok(scalar_to_ffi_type(k1, pt)),
-        PhysicalTypeEnum::Agg(agg_id) => match k1.agg_types.get(agg_id).agg_type {
-            AggType::Sum(_e) => {
-                let (tag_field, payload_field) = k1.get_sums_struct_layout(agg_id);
-                let count = if payload_field.is_some() { 2 } else { 1 };
-                let mut element_storage = k1.vm_ffi.mem.new_list(count as u32);
-
-                element_storage.push(scalar_to_ffi_type(k1, tag_field.field_t));
-                if let Some(payload) = payload_field {
-                    let payload_ffi_type = member_ffi_type(k1, payload.field_t)?;
-                    element_storage.push(payload_ffi_type);
-                }
-                let t = make_struct_ffi_type(k1, element_storage.as_slice_mut(), 0, 0);
-                Ok(t)
-            }
-            AggType::Struct { fields, packed } => {
-                if packed {
-                    // a packed struct is its exact bytes
-                    let size = k1.agg_types.get(agg_id).layout.size;
-                    let mut element_storage = k1.vm_ffi.mem.new_list(size);
-                    for _ in 0..size {
-                        element_storage.push(unsafe { types::uint8 });
-                    }
-                    let t = make_struct_ffi_type(k1, element_storage.as_slice_mut(), 0, 0);
-                    return Ok(t);
-                }
-                let mut element_storage = k1.vm_ffi.mem.new_list(fields.len());
-                for field in k1.mem.getn(fields).iter() {
-                    let field_ffi_type = member_ffi_type(k1, field.field_t)?;
-                    element_storage.push(field_ffi_type);
-                }
-                let t = make_struct_ffi_type(k1, element_storage.as_slice_mut(), 0, 0);
-                Ok(t)
-            }
-            AggType::Array { element_pt, len } => {
-                // size and alignment get filled in my ffi_prep_cif
-                // Arrays should just be represented as repeated structs
-                let mut element_storage = k1.vm_ffi.mem.new_list(len);
-                let element_ffi_type = member_ffi_type(k1, element_pt)?;
-                for _ in 0..len {
-                    element_storage.push(element_ffi_type);
-                }
-                let t = make_struct_ffi_type(k1, element_storage.as_slice_mut(), 0, 0);
-                Ok(t)
-            }
-            AggType::Vector { .. } => {
-                let layout = k1.agg_types.get(agg_id).layout;
-                if HOST_TARGET.arch() == Arch::Intel && layout.size == 8 {
-                    return Ok(unsafe { types::double });
-                }
-                let mut element_storage = k1.vm_ffi.mem.new_list(layout.size);
-                for _ in 0..layout.size {
-                    element_storage.push(unsafe { types::uint8 });
-                }
-                Ok(make_struct_ffi_type(
-                    k1,
-                    element_storage.as_slice_mut(),
-                    layout.size as usize,
-                    layout.align as u16,
-                ))
-            }
-            AggType::Union { .. } => Ok(union_ffi_type(k1, pt)),
-            AggType::Opaque { .. } => Err(
-                "opaque types are only FFI-compatible by pointer; by-value opaque ABI is not representable safely",
-            ),
-        },
-    }
-}
-
-fn union_ffi_type(k1: &mut TypedProgram, pt: PhysicalType) -> libffi::low::ffi_type {
-    let layout = k1.get_pt_layout(pt);
-    if layout.size > 16 {
-        return memory_class_ffi_type(k1, layout);
-    }
-    let (classes, _) = k1.get_pt_eightbyte_classes(pt);
-    let mut element_storage = k1.vm_ffi.mem.new_list(layout.size);
-    for (i, class) in classes.iter().enumerate() {
-        let start = i as u32 * 8;
-        if start >= layout.size {
-            break;
-        }
-        let bytes = (layout.size - start).min(8);
-        let is_sse = HOST_TARGET.arch() == Arch::Intel && *class == RegisterClass::Float;
-        match (is_sse, bytes) {
-            (true, 4) => element_storage.push(unsafe { types::float }),
-            (true, _) => element_storage.push(unsafe { types::double }),
-            (false, 8) => element_storage.push(unsafe { types::uint64 }),
-            (false, _) => {
-                for _ in 0..bytes {
-                    element_storage.push(unsafe { types::uint8 });
-                }
-            }
-        }
-    }
-    make_struct_ffi_type(
-        k1,
-        element_storage.as_slice_mut(),
-        layout.size as usize,
-        layout.align as u16,
-    )
-}
-
-#[allow(clippy::field_reassign_with_default)]
 fn make_struct_ffi_type(
     k1: &mut TypedProgram,
     ffi_type_storage: &mut [ffi_type],
-    // Leave 0 for actual Structs; but set for Union emulation
-    size: usize,
-    // Leave 0 for actual Structs; but set for Union emulation
-    alignment: u16,
+    layout: Layout,
 ) -> libffi::low::ffi_type {
     let mut element_ptrs =
         k1.vm_ffi.mem.new_list::<*mut ffi_type>(ffi_type_storage.len() as u32 + 1);
@@ -657,8 +565,10 @@ fn make_struct_ffi_type(
     }
     element_ptrs.push(core::ptr::null_mut());
 
-    // size and alignment get filled in my ffi_prep_cif
-    let my_struct: ffi_type =
-        ffi_type { size, alignment, type_: type_tag::STRUCT, elements: element_ptrs.as_mut_ptr() };
-    my_struct
+    ffi_type {
+        size: layout.size as usize,
+        alignment: layout.align as u16,
+        type_: type_tag::STRUCT,
+        elements: element_ptrs.as_mut_ptr(),
+    }
 }

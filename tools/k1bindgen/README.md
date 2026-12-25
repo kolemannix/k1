@@ -16,9 +16,6 @@ Writes a K1 binding for a C header, using libclang. Its arguments are the fields
 - **Enum members that repeat a value are dropped.** K1 rejects duplicate tag values, so the
   later name disappears: sdl3 has no `PIXELFORMAT_RGBA32`. Fix: write each one after the type
   as `let <name>: <enum> = :<first member with that value>`.
-- **`va_list` is `ptr` everywhere.** Right for a parameter. As a struct field it is 24 bytes on
-  x86-64 Linux and 32 on arm64 Linux, and the layout check trusts clang's size for it. Fix:
-  `ptr` only when clang says 8 bytes, as the `long double` arm does; parameters keep `ptr`.
 - **System typedefs outside the built-in table dangle.** `time_t f(void);` binds as
   `): time_t`, which fails with `Type 'time_t' not found`; likewise `off_t`, `pid_t`, `uid_t`,
   `socklen_t`. uv works around it with `-opaque=uv_pid_t`, so `os_getpid()` returns an
@@ -37,21 +34,24 @@ Writes a K1 binding for a C header, using libclang. Its arguments are the fields
   `-exclude` can still drop one.
 - **A typedef'd array parameter loses its element typedef.** `typedef size_t sizes[2];
   void f(sizes s);` binds `s: ?*u64` where `?*size` is meant. Same ABI.
+- **A struct ending in a flexible array member is passed wrongly by value on x86-64.**
+  `struct { int n; double data[]; }` binds as `{ n: i32, data: array[f64, 0] }`. clang and gcc
+  pass that struct in memory there; K1 passes it in a register, as C does for `data[0]`. By
+  pointer, and on arm64, it matches.
 
 ## Todo
 
-- **Bitfields, the rest.** Unsigned bitfields bind as `$std/deftype/bitfield` units named
-  `<record>-bits-<n>`, so such a binding needs std; `-opaque=<record>` opts a record out. Still
-  an error and an opaque blob: a signed field wider than one bit (the macro's getters are
-  unsigned), a bitfield in a union or an anonymous record, and one that crosses its type's
-  unit under `packed`. Unnamed bits and gaps come out as `pad-<bit>` members with accessors; an
-  unnamed member in the macro would drop them. An enum-typed field reads as its integer.
+- **Bitfields, the rest.** Unsigned bitfields bind as `$types/bitfield` units named
+  `<record>-bits-<n>`. Still an error and an opaque blob: a signed field wider than one bit
+  (the macro's getters are unsigned), a bitfield in a union or an anonymous record, and one
+  that crosses its type's unit under `packed`. Unnamed bits and gaps come out as `pad-<bit>`
+  members with accessors; an unnamed member in the macro would drop them. An enum-typed field
+  reads as its integer.
 - **Layouts K1 cannot spell bind opaque** ("layout is neither natural nor packed"): an
   over-aligned field or record, `#pragma pack(2)` and wider, a bitfield whose declared type
-  alone sets the record's alignment (`char tag; unsigned f : 3;` is 4 bytes, aligned to 4), a
-  `: 0` that leaves a gap between units, and a flexible array member aligned wider than the
-  rest of its struct (K1 gives `array[t, 0]` alignment 1). An `@align` annotation would cover
-  the first three, explicit padding fields the gap.
+  alone sets the record's alignment (`char tag; unsigned f : 3;` is 4 bytes, aligned to 4),
+  and a `: 0` that leaves a gap between units. An `@align` annotation would cover the first
+  three, explicit padding fields the gap.
 - **C11 anonymous members.** `struct s { int tag; union { int a; float b; }; };` is an error
   and an opaque blob. It could bind a synthesized member, `anon0: union { .. }`, read as
   `x.anon0.a`.

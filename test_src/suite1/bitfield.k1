@@ -1,0 +1,15 @@
+ns bitfield_test
+
+ns hw { alias reg = u16 }
+$types/bitfield(ship(hw/reg)) { shielded, cloaked, damaged, sector-id = 5, foo = 8 }
+
+@test fn packs-fields-without-clobbering() {
+  let packed: ship = .{ bits = 0b1111_0000_1000_1101 }
+  let built: ship = ship.0.with-foo(0b1111_0000).with-sector-id(17).with-damaged(true).with-shielded(true)
+  assert-equals(built.bits, packed.bits)
+  assert(packed.get-shielded() and not packed.get-cloaked())
+  assert-equals(packed.get-sector-id(), 17)
+  assert-equals(packed.with-sector-id(0).get-foo(), 0b1111_0000)
+  assert-equals(ship/sector-id-mask, 0b1111_1000)
+  assert-equals[string]("${ship.0.with-cloaked(true)}", "shielded=false,cloaked=true,damaged=false,sector-id=0,foo=0")
+}

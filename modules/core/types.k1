@@ -146,3 +146,56 @@ fn define-soa[t](context locn: k1/source-location)(name: string): code {
   cb.writeln("}")
   cb.build()
 }
+
+macro bitfield(type-name: span[code-token], members: span[code-token]) {
+  let declared = meta/parse-declared-type(type-name)
+  let name = declared.name.text
+  let members = meta/parse-members(members)
+
+  let widths: list[size] = list/new(capacity = members.len())
+  let total: size = 0
+  for member in members {
+    let width: size = if member.value is :some tokens meta/eval("$tokens") else 1
+    if width < 1 or total + width > 64 {
+      member.name.fail("`${member.name.text}` is $width bits wide at bit $total; a bitfield holds 64")
+    }
+    widths.append(width)
+    total = total + width
+  }
+  let backing = meta/spell-backing-uint(declared.backing, total)
+
+  let accessors = string-builder/new()
+  let printed-fields = string-builder/new()
+  let offset: size = 0
+  for member in members {
+    let field = member.name.text
+    let width = widths.[it-index]
+    let low-mask = u64/bitmask-low(width)
+    let mask = low-mask << offset
+    let field-type = if width == 1 "bool" else meta/spell-smallest-uint(width)
+    let narrowed = if width == 1 "field == 1" else if field-type == backing "field" else "field.low[$field-type]"
+    let widened = if width == 1 "value.as-u8()" else "value"
+    accessors.writeln(`
+      let ${field}-mask: $backing = $mask
+      fn get-$field(self): $field-type {
+        let field = (self.bits >> $offset) & $low-mask
+        $narrowed
+      }
+      fn with-$field(self, value: $field-type): $name {
+        let field: $backing = $widened
+        .{ bits = (self.bits & ${field}-mask.bit-not()) | ((field & $low-mask) << $offset) }
+      }
+    `)
+    let separator = if it-index == 0 "" else ","
+    printed-fields.write("$separator$field=\${self.get-$field()}")
+    offset = offset + width
+  }
+
+  `
+    type ${declared.name} = { bits: $backing }
+    ns for $name {
+      ${accessors.build()}
+    }
+    impl print for $name { fn print-to[w: writer](self, w) { w.write("${printed-fields.build()}") } }
+  `
+}

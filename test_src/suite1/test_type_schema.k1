@@ -98,7 +98,7 @@ fn is-zero(x: int): bool { x == 0 }
 
   assert-equals(types/id[array[string, 0].element], types/id[string])
   assert-equals(types/name[array[i32, 10]], "array[i32, 10]")
-  assert-equals(types/align[array[i32, 0]], 1)
+  assert-equals(types/align[array[i32, 0]], 4)
 }
 
 @test fn zero-safe-types() {

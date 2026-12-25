@@ -7,6 +7,8 @@
 
   type int-wrap = { inner: i32 }
   @extern("intWrap") fn int-wrap(a: int-wrap, b: int-wrap): int-wrap
+  type int-blob = opaque[4, 4]
+  @extern("intBlob") fn int-blob(a: int-blob, b: int-blob): int-blob
 
   // Odd-sized structs: 3 bytes (i24) and 6 bytes (i48) coercions
   type rgb3 = { r: u8, g: u8, b: u8 }
@@ -80,6 +82,16 @@
   @extern("takesNarrowFn") fn takes-narrow-fn(f: narrow-fn): i32
   @extern("callsFnOps") fn calls-fn-ops(ops: *fn-ops): i32
   @extern("getCFn") fn get-c-fn(): narrow-fn
+
+  type va-holder = { args: core/c-va-list, count: i32 }
+  @extern("sumVaList") fn sum-va-list(count: i32, args: ptr): i32
+  @extern("callsWithVaList") fn calls-with-va-list(f: *fn(count: i32, args: ptr) -> i32, count: i32, core/c-varargs): i32
+  @extern("callsWithVaHolder") fn calls-with-va-holder(f: *fn(holder: *va-holder) -> i32, count: i32, core/c-varargs): i32
+
+  type holds-empty = { e: {}, a: i32, b: i32 }
+  @extern("holdsEmptyAdd") fn holds-empty-add(s: holds-empty, n: i32): holds-empty
+  type padded-tail = { a: i64, pad: opaque[0, 16] }
+  @extern("paddedTailAdd") fn padded-tail-add(s: padded-tail, n: i64): padded-tail
 
   type tag-union = either(u32) { a(i32) = 0, b(i64) = 1, c(ptr) = 2 }
   // fn-level lib overrides the ns-level lib (same lib here; exercises the explicit form)
@@ -299,6 +311,30 @@
 }
 
 fn add-narrow(a: i8, b: u16): i8 { a + b.low[i8] }
+
+@test fn test-va-list() {
+  let ints = .{ a = 1i32, b = 2i32, c = 3i32, d = 4i32, e = 5i32, f = 6i32, g = 7i32, h = 8i32, i = 9i32, j = 10i32 }
+  assert-equals(foo/calls-with-va-list(sum-va-list-twice.&, 10, ints), 110)
+  assert-equals(foo/calls-with-va-holder(sum-va-holder.&, 10, ints), 55)
+}
+fn sum-va-list-twice(count: i32, args: ptr): i32 {
+  let copy = core/c-va-list/from-arg(args)
+  foo/sum-va-list(count, copy.to-arg()) + foo/sum-va-list(count, args)
+}
+fn sum-va-holder(holder: *foo/va-holder): i32 { foo/sum-va-list(holder.count, holder.args.to-arg()) }
+
+@test fn test-zero-size-members() {
+  let held = foo/holds-empty-add(.{ e = .{}, a = 1, b = 2 }, 10)
+  assert(held.a == 11 and held.b == 12)
+  assert-equals(foo/padded-tail-add(.{ a = 1, pad = .0 }, 10).a, 11)
+}
+
+@test fn test-opaque-by-value() {
+  let three: i32 = 3
+  let blob: *foo/int-blob = three.&.as[ptr].narrow()
+  let sum = foo/int-blob(blob.*, blob.*)
+  assert-equals(sum.&.as[ptr].ref[i32].*, 6)
+}
 
 fn bump-rgb3(x: foo/rgb3): foo/rgb3 {
   .{ r = x.r + 1, g = x.g + 1, b = x.b + 1 }

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdarg.h>
 
 typedef struct cinput_i2 {
   int x; int y;
@@ -93,6 +94,9 @@ struct opaq {
   char b[100];
   int x;
 };
+
+struct cinput_tail { int n; double data[]; };
+int cinput_vformat(va_list *saved, const char *fmt, va_list args);
 
 // should have correct link name
 int cinput_main(void) {

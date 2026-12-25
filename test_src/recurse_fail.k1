@@ -2,4 +2,4 @@ type red = { r: *red, b: black }
 type black = { g: green, b: bool } 
 type green = { i: int, r: red }
 
-//errmsg: This type has an infinite size due to a cycle; red was mentioned inside red with no indirection
+//errmsg: This type's layout depends on itself; red was mentioned inside red with no indirection

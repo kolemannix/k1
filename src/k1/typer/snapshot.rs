@@ -160,6 +160,7 @@ impl TypedProgram {
             bc: _,
             trace: _,
             global_id_k1_arena,
+            global_id_k1_is_static,
             restored_module_count: _,
             test_suite: _,
             test_expected_failures,
@@ -234,6 +235,7 @@ impl TypedProgram {
         w.write_slice(emitted_sources);
         ir.snap(w);
         w.write_t(global_id_k1_arena);
+        w.write_t(global_id_k1_is_static);
         w.write_section("end");
     }
 
@@ -345,6 +347,7 @@ impl TypedProgram {
         let section = k1.trace_push(TraceKind::SnapRestoreSection, restore_section("ir"), 0);
         k1.ir.restore(r);
         k1.global_id_k1_arena = r.read_t();
+        k1.global_id_k1_is_static = r.read_t();
         k1.trace_pop(section);
 
         k1.trace_pop(root);

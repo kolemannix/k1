@@ -530,6 +530,9 @@ impl TypedProgram {
         if scope_id == self.scopes.mem_scope_id && parsed.name == self.ast.idents.b.arena_tmp {
             self.global_id_k1_arena = Some(global_id)
         };
+        if scope_id == self.scopes.k1_scope_id && parsed.name == self.ast.idents.b.is_static {
+            self.global_id_k1_is_static = Some(global_id)
+        };
         self.ast.globals.get_mut(parsed_global_id).typer_state =
             DeclareOutcome::Declared(global_id);
         self.scopes.add_variable(scope_id, parsed.name, variable_id);

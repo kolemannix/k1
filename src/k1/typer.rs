@@ -138,11 +138,6 @@ pub struct AbilityFnWhereConstraint {
     pub span: Span,
 }
 
-pub const GLOBAL_ID_COMPILER_CAPTURE_PRINTS: TypedGlobalId =
-    TypedGlobalId::from_nzu32(NonZeroU32::new(1).unwrap());
-pub const GLOBAL_ID_K1_IS_STATIC: TypedGlobalId =
-    TypedGlobalId::from_nzu32(NonZeroU32::new(2).unwrap());
-
 #[derive(Default, Clone, Copy)]
 pub struct BuiltinAbilities {
     pub enum_: AbilityId,
@@ -2564,6 +2559,7 @@ pub struct TypedProgram {
     pub trace: trace::Trace,
 
     pub global_id_k1_arena: Option<TypedGlobalId>,
+    pub global_id_k1_is_static: Option<TypedGlobalId>,
 
     /// diagnostic only, for --chatty and tests
     pub restored_module_count: u32,
@@ -2657,10 +2653,6 @@ impl TypedProgram {
             .set_scope_owner_id(Scopes::ROOT_SCOPE_ID, ScopeOwnerId::Namespace(root_namespace_id));
         let clock = clock::Clock::new();
 
-        let mut vm_static_stack = vm::Stack::make();
-        let addr = vm_static_stack.push_t(true as u8);
-        let mut vm_global_constant_lookups = FxHashMap::new();
-        vm_global_constant_lookups.insert(GLOBAL_ID_K1_IS_STATIC, vm::Value::ptr(addr));
         let process_dlopen_handle =
             unsafe { libc::dlopen(core::ptr::null(), libc::RTLD_LAZY | libc::RTLD_NOLOAD) };
         if process_dlopen_handle.is_null() {
@@ -2745,8 +2737,8 @@ impl TypedProgram {
             emitted_sources: Vec::new(),
             emitted_parse_cache: hashbrown::HashTable::new(),
             debug_emissions: None,
-            vm_shared_static_stack: vm_static_stack,
-            vm_global_constant_lookups,
+            vm_shared_static_stack: vm::Stack::make(),
+            vm_global_constant_lookups: FxHashMap::new(),
             vm_static_value_lookups: FxHashMap::default(),
             vm_process_dlopen_handle: process_dlopen_handle,
             vm_dylib_handles: FxHashMap::with_capacity(32),
@@ -2760,6 +2752,7 @@ impl TypedProgram {
 
             trace: trace::Trace::make(clock, progress_sink, config.tools.record_trace()),
             global_id_k1_arena: None,
+            global_id_k1_is_static: None,
             restored_module_count: 0,
             test_suite: None,
             test_expected_failures: FxHashMap::default(),
@@ -16482,8 +16475,8 @@ impl TypedProgram {
         self.declare_namespace_definitions(module_root_parsed_namespace);
         self.trace_pop(pass);
         check_for_errors!();
-        if self.global_id_k1_arena.is_none() {
-            panic!("global_id_k1_arena was not set");
+        if self.global_id_k1_arena.is_none() || self.global_id_k1_is_static.is_none() {
+            panic!("core did not declare mem/arena-tmp and k1/is-static");
         }
 
         debug!(">> Pass 4 bodies (functions, globals, abilities, non-metaprogram statics)");

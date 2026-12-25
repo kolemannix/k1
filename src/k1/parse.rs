@@ -1731,17 +1731,6 @@ impl ParsedProgram {
         }
     }
 
-    pub fn get_int_type_literal(
-        &self,
-        type_expr: ParsedTypeExprId,
-    ) -> Option<(ParsedIntLiteral, Span)> {
-        let ParsedTypeExpr::StaticLiteral(literal) = self.type_exprs.get(type_expr) else {
-            return None;
-        };
-        let ParsedExpr::Int(int_literal) = self.exprs.get(*literal) else { return None };
-        Some((*int_literal, self.exprs.get_span(*literal)))
-    }
-
     pub fn get_span_for_maybe_id(&self, parsed_id: Option<ParsedId>) -> Span {
         match parsed_id {
             Some(parsed_id) => self.get_span_for_id(parsed_id),

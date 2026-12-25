@@ -148,7 +148,7 @@ fn start(args: span[string]): result[string, string] {
         :typedef typedef -> {
           if typedef.type is :struct s {
             for unit in s.units {
-              out.writeln("\$std/deftype/bitfield(${unit.name}(${unit.backing})) {")
+              out.writeln("\$types/bitfield(${unit.name}(${unit.backing})) {")
               for unit.members { out.writeln("  ${mangle-name(it.name)} = ${it.width},") }
               out.writeln("}")
             }
@@ -541,8 +541,7 @@ fn visit-struct(bg: *bindgen-state, decl: CXCursor): { struct: k1-type:struct, e
         return result
       }
       let size = clang/Type_getSizeOf(cx-type).max(0)
-      let align = if size == 0 1 else clang/Type_getAlignOf(cx-type)
-      result.struct.fields.append(.{ name, type, offset = offset / 8, layout = .{ size, align } })
+      result.struct.fields.append(.{ name, type, offset = offset / 8, layout = .{ size, align = clang/Type_getAlignOf(cx-type) } })
     }
   }
 
@@ -769,9 +768,19 @@ fn find-fn-type-error(fn-type): ?string {
 fn map-param-type(bg: *bindgen-state, cx-type: clang/CXType): k1-type {
   if is-fn-type(cx-type) return map-pointer-to(bg, cx-type)
   let mapped = map-type(bg, cx-type)
+  if mapped is :k1 "core/c-va-list" return :k1 "ptr"
   let array-type = if mapped is :name _ { clang/getCanonicalType(cx-type) } else { cx-type }
   let elem-type = clang/getArrayElementType(array-type)
   if elem-type.kind is :Invalid { mapped } else { map-pointer-to(bg, elem-type) }
+}
+
+fn is-va-list(cx-type: clang/CXType): bool {
+  if cx-type.kind is {
+    :Elaborated -> is-va-list(clang/Type_getNamedType(cx-type)),
+    :Typedef -> clang/getTypedefName(cx-type).to-string() == "__builtin_va_list"
+      or is-va-list(clang/getTypedefDeclUnderlyingType(clang/getTypeDeclaration(cx-type))),
+    _ -> false,
+  }
 }
 
 fn is-fn-type(cx-type: clang/CXType): bool {
@@ -825,7 +834,6 @@ fn map-type(bg: *bindgen-state, cx-type: clang/CXType): k1-type {
         "size_t"    -> :k1 "size",
         "ssize_t"   -> :k1 "size",
         "wchar_t"   -> :k1 "i32",
-        "va_list"   -> :k1 "ptr",
         "int8_t"    -> :k1 "i8",
         "__int8_t"    -> :k1 "i8",
         "int16_t"   -> :k1 "i16",
@@ -842,7 +850,7 @@ fn map-type(bg: *bindgen-state, cx-type: clang/CXType): k1-type {
         "__uint32_t"-> :k1 "u32",
         "uint64_t"  -> :k1 "u64",
         "__uint64_t"  -> :k1 "u64",
-        _ -> :name name
+        _ -> if is-va-list(cx-type) { :k1 "core/c-va-list" } else { :name name }
       }
     },
     :Record -> {

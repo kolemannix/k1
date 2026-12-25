@@ -120,12 +120,12 @@ type overaligned = opaque[32, 16]
 type mode = either(u32, partial) {
   mode_on = 1,
 }
-$std/deftype/bitfield(reg-bits-0(u8)) {
+$types/bitfield(reg-bits-0(u8)) {
   kind = 3,
   pad-3 = 2,
   mode = 2,
 }
-$std/deftype/bitfield(reg-bits-1(u32)) {
+$types/bitfield(reg-bits-1(u32)) {
   wide = 20,
   pad-20 = 4,
   low = 6,
@@ -154,6 +154,15 @@ type Packed = either(u8, partial) {
 type loop_c = {}
 type my-custom-name = {}
 type opaq = opaque[104, 4]
+type tail = {
+  n: i32,
+  data: array[f64, 0],
+}
+@extern("cinput_vformat") fn vformat(
+  saved: ?*core/c-va-list,
+  fmt: ?*u8,
+  args: ptr,
+): i32
 @extern("cinput_main") fn main(): i32
 @extern("cinput_readonly") let readonly: i32
 @extern("cinput_counter") @mutable let counter: i32
@@ -180,4 +189,5 @@ type opaq = opaque[104, 4]
   assert-layout[Packed](1, 1, [])
   assert-layout[loop_c](0, 1, [])
   assert-layout[my-custom-name](0, 1, [])
+  assert-layout[tail](8, 8, [0, 8, ])
 }

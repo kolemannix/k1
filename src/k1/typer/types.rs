@@ -73,7 +73,7 @@ impl Layout {
     pub fn array_me(&self, len: usize) -> Layout {
         let element_size_padded = self.stride();
         let array_size = element_size_padded * (len as u32);
-        Layout { size: array_size, align: if array_size == 0 { 1 } else { self.align } }
+        Layout { size: array_size, align: self.align }
     }
 
     /// Vectors get natural (total-size) alignment, matching the C ABI for
@@ -1487,7 +1487,7 @@ impl PhysicalType {
     }
 
     pub const fn named_scalar(self) -> Option<NamedScalarId> {
-        if self.0 & Self::NAMED_BIT != 0 {
+        if self.0 & Self::NAMED_BIT != 0 && self.scalar_tag() != 0 {
             NamedScalarId::from_u32(self.0 & Self::NAMED_ID_MASK)
         } else {
             None
@@ -1498,6 +1498,7 @@ impl PhysicalType {
     pub const fn machine(self) -> PhysicalType {
         match self.as_scalar() {
             Some(st) => Self::scalar(st),
+            None if self.is_empty() => Self::EMPTY,
             None => self,
         }
     }
@@ -1533,24 +1534,31 @@ impl PhysicalType {
         }
     }
 
-    pub fn is_empty(self) -> bool {
-        self == Self::EMPTY
-    }
-
-    pub const fn pack(pt: PhysicalTypeEnum) -> PhysicalType {
-        match pt {
-            PhysicalTypeEnum::Scalar(st) => Self::scalar(st),
-            PhysicalTypeEnum::Agg(agg_id) => Self::agg(agg_id),
-            PhysicalTypeEnum::Empty => Self::EMPTY,
+    pub const fn empty(align: u32) -> PhysicalType {
+        debug_assert!(align.is_power_of_two());
+        match align.trailing_zeros() {
+            0 => Self::EMPTY,
+            align_log2 => PhysicalType(Self::NAMED_BIT | align_log2),
         }
     }
+
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0 || (self.0 & Self::NAMED_BIT != 0 && self.scalar_tag() == 0)
+    }
+
+    pub const fn empty_align(self) -> u32 {
+        debug_assert!(self.is_empty());
+        1 << (self.0 & Self::NAMED_ID_MASK)
+    }
+
     pub fn as_enum(self) -> PhysicalTypeEnum {
         if let Some(st) = self.as_scalar() {
             return PhysicalTypeEnum::Scalar(st);
         }
-        match self.0 {
-            0 => PhysicalTypeEnum::Empty,
-            agg_id => PhysicalTypeEnum::Agg(AggregateTypeId::from_u32(agg_id).unwrap()),
+        if self.is_empty() {
+            PhysicalTypeEnum::Empty
+        } else {
+            PhysicalTypeEnum::Agg(AggregateTypeId::from_u32(self.0).unwrap())
         }
     }
 
@@ -1580,10 +1588,6 @@ pub enum PhysicalTypeEnum {
 }
 
 impl PhysicalTypeEnum {
-    pub const fn pack(self) -> PhysicalType {
-        PhysicalType::pack(self)
-    }
-
     pub fn kind_name(&self) -> &'static str {
         match self {
             PhysicalTypeEnum::Scalar(_) => "scalar",
@@ -1889,7 +1893,7 @@ impl TypedProgram {
 
     pub fn get_pt_natural_align(&self, pt: PhysicalType) -> u32 {
         match pt.as_enum() {
-            PhysicalTypeEnum::Empty => 1,
+            PhysicalTypeEnum::Empty => pt.empty_align(),
             PhysicalTypeEnum::Scalar(s) => s.get_layout().align,
             PhysicalTypeEnum::Agg(agg_id) => self.agg_types.get(agg_id).natural_align,
         }
@@ -2068,7 +2072,7 @@ impl TypedProgram {
         }
         let union_layout = Layout { size, align };
         if size == 0 {
-            PhysicalType::EMPTY
+            PhysicalType::empty(align)
         } else {
             let members = self.mem.pushn(members);
             let agg_id = self.agg_types.add(AggregateTypeRecord {
@@ -2570,7 +2574,7 @@ impl TypedProgram {
 
     pub fn get_pt_layout(&self, pt: PhysicalType) -> Layout {
         match pt.as_enum() {
-            PhysicalTypeEnum::Empty => Layout::ZERO_SIZED,
+            PhysicalTypeEnum::Empty => Layout { size: 0, align: pt.empty_align() },
             PhysicalTypeEnum::Scalar(s) => s.get_layout(),
             PhysicalTypeEnum::Agg(agg_id) => self.agg_types.get(agg_id).layout,
         }
@@ -2632,14 +2636,16 @@ impl TypedProgram {
                 let count = self.get_type_as_i64(array.size_type);
                 match count {
                     None => PhysicalTypeResult::No,
-                    Some(0) => PhysicalTypeResult::Yes(PhysicalType::EMPTY),
                     Some(len) => match self.get_physical_type(array.element_type) {
+                        PhysicalTypeResult::No if len == 0 => {
+                            PhysicalTypeResult::Yes(PhysicalType::EMPTY)
+                        }
                         PhysicalTypeResult::No => PhysicalTypeResult::No,
                         PhysicalTypeResult::Yes(element_pt) => {
                             let elem_layout = self.get_pt_layout(element_pt);
                             let layout = elem_layout.array_me(len as usize);
                             if layout.size == 0 {
-                                return PhysicalTypeResult::Yes(PhysicalType::EMPTY);
+                                return PhysicalTypeResult::Yes(PhysicalType::empty(layout.align));
                             }
                             let natural_align = self.get_pt_natural_align(element_pt);
                             let misaligned_fields = self.pt_has_misaligned_fields(element_pt)
@@ -2710,7 +2716,7 @@ impl TypedProgram {
                         }
                     }
                     if layout.size == 0 {
-                        PhysicalTypeResult::Yes(PhysicalType::EMPTY)
+                        PhysicalTypeResult::Yes(PhysicalType::empty(layout.align))
                     } else if let [field] = fields.as_slice()
                         && !packed
                         && field.field_t.as_scalar().is_some_and(|st| !st.is_abi_extended())
@@ -2819,6 +2825,9 @@ impl TypedProgram {
                 });
                 PhysicalTypeResult::Yes(PhysicalType::agg(sum_agg_id))
             }
+            Type::Opaque(opaque) if opaque.size == 0 => {
+                PhysicalTypeResult::Yes(PhysicalType::empty(opaque.align))
+            }
             Type::Opaque(opaque) => {
                 let opaque_agg_id = self.agg_types.add(AggregateTypeRecord {
                     agg_type: AggType::Opaque { size: opaque.size, align: opaque.align },
@@ -2909,17 +2918,6 @@ impl TypedProgram {
             AggType::Union { .. } => panic!("union has no struct-like layout"),
             AggType::Opaque { .. } => panic!("opaque has no struct-like layout"),
         }
-    }
-
-    pub fn get_sums_struct_layout(
-        &self,
-        sum_agg_id: AggregateTypeId,
-    ) -> (StructField, Option<StructField>) {
-        let struct_id = self.agg_types.get(sum_agg_id).agg_type.expect_sum().struct_repr;
-        let fields = self.agg_types.get(struct_id).agg_type.expect_struct();
-        let tag = *self.mem.get_nth(fields, 0);
-        let payload = self.mem.get_nth_opt(fields, 1).copied();
-        (tag, payload)
     }
 
     pub fn enum_value_by_name(

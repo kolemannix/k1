@@ -1,0 +1,24 @@
+ns zero_size_test
+
+type handle = opaque[0, 8]
+type holder = { a: u8, h: handle, b: u8 }
+type tail-or-byte = union { tail: array[f64, 0], byte: u8 }
+type wide = either { lanes(vector[f32, 8]), none }
+@mutable let held: holder = .0
+@mutable let overlaid: tail-or-byte = .0
+@mutable let widest: wide = :none
+
+@test fn zero-size-types-keep-their-alignment() {
+  types/assert-layout[{ n: i32, data: array[f64, 0] }](8, 8, [0, 8])
+  types/assert-layout[{ a: u8, inner: { data: array[f64, 0] }, b: u8 }](16, 8, [0, 8, 8])
+  types/assert-layout[holder](16, 8, [0, 8, 8])
+  assert-equals(types/align[tail-or-byte], 8)
+  assert-equals(types/align[wide], 32)
+  held.b = 2
+  overlaid.byte = 3
+  widest = :lanes vector/splat[f32, 8](1.0)
+  assert(held.b == 2 and overlaid.byte == 3 and widest is :lanes _)
+  let empty: array[f64, 0] = []
+  assert-equals(empty.&.as[ptr].to-size() % 8, 0)
+  assert-equals(types/size[array[never, 0]], 0)
+}
